@@ -149,3 +149,15 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
+
+## cryptography
+
+Source: <https://github.com/pyca/cryptography>
+
+Runtime dependency, installed from PyPI and not bundled. It provides X25519, AES-256-GCM and
+HMAC-SHA256 to the Noise protocol client in `src/musectl/adapters/noise/`.
+
+Licence: dual-licensed under the Apache License, Version 2.0, or the BSD 3-Clause License
+(`Apache-2.0 OR BSD-3-Clause`), at the licensee's choice. The licence texts are distributed
+with the package and published at
+<https://github.com/pyca/cryptography/blob/main/LICENSE>.

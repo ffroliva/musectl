@@ -848,6 +848,7 @@ name = "musectl"
 version = "0.2.0"
 source = { editable = "." }
 dependencies = [
+    { name = "cryptography" },
     { name = "mcp" },
     { name = "playwright" },
 ]
@@ -865,6 +866,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cryptography", specifier = ">=51,<52" },
     { name = "mcp", specifier = ">=2.3,<2.4" },
     { name = "playwright", specifier = "==1.65.3" },
 ]
