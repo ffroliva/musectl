@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -21,7 +22,7 @@ from musectl.domain.conversation import (
     MessageRole,
     Transcript,
 )
-from musectl.domain.problem import invalid_input
+from musectl.domain.problem import MuseProblem, invalid_input
 
 
 def account_key(stable_account_id: str) -> str:
@@ -244,6 +245,18 @@ class CacheStore:
     def purge(self, account_key: str | None = None):
         if not self.path.exists():
             return
+        try:
+            self._purge(account_key)
+        except (MuseProblem, sqlite3.Error) as error:
+            # A cache that cannot be opened holds nothing worth keeping; any other failure stays.
+            if isinstance(error, MuseProblem) and not error.problem.type.endswith(
+                "#invalid-input"
+            ):
+                raise
+            for suffix in ("", "-wal", "-shm"):
+                Path(f"{self.path}{suffix}").unlink(missing_ok=True)
+
+    def _purge(self, account_key: str | None):
         with connect(self.path) as db:
             statements = (
                 "DELETE FROM conversations",

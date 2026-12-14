@@ -87,7 +87,7 @@ def test_migration_retry_for_transient_lock(tmp_path, monkeypatch):
     assert proxy.calls == 1
 
 
-def test_non_lock_wal_error_propagates(tmp_path, monkeypatch):
+def test_non_lock_wal_error_becomes_a_problem(tmp_path, monkeypatch):
     class ConnectionProxy:
         def execute(self, *_):
             raise sqlite3.OperationalError("bad pragma")
@@ -99,7 +99,7 @@ def test_non_lock_wal_error_propagates(tmp_path, monkeypatch):
         cache_db.sqlite3, "connect", lambda *args, **kwargs: ConnectionProxy()
     )
     with (
-        pytest.raises(sqlite3.OperationalError, match="bad pragma"),
+        pytest.raises(MuseProblem, match="cache database could not be used"),
         cache_db.connect(tmp_path / "cache.db"),
     ):
         pass
@@ -167,3 +167,15 @@ def test_cache_file_is_private_on_posix(tmp_path):
     store = CacheStore(tmp_path / "cache.db", "store")
     store.cursor(account_key("a"), None)
     assert store.path.stat().st_mode & 0o777 == 0o600
+
+
+def test_a_damaged_database_is_a_problem_and_purge_removes_it(tmp_path):
+    path = tmp_path / "cache.db"
+    path.write_bytes(b"this is not a sqlite database" * 50)
+    for suffix in ("-wal", "-shm"):
+        (tmp_path / f"cache.db{suffix}").write_bytes(b"x")
+    store = CacheStore(path, "store")
+    with pytest.raises(MuseProblem, match="cache database could not be used"):
+        store.conversations(account_key("a"), 5)
+    store.purge()
+    assert list(tmp_path.iterdir()) == []

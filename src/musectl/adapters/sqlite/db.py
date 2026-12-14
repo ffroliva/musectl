@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from pathlib import Path
 
-from musectl.domain.problem import unexpected
+from musectl.domain.problem import invalid_input, unexpected
 
 SCHEMA = (
     """CREATE TABLE conversations(account_key TEXT NOT NULL, conversation_id TEXT NOT NULL, title TEXT, updated_at TEXT, removed_upstream_at TEXT, PRIMARY KEY(account_key, conversation_id));
@@ -20,7 +20,7 @@ CREATE TABLE run_links(run_id TEXT PRIMARY KEY, account_key TEXT NOT NULL, conve
 
 
 @contextmanager
-def connect(path: Path) -> Iterator[sqlite3.Connection]:
+def _open(path: Path) -> Iterator[sqlite3.Connection]:
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if not path.exists():
         try:
@@ -73,6 +73,18 @@ def connect(path: Path) -> Iterator[sqlite3.Connection]:
             raise
     finally:
         db.close()
+
+
+@contextmanager
+def connect(path: Path) -> Iterator[sqlite3.Connection]:
+    """``_open``, with a damaged or locked database reported as an input problem."""
+    try:
+        with _open(path) as db:
+            yield db
+    except sqlite3.Error:
+        raise invalid_input(
+            "the cache database could not be used; delete it to start afresh"
+        ) from None
 
 
 def checkpoint_vacuum(path: Path) -> None:
