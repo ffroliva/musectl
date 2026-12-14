@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The disclaimer and the privacy and security pages describe both transports, the applicable Meta terms, prohibited uses and a takedown policy.
 - `--transport auto|noise|browser` (and `MUSECTL_TRANSPORT`), and `musectl chat list`, `show` and
   `sync` to read conversations and keep a local copy in `cache.db` (`--cached` reads it with no
   network). `auth status` reports its `transport`; `auth logout` also empties the cache. The

@@ -128,7 +128,36 @@ These commands open no browser and make no network requests:
   `musectl telemetry off`
 - `musectl auth logout`
 
-Online commands launch Chromium and navigate to `https://muse.ai`:
+Online commands reach Muse in one of two ways, chosen by `--transport` or `MUSECTL_TRANSPORT`
+(see [Configuration](CONFIGURATION.md)): the browser transport, which launches Chromium, and the
+Noise transport, which makes no browser. With `auto`, the Noise transport is tried first and the
+browser is used only when it fails before anything is sent.
+
+### Noise transport
+
+`musectl auth status` and the `musectl chat` commands use the Noise transport; generation commands
+and `musectl credits` use the browser. The Noise transport sends, in order:
+
+1. Over HTTPS to `https://muse.ai`, with the cookie header built from `session.json`: `GET /`
+   (the page that names the gateway and the virtual machine), then `POST /api/auth/check`,
+   `POST /api/hatch/vm/wake` and `POST /api/hatch/token`. The last request carries the gateway
+   address and the virtual machine name.
+2. Over a TLS WebSocket to `wss://hatch.metaaivm.com/v1/noise`, secured with
+   `Noise_XX_25519_AESGCM_SHA256`. The admission token, the notary token (when Muse issues one)
+   and the virtual machine name are sent as query parameters of the WebSocket URL; the cookies
+   are not sent to this host.
+3. Inside that channel, requests to the routes `POST /api/ping`, `GET /api/session/list` and
+   `GET /chat/history`, which read the list and the content of the account's conversations.
+   Nothing is uploaded from the machine except the request parameters (the conversation
+   identifier and a limit).
+
+The session cookies, the tokens and the gateway address are held in memory and are never written
+to a log or an error message. What Muse stores or retains about these requests is unknown to
+`musectl`.
+
+### Browser transport
+
+Browser commands launch Chromium and navigate to `https://muse.ai`:
 
 | Command | Browser mode | Data sent via Chromium |
 |---|---|---|
