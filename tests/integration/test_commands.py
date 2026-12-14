@@ -854,7 +854,7 @@ def test_commands_use_real_noise_gateway(tmp_path: Path, capsys) -> None:
             }
         ).encode(),
     )
-    history = b'{"ok":true,"result":{"has_more":false,"transcript_revision":"r1","chat_events":[{"message_id":"m1","role":"assistant","display_text":"hello","display_text_ready":true,"payload":{"chat_event_seq":7}}]}}'
+    history = b'{"ok":true,"result":{"has_more":false,"transcript_revision":"r1","chat_events":[{"message_id":"m1\\u001b]0;x\\u0007","role":"assistant","display_text":"hello","display_text_ready":true,"payload":{"chat_event_seq":7}}]}}'
     fake.routes[
         (
             "GET",
@@ -900,6 +900,10 @@ def test_commands_use_real_noise_gateway(tmp_path: Path, capsys) -> None:
         )
         assert run(["--transport", "noise", "chat", "show", sid, "--json"], deps) == 0
         assert json.loads(capsys.readouterr().out)["messages"][0]["text"] == "hello"
+        assert run(["--transport", "noise", "chat", "show", sid], deps) == 0
+        assert (
+            "\x1b" not in capsys.readouterr().out
+        )  # a server-sent id cannot reach the terminal raw
         assert run(["--transport", "noise", "chat", "sync", sid, "--json"], deps) == 0
         assert json.loads(capsys.readouterr().out)["messages_saved"] == 1
         fake.routes[("POST", "/api/ping")] = lambda _: (503, b"unavailable")
