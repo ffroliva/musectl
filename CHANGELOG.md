@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `--transport auto|noise|browser` (and `MUSECTL_TRANSPORT`), and `musectl chat list`, `show` and
+  `sync` to read conversations and keep a local copy in `cache.db` (`--cached` reads it with no
+  network). `auth status` reports its `transport`; `auth logout` also empties the cache. The
+  `musectl_list_conversations` and `musectl_show_transcript` MCP tools return the same objects.
 - Local-only weekly usage and failure counters stored in `telemetry.db` (never uploaded, 53-week
   retention, fail-open on storage errors), with `musectl telemetry status`, `show`, `on` and
   `off [--delete]`, and opt-out via `MUSECTL_TELEMETRY=0`, `DO_NOT_TRACK=1` or `telemetry.off`.

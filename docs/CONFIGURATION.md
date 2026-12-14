@@ -22,6 +22,7 @@ Windows is the only platform measured. macOS and Linux are unverified.
 |---|---|---|
 | `MUSECTL_HOME` | `~/.musectl` | Folder for the session, login profile and lock |
 | `MUSECTL_HISTORY` | `store` | Prompt retention: `store`, `redacted` (hash only) or `off`; an empty value counts as unset. Any other value makes generation commands refuse before anything is sent |
+| `MUSECTL_TRANSPORT` | `auto` | How Muse is reached: `auto`, `noise` or `browser`; the `--transport` flag wins. Any other value exits 2 |
 | `MUSECTL_MCP_SPEND` | unset | Read by `mcp run`: when set, only `true`, `1` or `yes` keeps the [MCP](MCP.md#start) generation tools |
 | `MUSECTL_TELEMETRY` | unset | Set to `0`, `false`, `off` or `no` to disable local usage counters in `telemetry.db` |
 | `DO_NOT_TRACK` | unset | Any non-empty value other than `0` disables local usage counters in `telemetry.db` |
@@ -35,6 +36,7 @@ Windows is the only platform measured. macOS and Linux are unverified.
 | `login.lock` | home folder | `auth login`, `auth logout` |
 | `generate.lock` | home folder | every generation |
 | `history.db` | home folder | generations and `history clear` |
+| `cache.db` | home folder | `chat list`, `chat show`, `chat sync`; removed content by `auth logout` |
 | `telemetry.db` | home folder | local weekly usage counters (never uploaded) |
 | `telemetry.off` | home folder | `telemetry off` (keeps local telemetry disabled) |
 | `muse-<command>-<8 hex>.<ext>` | current directory, `--out-dir` or `--out` | generation commands |
