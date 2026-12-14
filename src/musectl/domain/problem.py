@@ -40,6 +40,10 @@ class MuseProblem(Exception):
         self.problem = problem
 
 
+class NotSent(MuseProblem):
+    """A failure known to have occurred before a request was dispatched."""
+
+
 @dataclass(frozen=True)
 class ProblemKind:
     """One class of failure; calling it with a detail builds the exception."""
@@ -52,7 +56,13 @@ class ProblemKind:
     remediation: str
 
     def __call__(self, detail: str) -> MuseProblem:
-        return MuseProblem(
+        return self._problem(detail, MuseProblem)
+
+    def not_sent(self, detail: str) -> NotSent:
+        return self._problem(detail, NotSent)
+
+    def _problem(self, detail: str, cls: type[MuseProblem]) -> MuseProblem:
+        return cls(
             ProblemDetails(
                 PROBLEM_BASE + self.slug,
                 self.title,
@@ -209,6 +219,30 @@ spend_limit = ProblemKind(
     False,
     "Start a new MCP server process to reset its generation limit.",
 )
+protocol_changed = ProblemKind(
+    "protocol-changed",
+    "Muse's service replied in an unexpected form",
+    502,
+    43,
+    False,
+    "Muse may have changed its service. Run again with `--transport browser`, and report this with the detail.",
+)
+not_found = ProblemKind(
+    "not-found",
+    "The conversation, file or item does not exist",
+    404,
+    2,
+    False,
+    "Check the id or path with `musectl chat list` or `musectl files ls`.",
+)
+write_unconfirmed = ProblemKind(
+    "write-unconfirmed",
+    "Muse did not confirm the change",
+    504,
+    44,
+    False,
+    "The change may have been applied. Check the muse.ai Library before running again.",
+)
 
 ALL_KINDS: tuple[ProblemKind, ...] = (
     invalid_input,
@@ -228,4 +262,7 @@ ALL_KINDS: tuple[ProblemKind, ...] = (
     unexpected,
     duplicate_prompt,
     spend_limit,
+    protocol_changed,
+    not_found,
+    write_unconfirmed,
 )
