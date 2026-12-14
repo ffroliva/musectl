@@ -1,6 +1,6 @@
 [project]
 name = "musectl"
-version = "0.2.0"
+version = "0.3.0rc1"
 description = "Command line and MCP server for Meta Muse speech, image and video generation through a headless browser"
 keywords = [
     "muse", "meta-muse", "muse-ai", "mcp", "mcp-server", "model-context-protocol",
