@@ -26,11 +26,14 @@ TOOL_FOR_LEAF = {
     "video r2v": "musectl_generate_video",
     "docs": "musectl_docs",
     "history list": "musectl_history",
+    "chat list": "musectl_list_conversations",
+    "chat show": "musectl_show_transcript",
 }
 EXEMPT = {
     "auth login": "needs a person and a visible window",
     "auth logout": "destructive, operator only",
     "history clear": "destructive, operator only",
+    "chat sync": "writes the local cache; an operator command, not a Muse capability",
     "mcp run": "the server itself",
     "mcp setup": "configures a client, not a tool for one",
     "telemetry status": "local telemetry settings; not a Muse capability",
