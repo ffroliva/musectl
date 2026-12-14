@@ -22,4 +22,5 @@ def test_cursor_is_monotonic_and_validates():
     with pytest.raises(ValueError):
         Cursor(-1)
     with pytest.raises(FrozenInstanceError):
-        Cursor().stream_seq = 2
+        field = "stream_seq"
+        setattr(Cursor(), field, 2)
