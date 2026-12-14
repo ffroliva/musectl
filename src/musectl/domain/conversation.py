@@ -89,13 +89,14 @@ class Cursor:
 
 
 def transcript_cursor(transcript: Transcript) -> Cursor:
-    """Cursor at the end of the longest prefix of complete messages."""
-    prefix: list[Message] = []
-    for message in transcript.messages:
+    """Cursor at the last complete message with a sequence, before any incomplete one.
+
+    Messages without an ``event_seq`` sort last and never move the cursor.
+    """
+    last: Message | None = None
+    for message in sorted(transcript.messages, key=lambda m: m.event_seq is None):
         if not message.complete:
             break
-        prefix.append(message)
-    if not prefix:
-        return Cursor()
-    last = prefix[-1]
-    return Cursor(last.event_seq or 0, last.id)
+        if message.event_seq is not None:
+            last = message
+    return Cursor() if last is None else Cursor(last.event_seq or 0, last.id)
