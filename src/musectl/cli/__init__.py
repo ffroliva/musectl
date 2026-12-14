@@ -85,6 +85,7 @@ def build_parser() -> argparse.ArgumentParser:
     """The whole command tree; imports no adapter."""
     from musectl.cli import (
         auth,
+        config,
         conversations,
         credits,
         docs,
@@ -115,6 +116,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     for group in (
         auth,
+        config,
         conversations,
         credits,
         voice,

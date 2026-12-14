@@ -20,13 +20,19 @@ SETTINGS: dict[str, Setting] = {
 }
 
 
-def check(key: str, value: object) -> None:
-    """Raise ``invalid_input`` unless ``key`` is a setting and ``value`` is allowed."""
+def check_key(key: str) -> Setting:
+    """The setting named ``key``, or ``invalid_input`` listing the settings."""
     setting = SETTINGS.get(key)
     if setting is None:
         raise invalid_input(
             f"unknown setting {key!r}; the settings are {', '.join(SETTINGS)}"
         )
+    return setting
+
+
+def check(key: str, value: object) -> None:
+    """Raise ``invalid_input`` unless ``key`` is a setting and ``value`` is allowed."""
+    setting = check_key(key)
     if value not in setting.allowed:
         raise invalid_input(
             f"{key} must be one of {', '.join(setting.allowed)}, not {value!r}"

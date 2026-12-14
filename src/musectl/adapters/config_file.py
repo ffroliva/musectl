@@ -54,6 +54,17 @@ def save(values: dict[str, str]) -> None:
         raise
 
 
+def effective(key: str) -> tuple[str, str]:
+    """The value in force for ``key`` and where it comes from."""
+    setting = SETTINGS[key]
+    if value := os.environ.get(setting.env):
+        return value, "environment"
+    if value := load().get(key):
+        return value, "config file"
+    return setting.default, "default"
+
+
 def resolve(key: str) -> str | None:
     """Environment variable, else config file; ``None`` if neither sets ``key``."""
-    return os.environ.get(SETTINGS[key].env) or load().get(key)
+    value, source = effective(key)
+    return None if source == "default" else value

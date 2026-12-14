@@ -32,6 +32,11 @@ LEAVES = {
     "telemetry show",
     "telemetry on",
     "telemetry off",
+    "config set",
+    "config get",
+    "config unset",
+    "config list",
+    "config path",
 }
 
 

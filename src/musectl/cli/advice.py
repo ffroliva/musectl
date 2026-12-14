@@ -36,6 +36,11 @@ EXAMPLES = {
     "telemetry show": "musectl telemetry show --weeks 4",
     "telemetry on": "musectl telemetry on",
     "telemetry off": "musectl telemetry off",
+    "config set": "musectl config set transport noise",
+    "config get": "musectl config get transport --json",
+    "config unset": "musectl config unset transport",
+    "config list": "musectl config list --json",
+    "config path": "musectl config path",
 }
 
 # Options people expect from other tools, and why there is none.

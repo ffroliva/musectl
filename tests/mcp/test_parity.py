@@ -40,6 +40,11 @@ EXEMPT = {
     "telemetry show": "local telemetry settings; not a Muse capability",
     "telemetry on": "local telemetry settings; not a Muse capability",
     "telemetry off": "local telemetry settings; not a Muse capability",
+    "config set": "local configuration; not a Muse capability",
+    "config get": "local configuration; not a Muse capability",
+    "config unset": "local configuration; not a Muse capability",
+    "config list": "local configuration; not a Muse capability",
+    "config path": "local configuration; not a Muse capability",
 }
 
 
