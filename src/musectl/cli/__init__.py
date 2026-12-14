@@ -71,7 +71,17 @@ class _Parser(argparse.ArgumentParser):
 
 def build_parser() -> argparse.ArgumentParser:
     """The whole command tree; imports no adapter."""
-    from musectl.cli import auth, credits, docs, history, image, mcp, video, voice
+    from musectl.cli import (
+        auth,
+        credits,
+        docs,
+        history,
+        image,
+        mcp,
+        telemetry,
+        video,
+        voice,
+    )
 
     parser = _Parser(
         prog="musectl",
@@ -84,7 +94,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="print the version and exit",
     )
     sub = parser.add_subparsers(dest="command", required=True)
-    for group in (auth, credits, voice, image, video, docs, history, mcp):
+    for group in (auth, credits, voice, image, video, docs, history, mcp, telemetry):
         group.register(sub)
     _add_examples(parser, "")
     return parser

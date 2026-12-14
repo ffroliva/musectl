@@ -88,6 +88,45 @@ def test_history_clear_requires_yes(
     assert "requires --yes" in capsys.readouterr().err
 
 
+@covers("telemetry status", "telemetry show", "telemetry on", "telemetry off")
+def test_telemetry_commands_lifecycle_offline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    home = tmp_path / "home"
+    monkeypatch.setenv("MUSECTL_HOME", str(home))
+    monkeypatch.delenv("MUSECTL_TELEMETRY", raising=False)
+    monkeypatch.delenv("DO_NOT_TRACK", raising=False)
+    no_deps = lambda: pytest.fail("offline command requested deps")
+
+    assert run(["telemetry", "status", "--json"], no_deps) == 0
+    status = json.loads(capsys.readouterr().out)
+    assert status["enabled"] is True
+    assert status["weeks_stored"] == 0
+
+    # Running history list records local telemetry.
+    assert run(["history", "list", "--json"], no_deps) == 0
+    capsys.readouterr()
+
+    assert run(["telemetry", "show", "--weeks", "4", "--json"], no_deps) == 0
+    shown = json.loads(capsys.readouterr().out)
+    assert len(shown["weeks"]) == 1
+    week = next(iter(shown["weeks"].values()))
+    assert week["command"] == {"history list": 1}
+
+    assert run(["telemetry", "off", "--delete", "--json"], no_deps) == 0
+    off = json.loads(capsys.readouterr().out)
+    assert off["enabled"] is False
+    assert off["deleted"] is True
+    assert not (home / "telemetry.db").exists()
+    assert (home / "telemetry.off").is_file()
+
+    assert run(["telemetry", "on", "--json"], no_deps) == 0
+    on = json.loads(capsys.readouterr().out)
+    assert on["enabled"] is True
+    assert on["removed_sentinel"] is True
+    assert not (home / "telemetry.off").exists()
+
+
 @covers("mcp setup")
 def test_mcp_setup_merges_into_a_temporary_codex_config(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys

@@ -28,6 +28,10 @@ EXAMPLES = {
     "history clear": "musectl history clear --yes",
     "mcp run": "musectl mcp run --no-spend",
     "mcp setup": "musectl mcp setup --target claude-desktop",
+    "telemetry status": "musectl telemetry status --json",
+    "telemetry show": "musectl telemetry show --weeks 4",
+    "telemetry on": "musectl telemetry on",
+    "telemetry off": "musectl telemetry off",
 }
 
 # Options people expect from other tools, and why there is none.
