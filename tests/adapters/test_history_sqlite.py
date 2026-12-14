@@ -229,3 +229,12 @@ def test_memory_history_uses_the_same_protocol():
     run_id = store.start(_run())
     store.finish(run_id, _outcome())
     assert store.runs(1, False)[0].prompt is None
+
+
+def test_clear_truncates_wal(tmp_path):
+    path = tmp_path / "history.db"
+    store = SqliteHistory(path, "store")
+    store.start(_run("secret prompt"))
+    store.clear()
+    wal = Path(str(path) + "-wal")
+    assert not wal.exists() or wal.stat().st_size == 0
