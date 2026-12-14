@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from musectl.adapters.dotenv_file import read
 from musectl.adapters.lock import FileLock
 from musectl.domain.problem import MuseProblem, busy, invalid_input, not_logged_in
 
@@ -54,8 +55,11 @@ def keep_session_domains(
 
 
 def default_home() -> Path:
-    """``$MUSECTL_HOME``, or ``~/.musectl``."""
-    return Path(os.environ.get("MUSECTL_HOME") or Path.home() / ".musectl")
+    """``$MUSECTL_HOME``, else ``MUSECTL_HOME`` in ``./.env``, else ``~/.musectl``."""
+    named = os.environ.get("MUSECTL_HOME") or read(Path.cwd() / ".env").get(
+        "MUSECTL_HOME"
+    )
+    return Path(named) if named and named.strip() else Path.home() / ".musectl"
 
 
 class SessionStore:

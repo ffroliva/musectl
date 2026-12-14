@@ -170,10 +170,10 @@ def test_the_flag_beats_the_environment(noise, monkeypatch, capsys):
 
 
 def test_the_transport_can_come_from_the_config_file(noise, monkeypatch, capsys):
-    from musectl.adapters.config_file import save
+    from musectl.adapters.dotenv_file import write
 
     monkeypatch.delenv("MUSECTL_TRANSPORT", raising=False)
-    save({"transport": "browser"})
+    write(Path(os.environ["MUSECTL_HOME"]) / ".env", "MUSECTL_TRANSPORT", "browser")
     port, deps = noise
     assert run(["auth", "status", "--json"], deps) == 0
     assert json.loads(capsys.readouterr().out)["transport"] == "browser"

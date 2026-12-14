@@ -1,0 +1,242 @@
+"""Read, validate and change musectl's settings in the environment and the `.env` files.
+
+Precedence: environment, then ``./.env``, then ``<home>/.env``, then the default. It reads
+every source itself, so an invalid stored value never stops the repair of that value.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Literal
+
+from musectl.adapters.dotenv_file import quote, read, write
+from musectl.adapters.session_store import default_home
+from musectl.domain.problem import MuseProblem, invalid_input
+from musectl.domain.settings import (
+    SETTINGS,
+    Setting,
+    check_key,
+    check_settable,
+    check_value,
+    invalid_reason,
+    suggest,
+)
+
+Origin = Literal["env", "./.env", "<home>/.env", "telemetry", "default"]
+_FILE_ONLY_NOTE = "no effect from a file: environment-only"
+_HOME_NOTE = "no effect from <home>/.env: the home is resolved before that file is read"
+_PREFIX = "MUSECTL_"
+
+
+@dataclass(frozen=True)
+class Entry:
+    """One key as musectl sees it: what is stored (*value*) and what applies (*effective*)."""
+
+    key: str
+    value: str | None
+    origin: Origin
+    path: str | None
+    note: str | None = None
+    effective: str | None = None
+
+    @property
+    def state(self) -> Literal["set", "unset"]:
+        return "unset" if self.origin == "default" else "set"
+
+
+@dataclass(frozen=True)
+class _Source:
+    origin: Origin
+    path: Path | None
+    data: dict[str, str]
+
+
+def paths() -> tuple[Path, Path]:
+    """``(<home>/.env, ./.env)``, the files that are read."""
+    return (default_home() / ".env").absolute(), Path.cwd() / ".env"
+
+
+def _sources() -> list[_Source]:
+    home_path, local_path = paths()
+    local = read(
+        local_path
+    )  # first: it reports an unreadable file before the home is used
+    # With the working directory as the home, the one file counts once, as ./.env.
+    same = home_path.resolve() == local_path.resolve()
+    return [
+        _Source(
+            "env", None, {k: v for k, v in os.environ.items() if k.startswith(_PREFIX)}
+        ),
+        _Source("./.env", local_path, local),
+        _Source("<home>/.env", home_path, {} if same else read(home_path)),
+    ]
+
+
+def _hit(setting: Setting, sources: list[_Source]) -> tuple[_Source, str] | None:
+    """The source that sets ``setting`` and its value; an empty value counts as unset."""
+    # <home>/.env cannot locate itself, so it never sets the home.
+    for source in sources[:2] if setting.kind == "home" else sources:
+        if value := source.data.get(setting.key):
+            return source, value
+    return None
+
+
+def _in_a_file(setting: Setting, sources: list[_Source]) -> bool:
+    return any(setting.key in s.data for s in sources[1:])
+
+
+def _telemetry(setting: Setting, sources: list[_Source]) -> Entry:
+    from musectl.adapters.telemetry_sqlite import telemetry_status
+
+    note = _FILE_ONLY_NOTE if _in_a_file(setting, sources) else None
+    status = telemetry_status(default_home())
+    if status.enabled:
+        return Entry(setting.key, None, "default", None, note, "on")
+    if status.reason == "sentinel":
+        sentinel = str(default_home() / "telemetry.off")
+        return Entry(setting.key, "off", "telemetry", sentinel, note, "off")
+    return Entry(setting.key, "off", "env", None, note, "off")
+
+
+def _entry(setting: Setting, sources: list[_Source]) -> Entry:
+    if setting.kind == "telemetry":
+        return _telemetry(setting, sources)
+    note = None
+    if setting.kind == "env-only" and _in_a_file(setting, sources):
+        note = _FILE_ONLY_NOTE
+    if setting.kind == "home" and sources[2].data.get(setting.key):
+        note = _HOME_NOTE
+    hit = _hit(setting, sources)
+    if setting.kind == "env-only":
+        hit = (
+            (sources[0], sources[0].data[setting.key])
+            if setting.key in sources[0].data
+            else None
+        )
+    if hit is None:
+        default = str(default_home()) if setting.kind == "home" else setting.default
+        return Entry(setting.key, None, "default", None, note, default)
+    source, value = hit
+    where = None if source.path is None else str(source.path)
+    reason = invalid_reason(setting, value)
+    if reason is not None:
+        note = f"{value!r} is invalid, so other commands stop with exit 2: {reason}"
+        return Entry(setting.key, value, source.origin, where, note, None)
+    return Entry(setting.key, value, source.origin, where, note, value)
+
+
+def entry(name: str) -> Entry:
+    return _entry(check_key(name), _sources())
+
+
+def entries(*, include_unset: bool) -> list[Entry]:
+    """One entry per key; without ``include_unset`` only keys that are set or carry a note."""
+    sources = _sources()
+    found = [_entry(s, sources) for s in SETTINGS.values()]
+    return [e for e in found if include_unset or e.origin != "default" or e.note]
+
+
+def unknown_keys() -> list[tuple[str, str]]:
+    """``(key, path)`` for each ``MUSECTL_*`` key in a file that is not a known key."""
+    return [
+        (key, str(source.path))
+        for source in _sources()[1:]
+        for key in source.data
+        if key.startswith(_PREFIX) and key not in SETTINGS
+    ]
+
+
+def resolve(name: str) -> str | None:
+    """The environment or file value of ``name``; ``None`` when neither sets it."""
+    setting = check_key(name)
+    hit = _hit(setting, _sources())
+    return None if hit is None else hit[1]
+
+
+def _shadows(setting: Setting, target: Path, *, removed: bool) -> list[str]:
+    hit = _hit(setting, _sources())
+    if hit is None:
+        return []
+    source, _ = hit
+    if source.path is not None and source.path.resolve() == target.resolve():
+        return []
+    if source.origin == "env":
+        return [
+            f"{setting.key} is set in the environment, which takes precedence over {target}"
+        ]
+    verb = "still sets" if removed else "takes precedence and sets"
+    return [f"{source.path} {verb} {setting.key}"]
+
+
+def _target(local: bool) -> Path:
+    home_path, local_path = paths()
+    return local_path if local else home_path
+
+
+def set_value(name: str, raw: str, *, local: bool) -> list[str]:
+    """Write ``raw`` for ``name`` to ``./.env`` or ``<home>/.env``; return warnings."""
+    setting = check_settable(name, local=local)
+    check_value(setting, raw)
+    try:
+        quote(raw)
+        write(_target(local), setting.key, raw)
+    except ValueError as exc:
+        raise invalid_input(f"invalid value for {setting.key}: {exc}") from None
+    return _shadows(setting, _target(local), removed=False)
+
+
+def unset_value(name: str, *, local: bool) -> list[str]:
+    """Remove ``name`` from the chosen file; return the sources that still set it."""
+    setting = check_key(name)
+    if setting.kind in ("telemetry", "env-only"):
+        check_settable(name, local=local)
+    write(_target(local), setting.key, None)
+    return _shadows(setting, _target(local), removed=True)
+
+
+def unset_unknown(name: str, *, local: bool) -> tuple[str, Path]:
+    """Remove an unknown ``MUSECTL_*`` key from the chosen file: ``(key, path)``."""
+    key = name.upper()
+    target = _target(local)
+    present = [k for k in read(target) if k.startswith(_PREFIX) and k not in SETTINGS]
+    if key in present:
+        write(target, key, None)
+        return key, target
+    other = _target(not local)
+    if key in read(other):
+        fix, where = (
+            ("drop --local", "<home>/.env") if local else ("add --local", "./.env")
+        )
+        raise invalid_input(f"{key} is in {where}, not in {target}: {fix}")
+    hint = suggest(name)
+    raise invalid_input(
+        f"unknown key {key}" + (f"; did you mean {hint}?" if hint else "")
+    )
+
+
+def check_stored() -> None:
+    """Refuse to start when the value that applies to a setting is invalid."""
+    sources = _sources()
+    for setting in SETTINGS.values():
+        hit = _hit(setting, sources)
+        if hit is None or setting.kind in ("env-only", "telemetry"):
+            continue
+        source, value = hit
+        reason = invalid_reason(setting, value)
+        if reason is None:
+            continue
+        where = "the environment" if source.path is None else str(source.path)
+        problem = invalid_input(f"{setting.key}={value!r} in {where}: {reason}").problem
+        raise MuseProblem(replace(problem, remediation=_repair(setting, source)))
+
+
+def _repair(setting: Setting, source: _Source) -> str:
+    if source.path is None:
+        return f"unset {setting.key} in your shell environment"
+    flag = " --local" if source.origin == "./.env" else ""
+    return (
+        f"musectl config set {setting.key} <value>{flag}, "
+        f"or musectl config unset {setting.key}{flag}"
+    )

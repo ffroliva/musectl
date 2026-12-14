@@ -59,6 +59,8 @@ class Result:
 
 
 _NO_TELEMETRY_COMMANDS: frozenset[str] = frozenset({"docs", "telemetry"})
+# `config` must run to repair a stored value that stops every other command.
+_UNCHECKED_COMMANDS: frozenset[str] = frozenset({"docs", "config"})
 
 
 def report_usage_failure(after: int | None) -> None:
@@ -107,12 +109,6 @@ def build_parser() -> argparse.ArgumentParser:
         version=f"musectl {version('musectl')}",
         help="print the version and exit",
     )
-    parser.add_argument(
-        "--transport",
-        choices=TRANSPORTS,
-        help="how to reach Muse: auto (default), noise or browser; "
-        "env MUSECTL_TRANSPORT",
-    )
     sub = parser.add_subparsers(dest="command", required=True)
     for group in (
         auth,
@@ -129,7 +125,27 @@ def build_parser() -> argparse.ArgumentParser:
     ):
         group.register(sub)
     _add_examples(parser, "")
+    _add_global_options(parser)
     return parser
+
+
+def _add_global_options(parser: argparse.ArgumentParser) -> None:
+    """The options that apply to every command, on ``parser`` and every command below it.
+
+    The default is ``SUPPRESS`` so that a subparser never overwrites the value given before
+    the subcommand: when an option is given in both places, the later one wins.
+    """
+    parser.add_argument(
+        "--transport",
+        choices=TRANSPORTS,
+        default=argparse.SUPPRESS,
+        help="how to reach Muse: auto (default), noise or browser; env MUSECTL_TRANSPORT",
+    )
+    for group in (
+        a for a in parser._actions if isinstance(a, argparse._SubParsersAction)
+    ):
+        for child in group.choices.values():
+            _add_global_options(child)
 
 
 def _add_examples(parser: argparse.ArgumentParser, path: str) -> None:
@@ -219,15 +235,10 @@ def _record_cli_telemetry(
 
 
 def _chosen_transport(args: argparse.Namespace) -> str | None:
-    """The flag, else ``MUSECTL_TRANSPORT``, else the config file; ``None`` if unset."""
-    from musectl.adapters.config_file import resolve
+    """The flag, else ``MUSECTL_TRANSPORT`` (environment or ``.env``); ``None`` if unset."""
+    from musectl.adapters.config_store import resolve
 
-    value = args.transport or resolve("transport")
-    if value is not None and value not in TRANSPORTS:
-        raise invalid_input(
-            f"MUSECTL_TRANSPORT must be one of {', '.join(TRANSPORTS)}, not {value!r}"
-        )
-    return value
+    return getattr(args, "transport", None) or resolve("MUSECTL_TRANSPORT")
 
 
 def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
@@ -248,6 +259,10 @@ def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
 
     started = time.monotonic()
     try:
+        if args.command not in _UNCHECKED_COMMANDS:
+            from musectl.adapters.config_store import check_stored
+
+            check_stored()
         offline = getattr(args, "offline", None)
         if offline is not None:
             result: Result = offline(args)
@@ -293,7 +308,8 @@ def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
         )
         return code
 
-    print(json.dumps(result.data) if as_json else result.text)
+    if output := json.dumps(result.data) if as_json else result.text:
+        print(output)
     _record_cli_telemetry(
         args,
         argv,

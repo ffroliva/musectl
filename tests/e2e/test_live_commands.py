@@ -141,14 +141,15 @@ def test_config_is_offline(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setenv("MUSECTL_CONFIG", str(tmp_path / "config.json"))
-    code, body = invoke(["config", "set", "history", "off"], capsys)
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path / "config-home"))
+    monkeypatch.delenv("MUSECTL_HISTORY", raising=False)
+    code, body = invoke(["config", "set", "MUSECTL_HISTORY", "off"], capsys)
     assert code == 0
     assert body["value"] == "off"
-    assert invoke(["config", "get", "history"], capsys)[1]["value"] == "off"
-    assert invoke(["config", "path"], capsys)[1]["path"].endswith("config.json")
-    assert len(invoke(["config", "list"], capsys)[1]["settings"]) == 2
-    assert invoke(["config", "unset", "history"], capsys)[1]["removed"] is True
+    assert invoke(["config", "get", "MUSECTL_HISTORY"], capsys)[1]["effective"] == "off"
+    assert invoke(["config", "path"], capsys)[1]["path"].endswith(".env")
+    assert len(invoke(["config", "list", "--all"], capsys)[1]["settings"]) == 5
+    assert invoke(["config", "unset", "MUSECTL_HISTORY"], capsys)[1]["removed"] is True
 
 
 @pytest.mark.e2e

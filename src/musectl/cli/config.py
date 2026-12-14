@@ -1,77 +1,186 @@
-"""Offline commands for the config file of default settings."""
+"""Offline commands to read and change the settings kept in `.env` files."""
 
 from __future__ import annotations
 
 import argparse
+import sys
+from typing import TYPE_CHECKING
 
 from musectl.cli import Result
-from musectl.domain.settings import SETTINGS, check, check_key
+from musectl.domain.problem import invalid_input
+from musectl.domain.settings import SETTINGS, check_settable, lookup
+
+if TYPE_CHECKING:
+    from musectl.adapters.config_store import Entry
 
 
 def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    group = sub.add_parser("config", help="fix default settings once in a config file")
+    group = sub.add_parser(
+        "config", help="read and change settings in the .env files musectl loads"
+    )
     commands = group.add_subparsers(dest="config_command", required=True)
-    for name, handler, help_text, has_value in (
-        ("set", _set, "store a default setting", True),
-        ("get", _get, "show the value in force for a setting", False),
-        ("unset", _unset, "remove a stored setting", False),
-    ):
-        leaf = commands.add_parser(name, help=help_text)
-        leaf.add_argument("key", help=f"one of {', '.join(SETTINGS)}")
-        if has_value:
-            leaf.add_argument("value", help="the value to store")
+
+    listing = commands.add_parser("list", help="list the settings in use")
+    listing.add_argument(
+        "--show-origin", action="store_true", help="prefix each setting with its source"
+    )
+    listing.add_argument(
+        "--all", action="store_true", help="include keys left at their default"
+    )
+    listing.set_defaults(offline=_list)
+
+    get = commands.add_parser("get", help="print the value in use for a key")
+    get.add_argument("key", help=f"one of {', '.join(SETTINGS)}")
+    get.add_argument(
+        "--show-origin", action="store_true", help="prefix the value with its source"
+    )
+    get.set_defaults(offline=_get)
+
+    set_ = commands.add_parser("set", help="set a key in <home>/.env or ./.env")
+    set_.add_argument("key", help=f"one of {', '.join(SETTINGS)}")
+    set_.add_argument("value", nargs="?", help="the value; omit it to be asked")
+    set_.add_argument("--local", action="store_true", help="write ./.env")
+    set_.add_argument(
+        "--stdin",
+        action="store_true",
+        dest="from_stdin",
+        help="read the value from stdin",
+    )
+    set_.set_defaults(offline=_set)
+
+    unset = commands.add_parser("unset", help="remove a key from <home>/.env or ./.env")
+    unset.add_argument("key", help=f"one of {', '.join(SETTINGS)}")
+    unset.add_argument("--local", action="store_true", help="remove it from ./.env")
+    unset.set_defaults(offline=_unset)
+
+    path = commands.add_parser("path", help="print the file `config set` writes")
+    path.add_argument("--local", action="store_true", help="print ./.env")
+    path.set_defaults(offline=_path)
+
+    for leaf in (listing, get, set_, unset, path):
         leaf.add_argument("--json", action="store_true", help="print JSON")
-        leaf.set_defaults(offline=handler)
-    for name, handler, help_text in (
-        ("list", _list, "show every setting, its value and its source"),
-        ("path", _path, "print the config file in effect"),
-    ):
-        leaf = commands.add_parser(name, help=help_text)
-        leaf.add_argument("--json", action="store_true", help="print JSON")
-        leaf.set_defaults(offline=handler)
 
 
-def _set(args: argparse.Namespace) -> Result:
-    from musectl.adapters.config_file import load, save
-
-    check(args.key, args.value)
-    save({**load(), args.key: args.value})
-    return Result({"key": args.key, "value": args.value}, f"{args.key} = {args.value}")
-
-
-def _row(key: str) -> dict[str, object]:
-    from musectl.adapters.config_file import effective
-
-    value, source = effective(key)
-    return {"key": key, "value": value, "source": source}
+def _row(e: Entry, *, show_origin: bool) -> dict[str, object]:
+    out: dict[str, object] = {
+        "key": e.key,
+        "state": e.state,
+        "value": e.value,
+        "effective": e.effective,
+    }
+    if show_origin:
+        out.update(origin=e.origin, path=e.path, note=e.note)
+    return out
 
 
-def _get(args: argparse.Namespace) -> Result:
-    check_key(args.key)
-    row = _row(args.key)
-    return Result(row, str(row["value"]))
-
-
-def _unset(args: argparse.Namespace) -> Result:
-    from musectl.adapters.config_file import load, save
-
-    check_key(args.key)
-    values = load()
-    removed = values.pop(args.key, None) is not None
-    if removed:
-        save(values)
-    text = f"Removed {args.key}." if removed else f"{args.key} was not stored."
-    return Result({"key": args.key, "removed": removed}, text)
+def _where(e: Entry) -> str:
+    return e.path or e.origin
 
 
 def _list(args: argparse.Namespace) -> Result:
-    rows = [{**_row(key), "allowed": list(s.allowed)} for key, s in SETTINGS.items()]
-    text = "\n".join(f"{r['key']} = {r['value']} ({r['source']})" for r in rows)
-    return Result({"settings": rows}, text)
+    from musectl.adapters import config_store as store
+
+    found = store.entries(include_unset=args.all)
+    unknown = store.unknown_keys()
+    home_path, local_path = store.paths()
+    data: dict[str, object] = {
+        "schema": 1,
+        "paths": {"home": str(home_path), "local": str(local_path)},
+        "settings": [_row(e, show_origin=args.show_origin) for e in found],
+        "unknown": [{"key": k, "path": p} for k, p in unknown],
+    }
+    lines = []
+    for e in found:
+        shown = e.value if e.state == "set" else e.effective
+        line = f"{e.key}={shown or ''}"
+        lines.append(f"{_where(e)}\t{line}" if args.show_origin else line)
+        if e.note:
+            print(f"{e.key}: {e.note}", file=sys.stderr)
+    if unknown:
+        lines += ["", "unknown:", *(f"  {k}\t{p}" for k, p in unknown)]
+    if found or unknown:
+        lines.append("")
+    set_keys = sum(e.state == "set" for e in found)
+    defaults = len(SETTINGS) - set_keys
+    count = (
+        f"{set_keys} {'key' if set_keys == 1 else 'keys'} set, {len(unknown)} unknown; "
+        f"{defaults} {'key uses its default' if defaults == 1 else 'keys use their defaults'}"
+    )
+    lines.append(count if args.all else f"{count} (musectl config list --all)")
+    return Result(data, "\n".join(lines))
+
+
+def _get(args: argparse.Namespace) -> Result:
+    from musectl.adapters import config_store as store
+
+    e = store.entry(args.key)
+    if e.note:
+        print(f"note: {e.note}", file=sys.stderr)
+    data = _row(e, show_origin=True)
+    if e.effective is None:  # like `git config --get`; --json always exits 0
+        return Result(data, "", exit_code=0 if args.json else 1)
+    return Result(
+        data, f"{_where(e)}\t{e.effective}" if args.show_origin else e.effective
+    )
+
+
+def _read_value(args: argparse.Namespace, key: str) -> str:
+    if args.value is not None:
+        if args.from_stdin:
+            raise invalid_input("give VALUE or --stdin, not both")
+        return str(args.value)
+    if args.from_stdin:
+        try:
+            text = sys.stdin.buffer.read().decode("utf-8-sig")
+        except UnicodeDecodeError:
+            raise invalid_input("--stdin must be UTF-8 text") from None
+        text = (
+            text.removesuffix("\r\n")
+            if text.endswith("\r\n")
+            else text.removesuffix("\n")
+        )
+        if not text:
+            raise invalid_input(
+                f"--stdin sent no value; to remove {key}, run `musectl config unset {key}`"
+            )
+        return text
+    if sys.stdin.isatty():
+        return input(f"{key}: ")
+    raise invalid_input(f"no value for {key}: give VALUE, or pipe it in with --stdin")
+
+
+def _warn(warnings: list[str]) -> None:
+    for warning in warnings:
+        print(f"warning: {warning}", file=sys.stderr)
+
+
+def _set(args: argparse.Namespace) -> Result:
+    from musectl.adapters import config_store as store
+
+    setting = check_settable(
+        args.key, local=args.local
+    )  # refused before a value is asked
+    raw = _read_value(args, setting.key)
+    _warn(store.set_value(setting.key, raw, local=args.local))
+    return Result({"key": setting.key, "value": raw}, "")
+
+
+def _unset(args: argparse.Namespace) -> Result:
+    from musectl.adapters import config_store as store
+
+    if lookup(args.key) is not None:
+        warnings = store.unset_value(args.key, local=args.local)
+        _warn(warnings)
+        return Result({"key": args.key.upper(), "removed": True}, "")
+    key, path = store.unset_unknown(args.key, local=args.local)
+    return Result({"key": key, "path": str(path)}, f"removed {key} from {path}")
 
 
 def _path(args: argparse.Namespace) -> Result:
-    from musectl.adapters.config_file import config_path
+    from musectl.adapters import config_store as store
+    from musectl.adapters.dotenv_file import read
 
-    path = str(config_path())
-    return Result({"path": path}, path)
+    home_path, local_path = store.paths()  # reads ./.env first: a bad file exits 2
+    read(local_path)
+    chosen = str(local_path if args.local else home_path)
+    return Result({"path": chosen}, chosen)

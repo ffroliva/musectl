@@ -92,21 +92,24 @@ def test_history_clear_requires_yes(
 def test_config_commands_lifecycle_offline(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
 ) -> None:
+    (tmp_path / "work").mkdir()
+    monkeypatch.chdir(tmp_path / "work")
     monkeypatch.setenv("MUSECTL_HOME", str(tmp_path / "home"))
-    monkeypatch.delenv("MUSECTL_CONFIG", raising=False)
     monkeypatch.delenv("MUSECTL_TRANSPORT", raising=False)
     no_deps = lambda: pytest.fail("offline command requested deps")
 
-    assert run(["config", "set", "transport", "browser", "--json"], no_deps) == 0
-    assert run(["config", "get", "transport", "--json"], no_deps) == 0
+    assert (
+        run(["config", "set", "MUSECTL_TRANSPORT", "browser", "--json"], no_deps) == 0
+    )
+    assert run(["config", "get", "MUSECTL_TRANSPORT", "--json"], no_deps) == 0
     assert run(["config", "list", "--json"], no_deps) == 0
     assert run(["config", "path", "--json"], no_deps) == 0
-    assert run(["config", "unset", "transport", "--json"], no_deps) == 0
+    assert run(["config", "unset", "MUSECTL_TRANSPORT", "--json"], no_deps) == 0
     lines = [json.loads(x) for x in capsys.readouterr().out.splitlines()]
-    assert lines[1]["value"] == "browser"
-    assert lines[3]["path"].endswith("config.json")
-    assert lines[4] == {"key": "transport", "removed": True}
-    assert run(["config", "set", "transport", "carrier"], no_deps) == 2
+    assert lines[1]["effective"] == "browser"
+    assert lines[3]["path"].endswith(".env")
+    assert lines[4] == {"key": "MUSECTL_TRANSPORT", "removed": True}
+    assert run(["config", "set", "MUSECTL_TRANSPORT", "carrier"], no_deps) == 2
 
 
 @covers("telemetry status", "telemetry show", "telemetry on", "telemetry off")

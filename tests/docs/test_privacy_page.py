@@ -100,7 +100,7 @@ def _code_env_vars() -> set[str]:
             ):
                 found.add(node.slice.value)
     # The settings table names its variables, so no literal read shows them.
-    return found | {setting.env for setting in SETTINGS.values()}
+    return found | set(SETTINGS)
 
 
 def _walk_parser(
@@ -232,7 +232,6 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
     assert markdown.startswith("# Privacy\n")
     assert markdown.isascii()
     assert _code_env_vars() == {
-        "MUSECTL_CONFIG",
         "MUSECTL_HOME",
         "MUSECTL_HISTORY",
         "MUSECTL_MCP_SPEND",
