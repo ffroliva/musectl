@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass
 from urllib.parse import urlencode
 
+from musectl.adapters.noise import wire_trace
 from musectl.adapters.noise.connection import HatchConnection
 from musectl.adapters.noise.mapping import Effect, FailureKind, Flow, Stage
 from musectl.adapters.noise.wire import AppRequest, AppResponse, BodyChunk, Header
@@ -82,6 +83,7 @@ async def call(
         body = _json_body(conn, route, params)
     elif params:
         path += "?" + urlencode(params, doseq=True)
+    wire_trace.request(route.verb, route.path, params)
     handle = await conn.send(AppRequest(route.verb, path, headers, body), route.effect)
     status: int | None = None
     response_headers: tuple[Header, ...] = ()
@@ -103,7 +105,9 @@ async def call(
                 FailureKind.MALFORMED, Stage.AWAITING_RESULT, route.effect, route.path
             )
         if ended:
-            return RpcResult(status or 0, response_headers, b"".join(chunks))
+            joined = b"".join(chunks)
+            wire_trace.response(route.path, status or 0, joined)
+            return RpcResult(status or 0, response_headers, joined)
 
 
 async def follow(
@@ -114,6 +118,7 @@ async def follow(
     idle_timeout_s: float | None = None,
 ) -> AsyncIterator[dict[str, object]]:
     body = _json_body(conn, route, params)
+    wire_trace.request(route.verb, route.path, params)
     handle = await conn.send(AppRequest(route.verb, route.path, (), body), route.effect)
     buffer = bytearray()
     while True:
@@ -128,9 +133,11 @@ async def follow(
             line, _, rest = buffer.partition(b"\n")
             buffer = bytearray(rest)
             if line:
+                wire_trace.response(route.path, "stream", bytes(line))
                 yield _json_line(bytes(line), conn, route)
         if ended:
             if buffer:
+                wire_trace.response(route.path, "stream", bytes(buffer))
                 yield _json_line(bytes(buffer), conn, route)
             return
 
