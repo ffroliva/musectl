@@ -19,6 +19,7 @@ from musectl.domain.history import (
     prompt_hash,
 )
 from musectl.domain.problem import MuseProblem, invalid_input
+from musectl.domain.settings import SETTINGS
 
 _SCHEMA = """CREATE TABLE IF NOT EXISTS runs (
     id INTEGER PRIMARY KEY,
@@ -235,5 +236,7 @@ class SqliteHistory(History):
 
 
 def history_policy() -> str:
-    """``MUSECTL_HISTORY``; unset or empty means ``store``."""
-    return os.environ.get("MUSECTL_HISTORY") or "store"
+    """``MUSECTL_HISTORY``, else the config file, else ``store``."""
+    from musectl.adapters.config_file import resolve
+
+    return resolve("history") or SETTINGS["history"].default

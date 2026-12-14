@@ -238,3 +238,13 @@ def test_clear_truncates_wal(tmp_path):
     store.clear()
     wal = Path(str(path) + "-wal")
     assert not wal.exists() or wal.stat().st_size == 0
+
+
+def test_history_policy_falls_back_to_the_config_file(monkeypatch):
+    from musectl.adapters.config_file import save
+
+    monkeypatch.delenv("MUSECTL_HISTORY", raising=False)
+    save({"history": "redacted"})
+    assert history_policy() == "redacted"
+    monkeypatch.setenv("MUSECTL_HISTORY", "off")
+    assert history_policy() == "off"
