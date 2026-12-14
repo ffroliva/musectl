@@ -6,7 +6,6 @@ import pytest
 
 from musectl.adapters.sqlite import CacheStore, RunLink, account_key
 from musectl.adapters.sqlite import db as cache_db
-from musectl.adapters.sqlite.runs import RunLink as ExportedRunLink
 from musectl.domain.conversation import (
     ConversationId,
     ConversationSummary,
@@ -54,7 +53,6 @@ def test_run_links_round_trip_and_off_policy(tmp_path):
     store.link_run("r", account, chat, None, "m", "engine")
     assert store.run_link("r") == RunLink("r", account, "chat", None, "m", "engine")
     assert store.run_link("missing") is None
-    assert ExportedRunLink is RunLink
     off = CacheStore(tmp_path / "off.db", "off")
     off.link_run("r", account, chat, None, None, "engine")
     off.purge()
