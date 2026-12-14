@@ -158,3 +158,10 @@ def test_the_pending_bytes_are_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(WireError):
         reassembler.feed(chunk(2, 1, 2, b"789012"))
     assert reassembler.feed(chunk(3, 0, 2, b"1234567890")) is None
+
+
+def test_a_single_chunk_reusing_a_pending_id_is_refused() -> None:
+    reassembler = Reassembler()
+    assert reassembler.feed(chunk(7, 0, 2, b"a")) is None
+    with pytest.raises(WireError):
+        reassembler.feed(chunk(7, 0, 1, b"x"))

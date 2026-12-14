@@ -49,8 +49,18 @@ def field_bytes(number: int, value: bytes) -> bytes:
     return _tag(number, LENGTH) + encode_varint(len(value)) + value
 
 
+def _field_uint(number: int, value: int) -> bytes:
+    """An unsigned varint field: the decoder reads these fields as unsigned."""
+    if value < 0:
+        raise WireError(f"field {number} must not be negative")
+    return field_varint(number, value)
+
+
 def field_text(number: int, value: str) -> bytes:
-    return field_bytes(number, value.encode())
+    try:
+        return field_bytes(number, value.encode())
+    except UnicodeEncodeError as error:
+        raise WireError("text is not valid UTF-8") from error
 
 
 def field_bool(number: int, value: bool) -> bytes:
@@ -216,14 +226,14 @@ def _encode_event(event: AppRequest | AppResponse | BodyChunk | Reset) -> bytes:
     if isinstance(event, AppResponse):
         return field_bytes(
             3,
-            field_varint(1, event.status)
+            _field_uint(1, event.status)
             + _encode_headers(2, event.headers)
             + _optional_body(3, event.body)
             + field_bool(4, event.end_body),
         )
     if isinstance(event, BodyChunk):
         return field_bytes(4, field_bytes(1, event.data) + field_bool(2, event.end))
-    return field_bytes(5, field_varint(1, event.code) + field_text(2, event.reason))
+    return field_bytes(5, _field_uint(1, event.code) + field_text(2, event.reason))
 
 
 def _encode_frame(frame: ServiceFrame) -> bytes:
@@ -354,9 +364,9 @@ class Reassembler:
             raise WireError(f"chunk index {index} is not below the total {total}")
         if len(payload) > MAX_CHUNK_PAYLOAD:
             raise WireError("chunk payload is too large")
-        if total == 1:
-            return payload
         entry = self._pending.get(chunk_id)
+        if total == 1 and entry is None:
+            return payload
         if entry is None:
             if len(self._pending) >= MAX_PENDING_MESSAGES:
                 raise WireError("too many incomplete messages")

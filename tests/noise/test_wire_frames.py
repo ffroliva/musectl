@@ -139,3 +139,15 @@ def test_request_envelope_without_a_frame_is_refused() -> None:
 def test_frames_are_immutable() -> None:
     with pytest.raises(dataclasses.FrozenInstanceError):
         GET_REQUEST.verb = "POST"  # type: ignore[misc]
+
+
+def test_text_that_cannot_be_encoded_is_a_wire_error() -> None:
+    with pytest.raises(WireError):
+        encode_request_envelope(1, AppRequest("GET", "/x", (Header("\ud800", ""),)))
+
+
+@pytest.mark.parametrize("status", [-1, 2**64])
+def test_out_of_range_status_is_refused(status: int) -> None:
+    frame = ServiceFrame(1, AppResponse(status, (), b"", True))
+    with pytest.raises(WireError):
+        encode_response_envelope(frame)
