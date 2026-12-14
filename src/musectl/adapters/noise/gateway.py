@@ -129,7 +129,7 @@ class NoiseGateway:
                 Message(
                     message.id,
                     message.role,
-                    terminal_safe(message.text, 10_000),
+                    terminal_safe(message.text, len(message.text)),
                     message.media,
                     message.created_at,
                     message.complete,

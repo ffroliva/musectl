@@ -130,3 +130,41 @@ def test_gateway_maps_expired_session_and_preserves_other_failures(fake_hatch) -
     fake_hatch.routes[("POST", "/api/ping")] = lambda _: (400, b"{}")
     with pytest.raises(MuseProblem):
         asyncio.run(gateway.check_session())
+
+
+def test_gateway_keeps_long_messages_whole_and_strips_control_codes(fake_hatch) -> None:
+    text = "a" * 20_000 + "\x1b[31m!"
+    event = {
+        "message_id": "m1",
+        "role": "assistant",
+        "display_text": text,
+        "display_text_ready": True,
+        "payload": {"chat_event_seq": 1},
+    }
+    body = {
+        "ok": True,
+        "result": {
+            "has_more": False,
+            "transcript_revision": "r",
+            "chat_events": [event],
+        },
+    }
+    fake_hatch.routes[
+        ("GET", "/chat/history?limit=5&max_bytes=4000000&transcript_mode=messages")
+    ] = lambda _: (200, json.dumps(body).encode())
+
+    async def boot(_):
+        return HatchBootstrap(
+            Secret("vm"), Secret(fake_hatch.url), Secret("a"), None, "en-US", "acct"
+        )
+
+    async def open_connection(params, *, flow, locale, endpoint):
+        from musectl.adapters.noise.connection import HatchConnection
+
+        return await HatchConnection.open(
+            params, flow=flow, locale=locale, endpoint=fake_hatch.endpoint
+        )
+
+    gateway = NoiseGateway("cookies", boot, open_connection)
+    transcript = asyncio.run(gateway.transcript(None, 5))
+    assert transcript.messages[0].text == "a" * 20_000 + "!"
