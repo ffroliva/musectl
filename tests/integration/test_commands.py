@@ -328,7 +328,7 @@ def test_auth_login_status_logout_lifecycle(
         _pool,
     )
     assert code == 0
-    assert body == {"status": "ok", "logged_in": True}
+    assert body == {"status": "ok", "logged_in": True, "transport": "browser"}
     assert muse.authed_checks == 1
 
     code, body = _run_json(
@@ -723,3 +723,68 @@ def test_docs(
     assert page["status"] == "ok"
     assert page["topic"] == "usage"
     assert page["content"].startswith("# Usage")
+
+
+def _noise_deps(tmp_path: Path) -> tuple[Deps, Any]:
+    """Deps whose Noise ports are in-memory fakes and whose cache is a real file."""
+    from contextlib import nullcontext
+
+    from musectl.adapters.sqlite import CacheStore
+    from tests.conftest import FakeGateway
+    from tests.fake_conversations import FakeConversations, message, row
+    from tests.memory_history import MemoryHistory
+
+    port = FakeConversations(
+        [row(None, "Main", primary=True), row("s-2", "Two")],
+        (message("m1", 4, "hi"), message("m2", 9, "there")),
+    )
+    store = CacheStore(tmp_path / "cache.db", "store")
+    return (
+        Deps(
+            FakeGateway(),
+            nullcontext,
+            MemoryHistory(),
+            conversations=port,
+            session=port,
+            cache=lambda: store,
+        ),
+        port,
+    )
+
+
+@covers("chat list")
+def test_chat_list_over_noise_then_from_the_cache(tmp_path: Path, capsys) -> None:
+    deps, port = _noise_deps(tmp_path)
+    assert run(["chat", "list", "--json"], deps) == 0
+    live = json.loads(capsys.readouterr().out)
+    assert [c["id"] for c in live["conversations"]] == [None, "s-2"]
+    seen = list(port.calls)
+    assert run(["chat", "list", "--cached", "--json"], deps) == 0
+    assert {c["id"] for c in json.loads(capsys.readouterr().out)["conversations"]} == {
+        None,
+        "s-2",
+    }
+    assert port.calls == seen
+
+
+@covers("chat show")
+def test_chat_show_over_noise_then_from_the_cache(tmp_path: Path, capsys) -> None:
+    deps, port = _noise_deps(tmp_path)
+    assert run(["chat", "show", "s-2", "--json"], deps) == 0
+    live = json.loads(capsys.readouterr().out)
+    assert live["cursor"] == {"chat_event_seq": 9, "last_message_id": "m2"}
+    assert run(["chat", "show", "s-2", "--cached", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out) == live
+    assert run(["chat", "show", "no good", "--json"], deps) == 2
+    assert not any(call[0] == "transcript" and call[1] is None for call in port.calls)
+
+
+@covers("chat sync")
+def test_chat_sync_is_idempotent(tmp_path: Path, capsys) -> None:
+    deps, _ = _noise_deps(tmp_path)
+    assert run(["chat", "sync", "--json"], deps) == 0
+    first = json.loads(capsys.readouterr().out)
+    assert run(["chat", "sync", "--from-beginning", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out) == first
+    assert first["messages_saved"] == 2
+    assert first["cursor"]["chat_event_seq"] == 9

@@ -467,3 +467,64 @@ def test_auth_logout(capsys: pytest.CaptureFixture[str]) -> None:
 def reference_image() -> Path:
     """A real picture: muse.ai gave no result for a 1x1 pixel reference."""
     return Path(__file__).resolve().parents[2] / "docs" / "assets" / "social.png"
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("auth status")
+def test_noise_ping_live(capsys: pytest.CaptureFixture[str]) -> None:
+    code = run(["--transport", "noise", "auth", "status", "--json"], _default_deps)
+    captured = capsys.readouterr()
+    body = json.loads(captured.out)
+    if has_live_session():
+        assert code == 0
+        assert body["transport"] == "noise"
+    else:
+        assert code in (2, 3)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("chat list")
+def test_chat_list_live(capsys: pytest.CaptureFixture[str]) -> None:
+    code = run(["--transport", "noise", "chat", "list", "--json"], _default_deps)
+    body = json.loads(capsys.readouterr().out)
+    if has_live_session():
+        assert code == 0
+        assert isinstance(body["conversations"], list)
+        for item in body["conversations"]:
+            assert set(item) == {
+                "id",
+                "title",
+                "updated_at",
+                "primary",
+                "pinned",
+                "unread",
+            }
+    else:
+        assert code in (2, 3)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("chat show", "chat sync")
+def test_chat_show_live(capsys: pytest.CaptureFixture[str]) -> None:
+    code = run(
+        ["--transport", "noise", "chat", "show", "--limit", "5", "--json"],
+        _default_deps,
+    )
+    body = json.loads(capsys.readouterr().out)
+    if has_live_session():
+        assert code == 0
+        assert set(body) == {"conversation", "messages", "cursor"}
+        assert set(body["cursor"]) == {"chat_event_seq", "last_message_id"}
+        synced = run(["--transport", "noise", "chat", "sync", "--json"], _default_deps)
+        assert synced == 0
+        assert set(json.loads(capsys.readouterr().out)) == {
+            "conversation",
+            "messages_saved",
+            "removed",
+            "cursor",
+        }
+    else:
+        assert code in (2, 3)

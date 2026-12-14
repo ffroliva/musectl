@@ -26,6 +26,7 @@ CORRECTIONS = [
     (["video", "i2v", "x.png", "--aspect", "9:16"], "video i2v x.png"),
     (["vidoe", "t2v", "--", "--aspcet"], "video t2v -- --aspcet"),
     (["--transport", "nosie", "auth", "status"], "--transport noise auth status"),
+    (["--transport", "nosie", "chat", "lst"], "--transport noise chat list"),
     (["--transport=brwser", "auth", "status"], "--transport=browser auth status"),
 ]
 
