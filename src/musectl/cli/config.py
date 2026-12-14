@@ -39,7 +39,11 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     set_ = commands.add_parser("set", help="set a key in <home>/.env or ./.env")
     set_.add_argument("key", help=f"one of {', '.join(SETTINGS)}")
     set_.add_argument("value", nargs="?", help="the value; omit it to be asked")
-    set_.add_argument("--local", action="store_true", help="write ./.env")
+    set_.add_argument(
+        "--local",
+        action="store_true",
+        help="write ./.env, or the file named by --env-file",
+    )
     set_.add_argument(
         "--stdin",
         action="store_true",
@@ -178,9 +182,9 @@ def _unset(args: argparse.Namespace) -> Result:
 
 def _path(args: argparse.Namespace) -> Result:
     from musectl.adapters import config_store as store
-    from musectl.adapters.dotenv_file import read
+    from musectl.adapters.dotenv_file import read_local
 
-    home_path, local_path = store.paths()  # reads ./.env first: a bad file exits 2
-    read(local_path)
+    home_path, local_path = store.paths()
+    read_local()  # a bad or missing local file exits 2
     chosen = str(local_path if args.local else home_path)
     return Result({"path": chosen}, chosen)

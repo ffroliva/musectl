@@ -1,7 +1,6 @@
 """``--transport`` and ``--env-file`` are accepted before and after the subcommand."""
 
 import argparse
-from pathlib import Path
 
 import pytest
 
@@ -20,7 +19,7 @@ def _leaves(parser: argparse.ArgumentParser, path: tuple[str, ...] = ()):
 
 
 # Positionals and required options that make a leaf parse.
-_REQUIRED = {
+_REQUIRED: dict[tuple[str, ...], list[str]] = {
     ("config", "get"): ["K"],
     ("config", "set"): ["K", "v"],
     ("config", "unset"): ["K"],
@@ -41,7 +40,7 @@ def _parse(argv: list[str]) -> argparse.Namespace:
 
 
 @pytest.mark.parametrize("leaf", LEAVES, ids=" ".join)
-@pytest.mark.parametrize("option", ["--transport"])
+@pytest.mark.parametrize("option", ["--transport", "--env-file"])
 def test_every_leaf_accepts_each_global_option_in_both_positions(
     leaf: tuple[str, ...], option: str
 ) -> None:
@@ -73,14 +72,16 @@ def test_a_bad_value_is_refused_after_the_subcommand_too() -> None:
         _parse(["chat", "list", "--transport", "pigeon"])
 
 
-def test_the_option_works_end_to_end_after_the_subcommand(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_the_chosen_transport_reads_either_position(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from musectl.cli import run
+    from musectl.cli import _chosen_transport
 
-    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path / "home"))
     monkeypatch.delenv("MUSECTL_TRANSPORT", raising=False)
-    code = run(
-        ["config", "get", "MUSECTL_TRANSPORT", "--transport", "noise"], lambda: None
-    )  # type: ignore[arg-type, return-value]
-    assert code == 0
+    assert (
+        _chosen_transport(_parse(["chat", "list", "--transport", "noise"])) == "noise"
+    )
+    assert (
+        _chosen_transport(_parse(["--transport", "browser", "chat", "list"]))
+        == "browser"
+    )

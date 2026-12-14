@@ -173,3 +173,51 @@ def test_an_invalid_environment_value_names_the_environment(
 def test_a_valid_store_passes_the_start_up_check(where: Path) -> None:
     write(where / "work" / ".env", "MUSECTL_HISTORY", "off")
     store.check_stored()
+
+
+@pytest.fixture
+def named(where: Path, monkeypatch: pytest.MonkeyPatch):
+    from musectl.adapters import dotenv_file
+
+    monkeypatch.delenv("MUSECTL_ENV_FILE", raising=False)
+    path = where / "elsewhere" / "script.env"
+    path.parent.mkdir()
+    path.write_text("", encoding="utf-8")
+    dotenv_file.use(str(path))
+    yield path
+    dotenv_file.use(None)
+
+
+def test_a_named_file_takes_the_place_of_dot_env(where: Path, named: Path) -> None:
+    write(
+        where / "work" / ".env", "MUSECTL_HISTORY", "off"
+    )  # ignored: not the local file
+    assert store.entry("MUSECTL_HISTORY").origin == "default"
+    write(named, "MUSECTL_HISTORY", "redacted")
+    e = store.entry("MUSECTL_HISTORY")
+    assert (e.origin, e.path, e.effective) == ("env-file", str(named), "redacted")
+    write(where / "home" / ".env", "MUSECTL_HISTORY", "off")
+    assert store.resolve("MUSECTL_HISTORY") == "redacted"
+    assert store.paths() == (where / "home" / ".env", named)
+    assert store.set_value("MUSECTL_HISTORY", "store", local=True) == []
+    assert read_local_value(named) == "store"
+
+
+def read_local_value(path: Path) -> str:
+    from musectl.adapters.dotenv_file import read
+
+    return read(path)["MUSECTL_HISTORY"]
+
+
+def test_a_named_file_can_set_the_home(where: Path, named: Path, monkeypatch) -> None:
+    monkeypatch.delenv("MUSECTL_HOME")
+    write(named, "MUSECTL_HOME", str(where / "scripthome"))
+    assert default_home() == where / "scripthome"
+
+
+def test_the_repair_of_a_named_file_says_so(where: Path, named: Path) -> None:
+    named.write_text("MUSECTL_HISTORY=bogus\n", encoding="utf-8")
+    with pytest.raises(MuseProblem) as raised:
+        store.check_stored()
+    assert f"--env-file {named}" in raised.value.problem.remediation
+    assert "--local" in raised.value.problem.remediation

@@ -59,8 +59,6 @@ class Result:
 
 
 _NO_TELEMETRY_COMMANDS: frozenset[str] = frozenset({"docs", "telemetry"})
-# `config` must run to repair a stored value that stops every other command.
-_UNCHECKED_COMMANDS: frozenset[str] = frozenset({"docs", "config"})
 
 
 def report_usage_failure(after: int | None) -> None:
@@ -140,6 +138,12 @@ def _add_global_options(parser: argparse.ArgumentParser) -> None:
         choices=TRANSPORTS,
         default=argparse.SUPPRESS,
         help="how to reach Muse: auto (default), noise or browser; env MUSECTL_TRANSPORT",
+    )
+    parser.add_argument(
+        "--env-file",
+        metavar="PATH",
+        default=argparse.SUPPRESS,
+        help="read this .env file in place of ./.env; env MUSECTL_ENV_FILE",
     )
     for group in (
         a for a in parser._actions if isinstance(a, argparse._SubParsersAction)
@@ -259,10 +263,14 @@ def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
 
     started = time.monotonic()
     try:
-        if args.command not in _UNCHECKED_COMMANDS:
-            from musectl.adapters.config_store import check_stored
+        if args.command != "docs":  # `docs` loads no adapter beyond its own pages
+            from musectl.adapters import dotenv_file
 
-            check_stored()
+            dotenv_file.use(getattr(args, "env_file", None))
+            if args.command != "config":
+                from musectl.adapters.config_store import check_stored
+
+                check_stored()
         offline = getattr(args, "offline", None)
         if offline is not None:
             result: Result = offline(args)

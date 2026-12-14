@@ -81,6 +81,32 @@ def read(path: Path) -> dict[str, str]:
     return found
 
 
+_explicit: str | None = None
+
+
+def use(path: str | None) -> None:
+    """Name the file that takes the place of ``./.env`` for this run (``--env-file``)."""
+    global _explicit
+    _explicit = path
+
+
+def is_explicit() -> bool:
+    return bool(_explicit or os.environ.get("MUSECTL_ENV_FILE"))
+
+
+def local_path() -> Path:
+    """``--env-file``, else ``$MUSECTL_ENV_FILE``, else ``./.env``."""
+    return Path(_explicit or os.environ.get("MUSECTL_ENV_FILE") or Path.cwd() / ".env")
+
+
+def read_local() -> dict[str, str]:
+    """The local file's settings; a named file must exist, the default one need not."""
+    path = local_path()
+    if is_explicit() and not path.is_file():
+        raise invalid_input(f"the env file {path} does not exist or is not a file")
+    return read(path)
+
+
 def _refusal(path: Path, reason: str) -> MuseProblem:
     return invalid_input(f"{path} {reason}")
 

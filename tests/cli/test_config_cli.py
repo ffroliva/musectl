@@ -255,3 +255,47 @@ def test_get_prints_a_note_on_stderr(
     assert (
         code == 0 and out == f"{where / 'home'}\n" and err.startswith("note: no effect")
     )
+
+
+def test_env_file_selects_the_file_for_every_position_and_local_writes_it(
+    where: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    named = where / "script.env"
+    named.write_text("# mine\n", encoding="utf-8")
+    flag = ["--env-file", str(named)]
+    assert (
+        call([*flag, "config", "set", "MUSECTL_HISTORY", "off", "--local"], capsys)[0]
+        == 0
+    )
+    assert named.read_text(encoding="utf-8") == "# mine\nMUSECTL_HISTORY=off\n"
+    assert call(["config", "get", "MUSECTL_HISTORY", *flag], capsys)[1] == "off\n"
+    assert call(["config", "path", "--local", *flag], capsys)[1] == f"{named}\n"
+    assert (
+        call(["config", "unset", "MUSECTL_HISTORY", "--local", *flag], capsys)[0] == 0
+    )
+    assert named.read_text(encoding="utf-8") == "# mine\n"
+    # The flag is for this run only: the next run is back to ./.env.
+    assert (
+        call(["config", "path", "--local"], capsys)[1] == f"{where / 'work' / '.env'}\n"
+    )
+
+
+def test_musectl_env_file_is_the_variable_form(
+    where: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    named = where / "var.env"
+    named.write_text("MUSECTL_HISTORY=redacted\n", encoding="utf-8")
+    monkeypatch.setenv("MUSECTL_ENV_FILE", str(named))
+    assert call(["config", "get", "MUSECTL_HISTORY", "--show-origin"], capsys)[1] == (
+        f"{named}\tredacted\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "argv", [["config", "list"], ["config", "path"], ["history", "list"]]
+)
+def test_a_missing_named_file_exits_two_naming_it(
+    argv: list[str], where: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, _, err = call([*argv, "--env-file", str(where / "nope.env")], capsys)
+    assert code == 2 and "nope.env" in err

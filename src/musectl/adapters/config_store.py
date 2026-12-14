@@ -11,7 +11,14 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
 
-from musectl.adapters.dotenv_file import quote, read, write
+from musectl.adapters.dotenv_file import (
+    is_explicit,
+    local_path,
+    quote,
+    read,
+    read_local,
+    write,
+)
 from musectl.adapters.session_store import default_home
 from musectl.domain.problem import MuseProblem, invalid_input
 from musectl.domain.settings import (
@@ -24,7 +31,7 @@ from musectl.domain.settings import (
     suggest,
 )
 
-Origin = Literal["env", "./.env", "<home>/.env", "telemetry", "default"]
+Origin = Literal["env", "./.env", "env-file", "<home>/.env", "telemetry", "default"]
 _FILE_ONLY_NOTE = "no effect from a file: environment-only"
 _HOME_NOTE = "no effect from <home>/.env: the home is resolved before that file is read"
 _PREFIX = "MUSECTL_"
@@ -54,22 +61,20 @@ class _Source:
 
 
 def paths() -> tuple[Path, Path]:
-    """``(<home>/.env, ./.env)``, the files that are read."""
-    return (default_home() / ".env").absolute(), Path.cwd() / ".env"
+    """``(<home>/.env, local file)``: the local file is ``./.env`` or the named env file."""
+    return (default_home() / ".env").absolute(), local_path()
 
 
 def _sources() -> list[_Source]:
-    home_path, local_path = paths()
-    local = read(
-        local_path
-    )  # first: it reports an unreadable file before the home is used
+    home_path, local_file = paths()
+    local = read_local()  # first: it reports an unreadable file before the home is used
     # With the working directory as the home, the one file counts once, as ./.env.
-    same = home_path.resolve() == local_path.resolve()
+    same = home_path.resolve() == local_file.resolve()
     return [
         _Source(
             "env", None, {k: v for k, v in os.environ.items() if k.startswith(_PREFIX)}
         ),
-        _Source("./.env", local_path, local),
+        _Source("env-file" if is_explicit() else "./.env", local_file, local),
         _Source("<home>/.env", home_path, {} if same else read(home_path)),
     ]
 
@@ -171,8 +176,8 @@ def _shadows(setting: Setting, target: Path, *, removed: bool) -> list[str]:
 
 
 def _target(local: bool) -> Path:
-    home_path, local_path = paths()
-    return local_path if local else home_path
+    home_path, local_file = paths()
+    return local_file if local else home_path
 
 
 def set_value(name: str, raw: str, *, local: bool) -> list[str]:
@@ -235,7 +240,11 @@ def check_stored() -> None:
 def _repair(setting: Setting, source: _Source) -> str:
     if source.path is None:
         return f"unset {setting.key} in your shell environment"
-    flag = " --local" if source.origin == "./.env" else ""
+    if source.origin == "<home>/.env":
+        flag = ""
+    else:
+        named = f" --env-file {source.path}" if source.origin == "env-file" else ""
+        flag = f" --local{named}"
     return (
         f"musectl config set {setting.key} <value>{flag}, "
         f"or musectl config unset {setting.key}{flag}"

@@ -114,3 +114,39 @@ def test_a_failed_replace_leaves_no_temporary_file(
     with pytest.raises(MuseProblem, match="could not be written"):
         write(tmp_path / ".env", "K", "v")
     assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_the_local_file_is_dot_env_unless_one_is_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from musectl.adapters import dotenv_file as d
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("MUSECTL_ENV_FILE", raising=False)
+    d.use(None)
+    assert (d.local_path(), d.is_explicit()) == (tmp_path / ".env", False)
+    assert d.read_local() == {}  # the default file may be absent
+    monkeypatch.setenv("MUSECTL_ENV_FILE", str(tmp_path / "env.txt"))
+    assert (d.local_path(), d.is_explicit()) == (tmp_path / "env.txt", True)
+    d.use(str(tmp_path / "flag.txt"))  # the flag beats the variable
+    assert d.local_path() == tmp_path / "flag.txt"
+    d.use(None)
+    assert d.local_path() == tmp_path / "env.txt"
+
+
+def test_a_named_file_that_is_missing_is_refused_naming_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from musectl.adapters import dotenv_file as d
+
+    monkeypatch.delenv("MUSECTL_ENV_FILE", raising=False)
+    named = tmp_path / "gone.env"
+    d.use(str(named))
+    try:
+        with pytest.raises(MuseProblem, match="gone.env") as raised:
+            d.read_local()
+        assert raised.value.problem.exit_code == 2
+        named.write_text("A=1\n", encoding="utf-8")
+        assert d.read_local() == {"A": "1"}
+    finally:
+        d.use(None)
