@@ -333,10 +333,17 @@ def _default_deps() -> Deps:
     from musectl.adapters.session_store import SessionStore, default_home
 
     store = SessionStore(default_home())
+    from musectl.adapters.noise.gateway import NoiseGateway
+    from musectl.adapters.sqlite.conversations import CacheStore
+
+    noise = NoiseGateway(store.cookie_header)
     return Deps(
         PlaywrightGateway(store),
         lambda: FileLock(store.lock_path),
         SqliteHistory(store.home / "history.db", history_policy()),
+        conversations=noise,
+        session=noise,
+        cache=lambda: CacheStore(store.home / "cache.db", history_policy()),
     )
 
 
