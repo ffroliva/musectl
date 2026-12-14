@@ -2,9 +2,9 @@
 
 import uuid
 
-from musectl.adapters.noise.conversation_json import parse_history, transcript_cursor
+from musectl.adapters.noise.conversation_json import parse_history
 from musectl.adapters.sqlite import CacheStore, account_key
-from musectl.domain.conversation import ConversationId
+from musectl.domain.conversation import ConversationId, transcript_cursor
 
 
 def _event(seq: int, ready: bool = True) -> dict[str, object]:

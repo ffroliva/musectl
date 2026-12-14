@@ -212,6 +212,26 @@ class CacheStore:
             ).fetchone()
             return RunLink(*row) if row else None
 
+    def remember_account_key(self, account_key):
+        self._check()
+        if self.policy == "off":
+            return
+        with connect(self.path) as db:
+            db.execute(
+                "INSERT OR REPLACE INTO meta(key,value) VALUES('account_key',?)",
+                (account_key,),
+            )
+
+    def last_account_key(self):
+        self._check(True)
+        if not self.path.exists():
+            return None
+        with connect(self.path) as db:
+            row = db.execute(
+                "SELECT value FROM meta WHERE key='account_key'"
+            ).fetchone()
+            return row[0] if row else None
+
     def purge(self, account_key: str | None = None):
         if self.policy == "off":
             return
@@ -221,12 +241,14 @@ class CacheStore:
                 "DELETE FROM messages",
                 "DELETE FROM chat_cursors",
                 "DELETE FROM run_links",
+                "DELETE FROM meta",
             )
             scoped = (
                 "DELETE FROM conversations WHERE account_key=?",
                 "DELETE FROM messages WHERE account_key=?",
                 "DELETE FROM chat_cursors WHERE account_key=?",
                 "DELETE FROM run_links WHERE account_key=?",
+                "DELETE FROM meta WHERE value=?",
             )
             for statement in statements if account_key is None else scoped:
                 db.execute(statement) if account_key is None else db.execute(

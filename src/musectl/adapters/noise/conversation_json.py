@@ -11,7 +11,6 @@ from typing import Any
 from musectl.domain.conversation import (
     ConversationId,
     ConversationSummary,
-    Cursor,
     MediaLink,
     Message,
     MessageRole,
@@ -211,19 +210,6 @@ def parse_history(payload: object, conversation: ConversationId | None) -> Histo
     return HistoryPage(
         Transcript(conversation, tuple(ordered)), has_more, str(revision)
     )
-
-
-def transcript_cursor(transcript: Transcript) -> Cursor:
-    """Cursor at the end of the longest prefix of complete messages."""
-    prefix: list[Message] = []
-    for message in transcript.messages:
-        if not message.complete:
-            break
-        prefix.append(message)
-    if not prefix:
-        return Cursor()
-    last = prefix[-1]
-    return Cursor(last.event_seq or 0, last.id)
 
 
 def is_busy(events: Iterable[Mapping[str, Any]]) -> bool:
