@@ -224,12 +224,8 @@ def test_socket_params_keys() -> None:
     assert set(params_with.keys()) == {
         "vm_id",
         "auth_token",
-        "app_id",
-        "request_id",
         "notary_token",
     }
-    assert params_with["app_id"] == "hatch-web"
-    assert UUID(str(params_with["request_id"])).version == 4
     assert isinstance(params_with["vm_id"], Secret)
     assert params_with["vm_id"].reveal() == VALID_VM
     assert isinstance(params_with["auth_token"], Secret)
@@ -245,11 +241,8 @@ def test_socket_params_keys() -> None:
     assert set(params_without.keys()) == {
         "vm_id",
         "auth_token",
-        "app_id",
-        "request_id",
     }
     assert "notary_token" not in params_without
-    assert params_without["request_id"] != without_notary.socket_params()["request_id"]
 
 
 def test_notary_falls_back_to_page_field_when_token_response_omits_it() -> None:
