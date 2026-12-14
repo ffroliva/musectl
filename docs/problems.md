@@ -51,7 +51,7 @@ musectl never resends a prompt by itself, and no failure that follows sending is
 | [`duplicate-prompt`](#duplicate-prompt) | 2 | 409 | false | Perhaps |
 | [`spend-limit`](#spend-limit) | 2 | 429 | false | No |
 | [`protocol-changed`](#protocol-changed) | 43 | 502 | false | Unknown |
-| [`not-found`](#not-found) | 2 | 404 | false | No |
+| [`not-found`](#not-found) | 2 | 404 | false | Unknown |
 | [`write-unconfirmed`](#write-unconfirmed) | 44 | 504 | false | Perhaps |
 
 ## Exit codes
@@ -66,10 +66,9 @@ musectl never resends a prompt by itself, and no failure that follows sending is
 | 12 | Sign-in not completed in time |
 | 24 | The browser could not be started |
 | 42 | Muse could not be reached, or an upload did not finish |
-| 43 | Muse's page, reply or result was not as expected |
+| 43 | Muse's page, service reply or result was not as expected |
 | 44 | Timed out, or the prompt may have been sent unconfirmed; check the chat |
 | 130 | Interrupted (`Ctrl+C`); if generating, check the chat before retrying |
-| 43 | Muse's service replied in an unexpected form |
 
 ## invalid-input
 **Exit:** 2. The command line or the request was refused before anything was sent. For a

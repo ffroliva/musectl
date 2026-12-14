@@ -58,7 +58,14 @@ def problem_for_failure(
     before = stage == Stage.BEFORE_DISPATCH
     if kind == FailureKind.INTERRUPTED:
         chosen = interrupted
-    elif not before and effect != Effect.READ and kind not in (FailureKind.INVALID,):
+    elif (
+        not before
+        and kind in (FailureKind.TIMEOUT, FailureKind.CLOSED)
+        and stage == Stage.AWAITING_RESULT
+        and effect == Effect.SPEND
+    ):
+        chosen = generation_timeout
+    elif not before and effect != Effect.READ:
         chosen = _unconfirmed(effect)
     elif kind in (FailureKind.NO_SESSION, FailureKind.AUTH_REJECTED):
         chosen = not_logged_in
@@ -72,13 +79,7 @@ def problem_for_failure(
         FailureKind.CLOSED,
         FailureKind.RESET,
     ):
-        chosen = (
-            generation_timeout
-            if kind in (FailureKind.TIMEOUT, FailureKind.CLOSED)
-            and stage == Stage.AWAITING_RESULT
-            and effect == Effect.SPEND
-            else network
-        )
+        chosen = network
     elif kind == FailureKind.BUSY:
         chosen = busy
     else:
@@ -123,7 +124,12 @@ class Flow:
         self, kind: FailureKind, stage: Stage, effect: Effect, route: str = ""
     ) -> MuseProblem:
         actual = self._dispatched_effect or effect
-        result = problem_for_failure(kind, stage, actual, route)
+        actual_stage = (
+            Stage.AFTER_DISPATCH
+            if self._dispatched_effect is not None and stage == Stage.BEFORE_DISPATCH
+            else stage
+        )
+        result = problem_for_failure(kind, actual_stage, actual, route)
         if self._dispatched_effect is not None and isinstance(result, NotSent):
             return MuseProblem(result.problem)
         return result

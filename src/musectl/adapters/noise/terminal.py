@@ -2,7 +2,7 @@
 
 import re
 
-_ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\].*?(?:\x07|\x1b\\)|\x1b")
+_ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\].*?(?:\x07|\x1b\\)|\x1b", re.DOTALL)
 
 
 def terminal_safe(text: str, max_len: int = 500, single_line: bool = False) -> str:
@@ -24,5 +24,7 @@ def terminal_safe(text: str, max_len: int = 500, single_line: bool = False) -> s
         chars.append(char)
     result = "".join(chars)
     if len(result) > max_len:
+        if max_len < 1:
+            return ""
         return result[: max(0, max_len - 1)] + "…"
     return result

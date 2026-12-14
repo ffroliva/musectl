@@ -61,7 +61,7 @@ class ProblemKind:
     def not_sent(self, detail: str) -> NotSent:
         return self._problem(detail, NotSent)
 
-    def _problem(self, detail: str, cls: type[MuseProblem]) -> MuseProblem:
+    def _problem[P: MuseProblem](self, detail: str, cls: type[P]) -> P:
         return cls(
             ProblemDetails(
                 PROBLEM_BASE + self.slug,

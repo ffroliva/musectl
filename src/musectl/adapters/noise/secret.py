@@ -12,7 +12,7 @@ class Secret:
         return "Secret(****)"
 
     __str__ = __repr__
-    __format__ = lambda self, spec: format("Secret(****)", spec)
+    __format__ = lambda self, spec: "Secret(****)"
 
     def __eq__(self, other: object) -> bool:
         return isinstance(other, Secret) and self._value == other._value
