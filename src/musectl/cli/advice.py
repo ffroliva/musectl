@@ -12,6 +12,7 @@ import sys
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import PurePath
 
+TRANSPORTS = ("auto", "noise", "browser")
 EXAMPLES = {
     "auth login": "musectl auth login",
     "auth status": "musectl auth status --json",
@@ -155,6 +156,9 @@ def _repair(
         if word == "--json":  # belongs after the command
             moved.append(rest.pop(0))
             continue
+        if word == "--transport" or word.startswith("--transport="):
+            fixed += _repair_transport(rest)
+            continue
         if word.startswith("-"):
             fixed.append(rest.pop(0))
             continue
@@ -178,6 +182,14 @@ def _repair(
     end = fixed.index("--") if "--" in fixed else len(fixed)
     fixed[end:end] = moved
     return fixed, parser, " ".join(path), notes
+
+
+def _repair_transport(rest: list[str]) -> list[str]:
+    """The global ``--transport`` option and its value, the value mended."""
+    name, equals, value = rest.pop(0).partition("=")
+    if equals:
+        return [f"{name}={_closest(value, TRANSPORTS)}"]
+    return [name, _closest(rest.pop(0), TRANSPORTS)] if rest else [name]
 
 
 def _repair_options(

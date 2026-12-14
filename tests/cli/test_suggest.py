@@ -25,6 +25,8 @@ CORRECTIONS = [
     (["image", "t2i", "x", "--count=2", "--json"], "image t2i x --json"),
     (["video", "i2v", "x.png", "--aspect", "9:16"], "video i2v x.png"),
     (["vidoe", "t2v", "--", "--aspcet"], "video t2v -- --aspcet"),
+    (["--transport", "nosie", "auth", "status"], "--transport noise auth status"),
+    (["--transport=brwser", "auth", "status"], "--transport=browser auth status"),
 ]
 
 

@@ -12,6 +12,7 @@ import argparse
 import asyncio
 import io
 import json
+import os
 import sys
 import time
 from collections.abc import Callable, Sequence
@@ -19,8 +20,15 @@ from dataclasses import dataclass, replace
 from importlib.metadata import version
 from typing import Literal, NoReturn
 
-from musectl.application.ports import History, Lock, MuseGateway
-from musectl.cli.advice import EXAMPLES, advise
+from musectl.application.ports import (
+    CachePort,
+    ConversationPort,
+    History,
+    Lock,
+    MuseGateway,
+    SessionPort,
+)
+from musectl.cli.advice import EXAMPLES, TRANSPORTS, advise
 from musectl.domain.problem import (
     MuseProblem,
     ProblemDetails,
@@ -35,6 +43,11 @@ class Deps:
     gateway: MuseGateway
     lock: Callable[[], Lock]
     history: History
+    # The Noise-transport ports; ``None`` where that transport is not wired in.
+    conversations: ConversationPort | None = None
+    session: SessionPort | None = None
+    cache: Callable[[], CachePort] | None = None
+    transport: str = "auto"
 
 
 @dataclass(frozen=True)
@@ -73,6 +86,7 @@ def build_parser() -> argparse.ArgumentParser:
     """The whole command tree; imports no adapter."""
     from musectl.cli import (
         auth,
+        conversations,
         credits,
         docs,
         history,
@@ -93,8 +107,25 @@ def build_parser() -> argparse.ArgumentParser:
         version=f"musectl {version('musectl')}",
         help="print the version and exit",
     )
+    parser.add_argument(
+        "--transport",
+        choices=TRANSPORTS,
+        help="how to reach Muse: auto (default), noise or browser; "
+        "env MUSECTL_TRANSPORT",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
-    for group in (auth, credits, voice, image, video, docs, history, mcp, telemetry):
+    for group in (
+        auth,
+        conversations,
+        credits,
+        voice,
+        image,
+        video,
+        docs,
+        history,
+        mcp,
+        telemetry,
+    ):
         group.register(sub)
     _add_examples(parser, "")
     return parser
@@ -186,6 +217,16 @@ def _record_cli_telemetry(
         return
 
 
+def _chosen_transport(args: argparse.Namespace) -> str | None:
+    """The ``--transport`` flag, else ``MUSECTL_TRANSPORT``; ``None`` if neither is set."""
+    value = args.transport or os.environ.get("MUSECTL_TRANSPORT") or None
+    if value is not None and value not in TRANSPORTS:
+        raise invalid_input(
+            f"MUSECTL_TRANSPORT must be one of {', '.join(TRANSPORTS)}, not {value!r}"
+        )
+    return value
+
+
 def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
     """Run one command; ``deps`` may be a factory, called only if it is needed."""
     # A saved path the console cannot encode must not fail a run already paid for.
@@ -210,6 +251,9 @@ def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
         else:
             if not isinstance(deps, Deps):
                 deps = deps()
+            chosen = _chosen_transport(args)
+            if chosen is not None:
+                deps = replace(deps, transport=chosen)
             result = asyncio.run(args.handler(args, deps))
     except MuseProblem as exc:
         code = _fail(exc.problem, as_json)

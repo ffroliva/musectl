@@ -58,10 +58,13 @@ class FakeConversations:
         self.messages = messages
         self.account = account
         self.session = session
+        self.error: BaseException | None = None
         self.calls: list[tuple[object, ...]] = []
 
     async def check_session(self) -> bool:
         self.calls.append(("check_session",))
+        if self.error is not None:
+            raise self.error
         return self.session
 
     async def account_key(self) -> str:

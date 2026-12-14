@@ -91,6 +91,7 @@ def test_auth_status(
     code, body = invoke(["auth", "status"], capsys)
     if has_live_session():
         assert code == 0
+        assert body.pop("transport") in ("noise", "browser")
         assert body == {"status": "ok", "logged_in": True}
     else:
         assert code == 3

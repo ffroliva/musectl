@@ -233,7 +233,7 @@ class CacheStore:
             return row[0] if row else None
 
     def purge(self, account_key: str | None = None):
-        if self.policy == "off":
+        if self.policy == "off" or not self.path.exists():
             return
         with connect(self.path) as db:
             statements = (
