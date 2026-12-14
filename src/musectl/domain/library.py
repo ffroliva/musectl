@@ -200,8 +200,16 @@ class LibraryItem:
 
 
 def millis_to_datetime(ms: int | None) -> datetime | None:
-    """Convert epoch milliseconds to a UTC ``datetime``, or ``None`` if absent or negative."""
+    """Convert epoch milliseconds to a UTC ``datetime``, or ``None`` if absent or negative.
+
+    Raises ``ValueError`` when the instant is outside the representable range.
+    """
     if ms is None or ms < 0:
         return None
     seconds, millis = divmod(ms, 1000)
-    return datetime.fromtimestamp(seconds, tz=UTC).replace(microsecond=millis * 1000)
+    try:
+        return datetime.fromtimestamp(seconds, tz=UTC).replace(
+            microsecond=millis * 1000
+        )
+    except (OverflowError, OSError) as error:
+        raise ValueError("timestamp out of range") from error

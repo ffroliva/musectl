@@ -185,6 +185,12 @@ def test_workspace_entry_and_library_item_immutability_and_defaults() -> None:
             setattr(obj, field, "changed")
 
 
+def test_millis_to_datetime_out_of_range_raises_value_error() -> None:
+    for ms in (10**20, 10**15):
+        with pytest.raises(ValueError):
+            millis_to_datetime(ms)
+
+
 def test_millis_to_datetime() -> None:
     assert millis_to_datetime(None) is None
     assert millis_to_datetime(-1) is None
