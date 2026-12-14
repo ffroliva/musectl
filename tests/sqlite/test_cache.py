@@ -24,10 +24,10 @@ def test_store_cursor_reconcile_policy_and_isolation(tmp_path):
     account = account_key("one")
     chat = ConversationId.parse("chat")
     transcript = Transcript(chat, (msg("1", 1), msg("2", 2, False)))
-    assert store.apply_transcript(account, transcript).stream_seq == 1
+    assert store.apply_transcript(account, transcript).event_seq == 1
     assert store.transcript(account, chat, 10).messages == transcript.messages
     store.apply_transcript(account, Transcript(chat, (msg("1", 1),)), full=True)
-    assert store.cursor(account, chat).stream_seq == 1
+    assert store.cursor(account, chat).event_seq == 1
     assert store.transcript(account_key("two"), chat, 10).messages == ()
     store.purge(account)
 
@@ -54,5 +54,5 @@ def test_main_chat_uses_empty_storage_key(tmp_path):
 def test_off_write_returns_empty_cursor_without_creating_database(tmp_path):
     store = CacheStore(tmp_path / "off.db", "off")
     cursor = store.apply_transcript(account_key("a"), Transcript(None, (msg("1", 1),)))
-    assert cursor.stream_seq == 0
+    assert cursor.event_seq == 0
     assert not store.path.exists()

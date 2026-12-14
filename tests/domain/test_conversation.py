@@ -18,9 +18,10 @@ def test_id_refuses(value):
 
 
 def test_cursor_is_monotonic_and_validates():
-    assert Cursor(2, 4, "a").advanced_to(Cursor(3, 1, "b")) == Cursor(3, 4, "b")
+    assert Cursor(2, "a").advanced_to(Cursor(3, "b")) == Cursor(3, "b")
+    assert Cursor(5, "a").advanced_to(Cursor(3, "b")) == Cursor(5, "a")
     with pytest.raises(ValueError):
         Cursor(-1)
     with pytest.raises(FrozenInstanceError):
-        field = "stream_seq"
+        field = "event_seq"
         setattr(Cursor(), field, 2)

@@ -98,15 +98,7 @@ class CacheStore:
         if not self.path.exists():
             return Cursor()
         with connect(self.path) as db:
-            row = db.execute(
-                "SELECT last_stream_seq,last_chat_event_seq,last_message_id FROM chat_cursors WHERE account_key=? AND conversation_id=?",
-                (account_key, _cid(conversation)),
-            ).fetchone()
-            return (
-                Cursor(0, 0, None)
-                if row is None
-                else Cursor(int(row[0]), int(row[1]), row[2])
-            )
+            return _read_cursor(db, account_key, _cid(conversation))
 
     def apply_transcript(
         self, account_key, transcript: Transcript, *, full: bool = False
@@ -128,7 +120,7 @@ class CacheStore:
                     for x in m.media
                 ]
                 db.execute(
-                    "INSERT INTO messages(account_key,conversation_id,message_id,role,content,media_json,stream_seq,complete,created_at,removed_upstream_at) VALUES(?,?,?,?,?,?,?,?,?,NULL) ON CONFLICT(account_key,conversation_id,message_id) DO UPDATE SET role=excluded.role,content=excluded.content,media_json=excluded.media_json,stream_seq=excluded.stream_seq,complete=excluded.complete,created_at=excluded.created_at,removed_upstream_at=NULL",
+                    "INSERT INTO messages(account_key,conversation_id,message_id,role,content,media_json,event_seq,complete,created_at,removed_upstream_at) VALUES(?,?,?,?,?,?,?,?,?,NULL) ON CONFLICT(account_key,conversation_id,message_id) DO UPDATE SET role=excluded.role,content=excluded.content,media_json=excluded.media_json,event_seq=excluded.event_seq,complete=excluded.complete,created_at=excluded.created_at,removed_upstream_at=NULL",
                     (
                         account_key,
                         cid,
@@ -136,7 +128,7 @@ class CacheStore:
                         m.role.value,
                         m.text if self.policy == "store" else None,
                         json.dumps(media),
-                        m.stream_seq,
+                        m.event_seq,
                         int(m.complete),
                         _date(m.created_at),
                     ),
@@ -157,35 +149,25 @@ class CacheStore:
             blocked = False
             for m in sorted(
                 transcript.messages,
-                key=lambda m: m.stream_seq if m.stream_seq is not None else -1,
+                key=lambda m: m.event_seq if m.event_seq is not None else -1,
             ):
                 if not m.complete:
                     blocked = True
                 elif (
-                    not blocked
-                    and m.stream_seq is not None
-                    and m.stream_seq >= boundary
+                    not blocked and m.event_seq is not None and m.event_seq >= boundary
                 ):
-                    boundary, last = m.stream_seq, m.id
+                    boundary, last = m.event_seq, m.id
             db.execute(
-                "INSERT INTO chat_cursors(account_key,conversation_id,last_stream_seq,last_message_id,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(account_key,conversation_id) DO UPDATE SET last_stream_seq=MAX(last_stream_seq,excluded.last_stream_seq),last_message_id=CASE WHEN excluded.last_stream_seq>=last_stream_seq THEN excluded.last_message_id ELSE last_message_id END,updated_at=excluded.updated_at",
+                "INSERT INTO chat_cursors(account_key,conversation_id,last_event_seq,last_message_id,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(account_key,conversation_id) DO UPDATE SET last_event_seq=MAX(last_event_seq,excluded.last_event_seq),last_message_id=CASE WHEN excluded.last_event_seq>=last_event_seq THEN excluded.last_message_id ELSE last_message_id END,updated_at=excluded.updated_at",
                 (account_key, cid, boundary, last, now),
             )
-            row = db.execute(
-                "SELECT last_stream_seq,last_chat_event_seq,last_message_id FROM chat_cursors WHERE account_key=? AND conversation_id=?",
-                (account_key, cid),
-            ).fetchone()
-            return (
-                Cursor(0, 0, None)
-                if row is None
-                else Cursor(int(row[0]), int(row[1]), row[2])
-            )
+            return _read_cursor(db, account_key, cid)
 
     def transcript(self, account_key, conversation, limit: int):
         self._check(True)
         with connect(self.path) as db:
             rows = db.execute(
-                "SELECT message_id,role,content,media_json,created_at,complete,stream_seq FROM messages WHERE account_key=? AND conversation_id=? AND removed_upstream_at IS NULL ORDER BY stream_seq,created_at LIMIT ?",
+                "SELECT message_id,role,content,media_json,created_at,complete,event_seq FROM messages WHERE account_key=? AND conversation_id=? AND removed_upstream_at IS NULL ORDER BY event_seq,created_at LIMIT ?",
                 (account_key, _cid(conversation), max(0, limit)),
             ).fetchall()
             messages = tuple(
@@ -261,3 +243,11 @@ class RunLink:
     baseline_message_id: str | None
     message_id: str | None
     engine: str
+
+
+def _read_cursor(db, account_key, cid) -> Cursor:
+    row = db.execute(
+        "SELECT last_event_seq,last_message_id FROM chat_cursors WHERE account_key=? AND conversation_id=?",
+        (account_key, cid),
+    ).fetchone()
+    return Cursor() if row is None else Cursor(int(row[0]), row[1])

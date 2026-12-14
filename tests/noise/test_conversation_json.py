@@ -249,7 +249,7 @@ def test_parse_history_maps_message() -> None:
         media=(),
         created_at=datetime.fromtimestamp(1_700_000_000, UTC),
         complete=True,
-        stream_seq=10,
+        event_seq=10,
     )
 
 
@@ -306,7 +306,7 @@ def test_missing_time_and_payload() -> None:
     del ev["payload"]
     msg = parse_history(_history(ev), None).transcript.messages[0]
     assert msg.created_at is None
-    assert msg.stream_seq is None
+    assert msg.event_seq is None
     assert msg.text == "text a"
 
 
@@ -406,19 +406,19 @@ def test_cursor_uses_last_of_complete_prefix() -> None:
     t = Transcript(
         None, (_msg("a", 3), _msg("b", 7), _msg("c", 9, False), _msg("d", 11))
     )
-    assert transcript_cursor(t) == Cursor(0, 7, "b")
+    assert transcript_cursor(t) == Cursor(7, "b")
 
 
 def test_cursor_all_complete_and_empty() -> None:
     assert transcript_cursor(Transcript(None, (_msg("a", 3), _msg("b", 8)))) == Cursor(
-        0, 8, "b"
+        8, "b"
     )
     assert transcript_cursor(Transcript(None, ())) == Cursor()
     assert transcript_cursor(Transcript(None, (_msg("a", 3, False),))) == Cursor()
 
 
 def test_cursor_without_sequence() -> None:
-    assert transcript_cursor(Transcript(None, (_msg("a", None),))) == Cursor(0, 0, "a")
+    assert transcript_cursor(Transcript(None, (_msg("a", None),))) == Cursor(0, "a")
 
 
 # --- busy -----------------------------------------------------------------

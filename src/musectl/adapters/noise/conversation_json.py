@@ -191,8 +191,8 @@ def _message(event: object) -> Message:
         media=_media(_opt(event, "resources", list, _HISTORY) or []),
         created_at=_time(event, "occurred_at_ms", _HISTORY),
         complete=True if ready is None else ready,
-        # The field holds the event's payload.chat_event_seq, not the top-level seq.
-        stream_seq=_opt(payload, "chat_event_seq", int, _HISTORY),
+        # payload.chat_event_seq orders a conversation; the top-level seq does not.
+        event_seq=_opt(payload, "chat_event_seq", int, _HISTORY),
     )
 
 
@@ -206,7 +206,7 @@ def parse_history(payload: object, conversation: ConversationId | None) -> Histo
     events = _req(result, "chat_events", list, _HISTORY)
     unique = {m.id: m for m in map(_message, events)}
     ordered = sorted(
-        unique.values(), key=lambda m: (m.stream_seq is None, m.stream_seq or 0)
+        unique.values(), key=lambda m: (m.event_seq is None, m.event_seq or 0)
     )
     return HistoryPage(
         Transcript(conversation, tuple(ordered)), has_more, str(revision)
@@ -223,7 +223,7 @@ def transcript_cursor(transcript: Transcript) -> Cursor:
     if not prefix:
         return Cursor()
     last = prefix[-1]
-    return Cursor(0, last.stream_seq or 0, last.id)
+    return Cursor(last.event_seq or 0, last.id)
 
 
 def is_busy(events: Iterable[Mapping[str, Any]]) -> bool:

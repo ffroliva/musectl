@@ -13,8 +13,8 @@ from musectl.domain.problem import unexpected
 
 SCHEMA = (
     """CREATE TABLE conversations(account_key TEXT NOT NULL, conversation_id TEXT NOT NULL, title TEXT, updated_at TEXT, removed_upstream_at TEXT, PRIMARY KEY(account_key, conversation_id));
-CREATE TABLE messages(account_key TEXT NOT NULL, conversation_id TEXT NOT NULL, message_id TEXT NOT NULL, turn_id TEXT, role TEXT NOT NULL, content TEXT, media_json TEXT NOT NULL, stream_seq INTEGER, complete INTEGER NOT NULL, created_at TEXT, removed_upstream_at TEXT, PRIMARY KEY(account_key, conversation_id, message_id));
-CREATE TABLE chat_cursors(account_key TEXT NOT NULL, conversation_id TEXT NOT NULL, last_stream_seq INTEGER NOT NULL DEFAULT 0, last_chat_event_seq INTEGER NOT NULL DEFAULT 0, last_message_id TEXT, updated_at TEXT, PRIMARY KEY(account_key, conversation_id));
+CREATE TABLE messages(account_key TEXT NOT NULL, conversation_id TEXT NOT NULL, message_id TEXT NOT NULL, turn_id TEXT, role TEXT NOT NULL, content TEXT, media_json TEXT NOT NULL, event_seq INTEGER, complete INTEGER NOT NULL, created_at TEXT, removed_upstream_at TEXT, PRIMARY KEY(account_key, conversation_id, message_id));
+CREATE TABLE chat_cursors(account_key TEXT NOT NULL, conversation_id TEXT NOT NULL, last_event_seq INTEGER NOT NULL DEFAULT 0, last_message_id TEXT, updated_at TEXT, PRIMARY KEY(account_key, conversation_id));
 CREATE TABLE run_links(run_id TEXT PRIMARY KEY, account_key TEXT NOT NULL, conversation_id TEXT NOT NULL, baseline_message_id TEXT, message_id TEXT, engine TEXT NOT NULL);""",
 )
 

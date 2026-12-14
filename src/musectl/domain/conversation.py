@@ -45,7 +45,8 @@ class Message:
     media: tuple[MediaLink, ...]
     created_at: datetime | None
     complete: bool = True
-    stream_seq: int | None = None
+    # Position in the conversation (Muse's chat_event_seq): strictly increasing, with gaps.
+    event_seq: int | None = None
 
 
 @dataclass(frozen=True)
@@ -63,20 +64,15 @@ class Transcript:
 
 @dataclass(frozen=True)
 class Cursor:
-    stream_seq: int = 0
-    chat_event_seq: int = 0
+    """How far a conversation is read: the last finalized message's event_seq."""
+
+    event_seq: int = 0
     last_message_id: str | None = None
 
     def __post_init__(self) -> None:
-        if self.stream_seq < 0 or self.chat_event_seq < 0:
-            raise ValueError("cursor sequence values must be non-negative")
+        if self.event_seq < 0:
+            raise ValueError("cursor event_seq must be non-negative")
 
     def advanced_to(self, other: Cursor) -> Cursor:
-        stream = max(self.stream_seq, other.stream_seq)
-        events = max(self.chat_event_seq, other.chat_event_seq)
-        last = (
-            other.last_message_id
-            if other.stream_seq >= self.stream_seq
-            else self.last_message_id
-        )
-        return Cursor(stream, events, last)
+        """Never moves backwards."""
+        return other if other.event_seq >= self.event_seq else self

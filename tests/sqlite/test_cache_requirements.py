@@ -119,7 +119,7 @@ def test_off_policy_rejects_reads_and_ignores_writes(tmp_path):
     account, chat = account_key("a"), ConversationId.parse("chat")
     store.save_conversations(account, (ConversationSummary(chat, "secret", None),))
     assert (
-        store.apply_transcript(account, Transcript(chat, (message("m", 1),))).stream_seq
+        store.apply_transcript(account, Transcript(chat, (message("m", 1),))).event_seq
         == 0
     )
     assert not store.path.exists()
@@ -133,13 +133,13 @@ def test_cursor_is_monotonic_across_older_transcript(tmp_path):
     assert (
         store.apply_transcript(
             account, Transcript(chat, (message("new", 10),))
-        ).stream_seq
+        ).event_seq
         == 10
     )
     assert (
         store.apply_transcript(
             account, Transcript(chat, (message("old", 4),))
-        ).stream_seq
+        ).event_seq
         == 10
     )
 
@@ -158,7 +158,7 @@ def test_incomplete_trailing_message_holds_cursor(tmp_path):
             ),
         ),
     )
-    assert (cursor.stream_seq, cursor.last_message_id) == (5, "done")
+    assert (cursor.event_seq, cursor.last_message_id) == (5, "done")
 
 
 def test_full_reconcile_marks_removed_and_preserves_cursor(tmp_path):
@@ -170,7 +170,7 @@ def test_full_reconcile_marks_removed_and_preserves_cursor(tmp_path):
     cursor = store.apply_transcript(
         account, Transcript(chat, (message("keep", 8),)), full=True
     )
-    assert (cursor.stream_seq, cursor.last_message_id) == (9, "gone")
+    assert (cursor.event_seq, cursor.last_message_id) == (9, "gone")
     assert [m.id for m in store.transcript(account, chat, 10).messages] == ["keep"]
 
 
