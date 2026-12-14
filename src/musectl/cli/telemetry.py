@@ -10,6 +10,8 @@ from musectl.cli import Result
 if TYPE_CHECKING:
     from musectl.adapters.telemetry_sqlite import SqliteTelemetry
 
+_JSON_HELP = "print JSON"
+
 
 def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     """Add the ``telemetry`` group."""
@@ -19,7 +21,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     commands = group.add_subparsers(dest="telemetry_command", required=True)
 
     status = commands.add_parser("status", help="show local telemetry status")
-    status.add_argument("--json", action="store_true", help="print JSON")
+    status.add_argument("--json", action="store_true", help=_JSON_HELP)
     status.set_defaults(offline=_status)
 
     show = commands.add_parser("show", help="show weekly local telemetry counters")
@@ -30,11 +32,11 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         metavar="N",
         help="maximum recent ISO weeks to show (default: 4)",
     )
-    show.add_argument("--json", action="store_true", help="print JSON")
+    show.add_argument("--json", action="store_true", help=_JSON_HELP)
     show.set_defaults(offline=_show)
 
     enable = commands.add_parser("on", help="enable local usage telemetry")
-    enable.add_argument("--json", action="store_true", help="print JSON")
+    enable.add_argument("--json", action="store_true", help=_JSON_HELP)
     enable.set_defaults(offline=_on)
 
     disable = commands.add_parser("off", help="disable local usage telemetry")
@@ -43,7 +45,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         action="store_true",
         help="also delete telemetry.db and its WAL/SHM files",
     )
-    disable.add_argument("--json", action="store_true", help="print JSON")
+    disable.add_argument("--json", action="store_true", help=_JSON_HELP)
     disable.set_defaults(offline=_off)
 
 
