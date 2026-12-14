@@ -16,7 +16,7 @@ from pathlib import Path
 from musectl.domain.problem import MuseProblem, invalid_input
 
 _LINE = re.compile(r"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=(.*)", re.DOTALL)
-_LINES = re.compile(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+")
+_LINES = re.compile(r"[^\r\n]+(?:\r\n|\r|\n)?|\r\n|\r|\n")
 _BARE = re.compile(r"[A-Za-z0-9_./:@,+=%-]+")
 
 
@@ -46,11 +46,13 @@ def _value(text: str) -> str:
             else:
                 out.append(char)
         return text  # unterminated: keep it as written
-    return re.split(r"\s+#", text, maxsplit=1)[0].strip()
+    return re.split(r"\s#", text, maxsplit=1)[0].strip()
 
 
 def _parse(line: str) -> tuple[str, str] | None:
-    match = _LINE.fullmatch(line.rstrip("\r\n")) if line.strip()[:1] != "#" else None
+    match = (
+        None if line.strip().startswith("#") else _LINE.fullmatch(line.rstrip("\r\n"))
+    )
     return (match[1].upper(), _value(match[2])) if match else None
 
 
@@ -128,26 +130,39 @@ def write(path: Path, key: str, value: str | None) -> bool:
     ):  # pragma: no cover
         raise _refusal(path, "is owned by another user")
     text = _read_text(path) or ""
+    kept, matched = _substitute(text, key.upper(), new)
+    if new is None and not matched:
+        return False
+    if new is not None and not matched:
+        kept = _append(kept, new, _dominant_ending(text))
+    _replace(path, "".join(kept))
+    return True
+
+
+def _substitute(text: str, key: str, new: str | None) -> tuple[list[str], bool]:
+    """The lines of ``text`` with the first ``key`` line replaced and the others dropped."""
     kept: list[str] = []
     matched = False
     for line in _LINES.findall(text):
         pair = _parse(line)
-        if pair is None or pair[0] != key.upper():
+        if pair is None or pair[0] != key:
             kept.append(line)
             continue
         if new is not None and not matched:
             kept.append(new + line[len(line.rstrip("\r\n")) :])
         matched = True
-    if new is None and not matched:
-        return False
-    if new is not None and not matched:
-        crlf = text.count("\r\n")
-        ending = "\r\n" if crlf > text.count("\n") - crlf else "\n"
-        if kept and not kept[-1].endswith(("\n", "\r")):
-            kept[-1] += ending
-        kept.append(new + ending)
-    _replace(path, "".join(kept))
-    return True
+    return kept, matched
+
+
+def _dominant_ending(text: str) -> str:
+    crlf = text.count("\r\n")
+    return "\r\n" if crlf > text.count("\n") - crlf else "\n"
+
+
+def _append(kept: list[str], new: str, ending: str) -> list[str]:
+    if kept and not kept[-1].endswith(("\n", "\r")):
+        kept[-1] += ending
+    return [*kept, new + ending]
 
 
 def _replace(path: Path, text: str) -> None:

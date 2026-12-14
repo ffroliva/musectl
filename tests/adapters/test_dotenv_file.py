@@ -1,5 +1,6 @@
 import os
 import stat
+import time
 from pathlib import Path
 
 import pytest
@@ -177,3 +178,18 @@ def test_a_default_dot_env_that_is_a_directory_counts_as_absent(
             d.read_local()
     finally:
         d.use(None)
+
+
+def test_a_hostile_line_parses_in_linear_time(tmp_path: Path) -> None:
+    path = tmp_path / ".env"
+    hostile = [
+        "A=" + "x" * 100_000,
+        " " * 100_000,
+        "B=1" + " " * 100_000 + "z",
+        "C=" + " " * 100_000,
+    ]
+    path.write_text("\n".join(hostile), encoding="utf-8")
+    started = time.perf_counter()
+    found = read(path)
+    assert time.perf_counter() - started < 1
+    assert found["B"] == "1" + " " * 100_000 + "z"
