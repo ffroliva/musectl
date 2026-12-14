@@ -101,8 +101,15 @@ class CacheStore:
             return _read_cursor(db, account_key, _cid(conversation))
 
     def apply_transcript(
-        self, account_key, transcript: Transcript, *, full: bool = False
+        self,
+        account_key,
+        transcript: Transcript,
+        *,
+        full: bool = False,
+        since: int | None = None,
     ) -> Cursor:
+        """Upsert ``transcript``. ``full`` marks cached messages it lacks as removed upstream,
+        only those at or after ``since`` (an event_seq) when given: older ones lay outside the window."""
         self._check()
         cid = _cid(transcript.conversation)
         if self.policy == "off":
@@ -135,11 +142,13 @@ class CacheStore:
                 )
             if full:
                 rows = db.execute(
-                    "SELECT message_id FROM messages WHERE account_key=? AND conversation_id=?",
+                    "SELECT message_id,event_seq FROM messages WHERE account_key=? AND conversation_id=?",
                     (account_key, cid),
                 ).fetchall()
-                for (mid,) in rows:
-                    if mid not in ids:
+                for mid, seq in rows:
+                    if mid not in ids and (
+                        since is None or seq is None or seq >= since
+                    ):
                         db.execute(
                             "UPDATE messages SET removed_upstream_at=? WHERE account_key=? AND conversation_id=? AND message_id=?",
                             (now, account_key, cid, mid),
@@ -167,7 +176,7 @@ class CacheStore:
         self._check(True)
         with connect(self.path) as db:
             rows = db.execute(
-                "SELECT message_id,role,content,media_json,created_at,complete,event_seq FROM messages WHERE account_key=? AND conversation_id=? AND removed_upstream_at IS NULL ORDER BY event_seq,created_at LIMIT ?",
+                "SELECT * FROM (SELECT message_id,role,content,media_json,created_at,complete,event_seq FROM messages WHERE account_key=? AND conversation_id=? AND removed_upstream_at IS NULL ORDER BY event_seq DESC,created_at DESC LIMIT ?) ORDER BY event_seq,created_at",
                 (account_key, _cid(conversation), max(0, limit)),
             ).fetchall()
             messages = tuple(
@@ -233,7 +242,7 @@ class CacheStore:
             return row[0] if row else None
 
     def purge(self, account_key: str | None = None):
-        if self.policy == "off" or not self.path.exists():
+        if not self.path.exists():
             return
         with connect(self.path) as db:
             statements = (

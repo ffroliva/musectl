@@ -92,10 +92,16 @@ async def sync_conversation(
     from_beginning: bool,
 ) -> SyncOutcome:
     """Re-read the latest window and upsert it. Re-running changes nothing."""
+    cache.last_account_key()  # refuses a cache that is off before anything is sent
     transcript = await port.transcript(conversation, SHOW_MAX)
     account = await port.account_key()
     before = {m.id for m in cache.transcript(account, conversation, 10**6).messages}
-    cursor = cache.apply_transcript(account, transcript, full=from_beginning)
+    # A full window may not reach the start of the chat: only absences inside it count.
+    seqs = [m.event_seq for m in transcript.messages if m.event_seq is not None]
+    since = min(seqs) if len(transcript.messages) >= SHOW_MAX and seqs else None
+    cursor = cache.apply_transcript(
+        account, transcript, full=from_beginning, since=since
+    )
     cache.remember_account_key(account)
-    gone = before - {m.id for m in transcript.messages} if from_beginning else set()
-    return SyncOutcome(len(transcript.messages), len(gone), cursor)
+    after = {m.id for m in cache.transcript(account, conversation, 10**6).messages}
+    return SyncOutcome(len(transcript.messages), len(before - after), cursor)

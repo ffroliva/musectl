@@ -56,3 +56,25 @@ def test_off_write_returns_empty_cursor_without_creating_database(tmp_path):
     cursor = store.apply_transcript(account_key("a"), Transcript(None, (msg("1", 1),)))
     assert cursor.event_seq == 0
     assert not store.path.exists()
+
+
+def test_cached_transcript_returns_the_latest_messages_in_order(tmp_path):
+    store = CacheStore(tmp_path / "cache.db", "store")
+    account = account_key("one")
+    chat = ConversationId.parse("chat")
+    store.apply_transcript(
+        account, Transcript(chat, tuple(msg(f"m{i}", i) for i in range(10)))
+    )
+    shown = store.transcript(account, chat, 3).messages
+    assert [m.id for m in shown] == ["m7", "m8", "m9"]
+
+
+def test_purge_removes_cached_text_whatever_the_policy(tmp_path):
+    path = tmp_path / "cache.db"
+    account = account_key("one")
+    chat = ConversationId.parse("chat")
+    CacheStore(path, "store").apply_transcript(
+        account, Transcript(chat, (msg("1", 1),))
+    )
+    CacheStore(path, "off").purge()
+    assert CacheStore(path, "store").transcript(account, chat, 10).messages == ()

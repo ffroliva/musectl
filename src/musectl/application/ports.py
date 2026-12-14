@@ -124,7 +124,12 @@ class CachePort(Protocol):
     ) -> Transcript: ...
 
     def apply_transcript(
-        self, account_key: str, transcript: Transcript, *, full: bool = False
+        self,
+        account_key: str,
+        transcript: Transcript,
+        *,
+        full: bool = False,
+        since: int | None = None,
     ) -> Cursor: ...
 
     def last_account_key(self) -> str | None:

@@ -160,3 +160,23 @@ def test_sync_with_the_cache_off_is_refused(tmp_path):
 def test_show_without_a_cache_just_reads():
     port = FakeConversations(messages=(message("m1", 4),))
     assert go(show_transcript(port, None, CHAT, 50)).cursor == Cursor(4, "m1")
+
+
+def test_full_sync_keeps_older_messages_when_the_window_is_full(cache):
+    from musectl.application.conversations import SHOW_MAX
+    from musectl.domain.conversation import Transcript
+
+    cache.apply_transcript(ACCOUNT, Transcript(CHAT, (message("old", 1),)))
+    window = tuple(message(f"m{i}", 10 + i) for i in range(SHOW_MAX))
+    port = FakeConversations(messages=window)
+    outcome = go(sync_conversation(port, cache, CHAT, True))
+    assert outcome.removed == 0
+    assert "old" in {m.id for m in cache.transcript(ACCOUNT, CHAT, 10**6).messages}
+
+
+def test_sync_with_the_cache_off_asks_nothing_of_muse(tmp_path):
+    off = CacheStore(tmp_path / "cache.db", "off")
+    port = FakeConversations()
+    with pytest.raises(MuseProblem):
+        go(sync_conversation(port, off, CHAT, False))
+    assert port.calls == []
