@@ -48,6 +48,7 @@ class NoiseGateway:
         self._cookies = cookie_header
         self._bootstrap_factory = bootstrap_factory
         self._open_connection = open_connection
+        self._account_key: str | None = None
 
     async def _bootstrap(self) -> HatchBootstrap:
         cookies = self._cookies() if callable(self._cookies) else self._cookies
@@ -55,6 +56,7 @@ class NoiseGateway:
 
     async def _open(self) -> tuple[HatchBootstrap, HatchConnection]:
         boot = await self._bootstrap()
+        self._account_key = boot.account_key
         # The page's gatewayUrl names a per-VM host that public DNS does not resolve;
         # the browser connects to the fixed Hatch endpoint and names the VM in vm_id.
         connection = await self._open_connection(
@@ -103,7 +105,9 @@ class NoiseGateway:
         return True
 
     async def account_key(self) -> str:
-        return (await self._bootstrap()).account_key
+        if self._account_key is None:
+            self._account_key = (await self._bootstrap()).account_key
+        return self._account_key
 
     async def list_conversations(self, limit: int) -> list[ConversationRow]:
         payload = await self._request("sessions")
