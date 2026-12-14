@@ -169,6 +169,20 @@ def test_the_flag_beats_the_environment(noise, monkeypatch, capsys):
     assert json.loads(capsys.readouterr().out)["transport"] == "noise"
 
 
+def test_the_transport_can_come_from_the_config_file(noise, monkeypatch, capsys):
+    from musectl.adapters.config_file import save
+
+    monkeypatch.delenv("MUSECTL_TRANSPORT", raising=False)
+    save({"transport": "browser"})
+    port, deps = noise
+    assert run(["auth", "status", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out)["transport"] == "browser"
+    assert port.calls == []
+    monkeypatch.setenv("MUSECTL_TRANSPORT", "noise")  # the environment wins
+    assert run(["auth", "status", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out)["transport"] == "noise"
+
+
 def test_a_bad_environment_value_is_a_usage_error(deps, monkeypatch, capsys):
     monkeypatch.setenv("MUSECTL_TRANSPORT", "carrier-pigeon")
     assert run(["auth", "status"], deps) == 2

@@ -135,6 +135,24 @@ def test_telemetry_is_offline(
 
 @pytest.mark.e2e
 @pytest.mark.e2e_free
+@covers("config set", "config get", "config unset", "config list", "config path")
+def test_config_is_offline(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("MUSECTL_CONFIG", str(tmp_path / "config.json"))
+    code, body = invoke(["config", "set", "history", "off"], capsys)
+    assert code == 0
+    assert body["value"] == "off"
+    assert invoke(["config", "get", "history"], capsys)[1]["value"] == "off"
+    assert invoke(["config", "path"], capsys)[1]["path"].endswith("config.json")
+    assert len(invoke(["config", "list"], capsys)[1]["settings"]) == 2
+    assert invoke(["config", "unset", "history"], capsys)[1]["removed"] is True
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
 @covers("credits")
 def test_credits(
     capsys: pytest.CaptureFixture[str],

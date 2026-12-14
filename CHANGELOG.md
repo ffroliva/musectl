@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Local-only weekly usage and failure counters stored in `telemetry.db` (never uploaded, 53-week
   retention, fail-open on storage errors), with `musectl telemetry status`, `show`, `on` and
   `off [--delete]`, and opt-out via `MUSECTL_TELEMETRY=0`, `DO_NOT_TRACK=1` or `telemetry.off`.
+- `musectl config set`, `get`, `unset`, `list` and `path` store default `transport` and `history`
+  settings in `config.json` (or the file `MUSECTL_CONFIG` names). A flag overrides an environment
+  variable, which overrides the config file.
 
 ### Fixed
 

@@ -30,6 +30,7 @@ from musectl.cli import build_parser
 from musectl.domain.history import PromptPolicy, RunOutcome, RunStart, prompt_hash
 from musectl.domain.media import MediaKind
 from musectl.domain.problem import MuseProblem
+from musectl.domain.settings import SETTINGS
 from musectl.domain.telemetry import TelemetryEvent
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -98,7 +99,8 @@ def _code_env_vars() -> set[str]:
                 and isinstance(node.slice.value, str)
             ):
                 found.add(node.slice.value)
-    return found
+    # The settings table names its variables, so no literal read shows them.
+    return found | {setting.env for setting in SETTINGS.values()}
 
 
 def _walk_parser(
@@ -230,6 +232,7 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
     assert markdown.startswith("# Privacy\n")
     assert markdown.isascii()
     assert _code_env_vars() == {
+        "MUSECTL_CONFIG",
         "MUSECTL_HOME",
         "MUSECTL_HISTORY",
         "MUSECTL_MCP_SPEND",

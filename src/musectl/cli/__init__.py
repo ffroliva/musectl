@@ -12,7 +12,6 @@ import argparse
 import asyncio
 import io
 import json
-import os
 import sys
 import time
 from collections.abc import Callable, Sequence
@@ -86,6 +85,7 @@ def build_parser() -> argparse.ArgumentParser:
     """The whole command tree; imports no adapter."""
     from musectl.cli import (
         auth,
+        config,
         conversations,
         credits,
         docs,
@@ -116,6 +116,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     for group in (
         auth,
+        config,
         conversations,
         credits,
         voice,
@@ -218,8 +219,10 @@ def _record_cli_telemetry(
 
 
 def _chosen_transport(args: argparse.Namespace) -> str | None:
-    """The ``--transport`` flag, else ``MUSECTL_TRANSPORT``; ``None`` if neither is set."""
-    value = args.transport or os.environ.get("MUSECTL_TRANSPORT") or None
+    """The flag, else ``MUSECTL_TRANSPORT``, else the config file; ``None`` if unset."""
+    from musectl.adapters.config_file import resolve
+
+    value = args.transport or resolve("transport")
     if value is not None and value not in TRANSPORTS:
         raise invalid_input(
             f"MUSECTL_TRANSPORT must be one of {', '.join(TRANSPORTS)}, not {value!r}"
