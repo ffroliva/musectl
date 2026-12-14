@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
-from urllib.parse import urlsplit
 
 from musectl.adapters.noise.bootstrap import HatchBootstrap, UrllibBootstrap, bootstrap
 from musectl.adapters.noise.connection import Endpoint, HatchConnection
@@ -26,6 +25,7 @@ from musectl.domain.conversation import (
 )
 from musectl.domain.problem import MuseProblem, NotSent
 
+_HATCH = Endpoint()
 BootstrapFactory = Callable[[str], Awaitable[HatchBootstrap]]
 ConnectionFactory = Callable[..., Awaitable[HatchConnection]]
 
@@ -42,7 +42,9 @@ class NoiseGateway:
         cookie_header: str | Callable[[], str],
         bootstrap_factory: BootstrapFactory = _default_bootstrap,
         open_connection: ConnectionFactory = HatchConnection.open,
+        endpoint: Endpoint = _HATCH,
     ) -> None:
+        self._endpoint = endpoint
         self._cookies = cookie_header
         self._bootstrap_factory = bootstrap_factory
         self._open_connection = open_connection
@@ -53,10 +55,13 @@ class NoiseGateway:
 
     async def _open(self) -> tuple[HatchBootstrap, HatchConnection]:
         boot = await self._bootstrap()
-        parsed = urlsplit(boot.gateway_url.reveal())
-        endpoint = Endpoint(parsed.scheme, parsed.netloc, "/v1/noise")
+        # The page's gatewayUrl names a per-VM host that public DNS does not resolve;
+        # the browser connects to the fixed Hatch endpoint and names the VM in vm_id.
         connection = await self._open_connection(
-            boot.socket_params(), flow=Flow(), locale=boot.locale, endpoint=endpoint
+            boot.socket_params(),
+            flow=Flow(),
+            locale=boot.locale,
+            endpoint=self._endpoint,
         )
         return boot, connection
 

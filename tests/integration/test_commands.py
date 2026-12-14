@@ -857,7 +857,7 @@ def test_commands_use_real_noise_gateway(tmp_path: Path, capsys) -> None:
             "account",
         )
 
-    gateway = NoiseGateway("opaque", boot)
+    gateway = NoiseGateway("opaque", boot, endpoint=fake.endpoint)
     cache = CacheStore(tmp_path / "cache.db", "store")
     deps = Deps(
         FakeGateway(),

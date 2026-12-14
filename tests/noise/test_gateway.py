@@ -168,3 +168,24 @@ def test_gateway_keeps_long_messages_whole_and_strips_control_codes(fake_hatch) 
     gateway = NoiseGateway("cookies", boot, open_connection)
     transcript = asyncio.run(gateway.transcript(None, 5))
     assert transcript.messages[0].text == "a" * 20_000 + "!"
+
+
+def test_gateway_connects_to_the_fixed_hatch_endpoint() -> None:
+    from musectl.adapters.noise.connection import Endpoint
+
+    seen = []
+
+    async def boot(_):
+        per_vm = "wss://0a1b2c3d-0000-1111-2222-333344445555.metaaivm.com"
+        return HatchBootstrap(
+            Secret("vm"), Secret(per_vm), Secret("a"), None, "en-US", "acct"
+        )
+
+    async def open_connection(params, *, flow, locale, endpoint):
+        seen.append(endpoint)
+        raise RuntimeError("stop before any network")
+
+    gateway = NoiseGateway("cookies", boot, open_connection)
+    with pytest.raises(RuntimeError):
+        asyncio.run(gateway.check_session())
+    assert seen == [Endpoint()]
