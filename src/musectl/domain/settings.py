@@ -1,39 +1,88 @@
-"""The settings a user can fix once in the config file; one row per key."""
+"""The settings musectl reads from the environment and `.env` files; one row per key."""
 
 from __future__ import annotations
 
+import difflib
 from dataclasses import dataclass
+from typing import Literal
 
 from musectl.domain.problem import invalid_input
+
+# file: read from `.env` files; home: locates `<home>/.env`, so only `./.env` may set it;
+# env-only: no effect from a file; telemetry: stored by `musectl telemetry on|off`.
+Kind = Literal["file", "home", "env-only", "telemetry"]
 
 
 @dataclass(frozen=True)
 class Setting:
-    allowed: tuple[str, ...]
-    env: str
-    default: str
+    key: str
+    kind: Kind
+    allowed: tuple[str, ...] = ()
+    default: str | None = None
 
 
 SETTINGS: dict[str, Setting] = {
-    "transport": Setting(("auto", "noise", "browser"), "MUSECTL_TRANSPORT", "auto"),
-    "history": Setting(("off", "redacted", "store"), "MUSECTL_HISTORY", "store"),
+    s.key: s
+    for s in (
+        Setting("MUSECTL_TRANSPORT", "file", ("auto", "noise", "browser"), "auto"),
+        Setting("MUSECTL_HISTORY", "file", ("off", "redacted", "store"), "store"),
+        Setting("MUSECTL_HOME", "home"),
+        Setting("MUSECTL_TELEMETRY", "telemetry", default="on"),
+        Setting("MUSECTL_MCP_SPEND", "env-only"),
+    )
 }
 
 
-def check_key(key: str) -> Setting:
-    """The setting named ``key``, or ``invalid_input`` listing the settings."""
-    setting = SETTINGS.get(key)
+def lookup(name: str) -> Setting | None:
+    return SETTINGS.get(name.upper())
+
+
+def suggest(name: str) -> str | None:
+    """The key ``name`` most likely means, or ``None``."""
+    upper = name.upper()
+    if f"MUSECTL_{upper}" in SETTINGS:
+        return f"MUSECTL_{upper}"
+    close = difflib.get_close_matches(upper, SETTINGS, n=1, cutoff=0.7)
+    return close[0] if close else None
+
+
+def invalid_reason(setting: Setting, value: str) -> str | None:
+    """Why ``value`` is not valid for ``setting``, or ``None``."""
+    if setting.allowed and value not in setting.allowed:
+        return f"must be one of {', '.join(setting.allowed)}"
+    if setting.kind == "home" and not value.strip():
+        return "must be a folder path"
+    return None
+
+
+def check_value(setting: Setting, value: str) -> None:
+    reason = invalid_reason(setting, value)
+    if reason is not None:
+        raise invalid_input(f"invalid value for {setting.key}: {reason}, not {value!r}")
+
+
+def check_key(name: str) -> Setting:
+    """The setting called ``name``, or a refusal with a hint."""
+    setting = lookup(name)
     if setting is None:
-        raise invalid_input(
-            f"unknown setting {key!r}; the settings are {', '.join(SETTINGS)}"
-        )
+        hint = suggest(name)
+        tail = f"; did you mean {hint}?" if hint else ""
+        raise invalid_input(f"unknown key {name.upper()}{tail}")
     return setting
 
 
-def check(key: str, value: object) -> None:
-    """Raise ``invalid_input`` unless ``key`` is a setting and ``value`` is allowed."""
-    setting = check_key(key)
-    if value not in setting.allowed:
+def check_settable(name: str, *, local: bool) -> Setting:
+    """The setting ``config set`` may write to the chosen file, or a refusal."""
+    setting = check_key(name)
+    if setting.kind == "telemetry":
+        raise invalid_input(f"{setting.key} is managed by `musectl telemetry on|off`")
+    if setting.kind == "env-only":
         raise invalid_input(
-            f"{key} must be one of {', '.join(setting.allowed)}, not {value!r}"
+            f"{setting.key} has no effect from a .env file: set it in the environment"
         )
+    if setting.kind == "home" and not local:
+        raise invalid_input(
+            f"{setting.key} locates <home>/.env, so that file cannot set it: "
+            "write it to ./.env with --local, or set it in the environment"
+        )
+    return setting

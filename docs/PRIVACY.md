@@ -16,6 +16,7 @@ chosen for each command.
 |---|---|---|---|
 | `session.json` | home folder | Unencrypted Playwright browser storage state limited to `muse.ai`: cookies whose domain is `muse.ai` or a subdomain of it, and the origin storage of origins on those hosts | `musectl auth login` |
 | `musectl-profile-*/` | home folder | Temporary Chromium browser profile used for interactive sign-in; deleted when the sign-in browser closes | `musectl auth login` |
+| `.env` | home folder; also the working directory with `--local` | Settings written by the user (`MUSECTL_TRANSPORT`, `MUSECTL_HISTORY`, `MUSECTL_HOME`); no credentials | `musectl config set`, `musectl config unset` |
 | `history.db` | home folder | SQLite database of generation runs, including prompt text by default | Generation commands, `musectl history list` (when not `off`), `musectl history clear --yes` |
 | `cache.db` | home folder | SQLite database of conversations and messages read with `musectl chat`; message text is kept when `MUSECTL_HISTORY` is `store` and dropped when it is `redacted`; nothing is written when it is `off` | `musectl chat list`, `show` and `sync`; emptied by `musectl auth logout` |
 | `telemetry.db` | home folder | SQLite database of weekly local usage and failure counters; never uploaded | CLI commands (except `--help`, `--version`, `musectl docs` and `musectl telemetry`) and MCP tool calls when enabled |

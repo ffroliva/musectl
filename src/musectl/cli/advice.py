@@ -36,10 +36,10 @@ EXAMPLES = {
     "telemetry show": "musectl telemetry show --weeks 4",
     "telemetry on": "musectl telemetry on",
     "telemetry off": "musectl telemetry off",
-    "config set": "musectl config set transport noise",
-    "config get": "musectl config get transport --json",
-    "config unset": "musectl config unset transport",
-    "config list": "musectl config list --json",
+    "config set": "musectl config set MUSECTL_TRANSPORT noise",
+    "config get": "musectl config get MUSECTL_TRANSPORT --show-origin",
+    "config unset": "musectl config unset MUSECTL_TRANSPORT",
+    "config list": "musectl config list --show-origin --all",
     "config path": "musectl config path",
 }
 

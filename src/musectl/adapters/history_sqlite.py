@@ -236,7 +236,7 @@ class SqliteHistory(History):
 
 
 def history_policy() -> str:
-    """``MUSECTL_HISTORY``, else the config file, else ``store``."""
-    from musectl.adapters.config_file import resolve
+    """``MUSECTL_HISTORY`` from the environment or a ``.env`` file, else ``store``."""
+    from musectl.adapters.config_store import resolve
 
-    return resolve("history") or SETTINGS["history"].default
+    return resolve("MUSECTL_HISTORY") or SETTINGS["MUSECTL_HISTORY"].default or "store"

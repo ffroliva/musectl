@@ -6,7 +6,7 @@ setup are in [Configuration](CONFIGURATION.md#install).
 ## Synopsis
 
 ```text
-musectl [--help] [--version] [--transport auto|noise|browser]
+musectl [--help] [--version] [--transport auto|noise|browser] [--env-file PATH]
 |-- auth
 |   |-- login   [--json]
 |   |-- status  [--json]
@@ -80,7 +80,14 @@ before anything is sent.
 the corrected command line: for `musectl vidoe t2v "x"` the suggestion is
 `musectl video t2v x`. With `--json` the suggestion is in `error.remediation`.
 
-**Transport.** `--transport` (before the command) or `MUSECTL_TRANSPORT` chooses how Muse is
+**Global options.** `--transport` and `--env-file` are accepted before the command and after it,
+for every command: `musectl --transport noise chat list` and `musectl chat list --transport noise`
+are the same. When an option is given in both places, the one after the command wins.
+`--env-file PATH` (or `MUSECTL_ENV_FILE`) names a `.env` file that takes the place of `./.env`; it
+must exist, otherwise the command exits 2 naming it. See
+[Configuration](CONFIGURATION.md#env-files).
+
+**Transport.** `--transport` or `MUSECTL_TRANSPORT` chooses how Muse is
 reached: `auto` (the default), `noise` or `browser`; the flag wins over the variable. With `auto`,
 `auth status` uses the Noise transport when it is available and the browser otherwise; when the
 Noise transport fails before anything is sent with a `network` or `protocol-changed` problem, it
@@ -413,29 +420,37 @@ musectl telemetry on
 
 ## `musectl config`
 
-Stores default settings in a config file so that they need not be passed on every run; see
-[Configuration](CONFIGURATION.md#config-file) for the keys, the file and the precedence (flag,
-then environment variable, then config file, then built-in default). All subcommands run offline
-and take no lock.
+Reads and changes the settings kept in the `.env` files that musectl loads; see
+[Configuration](CONFIGURATION.md#env-files) for the keys, the files and the precedence (flag, then
+environment variable, then `./.env`, then `<home>/.env`, then the built-in default). All
+subcommands run offline and take no lock. Keys are the environment variable names and are matched
+without regard to case. The origins are `env`, `./.env` (`env-file` when `--env-file` or `MUSECTL_ENV_FILE` names the file), `<home>/.env` and `default`.
 
 | Command | Does | Flags |
 |---|---|---|
-| `musectl config set KEY VALUE` | Validate and store a setting | `--json` |
-| `musectl config get KEY` | Print the value in force and its source (`environment`, `config file` or `default`) | `--json` |
-| `musectl config unset KEY` | Remove a stored setting | `--json` |
-| `musectl config list` | Print every setting with its value, source and allowed values | `--json` |
-| `musectl config path` | Print the config file in effect (`MUSECTL_CONFIG`, else `config.json` in the home folder) | `--json` |
+| `musectl config list` | Print the settings that are set, then unknown `MUSECTL_*` keys by file, then a count line | `--show-origin`, `--all` (also keys at their default), `--json` |
+| `musectl config get KEY` | Print the value in use alone on standard output; exit 1, printing nothing, when no value applies | `--show-origin`, `--json` (always exit 0, `effective` is `null` when none applies) |
+| `musectl config set KEY [VALUE]` | Validate and store a setting in `<home>/.env`; without `VALUE`, read it from a terminal prompt | `--local` (write `./.env`, or the `--env-file` file), `--stdin`, `--json` |
+| `musectl config unset KEY` | Remove a key from `<home>/.env` | `--local`, `--json` |
+| `musectl config path` | Print the file `config set` writes | `--local` (the `./.env` or `--env-file` file), `--json` |
+
+`config set` refuses an unknown key (with a "did you mean" hint), a value that is not allowed,
+a value containing CR, LF or NUL or a `${NAME}` reference, `MUSECTL_TELEMETRY` (use
+`musectl telemetry on` or `off`), `MUSECTL_MCP_SPEND` (environment only) and `MUSECTL_HOME`
+without `--local`. A value that starts with `-` is given after `--`. When a higher-precedence
+source still overrides the written value, it prints `warning: ...` on standard error.
 
 ```sh
-musectl config set transport noise
-musectl config get transport --json
-musectl config list
-musectl config unset transport
+musectl config set MUSECTL_TRANSPORT noise
+musectl config get MUSECTL_TRANSPORT --show-origin
+musectl config list --all
+musectl config set MUSECTL_HISTORY off --local
+musectl config unset MUSECTL_HISTORY --local
 musectl config path
 ```
 
-**Exit codes:** 0 on success; 2 for an unknown key, a value that is not allowed (nothing is written)
-or a config file that cannot be read.
+**Exit codes:** 0 on success; 1 for `get` when no value applies; 2 for a refusal or an unreadable
+`.env` file.
 
 ## Timeouts
 

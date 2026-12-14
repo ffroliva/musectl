@@ -241,10 +241,10 @@ def test_clear_truncates_wal(tmp_path):
 
 
 def test_history_policy_falls_back_to_the_config_file(monkeypatch):
-    from musectl.adapters.config_file import save
+    from musectl.adapters.dotenv_file import write
 
     monkeypatch.delenv("MUSECTL_HISTORY", raising=False)
-    save({"history": "redacted"})
+    write(Path(os.environ["MUSECTL_HOME"]) / ".env", "MUSECTL_HISTORY", "redacted")
     assert history_policy() == "redacted"
     monkeypatch.setenv("MUSECTL_HISTORY", "off")
     assert history_policy() == "off"
