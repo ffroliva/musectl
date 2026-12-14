@@ -185,3 +185,34 @@ def test_repr_hides_keys() -> None:
     text = repr(initiator) + repr(CipherState(key))
     assert not any(secret in text for secret in secrets)
     assert "CipherState" in text and "Initiator" in text
+
+
+def test_a_failed_handshake_step_ends_the_handshake() -> None:
+    initiator, responder = Initiator(), Responder()
+    responder.read_first(initiator.first_message(HELLO))
+    second = bytearray(responder.second_message(bytes(70)))
+    second[-1] ^= 1
+    with pytest.raises(DecryptError):
+        initiator.read_second(bytes(second))
+    with pytest.raises(HandshakeError):
+        initiator.third_message()
+    with pytest.raises(HandshakeError):
+        initiator.finish()
+
+
+def test_a_failed_decrypt_does_not_use_up_the_nonce() -> None:
+    key = bytes(range(32))
+    sender, receiver = CipherState(key), CipherState(key)
+    good = sender.encrypt(b"", b"payload")
+    with pytest.raises(DecryptError):
+        receiver.decrypt(b"", good[:-1] + bytes([good[-1] ^ 1]))
+    assert receiver.counter == 0
+    assert receiver.decrypt(b"", good) == b"payload"
+
+
+def test_the_last_usable_nonce_still_works() -> None:
+    state = CipherState(bytes(32))
+    state._counter = 2**64 - 2  # pyright: ignore[reportPrivateUsage]
+    state.encrypt(b"", b"x")
+    with pytest.raises(NonceExhausted):
+        state.encrypt(b"", b"x")

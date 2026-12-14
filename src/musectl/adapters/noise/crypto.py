@@ -77,22 +77,25 @@ class CipherState:
     def _nonce(self) -> bytes:
         if self._counter >= _MAX_NONCE:
             raise NonceExhausted("nonce space exhausted")
-        nonce = bytes(4) + self._counter.to_bytes(8, "big")
-        self._counter += 1
-        return nonce
+        return bytes(4) + self._counter.to_bytes(8, "big")
 
     def encrypt(self, ad: bytes, plaintext: bytes) -> bytes:
         if self._aead is None:
             return plaintext
-        return self._aead.encrypt(self._nonce(), plaintext, ad)
+        ciphertext = self._aead.encrypt(self._nonce(), plaintext, ad)
+        self._counter += 1
+        return ciphertext
 
     def decrypt(self, ad: bytes, ciphertext: bytes) -> bytes:
+        """A failed decryption leaves the counter unchanged (Noise rev. 34, 5.1)."""
         if self._aead is None:
             return ciphertext
         try:
-            return self._aead.decrypt(self._nonce(), ciphertext, ad)
+            plaintext = self._aead.decrypt(self._nonce(), ciphertext, ad)
         except InvalidTag as error:
             raise DecryptError("ciphertext failed authentication") from error
+        self._counter += 1
+        return plaintext
 
 
 class SymmetricState:
@@ -150,15 +153,21 @@ class Initiator:
         return f"Initiator(step={self._step})"
 
     def _advance(self, step: int) -> None:
+        """Mark the handshake dead until the step succeeds; ``_done`` revives it."""
         if self._step != step:
             raise HandshakeError("handshake call out of order")
-        self._step += 1
+        self._step = -1
+
+    def _done(self, step: int) -> None:
+        self._step = step + 1
 
     def first_message(self, payload: bytes) -> bytes:
         self._advance(0)
         e = public_bytes(self._e)
         self._state.mix_hash(e)
-        return e + self._state.encrypt_and_hash(payload)
+        message = e + self._state.encrypt_and_hash(payload)
+        self._done(0)
+        return message
 
     def read_second(self, message: bytes) -> bytes:
         """Process ``e, ee, s, es`` and return the responder's decrypted payload."""
@@ -170,15 +179,21 @@ class Initiator:
         self._state.mix_key(dh(self._e, self._re))
         rs = self._state.decrypt_and_hash(message[DHLEN : 2 * DHLEN + TAGLEN])
         self._state.mix_key(dh(self._e, rs))
-        return self._state.decrypt_and_hash(message[2 * DHLEN + TAGLEN :])
+        payload = self._state.decrypt_and_hash(message[2 * DHLEN + TAGLEN :])
+        self._done(1)
+        return payload
 
     def third_message(self, payload: bytes = b"") -> bytes:
         self._advance(2)
         encrypted_static = self._state.encrypt_and_hash(public_bytes(self._s))
         self._state.mix_key(dh(self._s, self._re))
-        return encrypted_static + self._state.encrypt_and_hash(payload)
+        message = encrypted_static + self._state.encrypt_and_hash(payload)
+        self._done(2)
+        return message
 
     def finish(self) -> tuple[CipherState, CipherState]:
         """Return ``(send, receive)`` transport cipher states."""
         self._advance(3)
-        return self._state.split()
+        ciphers = self._state.split()
+        self._done(3)
+        return ciphers
