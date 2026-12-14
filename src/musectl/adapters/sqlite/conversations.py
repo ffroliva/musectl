@@ -1,0 +1,255 @@
+"""Conversation and transcript cache operations."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+from musectl.adapters.history_sqlite import history_policy
+from musectl.adapters.sqlite.db import checkpoint_vacuum, connect
+from musectl.domain.conversation import (
+    MAIN_CHAT_KEY,
+    ConversationId,
+    ConversationSummary,
+    Cursor,
+    MediaLink,
+    Message,
+    MessageRole,
+    Transcript,
+)
+from musectl.domain.problem import invalid_input
+
+
+def account_key(stable_account_id: str) -> str:
+    return hashlib.sha256(stable_account_id.encode()).hexdigest()
+
+
+def _cid(value):
+    return value.value if value is not None else MAIN_CHAT_KEY
+
+
+def _date(value):
+    return value.isoformat() if value else None
+
+
+def _parse_date(value):
+    return datetime.fromisoformat(value) if value else None
+
+
+class CacheStore:
+    def __init__(self, path: Path, policy: str | None = None):
+        self.path, self.policy = (
+            path,
+            policy if policy is not None else history_policy(),
+        )
+
+    @classmethod
+    def in_home(cls, home: Path):
+        return cls(home / "cache.db")
+
+    def _check(self, read=False):
+        if self.policy not in ("store", "redacted", "off"):
+            raise invalid_input("MUSECTL_HISTORY must be store, redacted, or off")
+        if read and self.policy == "off":
+            raise invalid_input("the local cache is off (MUSECTL_HISTORY=off)")
+
+    def save_conversations(
+        self, account_key, items: Sequence[ConversationSummary]
+    ) -> None:
+        self._check()
+        if self.policy == "off":
+            return
+        with connect(self.path) as db:
+            for item in items:
+                db.execute(
+                    "INSERT INTO conversations(account_key,conversation_id,title,updated_at,removed_upstream_at) VALUES(?,?,?,?,NULL) ON CONFLICT(account_key,conversation_id) DO UPDATE SET title=excluded.title,updated_at=excluded.updated_at,removed_upstream_at=NULL",
+                    (
+                        account_key,
+                        _cid(item.id),
+                        item.title if self.policy == "store" else None,
+                        _date(item.updated_at),
+                    ),
+                )
+
+    def conversations(self, account_key, limit: int):
+        self._check(True)
+        with connect(self.path) as db:
+            return [
+                ConversationSummary(
+                    None if row[0] == "" else ConversationId.parse(row[0]),
+                    row[1],
+                    _parse_date(row[2]),
+                )
+                for row in db.execute(
+                    "SELECT conversation_id,title,updated_at FROM conversations WHERE account_key=? AND removed_upstream_at IS NULL ORDER BY updated_at DESC LIMIT ?",
+                    (account_key, max(0, limit)),
+                )
+            ]
+
+    def cursor(self, account_key, conversation):
+        self._check(True)
+        return self._cursor(account_key, conversation)
+
+    def _cursor(self, account_key, conversation):
+        if not self.path.exists():
+            return Cursor()
+        with connect(self.path) as db:
+            row = db.execute(
+                "SELECT last_stream_seq,last_chat_event_seq,last_message_id FROM chat_cursors WHERE account_key=? AND conversation_id=?",
+                (account_key, _cid(conversation)),
+            ).fetchone()
+            return Cursor(*(row or (0, 0, None)))
+
+    def apply_transcript(
+        self, account_key, transcript: Transcript, *, full: bool = False
+    ) -> Cursor:
+        self._check()
+        cid = _cid(transcript.conversation)
+        if self.policy == "off":
+            return self._cursor(account_key, transcript.conversation)
+        now = datetime.now(UTC).isoformat()
+        ids = {m.id for m in transcript.messages}
+        with connect(self.path) as db:
+            db.execute(
+                "INSERT INTO conversations(account_key,conversation_id) VALUES(?,?) ON CONFLICT DO NOTHING",
+                (account_key, cid),
+            )
+            for m in transcript.messages:
+                media = [
+                    {"kind": x.kind, "source": x.source.split("?", 1)[0]}
+                    for x in m.media
+                ]
+                db.execute(
+                    "INSERT INTO messages(account_key,conversation_id,message_id,role,content,media_json,stream_seq,complete,created_at,removed_upstream_at) VALUES(?,?,?,?,?,?,?,?,?,NULL) ON CONFLICT(account_key,conversation_id,message_id) DO UPDATE SET role=excluded.role,content=excluded.content,media_json=excluded.media_json,stream_seq=excluded.stream_seq,complete=excluded.complete,created_at=excluded.created_at,removed_upstream_at=NULL",
+                    (
+                        account_key,
+                        cid,
+                        m.id,
+                        m.role.value,
+                        m.text if self.policy == "store" else None,
+                        json.dumps(media),
+                        m.stream_seq,
+                        int(m.complete),
+                        _date(m.created_at),
+                    ),
+                )
+            if full:
+                rows = db.execute(
+                    "SELECT message_id FROM messages WHERE account_key=? AND conversation_id=?",
+                    (account_key, cid),
+                ).fetchall()
+                for (mid,) in rows:
+                    if mid not in ids:
+                        db.execute(
+                            "UPDATE messages SET removed_upstream_at=? WHERE account_key=? AND conversation_id=? AND message_id=?",
+                            (now, account_key, cid, mid),
+                        )
+            boundary = 0
+            last = None
+            blocked = False
+            for m in sorted(
+                transcript.messages,
+                key=lambda m: m.stream_seq if m.stream_seq is not None else -1,
+            ):
+                if not m.complete:
+                    blocked = True
+                elif (
+                    not blocked
+                    and m.stream_seq is not None
+                    and m.stream_seq >= boundary
+                ):
+                    boundary, last = m.stream_seq, m.id
+            db.execute(
+                "INSERT INTO chat_cursors(account_key,conversation_id,last_stream_seq,last_message_id,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(account_key,conversation_id) DO UPDATE SET last_stream_seq=MAX(last_stream_seq,excluded.last_stream_seq),last_message_id=CASE WHEN excluded.last_stream_seq>=last_stream_seq THEN excluded.last_message_id ELSE last_message_id END,updated_at=excluded.updated_at",
+                (account_key, cid, boundary, last, now),
+            )
+            row = db.execute(
+                "SELECT last_stream_seq,last_chat_event_seq,last_message_id FROM chat_cursors WHERE account_key=? AND conversation_id=?",
+                (account_key, cid),
+            ).fetchone()
+            return Cursor(*(row or (0, 0, None)))
+
+    def transcript(self, account_key, conversation, limit: int):
+        self._check(True)
+        with connect(self.path) as db:
+            rows = db.execute(
+                "SELECT message_id,role,content,media_json,created_at,complete,stream_seq FROM messages WHERE account_key=? AND conversation_id=? AND removed_upstream_at IS NULL ORDER BY stream_seq,created_at LIMIT ?",
+                (account_key, _cid(conversation), max(0, limit)),
+            ).fetchall()
+            messages = tuple(
+                Message(
+                    i,
+                    MessageRole(role),
+                    content or "",
+                    tuple(MediaLink(x["kind"], x["source"]) for x in json.loads(media)),
+                    _parse_date(created),
+                    bool(complete),
+                    seq,
+                )
+                for i, role, content, media, created, complete, seq in rows
+            )
+            return Transcript(conversation, messages)
+
+    def link_run(
+        self, run_id, account_key, conversation, baseline_message_id, message_id, engine
+    ):
+        self._check()
+        if self.policy == "off":
+            return
+        with connect(self.path) as db:
+            db.execute(
+                "INSERT OR REPLACE INTO run_links VALUES(?,?,?,?,?,?)",
+                (
+                    run_id,
+                    account_key,
+                    _cid(conversation),
+                    baseline_message_id,
+                    message_id,
+                    engine,
+                ),
+            )
+
+    def run_link(self, run_id):
+        self._check(True)
+        with connect(self.path) as db:
+            row = db.execute(
+                "SELECT run_id,account_key,conversation_id,baseline_message_id,message_id,engine FROM run_links WHERE run_id=?",
+                (run_id,),
+            ).fetchone()
+            return RunLink(*row) if row else None
+
+    def purge(self, account_key: str | None = None):
+        if self.policy == "off":
+            return
+        with connect(self.path) as db:
+            statements = (
+                "DELETE FROM conversations",
+                "DELETE FROM messages",
+                "DELETE FROM chat_cursors",
+                "DELETE FROM run_links",
+            )
+            scoped = (
+                "DELETE FROM conversations WHERE account_key=?",
+                "DELETE FROM messages WHERE account_key=?",
+                "DELETE FROM chat_cursors WHERE account_key=?",
+                "DELETE FROM run_links WHERE account_key=?",
+            )
+            for statement in statements if account_key is None else scoped:
+                db.execute(statement) if account_key is None else db.execute(
+                    statement, (account_key,)
+                )
+        checkpoint_vacuum(self.path)
+
+
+@dataclass(frozen=True)
+class RunLink:
+    run_id: str
+    account_key: str
+    conversation_id: str
+    baseline_message_id: str | None
+    message_id: str | None
+    engine: str
