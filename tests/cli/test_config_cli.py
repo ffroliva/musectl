@@ -299,3 +299,12 @@ def test_a_missing_named_file_exits_two_naming_it(
 ) -> None:
     code, _, err = call([*argv, "--env-file", str(where / "nope.env")], capsys)
     assert code == 2 and "nope.env" in err
+
+
+def test_unset_reports_whether_anything_was_removed(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    argv = ["config", "unset", "MUSECTL_HISTORY", "--local", "--json"]
+    call(["config", "set", "MUSECTL_HISTORY", "off", "--local"], capsys)
+    assert json.loads(call(argv, capsys)[1])["removed"] is True
+    assert json.loads(call(argv, capsys)[1])["removed"] is False

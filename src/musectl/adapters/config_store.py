@@ -14,7 +14,6 @@ from typing import Literal
 from musectl.adapters.dotenv_file import (
     is_explicit,
     local_path,
-    quote,
     read,
     read_local,
     write,
@@ -185,20 +184,19 @@ def set_value(name: str, raw: str, *, local: bool) -> list[str]:
     setting = check_settable(name, local=local)
     check_value(setting, raw)
     try:
-        quote(raw)
         write(_target(local), setting.key, raw)
     except ValueError as exc:
         raise invalid_input(f"invalid value for {setting.key}: {exc}") from None
     return _shadows(setting, _target(local), removed=False)
 
 
-def unset_value(name: str, *, local: bool) -> list[str]:
-    """Remove ``name`` from the chosen file; return the sources that still set it."""
+def unset_value(name: str, *, local: bool) -> tuple[bool, list[str]]:
+    """Remove ``name`` from the chosen file: whether it was there, and the sources that still set it."""
     setting = check_key(name)
     if setting.kind in ("telemetry", "env-only"):
         check_settable(name, local=local)
-    write(_target(local), setting.key, None)
-    return _shadows(setting, _target(local), removed=True)
+    removed = write(_target(local), setting.key, None)
+    return removed, _shadows(setting, _target(local), removed=True)
 
 
 def unset_unknown(name: str, *, local: bool) -> tuple[str, Path]:

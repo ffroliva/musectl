@@ -108,8 +108,8 @@ def test_set_and_unset_write_the_chosen_file_and_warn_about_shadows(
     assert "takes precedence" in warnings[0]
     monkeypatch.setenv("MUSECTL_HISTORY", "off")
     assert "environment" in store.set_value("MUSECTL_HISTORY", "store", local=True)[0]
-    assert "environment" in store.unset_value("MUSECTL_HISTORY", local=True)[0]
-    assert store.unset_value("MUSECTL_HISTORY", local=False) != []
+    assert "environment" in store.unset_value("MUSECTL_HISTORY", local=True)[1][0]
+    assert store.unset_value("MUSECTL_HISTORY", local=False)[1] != []
 
 
 def test_set_refuses_what_the_domain_refuses_and_unwritable_values() -> None:
