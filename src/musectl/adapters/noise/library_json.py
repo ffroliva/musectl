@@ -89,9 +89,7 @@ def parse_library(payload: object, view: LibraryView) -> LibraryPage:
                 id=path,
                 view=view,
                 title=_field(entry, "name", str, _LIBRARY),
-                created_at=millis_to_datetime(
-                    _field(entry, "modified_ms", int, _LIBRARY)
-                ),
+                created_at=_time(entry, "modified_ms", _LIBRARY),
                 size=_field(entry, "size", int, _LIBRARY),
                 mime_type=_field(media, "mime_type", str, _LIBRARY) if media else None,
                 ref=WorkspaceFile(_path(path, _LIBRARY)),
@@ -140,7 +138,7 @@ def parse_stat(payload: object) -> WorkspaceEntry:
         path=_path(_field(result, "path", str, _STAT), _STAT),
         kind=EntryKind.from_wire(_field(result, "kind", str, _STAT)),
         size=_field(result, "size", int, _STAT),
-        modified_at=millis_to_datetime(_field(result, "modified_ms", int, _STAT)),
+        modified_at=_time(result, "modified_ms", _STAT),
         read_only=_field(result, "read_only", bool, _STAT),
     )
 
@@ -205,6 +203,13 @@ def _result(payload: object, route: str) -> dict[str, Any]:
         if isinstance(code, str) and _NOT_FOUND_CODE.search(code):
             raise not_found(f"{route} target was not found")
     raise _shape(route)
+
+
+def _time(body: dict[str, Any], key: str, route: str) -> datetime | None:
+    try:
+        return millis_to_datetime(_field(body, key, int, route))
+    except ValueError:
+        raise _shape(route) from None
 
 
 def _field(body: dict[str, Any], key: str, kind: type, route: str) -> Any:

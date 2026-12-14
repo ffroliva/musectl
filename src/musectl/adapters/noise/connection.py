@@ -285,24 +285,28 @@ class HatchConnection:
                     stream.finished = True
 
     async def close(self) -> None:
-        if not self._closed:
-            try:
-                await self._ws.close()
-            except KeyboardInterrupt:
-                raise self._problem(
-                    FailureKind.INTERRUPTED, Stage.AWAITING_RESULT, Effect.READ
-                ) from None
-            except Exception:  # noqa: BLE001 - close failures use the stable transport mapping
-                raise self._problem(
-                    FailureKind.CLOSED, Stage.AWAITING_RESULT, Effect.READ
-                ) from None
-            self._closed = True
-        if not self._receiver.done():
-            self._receiver.cancel()
-        await asyncio.gather(self._receiver, return_exceptions=True)
+        try:
+            if not self._closed:
+                try:
+                    await self._ws.close()
+                except KeyboardInterrupt:
+                    raise self._problem(
+                        FailureKind.INTERRUPTED, Stage.AWAITING_RESULT, Effect.READ
+                    ) from None
+                except Exception:  # noqa: BLE001 - close failures use the stable transport mapping
+                    raise self._problem(
+                        FailureKind.CLOSED, Stage.AWAITING_RESULT, Effect.READ
+                    ) from None
+                self._closed = True
+        finally:
+            if not self._receiver.done():
+                self._receiver.cancel()
+            await asyncio.gather(self._receiver, return_exceptions=True)
 
     async def __aenter__(self) -> Self:
         return self
 
     async def __aexit__(self, *_: object) -> None:
-        await self.close()
+        # A close failure must neither replace the block's outcome nor fail a successful block.
+        with contextlib.suppress(MuseProblem):
+            await self.close()

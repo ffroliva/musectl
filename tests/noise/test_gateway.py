@@ -189,3 +189,37 @@ def test_gateway_connects_to_the_fixed_hatch_endpoint() -> None:
     with pytest.raises(RuntimeError):
         asyncio.run(gateway.check_session())
     assert seen == [Endpoint()]
+
+
+def test_gateway_bootstraps_once_for_a_read_and_its_account_key(fake_hatch) -> None:
+    fake_hatch.routes[("GET", "/api/session/list")] = lambda _: (
+        200,
+        b'{"ok":true,"result":{"sessions":[]}}',
+    )
+    boots = []
+
+    async def bootstrap_factory(_):
+        boots.append(1)
+        return HatchBootstrap(
+            Secret("vm"),
+            Secret(fake_hatch.url),
+            Secret("admission"),
+            None,
+            "en-US",
+            f"account-{len(boots)}",
+        )
+
+    async def open_connection(params, *, flow, locale, endpoint):
+        from musectl.adapters.noise.connection import HatchConnection
+
+        return await HatchConnection.open(
+            params, flow=flow, locale=locale, endpoint=fake_hatch.endpoint
+        )
+
+    async def read_then_key() -> str:
+        gateway = NoiseGateway("cookies", bootstrap_factory, open_connection)
+        await gateway.list_conversations(5)
+        return await gateway.account_key()
+
+    assert asyncio.run(read_then_key()) == "account-1"
+    assert boots == [1]

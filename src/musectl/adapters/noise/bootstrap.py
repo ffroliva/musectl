@@ -63,8 +63,6 @@ class HatchBootstrap:
         params: dict[str, Secret | str] = {
             "vm_id": self.vm_name,
             "auth_token": self.admission,
-            "app_id": "hatch-web",
-            "request_id": str(uuid.uuid4()),
         }
         if self.notary is not None:
             params["notary_token"] = self.notary

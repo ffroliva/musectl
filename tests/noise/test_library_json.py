@@ -362,6 +362,12 @@ def test_parse_stat_malformed(payload: object) -> None:
     _assert_shape(exc, "/fs/stat")
 
 
+def test_parse_stat_out_of_range_time_is_protocol_changed() -> None:
+    with pytest.raises(MuseProblem) as exc:
+        parse_stat(_stat(modified_ms=10**20))
+    _assert_shape(exc, "/fs/stat")
+
+
 # --- parse_spaces ----------------------------------------------------------
 
 

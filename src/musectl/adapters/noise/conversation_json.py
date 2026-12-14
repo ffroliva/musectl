@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
 from musectl.domain.conversation import (
@@ -16,6 +16,7 @@ from musectl.domain.conversation import (
     MessageRole,
     Transcript,
 )
+from musectl.domain.library import millis_to_datetime
 from musectl.domain.problem import MuseProblem, not_found, protocol_changed
 
 _SESSIONS = "session list"
@@ -83,10 +84,10 @@ def _result(payload: object, route: str) -> Mapping[str, Any]:
 
 
 def _time(source: Mapping[str, Any], key: str, route: str) -> datetime | None:
-    ms = _opt(source, key, int, route)
-    if ms is None or ms < 0:
-        return None
-    return datetime.fromtimestamp(ms / 1000, UTC)
+    try:
+        return millis_to_datetime(_opt(source, key, int, route))
+    except ValueError:
+        raise _shape(route) from None
 
 
 def _row(raw: object) -> SessionRow:
