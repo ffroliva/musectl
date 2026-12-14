@@ -56,7 +56,7 @@ def _parse(line: str) -> tuple[str, str] | None:
 
 def _read_text(path: Path) -> str | None:
     try:
-        with open(path, encoding="utf-8", newline="") as handle:
+        with open(path, encoding="utf-8-sig", newline="") as handle:
             return handle.read()
     except FileNotFoundError:
         return None

@@ -150,3 +150,12 @@ def test_a_named_file_that_is_missing_is_refused_naming_it(
         assert d.read_local() == {"A": "1"}
     finally:
         d.use(None)
+
+
+def test_a_byte_order_mark_does_not_hide_the_first_key(tmp_path: Path) -> None:
+    path = tmp_path / ".env"
+    path.write_bytes(b"\xef\xbb\xbfA=1\nB=2\n")
+    assert read(path) == {"A": "1", "B": "2"}
+    assert write(path, "A", "3") is True
+    assert read(path) == {"A": "3", "B": "2"}
+    assert path.read_text(encoding="utf-8").count("A=") == 1
