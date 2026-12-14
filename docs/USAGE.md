@@ -29,8 +29,14 @@ musectl [--help] [--version]
 |   |-- list    [--limit N] [--failed] [--json]
 |   `-- clear   --yes [--json]
 |-- docs        [TOPIC | --search TERM] [--json]
-`-- mcp
-    `-- run     [--no-spend] [--root DIR] [--max-generations N] [--json]
+|-- mcp
+|   |-- run     [--no-spend] [--root DIR] [--max-generations N] [--json]
+|   `-- setup   --target claude-desktop|codex [--json]
+`-- telemetry
+    |-- status  [--json]
+    |-- show    [--weeks N] [--json]
+    |-- on      [--json]
+    `-- off     [--delete] [--json]
 ```
 
 Every command accepts `--help`; that of a subcommand shows an example. `musectl --version` prints the
@@ -338,6 +344,29 @@ musectl mcp setup --target codex --json
 
 **Exit codes:** 0 when the entry is added or already present; 2 for a configuration file that
 cannot be read, parsed or written.
+
+## `musectl telemetry`
+
+Manages local-only weekly usage counters stored in `telemetry.db` in the home folder. Counters are
+never uploaded; see [Privacy](PRIVACY.md#local-usage-telemetry). All four subcommands run offline,
+take no lock and are not counted themselves.
+
+| Command | Does | Flags |
+|---|---|---|
+| `musectl telemetry status` | Show whether local telemetry is enabled, why, the database path and weeks stored | `--json` |
+| `musectl telemetry show` | Print counters grouped by ISO week and metric (default: latest 4 weeks) | `--weeks N`, `--json` |
+| `musectl telemetry on` | Remove the `telemetry.off` sentinel file (does not override `MUSECTL_TELEMETRY` or `DO_NOT_TRACK`) | `--json` |
+| `musectl telemetry off` | Create `telemetry.off` to disable local counting; `--delete` also removes `telemetry.db` and its `-wal`/`-shm` files | `--delete`, `--json` |
+
+```sh
+musectl telemetry status
+musectl telemetry status --json
+musectl telemetry show --weeks 4
+musectl telemetry off --delete
+musectl telemetry on
+```
+
+**Exit codes:** 0 on success; 2 for `--weeks` below 1 or an unreadable database or opt-out file.
 
 ## Timeouts
 
