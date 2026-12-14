@@ -21,7 +21,7 @@ from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
 sys.path.insert(0, str(Path(__file__).parent))
-from probe_noise_rpc import (
+from inspect_traffic import (
     HOOK,
     SETTLE_MS,
     Decoder,

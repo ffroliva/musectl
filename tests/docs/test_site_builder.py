@@ -994,7 +994,7 @@ def test_speech_builder_enforces_cli_domain_speech_rules(
         context.close()
 
 
-def test_no_leftover_website_probe_scripts() -> None:
+def test_no_leftover_website_check_scripts() -> None:
     assert not (WEBSITE / "check_controls.py").exists()
 
 

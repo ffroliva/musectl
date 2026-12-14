@@ -1,6 +1,6 @@
 """Read-only probe: can the Hatch bootstrap run over plain Python HTTPS?
 
-    uv run python tests/spike/probe_hatch_bootstrap.py --out bootstrap.json
+    uv run python tools/inspect/inspect_bootstrap.py --out bootstrap.json
 
 Uses the saved session's muse.ai cookies with ``urllib`` only (no browser TLS
 stack): loads ``/``, checks the session, wakes the VM and asks for an admission
@@ -23,7 +23,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
-from probe_noise_rpc import BOOTSTRAP_KEYS, bootstrap_keys, shape
+from inspect_traffic import BOOTSTRAP_KEYS, bootstrap_keys, shape
 
 from musectl.adapters.session_store import SessionStore, default_home
 

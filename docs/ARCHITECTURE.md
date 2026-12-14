@@ -117,4 +117,4 @@ the lock.
 | `tests/cli/` | command line, output and exit codes | nothing |
 | `tests/adapters/` | lock, output, session store; the gateway against local HTML pages | Chromium for the gateway |
 | `tests/docs/` | documentation against the code | git |
-| `tests/spike/` | manual probes of the live site; excluded from the test run | a signed-in session |
+| `tools/inspect/` | manual probes of the live site; excluded from the test run | a signed-in session |

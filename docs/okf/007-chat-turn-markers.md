@@ -2,8 +2,8 @@
 
 **Status:** Verified for text-to-speech
 **Date:** 2026-12-13
-**Method:** `tests/spike/observe_turn.mjs` (logged-in desktop browser, one single-voice turn)
-and `tests/spike/observe_playwright.py` (headless Playwright, one two-voice turn).
+**Method:** `tools/inspect/observe_turn.mjs` (logged-in desktop browser, one single-voice turn)
+and `tools/inspect/observe_playwright.py` (headless Playwright, one two-voice turn).
 
 ## History loads after the composer
 
