@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 from musectl.domain.problem import unexpected
@@ -22,13 +23,24 @@ CREATE TABLE run_links(run_id TEXT PRIMARY KEY, account_key TEXT NOT NULL, conve
 def connect(path: Path) -> Iterator[sqlite3.Connection]:
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if not path.exists():
-        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        os.close(fd)
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            os.close(fd)
+        except FileExistsError:
+            pass
     if os.name == "posix":
         os.chmod(path, 0o600)
     db = sqlite3.connect(path, isolation_level=None, timeout=5)
     try:
-        db.execute("PRAGMA journal_mode=WAL")
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                db.execute("PRAGMA journal_mode=WAL")
+                break
+            except sqlite3.OperationalError as error:
+                if "locked" not in str(error).lower() or time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.01)
         db.execute("PRAGMA temp_store=MEMORY")
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("BEGIN IMMEDIATE")
@@ -61,7 +73,8 @@ def connect(path: Path) -> Iterator[sqlite3.Connection]:
 
 def checkpoint_vacuum(path: Path) -> None:
     """Truncate deleted cache pages, then reclaim the database file."""
-    with sqlite3.connect(path, isolation_level=None, timeout=5) as db:
+    with closing(sqlite3.connect(path, isolation_level=None, timeout=5)) as db:
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         db.execute("VACUUM")
+        db.execute("PRAGMA wal_checkpoint(TRUNCATE)")

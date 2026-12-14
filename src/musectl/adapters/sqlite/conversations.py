@@ -102,7 +102,11 @@ class CacheStore:
                 "SELECT last_stream_seq,last_chat_event_seq,last_message_id FROM chat_cursors WHERE account_key=? AND conversation_id=?",
                 (account_key, _cid(conversation)),
             ).fetchone()
-            return Cursor(*(row or (0, 0, None)))
+            return (
+                Cursor(0, 0, None)
+                if row is None
+                else Cursor(int(row[0]), int(row[1]), row[2])
+            )
 
     def apply_transcript(
         self, account_key, transcript: Transcript, *, full: bool = False
@@ -171,7 +175,11 @@ class CacheStore:
                 "SELECT last_stream_seq,last_chat_event_seq,last_message_id FROM chat_cursors WHERE account_key=? AND conversation_id=?",
                 (account_key, cid),
             ).fetchone()
-            return Cursor(*(row or (0, 0, None)))
+            return (
+                Cursor(0, 0, None)
+                if row is None
+                else Cursor(int(row[0]), int(row[1]), row[2])
+            )
 
     def transcript(self, account_key, conversation, limit: int):
         self._check(True)
