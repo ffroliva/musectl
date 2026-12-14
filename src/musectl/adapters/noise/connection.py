@@ -27,6 +27,7 @@ from musectl.adapters.noise.wire import (
     Header,
     Reassembler,
     Reset,
+    ServiceFrame,
     WireError,
     decode_response_envelope,
     encode_request_envelope,
@@ -34,12 +35,25 @@ from musectl.adapters.noise.wire import (
 )
 from musectl.domain.problem import MuseProblem
 
+_PATH = "/v1/noise"
+
 
 @dataclass(frozen=True)
 class Endpoint:
     scheme: str = "wss"
     host: str = "hatch.metaaivm.com"
-    path: str = "/v1/noise"
+    path: str = _PATH
+
+
+def _receive_failure(error: Exception) -> FailureKind:
+    """MALFORMED for a bad frame or an over-size close (1009), CLOSED otherwise."""
+    rcvd = getattr(error, "rcvd", None)
+    too_big = (
+        getattr(rcvd, "code", None) == 1009
+        or getattr(getattr(error, "sent", None), "code", None) == 1009
+    )
+    bad = isinstance(error, (DecryptError, WireError, ValueError, TypeError))
+    return FailureKind.MALFORMED if bad or too_big else FailureKind.CLOSED
 
 
 @dataclass
@@ -143,7 +157,7 @@ class HatchConnection:
             return connection
         except KeyboardInterrupt:
             raise flow.problem(
-                FailureKind.INTERRUPTED, Stage.BEFORE_DISPATCH, Effect.READ, "/v1/noise"
+                FailureKind.INTERRUPTED, Stage.BEFORE_DISPATCH, Effect.READ, _PATH
             ) from None
         except Exception as error:  # noqa: BLE001 - transport and handshake failures are mapped without their messages
             if getattr(getattr(error, "response", None), "status_code", None) in (
@@ -165,7 +179,7 @@ class HatchConnection:
             else:
                 kind = FailureKind.UNREACHABLE
             raise flow.problem(
-                kind, Stage.BEFORE_DISPATCH, Effect.READ, "/v1/noise"
+                kind, Stage.BEFORE_DISPATCH, Effect.READ, _PATH
             ) from None
         finally:
             if ws is not None and not established:
@@ -233,56 +247,52 @@ class HatchConnection:
             reassembler = Reassembler()
             async for encrypted in self._ws:
                 message = reassembler.feed(self._receive.decrypt(b"", encrypted))
-                if message is None:
-                    continue
-                frame = decode_response_envelope(message)
-                stream = self._streams.get(frame.stream_id)
-                if stream is None or stream.finished:
-                    self._unknown_frames += 1
-                    continue
-                event = frame.event
-                if isinstance(event, Reset):
-                    stream.finished = True
-                    if stream.queue.full():
-                        raise WireError("stream event queue is full")
-                    stream.queue.put_nowait(
-                        self._problem(
-                            FailureKind.RESET, Stage.AWAITING_RESULT, stream.effect
-                        )
-                    )
-                    continue
-                if not isinstance(event, (AppResponse, BodyChunk)):
-                    raise WireError("unexpected request frame from service")
-                if stream.queue.full():
-                    raise WireError("stream event queue is full")
-                stream.queue.put_nowait(event)
-                if (isinstance(event, AppResponse) and event.end_body) or (
-                    isinstance(event, BodyChunk) and event.end
-                ):
-                    stream.finished = True
+                if message is not None:
+                    self._route_frame(decode_response_envelope(message))
         except KeyboardInterrupt:
             kind = FailureKind.INTERRUPTED
         except Exception as error:  # noqa: BLE001 - any receive failure ends all active streams
-            rcvd = getattr(error, "rcvd", None)
-            kind = (
-                FailureKind.MALFORMED
-                if isinstance(error, (DecryptError, WireError, ValueError, TypeError))
-                or getattr(rcvd, "code", None) == 1009
-                or getattr(getattr(error, "sent", None), "code", None) == 1009
-                else FailureKind.CLOSED
-            )
+            kind = _receive_failure(error)
         finally:
             self._closed = True
             with contextlib.suppress(Exception):
                 await self._ws.close()
-            for stream in self._streams.values():
-                if not stream.finished:
-                    if stream.queue.full():
-                        stream.queue.get_nowait()
-                    stream.queue.put_nowait(
-                        self._flow.problem(kind, stage, stream.effect)
-                    )
-                    stream.finished = True
+            self._fail_open_streams(kind, stage)
+
+    def _route_frame(self, frame: ServiceFrame) -> None:
+        stream = self._streams.get(frame.stream_id)
+        if stream is None or stream.finished:
+            self._unknown_frames += 1
+            return
+        event = frame.event
+        if isinstance(event, Reset):
+            stream.finished = True
+            self._enqueue(
+                stream,
+                self._problem(FailureKind.RESET, Stage.AWAITING_RESULT, stream.effect),
+            )
+            return
+        if not isinstance(event, (AppResponse, BodyChunk)):
+            raise WireError("unexpected request frame from service")
+        self._enqueue(stream, event)
+        if (isinstance(event, AppResponse) and event.end_body) or (
+            isinstance(event, BodyChunk) and event.end
+        ):
+            stream.finished = True
+
+    @staticmethod
+    def _enqueue(stream: _Stream, item: AppResponse | BodyChunk | MuseProblem) -> None:
+        if stream.queue.full():
+            raise WireError("stream event queue is full")
+        stream.queue.put_nowait(item)
+
+    def _fail_open_streams(self, kind: FailureKind, stage: Stage) -> None:
+        for stream in self._streams.values():
+            if not stream.finished:
+                if stream.queue.full():
+                    stream.queue.get_nowait()
+                stream.queue.put_nowait(self._flow.problem(kind, stage, stream.effect))
+                stream.finished = True
 
     async def close(self) -> None:
         try:

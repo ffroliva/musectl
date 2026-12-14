@@ -9,7 +9,7 @@ from urllib.parse import urlencode
 
 from musectl.adapters.noise.connection import HatchConnection
 from musectl.adapters.noise.mapping import Effect, FailureKind, Flow, Stage
-from musectl.adapters.noise.wire import AppRequest, AppResponse, Header
+from musectl.adapters.noise.wire import AppRequest, AppResponse, BodyChunk, Header
 
 
 @dataclass(frozen=True)
@@ -76,22 +76,12 @@ async def call(
         raise conn._flow.problem(
             FailureKind.INVALID, Stage.BEFORE_DISPATCH, route.effect, route.path
         )
-    supplied_params = params is not None
-    params = params or {}
     path = route.path + suffix
     body = b""
-    if route.verb == "GET":
-        if params:
-            path += "?" + urlencode(params, doseq=True)
-    elif supplied_params:
-        try:
-            body = json.dumps(params, separators=(",", ":"), ensure_ascii=False).encode(
-                "utf-8"
-            )
-        except (TypeError, ValueError) as error:
-            raise conn._flow.problem(
-                FailureKind.INVALID, Stage.BEFORE_DISPATCH, route.effect, route.path
-            ) from error
+    if route.verb != "GET":
+        body = _json_body(conn, route, params)
+    elif params:
+        path += "?" + urlencode(params, doseq=True)
     handle = await conn.send(AppRequest(route.verb, path, headers, body), route.effect)
     status: int | None = None
     response_headers: tuple[Header, ...] = ()
@@ -123,24 +113,12 @@ async def follow(
     *,
     idle_timeout_s: float | None = None,
 ) -> AsyncIterator[dict[str, object]]:
-    try:
-        body = (
-            json.dumps(params, separators=(",", ":"), ensure_ascii=False).encode()
-            if params is not None
-            else b""
-        )
-    except (TypeError, ValueError) as error:
-        raise conn._flow.problem(
-            FailureKind.INVALID, Stage.BEFORE_DISPATCH, route.effect, route.path
-        ) from error
+    body = _json_body(conn, route, params)
     handle = await conn.send(AppRequest(route.verb, route.path, (), body), route.effect)
     buffer = bytearray()
     while True:
         event = await handle.next_event(idle_timeout_s)
-        if isinstance(event, AppResponse) and not 200 <= event.status < 300:
-            raise conn._flow.status_problem(event.status, route.effect, route.path)
-        data = event.body if isinstance(event, AppResponse) else event.data
-        ended = event.end_body if isinstance(event, AppResponse) else event.end
+        data, ended = _stream_part(event, conn, route)
         if len(buffer) + len(data) > 16 * 1024 * 1024:
             raise conn._flow.problem(
                 FailureKind.MALFORMED, Stage.AWAITING_RESULT, route.effect, route.path
@@ -155,6 +133,31 @@ async def follow(
             if buffer:
                 yield _json_line(bytes(buffer), conn, route)
             return
+
+
+def _json_body(
+    conn: HatchConnection, route: Route, params: Mapping[str, object] | None
+) -> bytes:
+    """The JSON request body; empty when no parameters were supplied."""
+    if params is None:
+        return b""
+    try:
+        return json.dumps(params, separators=(",", ":"), ensure_ascii=False).encode()
+    except (TypeError, ValueError) as error:
+        raise conn._flow.problem(
+            FailureKind.INVALID, Stage.BEFORE_DISPATCH, route.effect, route.path
+        ) from error
+
+
+def _stream_part(
+    event: AppResponse | BodyChunk, conn: HatchConnection, route: Route
+) -> tuple[bytes, bool]:
+    """The bytes of a followed stream's event and whether it ends the stream."""
+    if isinstance(event, BodyChunk):
+        return event.data, event.end
+    if not 200 <= event.status < 300:
+        raise conn._flow.status_problem(event.status, route.effect, route.path)
+    return event.body, event.end_body
 
 
 def _json_line(line: bytes, conn: HatchConnection, route: Route) -> dict[str, object]:
