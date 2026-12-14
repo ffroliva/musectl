@@ -216,6 +216,13 @@ def test_cached_with_an_explicit_transport_is_refused(chat_deps, port, flag):
     assert port.calls == []
 
 
+def test_cached_with_a_stored_transport_is_allowed(chat_deps, monkeypatch, capsys):
+    run(["chat", "sync", "s-1"], chat_deps)
+    capsys.readouterr()
+    monkeypatch.setenv("MUSECTL_TRANSPORT", "noise")
+    assert run(["chat", "list", "--cached"], chat_deps) == 0
+
+
 def test_cached_with_the_cache_missing_is_refused(chat_deps):
     assert run(["chat", "list", "--cached"], replace(chat_deps, cache=None)) == 2
 
