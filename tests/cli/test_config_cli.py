@@ -95,3 +95,11 @@ def test_a_corrupt_file_is_exit_two_naming_it(
         code, _, err = call(argv, capsys)
         assert code == 2
         assert os.fspath(path).replace("\\", "\\\\") in err
+
+
+def test_unset_of_a_setting_that_was_never_stored_says_so(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code, out, _ = call(["config", "unset", "history", "--json"], capsys)
+    assert (code, json.loads(out)) == (0, {"key": "history", "removed": False})
+    assert not config_path().exists()

@@ -411,6 +411,32 @@ musectl telemetry on
 
 **Exit codes:** 0 on success; 2 for `--weeks` below 1 or an unreadable database or opt-out file.
 
+## `musectl config`
+
+Stores default settings in a config file so that they need not be passed on every run; see
+[Configuration](CONFIGURATION.md#config-file) for the keys, the file and the precedence (flag,
+then environment variable, then config file, then built-in default). All subcommands run offline
+and take no lock.
+
+| Command | Does | Flags |
+|---|---|---|
+| `musectl config set KEY VALUE` | Validate and store a setting | `--json` |
+| `musectl config get KEY` | Print the value in force and its source (`environment`, `config file` or `default`) | `--json` |
+| `musectl config unset KEY` | Remove a stored setting | `--json` |
+| `musectl config list` | Print every setting with its value, source and allowed values | `--json` |
+| `musectl config path` | Print the config file in effect (`MUSECTL_CONFIG`, else `config.json` in the home folder) | `--json` |
+
+```sh
+musectl config set transport noise
+musectl config get transport --json
+musectl config list
+musectl config unset transport
+musectl config path
+```
+
+**Exit codes:** 0 on success; 2 for an unknown key, a value that is not allowed (nothing is written)
+or a config file that cannot be read.
+
 ## Timeouts
 
 | Stage | Limit |

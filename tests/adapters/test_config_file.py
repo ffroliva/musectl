@@ -79,3 +79,15 @@ def test_save_writes_sorted_json() -> None:
         "history": "off",
         "transport": "browser",
     }
+
+
+def test_a_failed_save_leaves_no_temporary_file(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*_: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(os, "replace", fail)
+    with pytest.raises(OSError, match="disk full"):
+        save({"transport": "noise"})
+    assert not list(home.glob("*.tmp"))

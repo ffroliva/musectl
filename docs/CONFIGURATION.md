@@ -1,6 +1,8 @@
 # Configuration
 
-musectl has environment variable settings. There is no configuration file.
+musectl reads defaults from a config file and from environment variables. A command-line flag wins
+over an environment variable, an environment variable over the config file, and the config file over
+the built-in default.
 
 ## Install
 
@@ -21,11 +23,28 @@ Windows is the only platform measured. macOS and Linux are unverified.
 | Variable | Default | Meaning |
 |---|---|---|
 | `MUSECTL_HOME` | `~/.musectl` | Folder for the session, login profile and lock |
+| `MUSECTL_CONFIG` | `<home>/config.json` | Config file to use instead of the one in the home folder, for example one per script |
 | `MUSECTL_HISTORY` | `store` | Prompt retention: `store`, `redacted` (hash only) or `off`; an empty value counts as unset. Any other value makes generation commands refuse before anything is sent |
 | `MUSECTL_TRANSPORT` | `auto` | How Muse is reached: `auto`, `noise` or `browser`; the `--transport` flag wins. Any other value exits 2 |
 | `MUSECTL_MCP_SPEND` | unset | Read by `mcp run`: when set, only `true`, `1` or `yes` keeps the [MCP](MCP.md#start) generation tools |
 | `MUSECTL_TELEMETRY` | unset | Set to `0`, `false`, `off` or `no` to disable local usage counters in `telemetry.db` |
 | `DO_NOT_TRACK` | unset | Any non-empty value other than `0` disables local usage counters in `telemetry.db` |
+
+## Config file
+
+`musectl config` stores defaults for two settings in `config.json`, a JSON object written
+atomically and readable by its owner only. A missing file means no settings; a file that is not a
+JSON object, or that holds an unknown key or a value that is not allowed, makes the command exit 2
+and names the file. `musectl config path` prints the file in effect.
+
+| Key | Values | Default | Environment variable |
+|---|---|---|---|
+| `transport` | `auto`, `noise`, `browser` | `auto` | `MUSECTL_TRANSPORT` (flag `--transport`) |
+| `history` | `store`, `redacted`, `off` | `store` | `MUSECTL_HISTORY` |
+
+With `transport` set to `auto`, a command tries the Noise transport first and uses the browser only
+when the Noise transport fails before anything is sent (`network` or `protocol-changed`). See
+[Usage](USAGE.md#musectl-config) for the commands.
 
 ## Files
 
@@ -35,6 +54,7 @@ Windows is the only platform measured. macOS and Linux are unverified.
 | `musectl-profile-*/` | home folder, only while `auth login` runs | `auth login` |
 | `login.lock` | home folder | `auth login`, `auth logout` |
 | `generate.lock` | home folder | every generation |
+| `config.json` | home folder, or the file `MUSECTL_CONFIG` names | `config set`, `config unset` |
 | `history.db` | home folder | generations and `history clear` |
 | `cache.db` | home folder | `chat list`, `chat show`, `chat sync`; removed content by `auth logout` |
 | `telemetry.db` | home folder | local weekly usage counters (never uploaded) |
