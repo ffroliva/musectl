@@ -262,3 +262,44 @@ def test_mcp_tool_calls_record_surface_mcp_and_tool_name(
     }
     assert metrics["exit"] == {"0:ok": 1, "1:unexpected": 1}
     assert metrics["crash"] == {"RuntimeError:<external>": 1}
+
+
+def test_cli_flag_extraction_resolves_abbreviated_long_options(
+    deps: Deps, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home = Path(os.environ["MUSECTL_HOME"])
+    assert run(["credits", "--jso"], deps) == 0
+    capsys.readouterr()
+
+    metrics = _latest_counters(home)
+    assert metrics["flag"] == {"--json": 1}
+
+
+def test_mcp_and_cli_swallow_unexpected_telemetry_hook_failure(
+    tmp_path: Path,
+    deps: Deps,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from musectl.adapters import telemetry_sqlite
+    from musectl.mcp.result import answer
+
+    def explode(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("hook failure")
+
+    monkeypatch.setattr(telemetry_sqlite, "record_telemetry", explode)
+
+    assert run(["credits", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out)["plan"] == "Muse Free"
+
+    server = build_server(McpSettings(tmp_path / "out", no_spend=False), deps)
+
+    async def call() -> None:
+        async with Client(server) as client:
+            res = await client.call_tool("musectl_get_credits", {})
+            assert not res.is_error
+        # Direct answer() without a tool name skips telemetry cleanly.
+        direct = await answer(lambda: Result({"status": "ok"}, "ok"))
+        assert not direct.is_error
+
+    asyncio.run(call())
