@@ -54,6 +54,10 @@ def connect(path: Path) -> Iterator[sqlite3.Connection]:
                 for statement in SCHEMA[0].split(";\n"):
                     db.execute(statement)
                 db.execute("PRAGMA user_version=1")
+            # Added after version 1 shipped to branches: created on demand, not versioned.
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+            )
             db.execute("COMMIT")
         except BaseException:
             if db.in_transaction:

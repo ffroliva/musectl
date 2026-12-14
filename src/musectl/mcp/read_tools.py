@@ -7,7 +7,7 @@ from argparse import Namespace
 from mcp.server import MCPServer
 from mcp.types import CallToolResult
 
-from musectl.cli import Deps, Result, auth, credits, docs, history
+from musectl.cli import Deps, Result, auth, conversations, credits, docs, history
 from musectl.domain.problem import invalid_input
 from musectl.mcp.result import answer
 
@@ -85,4 +85,38 @@ def register(server: MCPServer, deps: Deps) -> None:
         return await answer(
             lambda: history.list_runs(deps.history, limit, failed_only),
             tool="musectl_history",
+        )
+
+    @server.tool(
+        name="musectl_list_conversations",
+        description=(
+            "The account's Muse conversations, main chat first. Spends no quota. With "
+            "`cached` reads only the local copy, with no network. Same object as "
+            "`musectl chat list [--limit N] [--cached] --json`."
+        ),
+    )
+    async def musectl_list_conversations(
+        limit: int = 20, cached: bool = False
+    ) -> CallToolResult:
+        return await answer(
+            lambda: conversations._list(Namespace(limit=limit, cached=cached), deps),
+            tool="musectl_list_conversations",
+        )
+
+    @server.tool(
+        name="musectl_show_transcript",
+        description=(
+            "The latest messages of a Muse conversation (the main chat when "
+            "`conversation` is omitted) and how far they are read. Spends no quota. "
+            "Same object as `musectl chat show [ID] [--limit N] [--cached] --json`."
+        ),
+    )
+    async def musectl_show_transcript(
+        conversation: str | None = None, limit: int = 20, cached: bool = False
+    ) -> CallToolResult:
+        return await answer(
+            lambda: conversations._show(
+                Namespace(id=conversation, limit=limit, cached=cached), deps
+            ),
+            tool="musectl_show_transcript",
         )

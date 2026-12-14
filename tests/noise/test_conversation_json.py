@@ -15,7 +15,6 @@ from musectl.adapters.noise.conversation_json import (
     parse_history,
     parse_sessions,
     primary_session,
-    transcript_cursor,
 )
 from musectl.domain.conversation import (
     ConversationId,
@@ -23,6 +22,7 @@ from musectl.domain.conversation import (
     Message,
     MessageRole,
     Transcript,
+    transcript_cursor,
 )
 from musectl.domain.problem import MuseProblem
 

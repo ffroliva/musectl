@@ -234,6 +234,7 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
         "MUSECTL_HISTORY",
         "MUSECTL_MCP_SPEND",
         "MUSECTL_TELEMETRY",
+        "MUSECTL_TRANSPORT",
         "DO_NOT_TRACK",
         "APPDATA",  # these three locate the client configuration of ``mcp setup``
         "XDG_CONFIG_HOME",

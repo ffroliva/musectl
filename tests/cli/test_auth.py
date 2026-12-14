@@ -1,9 +1,17 @@
 import json
+import os
+from contextlib import nullcontext
+from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
-from musectl.cli import run
-from musectl.domain.problem import NO_CHAT_DETAIL
+from musectl.adapters.sqlite import CacheStore
+from musectl.cli import Deps, run
+from musectl.domain.problem import NO_CHAT_DETAIL, network, protocol_changed
+from tests.cli.test_telemetry_recording import _latest_counters
+from tests.fake_conversations import ACCOUNT, FakeConversations, row
+from tests.memory_history import MemoryHistory
 
 
 def test_auth_login_calls_gateway_with_five_minute_timeout(deps, gateway):
@@ -30,7 +38,11 @@ def test_auth_login_names_kept_and_dropped_domains(deps, capsys):
 
 def test_auth_status_returns_logged_in_data(deps, capsys):
     assert run(["auth", "status", "--json"], deps) == 0
-    assert json.loads(capsys.readouterr().out) == {"status": "ok", "logged_in": True}
+    assert json.loads(capsys.readouterr().out) == {
+        "status": "ok",
+        "logged_in": True,
+        "transport": "browser",
+    }
 
 
 def test_auth_status_reports_not_logged_in(deps, gateway, capsys):
@@ -90,3 +102,92 @@ def test_auth_requires_a_subcommand(deps):
         run(["auth"], deps)
 
     assert exc.value.code == 2
+
+
+@pytest.fixture
+def noise(gateway):
+    port = FakeConversations()
+    return port, Deps(gateway, nullcontext, MemoryHistory(), session=port)
+
+
+def test_auth_status_prefers_noise_when_it_is_available(noise, gateway, capsys):
+    port, deps = noise
+    gateway.logged_in = False  # the browser would say no
+    assert run(["auth", "status", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out)["transport"] == "noise"
+    assert port.calls == [("check_session",)]
+
+
+def test_auth_status_over_noise_reports_not_logged_in(noise, capsys):
+    port, deps = noise
+    port.session = False
+    assert run(["auth", "status", "--json"], deps) == 3
+
+
+def test_auth_status_falls_back_to_the_browser_with_one_stderr_line(noise, capsys):
+    port, deps = noise
+    port.error = network.not_sent("down")
+    assert run(["auth", "status", "--json"], deps) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["transport"] == "browser"
+    assert captured.err == "noise transport unavailable (network); using the browser\n"
+    counters = _latest_counters(Path(os.environ["MUSECTL_HOME"]))
+    assert counters["fallback"] == {"used": 1}
+    assert counters["transport"] == {"browser": 1}
+
+
+def test_auth_status_does_not_fall_back_for_an_explicit_transport(noise, capsys):
+    port, deps = noise
+    port.error = protocol_changed.not_sent("changed")
+    assert run(["--transport", "noise", "auth", "status"], deps) != 0
+    assert "using the browser" not in capsys.readouterr().err
+
+
+def test_auth_status_can_be_forced_to_the_browser(noise, capsys):
+    port, deps = noise
+    assert run(["--transport", "browser", "auth", "status", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out)["transport"] == "browser"
+    assert port.calls == []
+
+
+def test_auth_status_noise_without_a_noise_port_exits_two(deps, capsys):
+    assert run(["--transport", "noise", "auth", "status"], deps) == 2
+    assert "Noise transport" in capsys.readouterr().err
+
+
+def test_the_transport_can_come_from_the_environment(noise, monkeypatch, capsys):
+    port, deps = noise
+    monkeypatch.setenv("MUSECTL_TRANSPORT", "browser")
+    assert run(["auth", "status", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out)["transport"] == "browser"
+    assert port.calls == []
+
+
+def test_the_flag_beats_the_environment(noise, monkeypatch, capsys):
+    monkeypatch.setenv("MUSECTL_TRANSPORT", "browser")
+    assert run(["--transport", "noise", "auth", "status", "--json"], noise[1]) == 0
+    assert json.loads(capsys.readouterr().out)["transport"] == "noise"
+
+
+def test_a_bad_environment_value_is_a_usage_error(deps, monkeypatch, capsys):
+    monkeypatch.setenv("MUSECTL_TRANSPORT", "carrier-pigeon")
+    assert run(["auth", "status"], deps) == 2
+    assert "MUSECTL_TRANSPORT" in capsys.readouterr().err
+
+
+def test_a_bad_flag_value_is_a_usage_error(deps, capsys):
+    with pytest.raises(SystemExit) as exc:
+        run(["--transport", "pigeon", "auth", "status"], deps)
+    assert exc.value.code == 2
+    assert "invalid choice" in capsys.readouterr().err
+
+
+def test_auth_logout_purges_the_conversation_cache(gateway, tmp_path):
+    store = CacheStore(tmp_path / "cache.db", "store")
+    store.save_conversations(ACCOUNT, [row("s-1").summary])
+    store.remember_account_key(ACCOUNT)
+    deps = Deps(gateway, nullcontext, MemoryHistory(), cache=lambda: store)
+    assert run(["auth", "logout"], deps) == 0
+    assert store.conversations(ACCOUNT, 10) == []
+    assert store.last_account_key() is None
+    assert run(["auth", "logout"], replace(deps, cache=None)) == 0

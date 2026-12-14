@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import sys
 
+from musectl.application.routing import run_with_fallback
 from musectl.cli import Deps, Result
-from musectl.domain.problem import NO_CHAT_DETAIL, not_logged_in
+from musectl.domain.problem import NO_CHAT_DETAIL, invalid_input, not_logged_in
+from musectl.domain.transport import Capability, Engine, Transport
 
 
 def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -40,13 +43,39 @@ async def _login(args: argparse.Namespace, deps: Deps) -> Result:
 
 
 async def _status(args: argparse.Namespace, deps: Deps) -> Result:
-    if not await deps.gateway.check_session():
-        raise not_logged_in(NO_CHAT_DETAIL)
-    return Result({"status": "ok", "logged_in": True}, "Logged in to Muse.")
+    transport = Transport(deps.transport)
+    if deps.session is None:
+        if transport is Transport.NOISE:
+            raise invalid_input("the Noise transport is not available")
+        transport = Transport.BROWSER
+    fell_back: list[str] = []
+
+    async def attempt(engine: Engine) -> Engine:
+        session = deps.session if engine is Engine.NOISE else deps.gateway
+        assert session is not None  # noqa: S101 - engines come from the check above
+        if not await session.check_session():
+            raise not_logged_in(NO_CHAT_DETAIL)
+        return engine
+
+    def warn(line: str) -> None:
+        fell_back.append(line)
+        print(line, file=sys.stderr)
+
+    engine = await run_with_fallback(
+        Capability.SESSION_STATUS, transport, attempt, warn
+    )
+    return Result(
+        {"status": "ok", "logged_in": True, "transport": engine.value},
+        "Logged in to Muse.",
+        transport=engine.value,
+        fallback=bool(fell_back),
+    )
 
 
 async def _logout(args: argparse.Namespace, deps: Deps) -> Result:
     removed = await deps.gateway.logout()
+    if deps.cache is not None:
+        deps.cache().purge()
     return Result(
         {"status": "ok", "removed": removed},
         f"Local Muse session {'removed' if removed else 'not found'}; the Muse session itself is not revoked.",

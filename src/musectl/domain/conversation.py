@@ -57,6 +57,16 @@ class ConversationSummary:
 
 
 @dataclass(frozen=True)
+class ConversationRow:
+    """One line of a conversation list: the summary and what the list shows beside it."""
+
+    summary: ConversationSummary
+    primary: bool = False
+    pinned: bool = False
+    unread: int = 0
+
+
+@dataclass(frozen=True)
 class Transcript:
     conversation: ConversationId | None
     messages: tuple[Message, ...]
@@ -76,3 +86,16 @@ class Cursor:
     def advanced_to(self, other: Cursor) -> Cursor:
         """Never moves backwards."""
         return other if other.event_seq >= self.event_seq else self
+
+
+def transcript_cursor(transcript: Transcript) -> Cursor:
+    """Cursor at the end of the longest prefix of complete messages."""
+    prefix: list[Message] = []
+    for message in transcript.messages:
+        if not message.complete:
+            break
+        prefix.append(message)
+    if not prefix:
+        return Cursor()
+    last = prefix[-1]
+    return Cursor(last.event_seq or 0, last.id)
