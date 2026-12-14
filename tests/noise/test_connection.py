@@ -341,6 +341,53 @@ def test_close_failure_uses_mapped_problem(fake_hatch) -> None:
     asyncio.run(run())
 
 
+async def _failing_close() -> None:
+    raise OSError("private socket detail")
+
+
+async def _open_with_failing_close(fake_hatch):
+    """Open a connection whose close raises; return it and its real close."""
+    conn = await HatchConnection.open({}, flow=Flow(), endpoint=fake_hatch.endpoint)
+    real_close = conn._ws.close
+    conn._ws.close = _failing_close
+    return conn, real_close
+
+
+def test_failed_close_still_stops_the_receiver(fake_hatch) -> None:
+    async def run() -> None:
+        conn, real_close = await _open_with_failing_close(fake_hatch)
+        with pytest.raises(MuseProblem):
+            await conn.close()
+        assert conn._receiver.done()
+        await real_close()
+
+    asyncio.run(run())
+
+
+def test_failed_close_does_not_fail_a_successful_block(fake_hatch) -> None:
+    async def run() -> None:
+        conn, real_close = await _open_with_failing_close(fake_hatch)
+        async with conn:
+            pass
+        assert conn._receiver.done()
+        await real_close()
+
+    asyncio.run(run())
+
+
+def test_failed_close_does_not_replace_the_blocks_exception(fake_hatch) -> None:
+    async def run() -> None:
+        conn, real_close = await _open_with_failing_close(fake_hatch)
+        try:
+            async with conn:
+                raise KeyError("real outcome")
+        finally:
+            await real_close()
+
+    with pytest.raises(KeyError):
+        asyncio.run(run())
+
+
 def test_unknown_stream_frames_are_dropped(fake_hatch) -> None:
     async def run() -> None:
         fake_hatch.unsolicited(99)
