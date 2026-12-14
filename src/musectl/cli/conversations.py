@@ -178,7 +178,11 @@ def _message_data(message: Message) -> dict[str, object]:
 
 
 def _message_text(message: Message) -> str:
-    parts = [message.id, message.role.value, _date(message.created_at) or "-"]
+    parts = [
+        _safe(message.id, 200),
+        message.role.value,
+        _date(message.created_at) or "-",
+    ]
     if not message.complete:
         parts.append("(incomplete)")
     parts.append(_safe(message.text))

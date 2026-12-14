@@ -140,6 +140,12 @@ def test_show_text_keeps_a_message_on_one_line_and_clean(chat_deps, port, capsys
     assert len(lines) == 1 and "\x1b" not in lines[0]
 
 
+def test_show_text_strips_terminal_controls_from_message_ids(chat_deps, port, capsys):
+    port.messages = (message("m\x1b]0;x\x07", 1, "hi"),)
+    assert run(["chat", "show", "s-1"], chat_deps) == 0
+    assert "\x1b" not in capsys.readouterr().out
+
+
 def test_empty_transcript_says_so(chat_deps, port, capsys):
     port.messages = ()
     assert run(["chat", "show"], chat_deps) == 0
