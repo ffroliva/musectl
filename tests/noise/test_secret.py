@@ -13,11 +13,14 @@ def test_secret_redacts_all_display_forms_and_reveals_explicitly():
 
 
 def test_secret_equality_and_hash_are_by_value():
-    assert Secret("same") == Secret("same")
-    assert Secret("same") != Secret("other")
-    assert hash(Secret("same")) == hash(Secret("same"))
+    first = Secret("same")
+    second = Secret("same")
+    assert first == second
+    assert first != Secret("other")
+    assert hash(first) == hash(second)
 
 
 def test_secret_cannot_be_pickled():
+    secret_arg = Secret("private")
     with pytest.raises(TypeError):
-        pickle.dumps(Secret("private"))
+        pickle.dumps(secret_arg)

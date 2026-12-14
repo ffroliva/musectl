@@ -29,7 +29,8 @@ def test_handshake_and_one_request(fake_hatch) -> None:
                 AppRequest("POST", "/api/ping", body=b"{}"), Effect.READ
             )
             event = await handle.next_event(1)
-            assert isinstance(event, AppResponse) and event.status == 200
+            assert isinstance(event, AppResponse)
+            assert event.status == 200
             assert fake_hatch.query["auth_token"] == fake_hatch.canary
             request = fake_hatch.received[0]
             assert Header("x-app-id", "hatch-web") in request.headers
@@ -46,9 +47,10 @@ def test_handshake_and_one_request(fake_hatch) -> None:
 def test_upgrade_401_is_not_logged_in(fake_hatch) -> None:
     async def run() -> None:
         fake_hatch.upgrade_status = 401
+        flow_arg = Flow()
         with pytest.raises(MuseProblem) as caught:
             await HatchConnection.open(
-                {"auth_token": "x"}, flow=Flow(), endpoint=fake_hatch.endpoint
+                {"auth_token": "x"}, flow=flow_arg, endpoint=fake_hatch.endpoint
             )
         assert caught.value.problem.type.endswith("not-logged-in")
 
@@ -58,8 +60,9 @@ def test_upgrade_401_is_not_logged_in(fake_hatch) -> None:
 def test_upgrade_503_is_network(fake_hatch) -> None:
     async def run() -> None:
         fake_hatch.upgrade_status = 503
+        flow_arg = Flow()
         with pytest.raises(MuseProblem) as caught:
-            await HatchConnection.open({}, flow=Flow(), endpoint=fake_hatch.endpoint)
+            await HatchConnection.open({}, flow=flow_arg, endpoint=fake_hatch.endpoint)
         assert caught.value.problem.type.endswith("network")
 
     asyncio.run(run())
@@ -69,10 +72,10 @@ def test_refused_port_is_network_and_not_sent() -> None:
     async def run() -> None:
         from musectl.domain.problem import NotSent
 
+        flow_arg = Flow()
+        endpoint_arg = Endpoint("ws", "127.0.0.1:1")
         with pytest.raises(NotSent) as caught:
-            await HatchConnection.open(
-                {}, flow=Flow(), endpoint=Endpoint("ws", "127.0.0.1:1")
-            )
+            await HatchConnection.open({}, flow=flow_arg, endpoint=endpoint_arg)
         assert caught.value.problem.type.endswith("network")
 
     asyncio.run(run())
@@ -83,8 +86,9 @@ def test_handshake_failures_are_not_sent(fake_hatch) -> None:
         from musectl.domain.problem import NotSent
 
         fake_hatch.malformed_handshake = True
+        flow_arg = Flow()
         with pytest.raises(NotSent) as caught:
-            await HatchConnection.open({}, flow=Flow(), endpoint=fake_hatch.endpoint)
+            await HatchConnection.open({}, flow=flow_arg, endpoint=fake_hatch.endpoint)
         assert caught.value.problem.type.endswith("protocol-changed")
 
     asyncio.run(run())
@@ -94,9 +98,10 @@ def test_open_timeout_is_not_sent(fake_hatch) -> None:
     async def run() -> None:
         from musectl.domain.problem import NotSent
 
+        flow_arg = Flow()
         with pytest.raises(NotSent) as caught:
             await HatchConnection.open(
-                {}, flow=Flow(), endpoint=fake_hatch.endpoint, timeout_s=0
+                {}, flow=flow_arg, endpoint=fake_hatch.endpoint, timeout_s=0
             )
         assert caught.value.problem.type.endswith("network")
 
@@ -114,8 +119,9 @@ def test_open_keyboard_interrupt_is_mapped(monkeypatch) -> None:
     monkeypatch.setattr(websockets, "connect", fail)
 
     async def run() -> None:
+        flow_arg = Flow()
         with pytest.raises(MuseProblem) as caught:
-            await HatchConnection.open({}, flow=Flow())
+            await HatchConnection.open({}, flow=flow_arg)
         assert caught.value.problem.type.endswith("interrupted")
 
     asyncio.run(run())
@@ -154,8 +160,9 @@ def test_spend_marks_flow_before_send(fake_hatch) -> None:
                 raise OSError("private socket detail")
 
             conn._ws.send = fail
+            app_request_arg = AppRequest("POST", "/chat/stream")
             with pytest.raises(MuseProblem) as caught:
-                await conn.send(AppRequest("POST", "/chat/stream"), Effect.SPEND)
+                await conn.send(app_request_arg, Effect.SPEND)
             assert flow.dispatched_effect == Effect.SPEND
             assert caught.value.problem.type.endswith("submit-unconfirmed")
 
@@ -171,9 +178,12 @@ def test_oversize_request_is_refused_before_dispatch(fake_hatch) -> None:
         async with await HatchConnection.open(
             {}, flow=flow, endpoint=fake_hatch.endpoint
         ) as conn:
+            app_request_arg = AppRequest(
+                "POST", "/chat/stream", body=b"x" * (MAX_MESSAGE + 1)
+            )
             with pytest.raises(NotSent):
                 await conn.send(
-                    AppRequest("POST", "/chat/stream", body=b"x" * (MAX_MESSAGE + 1)),
+                    app_request_arg,
                     Effect.SPEND,
                 )
             assert flow.dispatched_effect is None
@@ -193,8 +203,9 @@ def test_send_timeout_maps_to_unconfirmed(fake_hatch) -> None:
                 raise TimeoutError
 
             conn._ws.send = fail
+            app_request_arg = AppRequest("POST", "/chat/stream")
             with pytest.raises(MuseProblem) as caught:
-                await conn.send(AppRequest("POST", "/chat/stream"), Effect.SPEND)
+                await conn.send(app_request_arg, Effect.SPEND)
             assert caught.value.problem.type.endswith("submit-unconfirmed")
 
     asyncio.run(run())
@@ -210,8 +221,9 @@ def test_send_keyboard_interrupt_is_mapped(fake_hatch) -> None:
                 raise KeyboardInterrupt
 
             conn._ws.send = fail
+            app_request_arg = AppRequest("GET", "/model")
             with pytest.raises(MuseProblem) as caught:
-                await conn.send(AppRequest("GET", "/model"), Effect.READ)
+                await conn.send(app_request_arg, Effect.READ)
             assert caught.value.problem.type.endswith("interrupted")
 
     asyncio.run(run())
@@ -229,8 +241,9 @@ def test_read_after_spend_is_unconfirmed(fake_hatch) -> None:
                 raise OSError("private socket detail")
 
             conn._ws.send = fail
+            app_request_arg = AppRequest("GET", "/model")
             with pytest.raises(MuseProblem) as caught:
-                await conn.send(AppRequest("GET", "/model"), Effect.READ)
+                await conn.send(app_request_arg, Effect.READ)
             assert caught.value.problem.type.endswith("submit-unconfirmed")
 
     asyncio.run(run())
@@ -315,8 +328,9 @@ def test_closed_connection_rejects_new_stream(fake_hatch) -> None:
             {}, flow=Flow(), endpoint=fake_hatch.endpoint
         ) as conn:
             await conn.close()
+            app_request_arg = AppRequest("GET", "/model")
             with pytest.raises(MuseProblem):
-                await conn.send(AppRequest("GET", "/model"), Effect.READ)
+                await conn.send(app_request_arg, Effect.READ)
 
     asyncio.run(run())
 
@@ -384,8 +398,9 @@ def test_failed_close_does_not_replace_the_blocks_exception(fake_hatch) -> None:
         finally:
             await real_close()
 
+    run_arg = run()
     with pytest.raises(KeyError):
-        asyncio.run(run())
+        asyncio.run(run_arg)
 
 
 def test_unknown_stream_frames_are_dropped(fake_hatch) -> None:
@@ -430,10 +445,10 @@ def test_concurrent_streams_are_demultiplexed_in_reverse_order(fake_hatch) -> No
                 await first.next_event(0.2),
                 await second.next_event(0.2),
             )
-            assert isinstance(first_event, AppResponse) and first_event.body == b"first"
-            assert (
-                isinstance(second_event, AppResponse) and second_event.body == b"second"
-            )
+            assert isinstance(first_event, AppResponse)
+            assert first_event.body == b"first"
+            assert isinstance(second_event, AppResponse)
+            assert second_event.body == b"second"
 
     asyncio.run(run())
 

@@ -19,8 +19,7 @@ CREATE TABLE run_links(run_id TEXT PRIMARY KEY, account_key TEXT NOT NULL, conve
 )
 
 
-@contextmanager
-def _open(path: Path) -> Iterator[sqlite3.Connection]:
+def _create_file(path: Path) -> None:
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     if not path.exists():
         try:
@@ -30,47 +29,60 @@ def _open(path: Path) -> Iterator[sqlite3.Connection]:
             pass
     if os.name == "posix":
         os.chmod(path, 0o600)
+
+
+def _enable_wal(db: sqlite3.Connection) -> None:
+    deadline = time.monotonic() + 5
+    while True:
+        try:
+            db.execute("PRAGMA journal_mode=WAL")
+            return
+        except sqlite3.OperationalError as error:
+            if "locked" not in str(error).lower() or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.01)
+
+
+@contextmanager
+def _transaction(db: sqlite3.Connection) -> Iterator[None]:
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+        db.execute("COMMIT")
+    except BaseException:
+        if db.in_transaction:
+            db.execute("ROLLBACK")
+        raise
+
+
+def _migrate(db: sqlite3.Connection) -> None:
+    version = db.execute("PRAGMA user_version").fetchone()[0]
+    if version > 1:
+        raise unexpected(
+            f"cache database schema version {version} is newer than supported version 1"
+        )
+    if version == 0:
+        for statement in SCHEMA[0].split(";\n"):
+            db.execute(statement)
+        db.execute("PRAGMA user_version=1")
+    # Added after version 1 shipped to branches: created on demand, not versioned.
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+    )
+
+
+@contextmanager
+def _open(path: Path) -> Iterator[sqlite3.Connection]:
+    _create_file(path)
     db = sqlite3.connect(path, isolation_level=None, timeout=5)
     try:
-        deadline = time.monotonic() + 5
-        while True:
-            try:
-                db.execute("PRAGMA journal_mode=WAL")
-                break
-            except sqlite3.OperationalError as error:
-                if "locked" not in str(error).lower() or time.monotonic() >= deadline:
-                    raise
-                time.sleep(0.01)
+        _enable_wal(db)
         db.execute("PRAGMA temp_store=MEMORY")
         db.execute("PRAGMA foreign_keys=ON")
-        db.execute("BEGIN IMMEDIATE")
-        try:
-            version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version > 1:
-                raise unexpected(
-                    f"cache database schema version {version} is newer than supported version 1"
-                )
-            if version == 0:
-                for statement in SCHEMA[0].split(";\n"):
-                    db.execute(statement)
-                db.execute("PRAGMA user_version=1")
-            # Added after version 1 shipped to branches: created on demand, not versioned.
-            db.execute(
-                "CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)"
-            )
-            db.execute("COMMIT")
-        except BaseException:
-            if db.in_transaction:
-                db.execute("ROLLBACK")
-            raise
-        db.execute("BEGIN IMMEDIATE")
-        try:
+        with _transaction(db):
+            _migrate(db)
+        with _transaction(db):
             yield db
-            db.execute("COMMIT")
-        except BaseException:
-            if db.in_transaction:
-                db.execute("ROLLBACK")
-            raise
     finally:
         db.close()
 

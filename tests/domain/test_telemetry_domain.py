@@ -82,8 +82,9 @@ def test_crash_key_without_traceback_is_external() -> None:
 
 def test_crash_key_uses_innermost_musectl_function_name() -> None:
     # Calling iso_week with a non-datetime raises AttributeError inside musectl.domain.telemetry.
+    cast_arg = cast(Any, "https://muse.ai/c/private-id")
     with pytest.raises(AttributeError) as exc_info:
-        iso_week(cast(Any, "https://muse.ai/c/private-id"))
+        iso_week(cast_arg)
     key = crash_key(exc_info.value)
     assert key == "AttributeError:iso_week"
     assert "private" not in key

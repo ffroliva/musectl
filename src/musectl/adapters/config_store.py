@@ -30,6 +30,8 @@ from musectl.domain.settings import (
     suggest,
 )
 
+_LOCAL = "./.env"
+_HOME = "<home>/.env"
 Origin = Literal["env", "./.env", "env-file", "<home>/.env", "telemetry", "default"]
 _FILE_ONLY_NOTE = "no effect from a file: environment-only"
 _HOME_NOTE = "no effect from <home>/.env: the home is resolved before that file is read"
@@ -73,8 +75,8 @@ def _sources() -> list[_Source]:
         _Source(
             "env", None, {k: v for k, v in os.environ.items() if k.startswith(_PREFIX)}
         ),
-        _Source("env-file" if is_explicit() else "./.env", local_file, local),
-        _Source("<home>/.env", home_path, {} if same else read(home_path)),
+        _Source("env-file" if is_explicit() else _LOCAL, local_file, local),
+        _Source(_HOME, home_path, {} if same else read(home_path)),
     ]
 
 
@@ -209,9 +211,7 @@ def unset_unknown(name: str, *, local: bool) -> tuple[str, Path]:
         return key, target
     other = _target(not local)
     if key in read(other):
-        fix, where = (
-            ("drop --local", "<home>/.env") if local else ("add --local", "./.env")
-        )
+        fix, where = ("drop --local", _HOME) if local else ("add --local", _LOCAL)
         raise invalid_input(f"{key} is in {where}, not in {target}: {fix}")
     hint = suggest(name)
     raise invalid_input(
@@ -238,7 +238,7 @@ def check_stored() -> None:
 def _repair(setting: Setting, source: _Source) -> str:
     if source.path is None:
         return f"unset {setting.key} in your shell environment"
-    if source.origin == "<home>/.env":
+    if source.origin == _HOME:
         flag = ""
     else:
         named = f" --env-file {source.path}" if source.origin == "env-file" else ""

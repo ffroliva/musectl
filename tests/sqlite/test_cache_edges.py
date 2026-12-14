@@ -21,8 +21,9 @@ def test_policy_default_home_and_invalid_policy(tmp_path, monkeypatch):
     assert store.path == tmp_path / "cache.db"
     assert store.policy == "redacted"
     invalid = CacheStore(tmp_path / "invalid.db", "invalid")
+    account_key_arg = account_key("a")
     with pytest.raises(MuseProblem, match="MUSECTL_HISTORY must be"):
-        invalid.save_conversations(account_key("a"), ())
+        invalid.save_conversations(account_key_arg, ())
 
 
 def test_cursor_on_missing_database_and_empty_timestamps(tmp_path):
@@ -32,7 +33,8 @@ def test_cursor_on_missing_database_and_empty_timestamps(tmp_path):
         account_key("a"), (ConversationSummary(None, "main", None),)
     )
     summary = store.conversations(account_key("a"), 1)[0]
-    assert summary.id is None and summary.updated_at is None
+    assert summary.id is None
+    assert summary.updated_at is None
 
 
 def test_idempotent_transcript_and_account_scoped_purge(tmp_path):
@@ -105,11 +107,12 @@ def test_non_lock_wal_error_becomes_a_problem(tmp_path, monkeypatch):
 
 def test_database_write_rolls_back_on_error(tmp_path):
     path = tmp_path / "cache.db"
+    failure = RuntimeError("rollback")
     with pytest.raises(RuntimeError), cache_db.connect(path) as db:
         db.execute(
             "INSERT INTO conversations(account_key,conversation_id) VALUES('a','c')"
         )
-        raise RuntimeError("rollback")
+        raise failure
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT count(*) FROM conversations").fetchone()[0] == 0
 
@@ -154,9 +157,10 @@ def test_database_creation_tolerates_an_existing_file(tmp_path, monkeypatch):
 
 
 def test_write_error_after_manual_commit_skips_rollback(tmp_path):
+    failure = RuntimeError("already committed")
     with pytest.raises(RuntimeError), cache_db.connect(tmp_path / "cache.db") as db:
         db.execute("COMMIT")
-        raise RuntimeError("already committed")
+        raise failure
 
 
 def test_cache_file_is_private_on_posix(tmp_path):
@@ -173,7 +177,8 @@ def test_a_damaged_database_is_a_problem_and_purge_removes_it(tmp_path):
     for suffix in ("-wal", "-shm"):
         (tmp_path / f"cache.db{suffix}").write_bytes(b"x")
     store = CacheStore(path, "store")
+    account_key_arg = account_key("a")
     with pytest.raises(MuseProblem, match="cache database could not be used"):
-        store.conversations(account_key("a"), 5)
+        store.conversations(account_key_arg, 5)
     store.purge()
     assert list(tmp_path.iterdir()) == []

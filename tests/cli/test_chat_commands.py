@@ -71,7 +71,8 @@ def test_list_text_is_one_line_per_conversation(chat_deps, capsys):
     assert run(["chat", "list"], chat_deps) == 0
     lines = capsys.readouterr().out.splitlines()
     assert len(lines) == 2
-    assert lines[0].startswith("main ") and "Main" in lines[0]
+    assert lines[0].startswith("main ")
+    assert "Main" in lines[0]
     assert lines[1].startswith("s-2 ")
 
 
@@ -128,7 +129,8 @@ def test_show_without_an_id_reads_the_main_chat(chat_deps, port, capsys):
 def test_show_text_is_one_line_per_message(chat_deps, capsys):
     assert run(["chat", "show", "s-1"], chat_deps) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert lines[0].startswith("m1 user ") and "hi" in lines[0]
+    assert lines[0].startswith("m1 user ")
+    assert "hi" in lines[0]
     assert "[image]" in lines[0]
     assert len(lines) == 2
 
@@ -137,7 +139,8 @@ def test_show_text_keeps_a_message_on_one_line_and_clean(chat_deps, port, capsys
     port.messages = (message("m1", 1, "a\nb\x1b[2Jc"),)
     assert run(["chat", "show", "s-1"], chat_deps) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert len(lines) == 1 and "\x1b" not in lines[0]
+    assert len(lines) == 1
+    assert "\x1b" not in lines[0]
 
 
 def test_show_text_strips_terminal_controls_from_message_ids(chat_deps, port, capsys):

@@ -31,8 +31,9 @@ def go(coro):
 @pytest.mark.parametrize("limit", [0, -1, LIST_MAX + 1])
 def test_list_refuses_a_bad_limit_before_calling_the_port(cache, limit):
     port = FakeConversations()
+    list_conversations_arg = list_conversations(port, cache, limit)
     with pytest.raises(MuseProblem) as exc:
-        go(list_conversations(port, cache, limit))
+        go(list_conversations_arg)
     assert exc.value.problem.exit_code == 2
     assert port.calls == []
 
@@ -40,8 +41,9 @@ def test_list_refuses_a_bad_limit_before_calling_the_port(cache, limit):
 @pytest.mark.parametrize("limit", [0, SHOW_MAX + 1])
 def test_show_refuses_a_bad_limit_before_calling_the_port(cache, limit):
     port = FakeConversations()
+    show_transcript_arg = show_transcript(port, cache, CHAT, limit)
     with pytest.raises(MuseProblem):
-        go(show_transcript(port, cache, CHAT, limit))
+        go(show_transcript_arg)
     assert port.calls == []
 
 
@@ -81,8 +83,9 @@ def test_cached_reads_need_something_cached(cache):
 
 
 def test_cached_reads_refuse_when_the_cache_is_off(tmp_path):
+    cache_store_arg = CacheStore(tmp_path / "c.db", "off")
     with pytest.raises(MuseProblem) as exc:
-        cached_conversations(CacheStore(tmp_path / "c.db", "off"), 10)
+        cached_conversations(cache_store_arg, 10)
     assert "off" in exc.value.problem.detail
 
 
@@ -152,8 +155,9 @@ def test_sync_stops_the_cursor_at_an_unfinished_message(cache):
 
 def test_sync_with_the_cache_off_is_refused(tmp_path):
     off = CacheStore(tmp_path / "cache.db", "off")
+    sync_conversation_arg = sync_conversation(FakeConversations(), off, CHAT, False)
     with pytest.raises(MuseProblem) as exc:
-        go(sync_conversation(FakeConversations(), off, CHAT, False))
+        go(sync_conversation_arg)
     assert exc.value.problem.exit_code == 2
 
 
@@ -177,6 +181,7 @@ def test_full_sync_keeps_older_messages_when_the_window_is_full(cache):
 def test_sync_with_the_cache_off_asks_nothing_of_muse(tmp_path):
     off = CacheStore(tmp_path / "cache.db", "off")
     port = FakeConversations()
+    sync_conversation_arg = sync_conversation(port, off, CHAT, False)
     with pytest.raises(MuseProblem):
-        go(sync_conversation(port, off, CHAT, False))
+        go(sync_conversation_arg)
     assert port.calls == []

@@ -61,7 +61,8 @@ def test_the_home_comes_from_the_environment_then_local_env_never_the_home_file(
     write(where / "home" / ".env", "MUSECTL_HOME", str(where / "ignored"))
     e = store.entry("MUSECTL_HOME")
     assert (e.origin, e.effective) == ("env", str(where / "home"))
-    assert e.note is not None and "no effect" in e.note
+    assert e.note is not None
+    assert "no effect" in e.note
     monkeypatch.delenv("MUSECTL_HOME")
     write(where / "work" / ".env", "MUSECTL_HOME", str(where / "mine"))
     assert default_home() == where / "mine"
@@ -83,7 +84,9 @@ def test_telemetry_and_mcp_spend_are_read_only_views(
     write(where / "work" / ".env", "MUSECTL_MCP_SPEND", "true")
     monkeypatch.delenv("MUSECTL_MCP_SPEND")
     e = store.entry("MUSECTL_MCP_SPEND")
-    assert e.effective is None and e.note is not None and "environment" in e.note
+    assert e.effective is None
+    assert e.note is not None
+    assert "environment" in e.note
 
 
 def test_entries_hide_defaults_unless_asked() -> None:

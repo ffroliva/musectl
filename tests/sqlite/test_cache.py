@@ -35,8 +35,9 @@ def test_store_cursor_reconcile_policy_and_isolation(tmp_path):
 def test_off_and_redacted(tmp_path):
     account = account_key("one")
     chat = ConversationId.parse("chat")
+    cache_store_arg = CacheStore(tmp_path / "off.db", "off")
     with pytest.raises(MuseProblem, match="cache is off"):
-        CacheStore(tmp_path / "off.db", "off").cursor(account, chat)
+        cache_store_arg.cursor(account, chat)
     store = CacheStore(tmp_path / "redacted.db", "redacted")
     store.save_conversations(account, (ConversationSummary(chat, "secret", None),))
     assert store.conversations(account, 10)[0].title is None

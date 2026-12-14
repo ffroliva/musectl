@@ -173,6 +173,36 @@ def _add_examples(parser: argparse.ArgumentParser, path: str) -> None:
             _add_examples(child, f"{path} {name}".strip())
 
 
+def _match_option(
+    options: dict[str, argparse.Action], name: str
+) -> argparse.Action | None:
+    """The action for ``name``, exact or by an unambiguous prefix."""
+    action = options.get(name)
+    if action is None:
+        matches = [a for opt, a in options.items() if opt.startswith(name)]
+        if len(matches) == 1:
+            action = matches[0]
+    return action
+
+
+def _value_count(action: argparse.Action) -> int:
+    if action.nargs is None:
+        return 1
+    return action.nargs if isinstance(action.nargs, int) and action.nargs > 0 else 0
+
+
+def _flag_in(token: str, options: dict[str, argparse.Action]) -> tuple[str | None, int]:
+    """The ``--long`` name a token gives (``None`` if unknown) and the tokens it consumes."""
+    name, has_eq, _ = token.partition("=")
+    action = _match_option(options, name)
+    if action is None:
+        return None, 0
+    long_name = next(
+        (opt for opt in action.option_strings if opt.startswith("--")), None
+    )
+    return long_name, 0 if has_eq else _value_count(action)
+
+
 def _extract_flags(
     leaf: argparse.ArgumentParser, argv: Sequence[str], command_path: str
 ) -> tuple[str, ...]:
@@ -186,24 +216,10 @@ def _extract_flags(
         if token == "--":  # noqa: S105 - POSIX end-of-options delimiter
             break
         if token.startswith("--"):
-            name, has_eq, _ = token.partition("=")
-            action = options.get(name)
-            if action is None:
-                matches = [a for opt, a in options.items() if opt.startswith(name)]
-                if len(matches) == 1:
-                    action = matches[0]
-            if action is not None:
-                long_name = next(
-                    (opt for opt in action.option_strings if opt.startswith("--")),
-                    None,
-                )
-                if long_name is not None:
-                    found.add(long_name)
-                if not has_eq:
-                    if action.nargs is None:
-                        index += 1
-                    elif isinstance(action.nargs, int) and action.nargs > 0:
-                        index += action.nargs
+            long_name, skip = _flag_in(token, options)
+            if long_name is not None:
+                found.add(long_name)
+            index += skip
         index += 1
     return tuple(sorted(found))
 
@@ -272,62 +288,17 @@ def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
 
     started = time.monotonic()
     try:
-        if args.command != "docs":  # `docs` loads no adapter beyond its own pages
-            from musectl.adapters import dotenv_file
-
-            dotenv_file.use(getattr(args, "env_file", None))
-            if args.command != "config":
-                from musectl.adapters.config_store import check_stored
-
-                check_stored()
-        offline = getattr(args, "offline", None)
-        if offline is not None:
-            result: Result = offline(args)
-        else:
-            if not isinstance(deps, Deps):
-                deps = deps()
-            chosen = _chosen_transport(args)
-            if chosen is not None:
-                deps = replace(
-                    deps,
-                    transport=chosen,
-                    transport_flag=getattr(args, "transport", None),
-                )
-            result = asyncio.run(args.handler(args, deps))
+        _load_config(args)
+        result = _execute(args, deps)
     except MuseProblem as exc:
-        code = _fail(exc.problem, as_json)
-        _record_cli_telemetry(
-            args,
-            argv,
-            exit_code=code,
-            problem_slug=exc.problem.type.rsplit("#", 1)[-1],
-            duration_seconds=time.monotonic() - started,
-        )
-        return code
+        return _fail_run(args, argv, exc.problem, as_json, started)
     except KeyboardInterrupt:
         problem = interrupted("interrupted before the command finished").problem
-        code = _fail(problem, as_json)
-        _record_cli_telemetry(
-            args,
-            argv,
-            exit_code=code,
-            problem_slug=problem.type.rsplit("#", 1)[-1],
-            duration_seconds=time.monotonic() - started,
-        )
-        return code
+        return _fail_run(args, argv, problem, as_json, started)
     except Exception as exc:  # noqa: BLE001 - last line of defence
         # Only the class name: a browser error message can carry session URLs.
         problem = unexpected(type(exc).__name__).problem
-        code = _fail(problem, as_json)
-        _record_cli_telemetry(
-            args,
-            argv,
-            exit_code=code,
-            problem_slug=problem.type.rsplit("#", 1)[-1],
-            duration_seconds=time.monotonic() - started,
-            exc=exc,
-        )
-        return code
+        return _fail_run(args, argv, problem, as_json, started, exc=exc)
 
     if output := json.dumps(result.data) if as_json else result.text:
         print(output)
@@ -341,6 +312,52 @@ def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
         fallback=result.fallback,
     )
     return result.exit_code
+
+
+def _load_config(args: argparse.Namespace) -> None:
+    if args.command == "docs":  # `docs` loads no adapter beyond its own pages
+        return
+    from musectl.adapters import dotenv_file
+
+    dotenv_file.use(getattr(args, "env_file", None))
+    if args.command != "config":
+        from musectl.adapters.config_store import check_stored
+
+        check_stored()
+
+
+def _execute(args: argparse.Namespace, deps: Deps | Callable[[], Deps]) -> Result:
+    offline = getattr(args, "offline", None)
+    if offline is not None:
+        return offline(args)
+    if not isinstance(deps, Deps):
+        deps = deps()
+    chosen = _chosen_transport(args)
+    if chosen is not None:
+        deps = replace(
+            deps, transport=chosen, transport_flag=getattr(args, "transport", None)
+        )
+    return asyncio.run(args.handler(args, deps))
+
+
+def _fail_run(
+    args: argparse.Namespace,
+    argv: Sequence[str],
+    problem: ProblemDetails,
+    as_json: bool,
+    started: float,
+    exc: BaseException | None = None,
+) -> int:
+    code = _fail(problem, as_json)
+    _record_cli_telemetry(
+        args,
+        argv,
+        exit_code=code,
+        problem_slug=problem.type.rsplit("#", 1)[-1],
+        duration_seconds=time.monotonic() - started,
+        exc=exc,
+    )
+    return code
 
 
 def _usage_failure(

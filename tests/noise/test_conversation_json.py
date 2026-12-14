@@ -131,8 +131,9 @@ def test_parse_sessions_missing_or_negative_time(ms: int | None) -> None:
 
 @pytest.mark.parametrize("ms", [10**20, 10**15])
 def test_parse_sessions_out_of_range_time_is_protocol_changed(ms: int) -> None:
+    _list_arg = _list(_session(updated_at_ms=ms))
     with pytest.raises(MuseProblem) as exc:
-        parse_sessions(_list(_session(updated_at_ms=ms)))
+        parse_sessions(_list_arg)
     assert exc.value.problem.type.endswith("#protocol-changed")
 
 

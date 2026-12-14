@@ -182,8 +182,9 @@ def test_parse_library_malformed(payload: object) -> None:
 def test_parse_library_missing_key() -> None:
     entry = _lib_entry("a", None)
     del entry["name"]
+    _lib_arg = _lib([entry])
     with pytest.raises(MuseProblem) as exc:
-        parse_library(_lib([entry]), LibraryView.FILES)
+        parse_library(_lib_arg, LibraryView.FILES)
     _assert_shape(exc, "/fs/library")
 
 
@@ -363,8 +364,9 @@ def test_parse_stat_malformed(payload: object) -> None:
 
 
 def test_parse_stat_out_of_range_time_is_protocol_changed() -> None:
+    _stat_arg = _stat(modified_ms=10**20)
     with pytest.raises(MuseProblem) as exc:
-        parse_stat(_stat(modified_ms=10**20))
+        parse_stat(_stat_arg)
     _assert_shape(exc, "/fs/stat")
 
 

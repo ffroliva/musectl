@@ -147,8 +147,9 @@ def test_missing_fields_with_auth_ok_is_protocol_changed(missing: str) -> None:
         posts={"/api/auth/check": (200, {"ok": True, "viewer_id": VALID_VIEWER_ID})},
     )
 
+    bootstrap_arg = bootstrap(http)
     with pytest.raises(NotSent) as exc:
-        asyncio.run(bootstrap(http))
+        asyncio.run(bootstrap_arg)
 
     assert _slug(exc.value) == "protocol-changed"
     assert [path for path, _ in http.post_calls] == ["/api/auth/check"]
@@ -170,8 +171,9 @@ def test_missing_fields_with_auth_not_ok_is_not_logged_in(
         posts={"/api/auth/check": check_response},
     )
 
+    bootstrap_arg = bootstrap(http)
     with pytest.raises(NotSent) as exc:
-        asyncio.run(bootstrap(http))
+        asyncio.run(bootstrap_arg)
 
     assert _slug(exc.value) == "not-logged-in"
     assert [path for path, _ in http.post_calls] == ["/api/auth/check"]
@@ -351,8 +353,9 @@ def test_gateway_must_be_wss_metaaivm(bad_gateway: str) -> None:
     )
     http = FakeHttp(page=(200, page))
 
+    bootstrap_arg = bootstrap(http)
     with pytest.raises(NotSent) as exc:
-        asyncio.run(bootstrap(http))
+        asyncio.run(bootstrap_arg)
 
     assert _slug(exc.value) == "protocol-changed"
     assert bad_gateway not in exc.value.problem.detail
@@ -496,8 +499,9 @@ def test_every_failure_is_not_sent(
 ) -> None:
     http = FakeHttp(page=page, posts=posts)
 
+    bootstrap_arg = bootstrap(http)
     with pytest.raises(NotSent) as exc:
-        asyncio.run(bootstrap(http))
+        asyncio.run(bootstrap_arg)
 
     assert _slug(exc.value) == expected_slug
     if expected_status is not None:
@@ -638,14 +642,16 @@ def test_urllib_adapter_against_local_server() -> None:
 
         # HTTP error statuses flow back as (status, ...) and map to NotSent.
         mode["scenario"] = "page_401"
+        bootstrap_arg = bootstrap(adapter)
         with pytest.raises(NotSent) as exc_401:
-            asyncio.run(bootstrap(adapter))
+            asyncio.run(bootstrap_arg)
         assert _slug(exc_401.value) == "not-logged-in"
         assert "401" in exc_401.value.problem.detail
 
         mode["scenario"] = "post_503"
+        bootstrap_arg = bootstrap(adapter)
         with pytest.raises(NotSent) as exc_503:
-            asyncio.run(bootstrap(adapter))
+            asyncio.run(bootstrap_arg)
         assert _slug(exc_503.value) == "network"
         assert "503" in exc_503.value.problem.detail
 
@@ -680,8 +686,9 @@ def test_redirect_off_host_is_refused(target_location: str) -> None:
     server, base_url, thread = _start_server(RedirectHandler)
     try:
         adapter = UrllibBootstrap("sid=canary", origin=base_url)
+        get_page_arg = adapter.get_page()
         with pytest.raises(NotSent) as exc:
-            asyncio.run(adapter.get_page())
+            asyncio.run(get_page_arg)
 
         assert _slug(exc.value) == "network"
         assert "evil.example" not in exc.value.problem.detail
@@ -694,8 +701,9 @@ def test_redirect_off_host_is_refused(target_location: str) -> None:
 
 def test_urllib_empty_cookies_and_transport_errors_are_not_sent() -> None:
     empty = UrllibBootstrap("   ")
+    bootstrap_arg = bootstrap(empty)
     with pytest.raises(NotSent) as exc_empty:
-        asyncio.run(bootstrap(empty))
+        asyncio.run(bootstrap_arg)
     assert _slug(exc_empty.value) == "not-logged-in"
 
     class FailingOpener:
@@ -717,13 +725,15 @@ def test_urllib_empty_cookies_and_transport_errors_are_not_sent() -> None:
         OSError("secret-connection-reset"),
     ):
         adapter = UrllibBootstrap("sid=1", opener=FailingOpener(error))
+        get_page_arg = adapter.get_page()
         with pytest.raises(NotSent) as exc:
-            asyncio.run(adapter.get_page())
+            asyncio.run(get_page_arg)
         assert _slug(exc.value) == "network"
         assert "secret-" not in exc.value.problem.detail
 
     with pytest.raises(ValueError):
         UrllibBootstrap("sid=1", origin="file:///etc/passwd")
 
+    post_json_arg = UrllibBootstrap("sid=1").post_json("//evil.example/x", {})
     with pytest.raises(ValueError):
-        asyncio.run(UrllibBootstrap("sid=1").post_json("//evil.example/x", {}))
+        asyncio.run(post_json_arg)

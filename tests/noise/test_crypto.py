@@ -116,12 +116,15 @@ def test_client_hello_payload_layout() -> None:
 
 
 def test_out_of_order_calls_raise() -> None:
+    initiator_arg = Initiator()
     with pytest.raises(HandshakeError):
-        Initiator().read_second(bytes(166))
+        initiator_arg.read_second(bytes(166))
+    initiator_arg = Initiator()
     with pytest.raises(HandshakeError):
-        Initiator().third_message()
+        initiator_arg.third_message()
+    initiator_arg = Initiator()
     with pytest.raises(HandshakeError):
-        Initiator().finish()
+        initiator_arg.finish()
     initiator = Initiator()
     initiator.first_message(b"")
     with pytest.raises(HandshakeError):
@@ -184,7 +187,8 @@ def test_repr_hides_keys() -> None:
     secrets = [k.private_bytes_raw().hex() for k in (ephemeral, static)] + [key.hex()]
     text = repr(initiator) + repr(CipherState(key))
     assert not any(secret in text for secret in secrets)
-    assert "CipherState" in text and "Initiator" in text
+    assert "CipherState" in text
+    assert "Initiator" in text
 
 
 def test_a_failed_handshake_step_ends_the_handshake() -> None:
