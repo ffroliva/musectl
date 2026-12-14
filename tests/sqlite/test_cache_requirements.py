@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from musectl.adapters.sqlite import CacheStore, account_key
+from musectl.adapters.sqlite import conversations as cache_conversations
 from musectl.adapters.sqlite.db import connect
 from musectl.domain.conversation import (
     ConversationId,
@@ -180,13 +181,25 @@ def test_main_chat_is_empty_storage_key(tmp_path):
         assert db.execute("SELECT conversation_id FROM messages").fetchone()[0] == ""
 
 
-def test_purge_removes_rows_and_truncates_wal(tmp_path):
+def test_purge_removes_rows_and_truncates_wal(tmp_path, monkeypatch):
     store = CacheStore(tmp_path / "cache.db", "store")
     account, chat = account_key("a"), ConversationId.parse("chat")
     store.apply_transcript(account, Transcript(chat, (message("m", 1),)))
-    store.purge()
-    wal = Path(str(store.path) + "-wal")
-    assert not wal.exists() or wal.stat().st_size == 0
+    calls = []
+    checkpoint = cache_conversations.checkpoint_vacuum
+    monkeypatch.setattr(
+        cache_conversations,
+        "checkpoint_vacuum",
+        lambda path: (calls.append(path), checkpoint(path)),
+    )
+    observer = sqlite3.connect(store.path, isolation_level=None)
+    try:
+        store.purge()
+        wal = Path(str(store.path) + "-wal")
+        assert not wal.exists() or wal.stat().st_size == 0
+        assert calls == [store.path]
+    finally:
+        observer.close()
     with sqlite3.connect(store.path) as db:
         counts = (
             db.execute("SELECT count(*) FROM conversations").fetchone()[0],
