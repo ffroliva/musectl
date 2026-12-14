@@ -136,14 +136,15 @@ def test_request_envelope_without_a_frame_is_refused() -> None:
         decode_request_envelope(b"\x08\x00")
 
 
-def test_frames_are_immutable() -> None:
+def test_frames_are_immutable(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(dataclasses.FrozenInstanceError):
-        GET_REQUEST.verb = "POST"  # type: ignore[misc]
+        monkeypatch.setattr(GET_REQUEST, "verb", "POST")
 
 
 def test_text_that_cannot_be_encoded_is_a_wire_error() -> None:
+    app_request_arg = AppRequest("GET", "/x", (Header("\ud800", ""),))
     with pytest.raises(WireError):
-        encode_request_envelope(1, AppRequest("GET", "/x", (Header("\ud800", ""),)))
+        encode_request_envelope(1, app_request_arg)
 
 
 @pytest.mark.parametrize("status", [-1, 2**64])

@@ -22,6 +22,7 @@ def test_cursor_is_monotonic_and_validates():
     assert Cursor(5, "a").advanced_to(Cursor(3, "b")) == Cursor(5, "a")
     with pytest.raises(ValueError):
         Cursor(-1)
+    cursor = Cursor()
+    field = "event_seq"
     with pytest.raises(FrozenInstanceError):
-        field = "event_seq"
-        setattr(Cursor(), field, 2)
+        setattr(cursor, field, 2)

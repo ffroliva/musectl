@@ -46,7 +46,8 @@ def test_local_writes_the_working_directory_and_warns_when_overridden(
     call(["config", "set", "MUSECTL_HISTORY", "off", "--local"], capsys)
     assert read(where / "work" / ".env") == {"MUSECTL_HISTORY": "off"}
     code, _, err = call(["config", "set", "MUSECTL_HISTORY", "store"], capsys)
-    assert code == 0 and "takes precedence" in err
+    assert code == 0
+    assert "takes precedence" in err
     monkeypatch.setenv("MUSECTL_HISTORY", "redacted")
     _, out, _ = call(["config", "get", "MUSECTL_HISTORY", "--show-origin"], capsys)
     assert out == "env\tredacted\n"
@@ -74,7 +75,8 @@ def test_list_shows_set_keys_unknown_keys_and_a_count(
     write(where / "work" / ".env", "MUSECTL_COLOUR", "red")
     _, out, _ = call(["config", "list"], capsys)
     assert out.splitlines()[0] == "MUSECTL_HISTORY=off"
-    assert "unknown:" in out and "MUSECTL_COLOUR" in out
+    assert "unknown:" in out
+    assert "MUSECTL_COLOUR" in out
     assert out.rstrip().endswith(
         "2 keys set, 1 unknown; 3 keys use their defaults (musectl config list --all)"
     )
@@ -107,7 +109,8 @@ def test_list_notes_an_ineffective_home_line_on_stderr(
 ) -> None:
     write(where / "home" / ".env", "MUSECTL_HOME", str(where / "x"))
     code, out, err = call(["config", "list"], capsys)
-    assert code == 0 and "no effect from <home>/.env" in err
+    assert code == 0
+    assert "no effect from <home>/.env" in err
     assert out.startswith("MUSECTL_HOME=")
 
 
@@ -166,7 +169,8 @@ def test_stdin_supplies_the_value(
     assert read(where / "home" / ".env") == {"MUSECTL_HISTORY": "redacted"}
     monkeypatch.setattr("sys.stdin", Stdin(b"\n"))
     code, _, err = call(["config", "set", "MUSECTL_HISTORY", "--stdin"], capsys)
-    assert code == 2 and "sent no value" in err
+    assert code == 2
+    assert "sent no value" in err
     monkeypatch.setattr("sys.stdin", Stdin(b"\xff"))
     assert call(["config", "set", "MUSECTL_HISTORY", "--stdin"], capsys)[0] == 2
 
@@ -225,10 +229,8 @@ def test_a_stored_invalid_value_stops_other_commands_but_not_config(
     (where / "work" / ".env").write_text("MUSECTL_HISTORY=bogus\n", encoding="utf-8")
     code, _, err = call(["history", "list"], capsys)
     assert code == 2
-    assert (
-        "MUSECTL_HISTORY" in err
-        and "musectl config unset MUSECTL_HISTORY --local" in err
-    )
+    assert "MUSECTL_HISTORY" in err
+    assert "musectl config unset MUSECTL_HISTORY --local" in err
     assert call(["config", "list"], capsys)[0] == 0
     assert call(["config", "unset", "MUSECTL_HISTORY", "--local"], capsys)[0] == 0
     assert call(["history", "list"], capsys)[0] == 0
@@ -244,7 +246,8 @@ def test_an_unreadable_env_file_is_exit_two_naming_it(
         ["config", "set", "MUSECTL_HISTORY", "off"],
     ):
         code, _, err = call(argv, capsys)
-        assert code == 2 and ".env" in err
+        assert code == 2
+        assert ".env" in err
 
 
 def test_get_prints_a_note_on_stderr(
@@ -252,9 +255,9 @@ def test_get_prints_a_note_on_stderr(
 ) -> None:
     write(where / "home" / ".env", "MUSECTL_HOME", str(where / "x"))
     code, out, err = call(["config", "get", "MUSECTL_HOME"], capsys)
-    assert (
-        code == 0 and out == f"{where / 'home'}\n" and err.startswith("note: no effect")
-    )
+    assert code == 0
+    assert out == f"{where / 'home'}\n"
+    assert err.startswith("note: no effect")
 
 
 def test_env_file_selects_the_file_for_every_position_and_local_writes_it(
@@ -298,7 +301,8 @@ def test_a_missing_named_file_exits_two_naming_it(
     argv: list[str], where: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     code, _, err = call([*argv, "--env-file", str(where / "nope.env")], capsys)
-    assert code == 2 and "nope.env" in err
+    assert code == 2
+    assert "nope.env" in err
 
 
 def test_unset_reports_whether_anything_was_removed(

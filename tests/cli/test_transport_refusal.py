@@ -20,7 +20,8 @@ def test_noise_transport_is_refused_with_nothing_sent(deps, gateway, argv, tmp_p
         ["--out-dir", str(tmp_path)] if argv[0] in ("voice", "image", "video") else []
     )
     assert run(["--transport", "noise", *argv, *extra], deps) == 2
-    assert gateway.turns == [] and gateway.logins == []
+    assert gateway.turns == []
+    assert gateway.logins == []
 
 
 @pytest.mark.parametrize("argv", [["credits"], ["auth", "login"]])

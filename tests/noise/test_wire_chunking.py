@@ -108,15 +108,17 @@ def test_interleaved_messages_reassemble_independently() -> None:
     ],
 )
 def test_invalid_chunks_are_refused(bad: bytes) -> None:
+    reassembler_arg = Reassembler()
     with pytest.raises(WireError):
-        Reassembler().feed(bad)
+        reassembler_arg.feed(bad)
 
 
 def test_an_invalid_chunk_drops_its_pending_message() -> None:
     reassembler = Reassembler()
     assert reassembler.feed(chunk(1, 0, 3, b"a")) is None
+    chunk_arg = chunk(1, 5, 3, b"c")
     with pytest.raises(WireError):
-        reassembler.feed(chunk(1, 5, 3, b"c"))
+        reassembler.feed(chunk_arg)
     assert reassembler.feed(chunk(1, 1, 3, b"b")) is None
     assert reassembler.feed(chunk(1, 2, 3, b"c")) is None
 
@@ -124,16 +126,18 @@ def test_an_invalid_chunk_drops_its_pending_message() -> None:
 def test_a_duplicate_index_is_refused_and_drops_the_message() -> None:
     reassembler = Reassembler()
     assert reassembler.feed(chunk(1, 0, 2, b"a")) is None
+    chunk_arg = chunk(1, 0, 2, b"a")
     with pytest.raises(WireError):
-        reassembler.feed(chunk(1, 0, 2, b"a"))
+        reassembler.feed(chunk_arg)
     assert reassembler.feed(chunk(1, 1, 2, b"b")) is None
 
 
 def test_a_changing_total_is_refused_and_drops_the_message() -> None:
     reassembler = Reassembler()
     assert reassembler.feed(chunk(1, 0, 2, b"a")) is None
+    chunk_arg = chunk(1, 1, 3, b"b")
     with pytest.raises(WireError):
-        reassembler.feed(chunk(1, 1, 3, b"b"))
+        reassembler.feed(chunk_arg)
     assert reassembler.feed(chunk(1, 1, 2, b"b")) is None
 
 
@@ -141,8 +145,9 @@ def test_the_number_of_pending_messages_is_bounded() -> None:
     reassembler = Reassembler()
     for chunk_id in range(MAX_PENDING_MESSAGES):
         assert reassembler.feed(chunk(chunk_id, 0, 2, b"x")) is None
+    chunk_arg = chunk(MAX_PENDING_MESSAGES, 0, 2, b"x")
     with pytest.raises(WireError):
-        reassembler.feed(chunk(MAX_PENDING_MESSAGES, 0, 2, b"x"))
+        reassembler.feed(chunk_arg)
     assert reassembler.feed(chunk(0, 1, 2, b"y")) == b"xy"
     assert reassembler.feed(chunk(MAX_PENDING_MESSAGES, 0, 2, b"x")) is None
 
@@ -151,17 +156,20 @@ def test_the_pending_bytes_are_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(wire, "MAX_PENDING_BYTES", 10)
     reassembler = Reassembler()
     assert reassembler.feed(chunk(1, 0, 2, b"123456")) is None
+    chunk_arg = chunk(2, 0, 2, b"123456")
     with pytest.raises(WireError):
-        reassembler.feed(chunk(2, 0, 2, b"123456"))
+        reassembler.feed(chunk_arg)
     assert reassembler.feed(chunk(1, 1, 2, b"7")) == b"1234567"
     assert reassembler.feed(chunk(2, 0, 2, b"123456")) is None
+    chunk_arg = chunk(2, 1, 2, b"789012")
     with pytest.raises(WireError):
-        reassembler.feed(chunk(2, 1, 2, b"789012"))
+        reassembler.feed(chunk_arg)
     assert reassembler.feed(chunk(3, 0, 2, b"1234567890")) is None
 
 
 def test_a_single_chunk_reusing_a_pending_id_is_refused() -> None:
     reassembler = Reassembler()
     assert reassembler.feed(chunk(7, 0, 2, b"a")) is None
+    chunk_arg = chunk(7, 0, 1, b"x")
     with pytest.raises(WireError):
-        reassembler.feed(chunk(7, 0, 1, b"x"))
+        reassembler.feed(chunk_arg)

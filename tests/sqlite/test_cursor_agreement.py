@@ -74,4 +74,4 @@ def test_messages_without_a_sequence_do_not_move_the_cursor(
     saved = store.apply_transcript(account_key("one"), transcript)
 
     assert transcript_cursor(transcript) == saved
-    assert (saved.event_seq, saved.last_message_id) == expected
+    assert expected == (saved.event_seq, saved.last_message_id)

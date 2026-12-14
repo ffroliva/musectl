@@ -100,8 +100,9 @@ def test_gateway_rejects_encoded_reply(fake_hatch) -> None:
             params, flow=flow, locale=locale, endpoint=fake_hatch.endpoint
         ),
     )
+    check_session_arg = gateway.check_session()
     with pytest.raises(MuseProblem) as raised:
-        asyncio.run(gateway.check_session())
+        asyncio.run(check_session_arg)
     assert raised.value.problem.type.endswith("#protocol-changed")
 
 
@@ -128,8 +129,9 @@ def test_gateway_maps_expired_session_and_preserves_other_failures(fake_hatch) -
     fake_hatch.routes[("POST", "/api/ping")] = lambda _: (401, b"{}")
     assert asyncio.run(gateway.check_session()) is False
     fake_hatch.routes[("POST", "/api/ping")] = lambda _: (400, b"{}")
+    check_session_arg = gateway.check_session()
     with pytest.raises(MuseProblem):
-        asyncio.run(gateway.check_session())
+        asyncio.run(check_session_arg)
 
 
 def test_gateway_keeps_long_messages_whole_and_strips_control_codes(fake_hatch) -> None:
@@ -186,8 +188,9 @@ def test_gateway_connects_to_the_fixed_hatch_endpoint() -> None:
         raise RuntimeError("stop before any network")
 
     gateway = NoiseGateway("cookies", boot, open_connection)
+    check_session_arg = gateway.check_session()
     with pytest.raises(RuntimeError):
-        asyncio.run(gateway.check_session())
+        asyncio.run(check_session_arg)
     assert seen == [Endpoint()]
 
 
