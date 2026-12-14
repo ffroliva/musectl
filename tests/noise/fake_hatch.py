@@ -23,7 +23,9 @@ from musectl.adapters.noise.wire import (
 )
 from tests.noise.noise_responder import Responder
 
-Handler = Callable[[AppRequest], tuple[int, bytes] | list[bytes]]
+Handler = Callable[
+    [AppRequest], tuple[int, bytes] | tuple[int, tuple, bytes] | list[bytes]
+]
 
 
 def ndjson(lines: list[dict[str, object]], *, end: bool = True) -> list[bytes]:
@@ -136,8 +138,12 @@ class FakeHatch:
                         for index, part in enumerate(result)
                     ]
                 else:
-                    status, body = result
-                    frames = [AppResponse(status, (), body, True)]
+                    if len(result) == 3:
+                        status, headers, body = result
+                    else:
+                        status, body = result
+                        headers = ()
+                    frames = [AppResponse(status, headers, body, True)]
             if self.oversize_next:
                 self.oversize_next = False
                 await ws.send(b"x" * 65_536)

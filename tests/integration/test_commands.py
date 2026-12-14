@@ -788,3 +788,108 @@ def test_chat_sync_is_idempotent(tmp_path: Path, capsys) -> None:
     assert json.loads(capsys.readouterr().out) == first
     assert first["messages_saved"] == 2
     assert first["cursor"]["chat_event_seq"] == 9
+
+
+def test_commands_use_real_noise_gateway(tmp_path: Path, capsys) -> None:
+    import threading
+    from contextlib import nullcontext
+
+    from musectl.adapters.noise.bootstrap import HatchBootstrap
+    from musectl.adapters.noise.gateway import NoiseGateway
+    from musectl.adapters.noise.secret import Secret
+    from musectl.adapters.sqlite import CacheStore
+    from tests.conftest import FakeGateway
+    from tests.memory_history import MemoryHistory
+    from tests.noise.fake_hatch import FakeHatch
+
+    fake = FakeHatch()
+    loop = asyncio.new_event_loop()
+    thread = threading.Thread(target=loop.run_forever, daemon=True)
+    thread.start()
+    asyncio.run_coroutine_threadsafe(fake.start(), loop).result(timeout=5)
+    sid = "session-1"
+    fake.routes[("POST", "/api/ping")] = lambda _: (200, b'{"ok":true}')
+    fake.routes[("GET", "/api/session/list")] = lambda _: (
+        200,
+        json.dumps(
+            {
+                "ok": True,
+                "result": {
+                    "sessions": [
+                        {
+                            "session_id": sid,
+                            "title": "Main",
+                            "is_primary": True,
+                            "is_thread": False,
+                            "archived": False,
+                            "pinned": False,
+                            "unread_count": 0,
+                        }
+                    ]
+                },
+            }
+        ).encode(),
+    )
+    history = b'{"ok":true,"result":{"has_more":false,"transcript_revision":"r1","chat_events":[{"message_id":"m1","role":"assistant","display_text":"hello","display_text_ready":true,"payload":{"chat_event_seq":7}}]}}'
+    fake.routes[
+        (
+            "GET",
+            "/chat/history?limit=20&max_bytes=4000000&transcript_mode=messages&session_id=session-1",
+        )
+    ] = lambda _: (200, history)
+    fake.routes[
+        ("GET", "/chat/history?limit=500&max_bytes=4000000&transcript_mode=messages")
+    ] = lambda _: (200, history)
+    fake.routes[
+        (
+            "GET",
+            "/chat/history?limit=500&max_bytes=4000000&transcript_mode=messages&session_id=session-1",
+        )
+    ] = lambda _: (200, history)
+
+    async def boot(_cookies):
+        return HatchBootstrap(
+            Secret("vm"),
+            Secret(fake.url),
+            Secret("admission"),
+            None,
+            "en-US",
+            "account",
+        )
+
+    gateway = NoiseGateway("opaque", boot)
+    cache = CacheStore(tmp_path / "cache.db", "store")
+    deps = Deps(
+        FakeGateway(),
+        nullcontext,
+        MemoryHistory(),
+        conversations=gateway,
+        session=gateway,
+        cache=lambda: cache,
+    )
+    try:
+        assert run(["--transport", "noise", "auth", "status", "--json"], deps) == 0
+        assert json.loads(capsys.readouterr().out)["transport"] == "noise"
+        assert run(["--transport", "noise", "chat", "list", "--json"], deps) == 0
+        assert (
+            json.loads(capsys.readouterr().out)["conversations"][0]["title"] == "Main"
+        )
+        assert run(["--transport", "noise", "chat", "show", sid, "--json"], deps) == 0
+        assert json.loads(capsys.readouterr().out)["messages"][0]["text"] == "hello"
+        assert run(["--transport", "noise", "chat", "sync", sid, "--json"], deps) == 0
+        assert json.loads(capsys.readouterr().out)["messages_saved"] == 1
+        fake.routes[("POST", "/api/ping")] = lambda _: (503, b"unavailable")
+        assert run(["auth", "status", "--json"], deps) == 0
+        fallback = capsys.readouterr()
+        assert (
+            fallback.err == "noise transport unavailable (network); using the browser\n"
+        )
+        assert json.loads(fallback.out)["transport"] == "browser"
+        assert run(["--transport", "noise", "auth", "status", "--json"], deps) == 42
+        explicit = json.loads(capsys.readouterr().out)
+        assert explicit["error"]["type"].endswith("#network")
+    finally:
+        asyncio.run_coroutine_threadsafe(fake.close(), loop).result(timeout=5)
+        loop.call_soon_threadsafe(loop.stop)
+        thread.join(timeout=5)
+        loop.close()
