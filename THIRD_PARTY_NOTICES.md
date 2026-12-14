@@ -161,3 +161,10 @@ Licence: dual-licensed under the Apache License, Version 2.0, or the BSD 3-Claus
 (`Apache-2.0 OR BSD-3-Clause`), at the licensee's choice. The licence texts are distributed
 with the package and published at
 <https://github.com/pyca/cryptography/blob/main/LICENSE>.
+
+## websockets
+
+Runtime dependency, installed from PyPI and not bundled. It provides the WebSocket transport for the Noise client.
+
+Licence: BSD 3-Clause License (BSD-3-Clause). The licence text is distributed with the package and published at
+<https://github.com/python-websockets/websockets/blob/main/LICENSE>.

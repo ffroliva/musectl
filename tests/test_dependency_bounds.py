@@ -36,3 +36,14 @@ def test_cryptography_is_imported_only_by_the_noise_adapter() -> None:
         if "cryptography" in path.read_text(encoding="utf-8")
     }
     assert importers <= {("adapters", "noise")}
+
+
+def test_websockets_is_capped_to_the_locked_major_version() -> None:
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    spec = next(
+        d for d in project["project"]["dependencies"] if d.startswith("websockets")
+    )
+    version = next(p["version"] for p in lock["package"] if p["name"] == "websockets")
+    major = int(version.split(".")[0])
+    assert spec == f"websockets>={major},<{major + 1}"

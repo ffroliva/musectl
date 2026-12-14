@@ -27,6 +27,7 @@ dependencies = [
     "mcp>=2.3,<2.4",
     # Pinned: the browser install command in the errors and pages names this version.
     "playwright==1.65.3",
+    "websockets>=17,<18",
 ]
 
 [project.urls]
