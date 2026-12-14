@@ -159,3 +159,21 @@ def test_a_byte_order_mark_does_not_hide_the_first_key(tmp_path: Path) -> None:
     assert write(path, "A", "3") is True
     assert read(path) == {"A": "3", "B": "2"}
     assert path.read_text(encoding="utf-8").count("A=") == 1
+
+
+def test_a_default_dot_env_that_is_a_directory_counts_as_absent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from musectl.adapters import dotenv_file as d
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("MUSECTL_ENV_FILE", raising=False)
+    d.use(None)
+    (tmp_path / ".env").mkdir()
+    assert d.read_local() == {}
+    d.use(str(tmp_path / ".env"))  # named: still refused
+    try:
+        with pytest.raises(MuseProblem):
+            d.read_local()
+    finally:
+        d.use(None)
