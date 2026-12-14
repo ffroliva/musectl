@@ -13,7 +13,7 @@ from musectl.adapters.session_store import (
     SessionStore,
     keep_session_domains,
 )
-from musectl.domain.problem import MuseProblem
+from musectl.domain.problem import MuseProblem, NotSent
 
 
 def test_save_round_trips_and_leaves_no_temporary_file(tmp_path):
@@ -488,3 +488,67 @@ def test_logout_without_a_home_creates_nothing(tmp_path):
 
     assert store.delete() is False
     assert not store.home.exists()
+
+
+def test_cookie_header_only_muse_domains(tmp_path):
+    store = SessionStore(tmp_path / "home")
+    store.save(
+        {
+            "cookies": [
+                {"name": "a", "value": "1", "domain": "muse.ai", "path": "/"},
+                {"name": "b", "value": "2", "domain": ".muse.ai", "path": "/"},
+                {"name": "c", "value": "3", "domain": "app.muse.ai", "path": "/"},
+                {"name": "d", "value": "4", "domain": ".Sub.Muse.AI", "path": "/"},
+                {"name": "fb", "value": "no", "domain": "facebook.com", "path": "/"},
+                {"name": "evil", "value": "no", "domain": "evilmuse.ai", "path": "/"},
+                {"name": "", "value": "empty-name", "domain": "muse.ai", "path": "/"},
+                {"name": "bad\r\n", "value": "x", "domain": "muse.ai", "path": "/"},
+                {"name": "badval", "value": "x\ny", "domain": "muse.ai", "path": "/"},
+                {"name": "nodom", "value": "x"},
+                "not-a-dict",
+            ]
+        }
+    )
+
+    assert store.cookie_header() == "a=1; b=2; c=3; d=4"
+    assert store.cookie_header("facebook.com") == "fb=no"
+    assert store.cookie_header("example.com") == ""
+
+
+def test_cookie_header_missing_session_is_not_logged_in_not_sent(tmp_path):
+    store = SessionStore(tmp_path / "home")
+
+    with pytest.raises(NotSent) as exc:
+        store.cookie_header()
+
+    assert exc.value.problem.type.endswith("#not-logged-in")
+    assert str(tmp_path) not in exc.value.problem.detail
+
+
+@pytest.mark.parametrize("raw", ["{broken", "[]", '{"cookies": "nope"}'])
+def test_cookie_header_unreadable_session_is_not_logged_in_not_sent(tmp_path, raw):
+    store = SessionStore(tmp_path / "home")
+    store.home.mkdir(parents=True)
+    store.state_path.write_text(raw, encoding="utf-8")
+
+    with pytest.raises(NotSent) as exc:
+        store.cookie_header()
+
+    assert exc.value.problem.type.endswith("#not-logged-in")
+    assert str(tmp_path) not in exc.value.problem.detail
+
+
+def test_cookie_header_io_error_is_not_logged_in_not_sent(tmp_path, monkeypatch):
+    store = SessionStore(tmp_path / "home")
+    store.save({"cookies": []})
+
+    def fail_read(self, *args, **kwargs):
+        raise PermissionError(errno.EACCES, "denied", str(self))
+
+    monkeypatch.setattr(Path, "read_text", fail_read)
+
+    with pytest.raises(NotSent) as exc:
+        store.cookie_header()
+
+    assert exc.value.problem.type.endswith("#not-logged-in")
+    assert str(tmp_path) not in exc.value.problem.detail
