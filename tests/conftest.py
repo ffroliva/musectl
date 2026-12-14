@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from contextlib import nullcontext
 from datetime import UTC, datetime
 
@@ -12,6 +13,25 @@ from musectl.domain.media import Turn
 from musectl.domain.problem import MuseProblem
 from musectl.domain.usage import Usage
 from tests.memory_history import MemoryHistory
+
+# `git rebase --exec` and git hooks export these; a test's `git -C <tmp>` would then act on
+# the real repository (it rewrote its config and origin/develop once).
+REPOSITORY_VARIABLES = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_NAMESPACE",
+    "GIT_PREFIX",
+)
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    for name in REPOSITORY_VARIABLES:
+        os.environ.pop(name, None)
+
 
 USAGE = Usage(
     plan="Muse Free",
