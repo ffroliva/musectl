@@ -6,7 +6,7 @@ import argparse
 import sys
 
 from musectl.application.routing import run_with_fallback
-from musectl.cli import Deps, Result
+from musectl.cli import Deps, Result, require_transport
 from musectl.domain.problem import NO_CHAT_DETAIL, invalid_input, not_logged_in
 from musectl.domain.transport import Capability, Engine, Transport
 
@@ -28,6 +28,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
 
 
 async def _login(args: argparse.Namespace, deps: Deps) -> Result:
+    require_transport(deps, Capability.SIGN_IN)
     kept, dropped = await deps.gateway.login(300.0)
     return Result(
         {

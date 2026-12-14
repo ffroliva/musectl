@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Literal
 
 from musectl.application.generate import generate
-from musectl.cli import Deps, Result, report_usage_failure
+from musectl.cli import Deps, Result, report_usage_failure, require_transport
 from musectl.domain.history import RunStart
 from musectl.domain.media import MediaKind
 from musectl.domain.problem import invalid_input
@@ -19,6 +19,7 @@ from musectl.domain.requests import (
     ImageFile,
     MediaRequest,
 )
+from musectl.domain.transport import Capability
 from musectl.domain.usage import percent
 
 _SUFFIX = {MediaKind.IMAGE: ".webp", MediaKind.VIDEO: ".mp4"}
@@ -119,6 +120,12 @@ async def save_media(
     """Generate an image or video for ``command`` and report the saved file."""
     from musectl.adapters.output import FileOutput
 
+    require_transport(
+        deps,
+        Capability.GENERATE_IMAGE
+        if request.kind is MediaKind.IMAGE
+        else Capability.GENERATE_VIDEO,
+    )
     stem = f"muse-{command}-{uuid.uuid4().hex[:8]}"
     output = FileOutput(args.out_file, args.out_dir, stem, _SUFFIX[request.kind])
     start = time.monotonic()

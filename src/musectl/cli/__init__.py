@@ -35,6 +35,7 @@ from musectl.domain.problem import (
     invalid_input,
     unexpected,
 )
+from musectl.domain.transport import Capability, Transport, engines_for
 
 
 @dataclass(frozen=True)
@@ -50,6 +51,11 @@ class Deps:
     transport_flag: str | None = (
         None  # only what --transport carried on the command line
     )
+
+
+def require_transport(deps: Deps, capability: Capability) -> None:
+    """Refuse (exit 2) before anything is sent when ``--transport`` cannot run it."""
+    engines_for(capability, Transport(deps.transport))
 
 
 @dataclass(frozen=True)

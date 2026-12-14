@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Clearing run history truncates its SQLite write-ahead log.
+- `--transport noise` now exits 2 with nothing sent for `voice`, `image`, `video`, `credits` and
+  `auth login`, which only the browser transport can run; it was ignored before.
 
 ## [0.3.0rc1] - 2026-12-14
 
