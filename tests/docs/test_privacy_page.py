@@ -232,6 +232,7 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
     assert markdown.startswith("# Privacy\n")
     assert markdown.isascii()
     assert _code_env_vars() == {
+        "MUSECTL_ENV_FILE",
         "MUSECTL_HOME",
         "MUSECTL_HISTORY",
         "MUSECTL_MCP_SPEND",

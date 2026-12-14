@@ -16,9 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Local-only weekly usage and failure counters stored in `telemetry.db` (never uploaded, 53-week
   retention, fail-open on storage errors), with `musectl telemetry status`, `show`, `on` and
   `off [--delete]`, and opt-out via `MUSECTL_TELEMETRY=0`, `DO_NOT_TRACK=1` or `telemetry.off`.
-- `musectl config set`, `get`, `unset`, `list` and `path` store default `transport` and `history`
-  settings in `config.json` (or the file `MUSECTL_CONFIG` names). A flag overrides an environment
-  variable, which overrides the config file.
+- `musectl config list`, `get`, `set`, `unset` and `path` read and change `MUSECTL_TRANSPORT` and
+  `MUSECTL_HISTORY` in `<home>/.env` and `./.env`, as `gflow config` does for gflow-cli. A flag
+  overrides an environment variable, then `./.env`, then `<home>/.env`. A stored invalid value stops
+  every command except `config` and `docs` with a problem that names the repair.
+- `--env-file PATH` (and `MUSECTL_ENV_FILE`) names a `.env` file that takes the place of `./.env`.
+  `--transport` and `--env-file` are accepted before or after the command.
 
 ### Fixed
 
