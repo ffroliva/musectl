@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from collections.abc import Iterator
 from dataclasses import dataclass
 
@@ -279,3 +280,101 @@ def encode_response_envelope(frame: ServiceFrame) -> bytes:
 
 def decode_response_envelope(data: bytes) -> ServiceFrame:
     return _decode_frame(_required_blob(_scan(data), 1, "frame"))
+
+
+# --- Chunking -----------------------------------------------------------------
+
+NOISE_MAX_MESSAGE = 65_535
+TAG_SIZE = 16
+# Largest payload whose chunk, at worst-case header size, fits in one Noise message.
+MAX_CHUNK_PAYLOAD = 65_489
+MAX_CHUNKS = 256
+MAX_MESSAGE = 16 * 1024 * 1024
+MAX_PENDING_MESSAGES = 64
+MAX_PENDING_BYTES = 32 * 1024 * 1024
+
+
+class MessageTooLarge(ValueError):
+    """Raised when a message cannot be sent within the chunking limits."""
+
+
+def split_message(data: bytes, chunk_id: int | None = None) -> list[bytes]:
+    """Split a message into encoded chunks; an empty message is one empty chunk."""
+    total = max(1, -(-len(data) // MAX_CHUNK_PAYLOAD))
+    if len(data) > MAX_MESSAGE or total > MAX_CHUNKS:
+        raise MessageTooLarge(f"a message of {len(data)} bytes exceeds the limits")
+    if chunk_id is None:
+        chunk_id = as_int64(secrets.randbits(64))
+    return [
+        field_varint(1, chunk_id)
+        + field_varint(2, index)
+        + field_varint(3, total)
+        + field_bytes(
+            4, data[index * MAX_CHUNK_PAYLOAD : (index + 1) * MAX_CHUNK_PAYLOAD]
+        )
+        for index in range(total)
+    ]
+
+
+@dataclass(slots=True)
+class _Pending:
+    total: int
+    parts: dict[int, bytes]
+
+
+class Reassembler:
+    """Collect chunks into whole messages within bounded memory.
+
+    The chunk limits keep a reassembled message below MAX_MESSAGE, so no separate
+    check on its size is needed.
+    """
+
+    def __init__(self) -> None:
+        self._pending: dict[int, _Pending] = {}
+        self._pending_bytes = 0
+
+    def feed(self, chunk: bytes) -> bytes | None:
+        """Return the whole message once its last missing chunk arrives, else None."""
+        fields = _scan(chunk)
+        chunk_id = as_int64(_int(fields, 1))
+        try:
+            return self._accept(
+                chunk_id, _int(fields, 2), _int(fields, 3), _blob(fields, 4)
+            )
+        except WireError:
+            self._drop(chunk_id)
+            raise
+
+    def _accept(
+        self, chunk_id: int, index: int, total: int, payload: bytes
+    ) -> bytes | None:
+        if not 1 <= total <= MAX_CHUNKS:
+            raise WireError(f"chunk total {total} is out of range")
+        if index >= total:
+            raise WireError(f"chunk index {index} is not below the total {total}")
+        if len(payload) > MAX_CHUNK_PAYLOAD:
+            raise WireError("chunk payload is too large")
+        if total == 1:
+            return payload
+        entry = self._pending.get(chunk_id)
+        if entry is None:
+            if len(self._pending) >= MAX_PENDING_MESSAGES:
+                raise WireError("too many incomplete messages")
+            entry = self._pending[chunk_id] = _Pending(total, {})
+        if entry.total != total:
+            raise WireError("chunk total changed within a message")
+        if index in entry.parts:
+            raise WireError(f"duplicate chunk index {index}")
+        if self._pending_bytes + len(payload) > MAX_PENDING_BYTES:
+            raise WireError("incomplete messages hold too many bytes")
+        entry.parts[index] = payload
+        self._pending_bytes += len(payload)
+        if len(entry.parts) < total:
+            return None
+        self._drop(chunk_id)
+        return b"".join(entry.parts[i] for i in range(total))
+
+    def _drop(self, chunk_id: int) -> None:
+        entry = self._pending.pop(chunk_id, None)
+        if entry is not None:
+            self._pending_bytes -= sum(map(len, entry.parts.values()))
