@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "musectl": {
+      "command": "uvx",
+      "args": ["musectl", "mcp", "run"],
+      "env": {"MUSECTL_MCP_SPEND": "${user_config.acknowledgeSpending}"}
+    }
+  }
+}

@@ -1,0 +1,121 @@
+# Testing
+
+`musectl` uses three test tiers: unit, integration against a local copy of the page, and live
+verification against muse.ai.
+
+## Tiers
+
+| Tier | Location | When it runs | What it covers |
+|---|---|---|---|
+| Unit | `tests/domain/`, `tests/application/`, `tests/cli/`, selected adapter and docs tests | Every commit and CI | Isolated rules, parsing, errors, and contracts |
+| Integration | `tests/integration/` | Every commit and CI | Every leaf command through headless Chromium and a local page to session or output files |
+| E2E (live) | `tests/e2e/test_live_commands.py` | Only by the owner or on request; full run before each final release | Commands against the live muse.ai page |
+| Live checks | `tests/e2e/test_coverage_gate.py` and `tests/docs/test_live_guard.py` | Every commit | Local coverage and opt-in guard checks; no muse.ai access |
+
+### Unit
+
+Unit tests exercise domain validation, prompt building, media inspection, problem shapes,
+application use cases, CLI parsing and exit codes, and focused adapter and documentation logic.
+
+- **Proves:** isolated code honours its contract and invalid input is rejected before a request
+  is sent.
+- **Cannot prove:** the assembled browser and filesystem path behaves as a whole, or that
+  muse.ai still behaves as expected.
+
+### Integration
+
+The suite in `tests/integration/` invokes every leaf command through `musectl.cli.run` with
+headless Chromium, a local page on `127.0.0.1`, a temporary session store, a real file lock and
+real file output. Its test gateway replaces the production browser launcher and page lifecycle;
+it still creates a Chromium context using the saved `SessionStore.state_path`, loads the first
+page, and exercises the production CLI, gateway actions and storage-state loading. Each
+command's exit code, JSON result and relevant saved file are checked. The suite runs on every
+commit. Its coverage gate walks
+`build_parser()` and fails when a leaf command has no integration case.
+
+- **Proves:** CLI wiring, the browser adapter, session storage, locking and file output work
+  together against the local page.
+- **Cannot prove:** the live muse.ai page still has the same selectors, accepts the same prompts,
+  or behaves like the local page.
+
+### E2E (live)
+
+Only tests in `tests/e2e/test_live_commands.py` contact the live muse.ai page. Pytest excludes
+those marked tests by default, and they never run in CI. They require `MUSECTL_LIVE=1`; `auth
+login` also requires `-s`, a terminal and a person. The coverage gate in `tests/e2e/` and the
+guard unit checks in `tests/docs/` are local tests and do not contact muse.ai.
+Live tests use one isolated `MUSECTL_HOME` for the session so auth actions do not change the
+regular session. Error paths marked `e2e_free` do not generate media or spend quota; generation markers identify voice,
+image and video tests that can spend quota. The live coverage gate fails if a CLI leaf command
+has no corresponding live test.
+
+- **Proves:** the command works against the live site at the time and on the account recorded.
+- **Cannot prove:** compatibility after the page changes, or behaviour on unrecorded platforms,
+  plans or edge cases.
+
+Before each final release, the owner runs the full live suite and records the results for every
+leaf command in `docs/LIVE_VERIFICATION_v<version>.md`. Final releases require this record;
+pre-releases are exempt. A row marked
+`Pending` does not count as a result. Collection can be checked safely without running a test:
+
+```sh
+uv run pytest --collect-only -m e2e
+```
+
+## Continuous integration
+
+The pull-request pipeline in `.github/workflows/ci.yml` is bounded at three minutes. Every job has a
+timeout, and the longest chain is a test shard, at two minutes, and the required check, at one
+minute. A job that exceeds its limit is cancelled, and the run fails.
+
+| Job | What it runs |
+|---|---|
+| Lint and types | `ruff check`, `ruff format --check` and `pyright` |
+| Tests (browser) | `tests/adapters/` and `tests/integration/` |
+| Tests (site) | `tests/docs/` |
+| Tests (core) | Every other test, with no browser installed |
+| Lint, types and tests | The required check: it fails unless every job above succeeds, then combines the data of the three shards, fails under 90 % coverage, warns under 95 %, and sends the report to SonarQube Cloud when a token is available |
+| Secrets, dependencies and workflows | The secret scan, `pip-audit` and `zizmor` |
+| Dependency review | Pull requests, while the repository is public |
+
+A new test directory runs in the core shard without a change to the workflow. A test that drives a
+browser belongs in one of the two other shards, which install headless Chromium. The documentation
+tests read one site, built once per test run by the `built_site` fixture in
+`tests/docs/conftest.py`. `tests/test_ci_shards.py` checks that each test file runs in exactly one
+shard, that the required check needs every test job, and that the timeouts fit the budget.
+
+## Why live tests are not in CI
+
+Live tests do not run in CI because `auth login` needs a person, generation spends account quota,
+and CI does not store a live session or cookie file.
+
+## Rules
+
+1. Every leaf command has an integration test and a live test; the two coverage gates enforce
+   that requirement.
+2. Live tests run only by the owner or on request, never in CI. The full live suite and its
+   verification record are required before each final release.
+3. No documentation claims behaviour that no test or live record covers. A claim about muse.ai
+   needs a measurement; otherwise it is unknown.
+4. Unit and integration tests use only the local page. Live tests require explicit opt-in and share
+   one isolated `MUSECTL_HOME` for the session; the temporary home is removed after the run.
+
+## Running tests
+
+```sh
+uv run pytest --cov -n 4
+uv run pytest tests/integration -q
+uv run pytest --collect-only -m e2e
+MUSECTL_LIVE=1 uv run pytest -m e2e -s
+uv run pytest tests/e2e/test_coverage_gate.py tests/docs/test_live_guard.py -q
+uv run pytest tests/docs -q
+```
+
+The live run requires `MUSECTL_LIVE=1` and spends quota for generation tests.
+
+## See also
+
+- [Development](DEVELOPMENT.md)
+- [Architecture](ARCHITECTURE.md)
+- [Authentication](AUTHENTICATION.md)
+- [Live verification v0.2.0](LIVE_VERIFICATION_v0.2.0.md)

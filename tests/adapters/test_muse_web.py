@@ -1,0 +1,924 @@
+"""The turn driver against a fake muse.ai page served on 127.0.0.1."""
+
+from __future__ import annotations
+
+import asyncio
+import itertools
+import json
+import re
+import socket
+import time
+from collections.abc import AsyncGenerator, Iterator
+from contextlib import asynccontextmanager, contextmanager, nullcontext, suppress
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+from playwright.async_api import (
+    Browser,
+    BrowserContext,
+    BrowserType,
+    Page,
+)
+from playwright.async_api import Error as PlaywrightError
+
+from musectl.adapters import muse_web
+from musectl.adapters.muse_web import PlaywrightGateway, _first_page
+from musectl.adapters.session_store import SESSION_DOMAINS, SessionStore
+from musectl.cli import Deps
+from musectl.cli import run as run_cli
+from musectl.domain.media import MediaKind, Turn
+from musectl.domain.problem import NO_CHAT_DETAIL, MuseProblem, not_logged_in
+from tests.adapters.fake_muse import (
+    AUTH_COOKIE_NAME,
+    AUTH_COOKIE_VALUE,
+    BrowserPool,
+    FakeMuse,
+    Fast,
+    start_fake_muse,
+)
+from tests.memory_history import MemoryHistory
+
+PROMPT = 'Generate audio:\n--voice "Calming Shawl"\n--text "Hello there."'
+# The page shows at most 766 characters of this prompt.
+LONG_PROMPT = (
+    "Generate audio for the opening scene of the documentary we planned:\n"
+    '--voice "Calming Shawl"\n--text "Hello there."'
+)
+HANG_GUARD_S = 60.0  # a hung call fails the test instead of stalling the run
+
+
+_POOL: BrowserPool | None = None
+_POOLED_CLASSES: dict[type[Fast], type[Fast]] = {}
+
+
+def _pooled_class(cls: type[Fast]) -> type[Fast]:
+    pooled = _POOLED_CLASSES.get(cls)
+    if pooled is None:
+
+        class _Pooled(cls):  # type: ignore[valid-type,misc]
+            _uses_pool = True
+
+            @asynccontextmanager
+            async def _page(self) -> AsyncGenerator[Page]:
+                assert _POOL is not None and _POOL.browser is not None
+                ctx: BrowserContext | None = None
+                try:
+                    try:
+                        ctx = await _POOL.browser.new_context(
+                            storage_state=str(self.store.state_path)
+                        )
+                    except PlaywrightError as exc:
+                        raise not_logged_in("the saved session cannot be read") from exc
+                    page = await _first_page(ctx)
+                    yield page
+                finally:
+                    if ctx is not None:
+                        with suppress(PlaywrightError, TimeoutError):
+                            await asyncio.wait_for(ctx.close(), self.load_timeout_s)
+
+        _Pooled.__name__ = f"Pooled{cls.__name__}"
+        _POOLED_CLASSES[cls] = pooled = _Pooled
+    return pooled
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _browser_pool() -> Iterator[BrowserPool]:
+    global _POOL
+    pool = BrowserPool()
+    try:
+        pool.start()
+        _POOL = pool
+        yield pool
+    finally:
+        _POOL = None
+        pool.stop()
+
+
+@pytest.fixture(scope="module")
+def _server() -> Iterator[FakeMuse]:
+    with start_fake_muse() as server:
+        yield server
+
+
+@pytest.fixture
+def muse(_server: FakeMuse) -> FakeMuse:
+    _server.reset()
+    return _server
+
+
+class RecordingStore(SessionStore):
+    """Records save and delete; the session store has its own tests."""
+
+    def __init__(self, home: Path) -> None:
+        super().__init__(home)
+        self.saved: list[Any] = []
+        self.deleted = False
+        self.profile_made = False
+
+    @contextmanager
+    def login_profile(self) -> Iterator[Path]:
+        self.profile_made = True
+        with super().login_profile() as profile:
+            yield profile
+
+    def save(self, state: Any) -> None:
+        self.saved.append(state)
+
+    def delete(self) -> bool:
+        self.deleted = True
+        return True
+
+
+class Short(Fast):
+    """For tests that wait out accept, upload, capture or view timeouts."""
+
+    accept_timeout_s = 0.4
+    capture_timeout_s = 0.3
+    view_timeout_s = 0.3
+    upload_timeout_s = 0.4
+
+
+class ShortLoad(Short):
+    """For tests that must wait out load_timeout_s itself."""
+
+    load_timeout_s = 1.0
+
+
+@pytest.fixture
+def store(tmp_path: Path) -> RecordingStore:
+    store = RecordingStore(tmp_path / "home")
+    store.home.mkdir()
+    store.state_path.write_text('{"cookies": [], "origins": []}', encoding="utf-8")
+    return store
+
+
+def gateway(
+    muse: FakeMuse,
+    store: SessionStore,
+    scenario: str,
+    cls: type[Fast] = Fast,
+    *,
+    pooled: bool = True,
+) -> Fast:
+    target = _pooled_class(cls) if pooled and _POOL is not None else cls
+    return target(store, url=muse.url(scenario))
+
+
+def generate(
+    gw: PlaywrightGateway,
+    deadline_s: float = 5.0,
+    prompt: str = PROMPT,
+    kind: MediaKind = MediaKind.AUDIO,
+    files: tuple[Path, ...] = (),
+) -> bytes:
+    turn = Turn(prompt, kind, deadline_s, files)
+    return _run(gw, gw.generate(turn))
+
+
+def run(call: Any) -> Any:
+    return asyncio.run(asyncio.wait_for(call, HANG_GUARD_S))
+
+
+def _run(gw: PlaywrightGateway, call: Any) -> Any:
+    if getattr(gw, "_uses_pool", False) and _POOL is not None:
+        return _POOL.run(call, HANG_GUARD_S)
+    return run(call)
+
+
+def problem_of(call: Any) -> Any:
+    with pytest.raises(MuseProblem) as exc:
+        call()
+    problem = exc.value.problem
+    assert "http" not in problem.detail
+    assert "127.0.0.1" not in problem.detail
+    return problem
+
+
+def slug(problem: Any) -> str:
+    return problem.type.rsplit("#", 1)[1]
+
+
+def dead_url() -> str:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    return f"http://127.0.0.1:{port}/"
+
+
+# -- generate: before the prompt is sent
+
+
+def test_no_session_file_is_not_logged_in_without_a_browser(tmp_path, monkeypatch):
+    def no_browser() -> None:
+        raise AssertionError("a browser was launched")
+
+    monkeypatch.setattr(muse_web, "async_playwright", no_browser)
+    gw = PlaywrightGateway(SessionStore(tmp_path / "home"))
+    assert slug(problem_of(lambda: generate(gw))) == "not-logged-in"
+
+
+def test_no_composer_is_not_logged_in(muse, store):
+    gw = gateway(muse, store, "nocomposer", ShortLoad)
+    problem = problem_of(lambda: generate(gw))
+    assert slug(problem) == "not-logged-in"
+    assert "changed its page" in problem.detail  # the cause is not known
+
+
+def test_slow_chat_page_message_names_every_cause(muse, store):
+    gw = gateway(muse, store, "nocomposer", ShortLoad)
+    problem = problem_of(lambda: generate(gw))
+    assert slug(problem) == "not-logged-in"
+    assert problem.detail == NO_CHAT_DETAIL
+    detail = problem.detail.lower()
+    assert "expired" in detail
+    assert "slow" in detail
+    assert "changed its page" in detail
+
+
+def test_page_that_fails_before_the_composer_is_not_an_expired_session(muse, store):
+    gw = gateway(muse, store, "audio", ClosesWindow)
+    for call in (lambda: generate(gw), lambda: _run(gw, gw.check_session())):
+        problem = problem_of(call)
+        assert slug(problem) == "browser-unavailable"
+        assert "closed" not in problem.detail
+    assert muse.submissions == 0
+
+
+def test_page_that_cannot_open_is_browser_unavailable(muse, store, monkeypatch):
+    # Spawns a persistent Chromium context for login(); cold start can exceed 1.5 s.
+    async def fail(self: Any) -> None:
+        raise PlaywrightError("Target crashed at C:/secret/chrome.exe")
+
+    monkeypatch.setattr(BrowserContext, "new_page", fail)
+    monkeypatch.setattr(BrowserContext, "pages", property(lambda self: []))
+    gw = gateway(muse, store, "audio")
+    for call in (lambda: generate(gw), lambda: run(gw.login(timeout_s=1))):
+        problem = problem_of(call)
+        assert slug(problem) == "browser-unavailable"
+        assert "secret" not in problem.detail
+        assert "crashed" not in problem.detail
+    assert muse.submissions == 0
+    assert store.saved == []
+
+
+def test_hung_page_before_the_prompt_is_page_changed_and_nothing_sent(
+    muse, store, monkeypatch
+):
+    async def never(self: Any, *args: Any, **kwargs: Any) -> None:
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(Page, "evaluate", never)
+    problem = problem_of(lambda: generate(gateway(muse, store, "audio", ShortLoad)))
+    assert slug(problem) == "page-changed"
+    assert "nothing was sent" in problem.detail
+    assert muse.submissions == 0
+
+
+def test_unreachable_page_is_network(store):
+    gw = _pooled_class(Fast)(store, url=dead_url())
+    assert slug(problem_of(lambda: generate(gw))) == "network"
+
+
+def test_history_never_complete_is_page_changed(muse, store):
+    gw = gateway(muse, store, "nohistory", ShortLoad)
+    assert slug(problem_of(lambda: generate(gw))) == "page-changed"
+    assert muse.submissions == 0
+
+
+def test_browser_that_cannot_start_is_browser_unavailable(muse, store, monkeypatch):
+    # Starts the Playwright driver twice (unpooled generate + login); ~1.7 s on Windows.
+    async def fail(*args: Any, **kwargs: Any) -> None:
+        raise PlaywrightError("Executable doesn't exist at C:/secret/chrome.exe")
+
+    monkeypatch.setattr(BrowserType, "launch", fail)
+    monkeypatch.setattr(BrowserType, "launch_persistent_context", fail)
+    gw = gateway(muse, store, "audio", pooled=False)
+    for call in (lambda: generate(gw), lambda: run(gw.login(timeout_s=1))):
+        problem = problem_of(call)
+        assert slug(problem) == "browser-unavailable"
+        assert "secret" not in problem.detail
+        assert "chrome" not in problem.detail
+    assert muse.submissions == 0
+
+
+@pytest.mark.parametrize("content", ["not json", '{"cookies": 5}'])
+def test_unreadable_session_is_not_logged_in(muse, store, content):
+    store.state_path.write_text(content, encoding="utf-8")
+    problem = problem_of(lambda: generate(gateway(muse, store, "audio", pooled=False)))
+    assert slug(problem) == "not-logged-in"
+    assert problem.detail == "the saved session cannot be read"
+
+
+def test_composer_that_cannot_be_filled_is_page_changed(muse, store):
+    problem = problem_of(lambda: generate(gateway(muse, store, "nofill", ShortLoad)))
+    assert slug(problem) == "page-changed"
+    assert "message box" in problem.detail
+    assert muse.submissions == 0
+
+
+@pytest.mark.parametrize("scenario", ["busy", "busytask"])
+def test_muse_still_working_is_busy_and_nothing_is_sent(muse, store, scenario):
+    gw = gateway(muse, store, scenario)
+    assert slug(problem_of(lambda: generate(gw))) == "busy"
+    assert muse.submissions == 0
+
+
+# -- generate: after the prompt is sent
+
+
+def test_returns_our_card_once_the_turn_is_done(muse, store):
+    # Our row changes id twice and is busy at first; an old card is in history.
+    # Play loads nothing until "Stop task" goes, so an early capture fails.
+    assert generate(gateway(muse, store, "audio")) == b"ID3-ours"
+    assert muse.submissions == 1
+
+
+def test_waits_for_a_busy_card_without_any_stop_button(muse, store):
+    assert generate(gateway(muse, store, "cardbusy")) == b"ID3-ours"
+
+
+def test_long_first_line_is_matched_when_its_row_is_cut(muse, store):
+    prompt = LONG_PROMPT + " more detail" * 100
+    assert len(prompt) > 766
+    gw = gateway(muse, store, "audio")
+    assert generate(gw, prompt=prompt) == b"ID3-ours"
+
+
+def test_shortened_foreign_prefix_is_not_taken_for_a_prompt_of_766(muse, store):
+    prompt = "Generate audio:\n" + "x" * (766 - len("Generate audio:\n"))
+    problem = problem_of(
+        lambda: generate(gateway(muse, store, "other-prefix", Short), prompt=prompt)
+    )
+    assert slug(problem) == "submit-unconfirmed"
+    assert store.saved == []
+    assert muse.submissions == 1
+
+
+def test_shortened_prefix_fallback_changes_after_766(muse, store):
+    prompt = "Generate audio:\n" + "x" * (767 - len("Generate audio:\n"))
+    assert (
+        generate(gateway(muse, store, "other-shortened"), prompt=prompt) == b"ID3-other"
+    )
+
+
+def test_lone_different_cut_row_is_not_taken(muse, store):
+    prompt = "Generate audio:\n" + "x" * (767 - len("Generate audio:\n"))
+    problem = problem_of(
+        lambda: generate(gateway(muse, store, "lone-different", Short), prompt=prompt)
+    )
+    assert slug(problem) == "submit-unconfirmed"
+    assert store.saved == []
+    assert muse.submissions == 1
+
+
+def test_boundary_counts_unicode_code_points(muse, store):
+    prompt = "Generate audio:\n" + "𐐀" * (766 - len("Generate audio:\n"))
+    assert len(prompt) == 766
+    problem = problem_of(
+        lambda: generate(gateway(muse, store, "other-prefix", Short), prompt=prompt)
+    )
+    assert slug(problem) == "submit-unconfirmed"
+    assert store.saved == []
+    assert muse.submissions == 1
+
+
+@pytest.mark.xfail(
+    strict=True,
+    raises=pytest.fail.Exception,
+    reason=(
+        "a lone shortened row for a prompt longer than 766 characters is "
+        "indistinguishable from our own; longer live rendering is unmeasured"
+    ),
+)
+def test_other_clients_shortened_copy_not_taken(muse, store):
+    prompt = "Generate audio for this scene: " + ("a detailed description " * 45)
+    problem = problem_of(
+        lambda: generate(gateway(muse, store, "other-shortened"), prompt=prompt)
+    )
+    assert slug(problem) == "submit-unconfirmed"
+
+
+def test_older_identical_prompt_is_not_taken(muse, store):
+    assert generate(gateway(muse, store, "older-identical")) == b"ID3-ours"
+
+
+def test_another_runs_row_with_the_same_first_line_is_not_ours(muse, store):
+    assert generate(gateway(muse, store, "other")) == b"ID3-ours"
+
+
+def test_prompt_with_markdown_marks_is_found_in_the_rendered_row(muse, store):
+    prompt = 'Generate **audio**:\n--voice "Calming_Shawl"\n--text "`Hi` #1."'
+    assert generate(gateway(muse, store, "markdown"), prompt=prompt) == b"ID3-ours"
+
+
+def test_our_row_that_stays_busy_is_submit_unconfirmed(muse, store):
+    problem = problem_of(lambda: generate(gateway(muse, store, "minebusy", Short)))
+    assert slug(problem) == "submit-unconfirmed"
+
+
+def test_history_rerendered_with_new_ids_never_returns_old_media(muse, store):
+    problem = problem_of(lambda: generate(gateway(muse, store, "rerender", Short)))
+    assert slug(problem) == "submit-unconfirmed"
+    assert problem.retryable is False
+
+
+def test_first_prompt_on_an_empty_history_returns_our_card(muse, store):
+    assert generate(gateway(muse, store, "fresh")) == b"ID3-ours"
+
+
+def test_a_row_added_while_files_upload_is_never_ours(muse, store, tmp_path):
+    f = tmp_path / "a.png"
+    f.write_bytes(b"\x89PNG")
+    gw = gateway(muse, store, "foreign", Short)
+    problem = problem_of(lambda: generate(gw, files=(f,)))
+    assert slug(problem) == "submit-unconfirmed"
+
+
+def test_old_card_rendered_late_is_never_returned(muse, store):
+    assert generate(gateway(muse, store, "late")) == b"ID3-ours"
+
+
+def test_same_prompt_rendered_above_history_is_not_our_row(muse, store):
+    problem = problem_of(lambda: generate(gateway(muse, store, "dup", Short)))
+    assert slug(problem) == "submit-unconfirmed"
+    assert problem.retryable is False
+    assert muse.submissions == 1
+
+
+def test_text_reply_is_no_media_and_a_later_turn_card_is_not_ours(muse, store):
+    problem = problem_of(lambda: generate(gateway(muse, store, "textonly")))
+    assert slug(problem) == "no-media"
+    assert problem.detail.startswith("Sorry, I can't make audio now.")
+    assert len(problem.detail) == 200
+    for link in ("example", "muse.ai"):
+        assert link not in problem.detail
+
+
+def test_still_working_at_the_deadline_is_generation_timeout(muse, store):
+    problem = problem_of(lambda: generate(gateway(muse, store, "slow"), 0.5))
+    assert slug(problem) == "generation-timeout"
+
+
+def test_our_card_at_the_deadline_is_captured(muse, store):
+    # "Stop task" never goes away, but our card is there.
+    assert generate(gateway(muse, store, "lingering"), 0.5) == b"ID3-ours"
+
+
+def test_card_that_loads_nothing_is_capture_failed(muse, store):
+    problem = problem_of(lambda: generate(gateway(muse, store, "deadcard", Short)))
+    assert slug(problem) == "capture-failed"
+
+
+def test_rejected_blob_fetch_is_capture_failed(muse, store):
+    problem = problem_of(lambda: generate(gateway(muse, store, "revoked", Short)))
+    assert slug(problem) == "capture-failed"
+
+
+@pytest.mark.parametrize("scenario", ["video-data", "video-cross"])
+def test_capture_refuses_foreign_source(muse, store, scenario):
+    gw = gateway(muse, store, scenario, Short)
+    problem = problem_of(lambda: generate(gw, kind=MediaKind.VIDEO))
+    assert slug(problem) == "capture-failed"
+    assert "source was refused" in problem.detail
+
+
+def test_capture_refuses_oversized_blob(muse, store, monkeypatch):
+    monkeypatch.setitem(muse_web.MAX_BYTES, MediaKind.VIDEO, 1024)
+    gw = gateway(muse, store, "video-big", Short)
+    problem = problem_of(lambda: generate(gw, kind=MediaKind.VIDEO))
+    assert slug(problem) == "capture-failed"
+    # refused by the page on blob.size, not by the check on the decoded bytes
+    assert "the media is larger than" in problem.detail
+
+
+def test_decoded_length_over_cap_refused(muse, store, monkeypatch):
+    monkeypatch.setitem(muse_web.MAX_BYTES, MediaKind.AUDIO, 1024)
+    gw = gateway(muse, store, "deadcard", Short)
+
+    class Page:
+        async def evaluate(self, script: str, args: list[Any]) -> str:
+            return "A" * 2732  # decodes to 2049 bytes
+
+    problem = problem_of(
+        lambda: run(gw._capture(cast(Any, Page()), MediaKind.AUDIO, []))
+    )
+    assert slug(problem) == "capture-failed"
+    assert "decoded media is larger" in problem.detail
+
+
+@pytest.mark.parametrize(
+    ("scenario", "expected"),
+    [
+        ("hang", "submit-unconfirmed"),
+        ("hangafter", "generation-timeout"),
+        ("hangplay", "capture-failed"),
+    ],
+)
+def test_hung_page_is_bounded_by_the_phase_reached(muse, store, scenario, expected):
+    problem = problem_of(lambda: generate(gateway(muse, store, scenario, Short), 0.5))
+    assert slug(problem) == expected
+    assert problem.retryable is False
+
+
+class PatientAccept(Fast):
+    accept_timeout_s = 2 * HANG_GUARD_S
+    capture_timeout_s = 0.3
+
+
+def test_deadline_shorter_than_the_acceptance_wait_bounds_it(muse, store):
+    # Waiting out the acceptance time would trip the hang guard.
+    gw = gateway(muse, store, "dup", PatientAccept)
+    assert slug(problem_of(lambda: generate(gw, 0.3))) == "submit-unconfirmed"
+
+
+def test_browser_close_that_hangs_does_not_hold_the_problem(muse, store, monkeypatch):
+    # Unpooled Chromium launch + two load_timeout_s waits (nocomposer + hung close).
+    async def never(self: Any, **kwargs: Any) -> None:
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(Browser, "close", never)
+    gw = gateway(muse, store, "nocomposer", ShortLoad, pooled=False)
+    problem = problem_of(lambda: generate(gw))
+    assert slug(problem) == "not-logged-in"
+
+
+def test_browser_error_after_enter_is_submit_unconfirmed_and_sent_once(muse, store):
+    muse.submit_delay_s = 0.3  # a late count would read 0
+    problem = problem_of(lambda: generate(gateway(muse, store, "crash")))
+    assert slug(problem) == "submit-unconfirmed"
+    assert "page broke" not in problem.detail
+    assert muse.submissions == 1
+
+
+# -- image and video
+
+
+def test_files_are_attached_before_the_prompt_and_our_full_image_returned(
+    muse, store, tmp_path
+):
+    # An old image with the same alt is in history and in the viewer's gallery;
+    # our card is lazy and below the fold.
+    files = (tmp_path / "a.png", tmp_path / "b.png")
+    for f in files:
+        f.write_bytes(b"\x89PNG")
+    data = generate(gateway(muse, store, "image"), kind=MediaKind.IMAGE, files=files)
+    assert b'width="1152"' in data
+    assert b"<!--ours-->" in data
+    assert (muse.submissions, muse.files) == (1, 2)
+
+
+def test_slow_upload_is_waited_out_and_the_turn_carries_the_files(
+    muse, store, tmp_path
+):
+    # Remove buttons show at once; Send stays aria-disabled for 1.5 s, plus 0.4 s
+    # media completion and 0.1 s history load in fake_muse.html (> 2 s floor).
+    files = (tmp_path / "a.png", tmp_path / "b.png")
+    for f in files:
+        f.write_bytes(b"\x89PNG")
+    data = generate(
+        gateway(muse, store, "slowupload"), kind=MediaKind.IMAGE, files=files
+    )
+    assert b"<!--ours-->" in data
+    assert (muse.submissions, muse.files) == (1, 2)
+
+
+def test_upload_that_never_ends_is_a_retryable_network_problem(muse, store, tmp_path):
+    f = tmp_path / "a.png"
+    f.write_bytes(b"\x89PNG")
+    gw = gateway(muse, store, "stuckupload", Short)
+    problem = problem_of(lambda: generate(gw, kind=MediaKind.IMAGE, files=(f,)))
+    assert slug(problem) == "network"
+    assert problem.retryable is True
+    assert problem.detail == "the attachments did not finish uploading"
+    assert muse.submissions == 0
+
+
+def test_a_missing_send_button_is_page_changed_not_network(muse, store, tmp_path):
+    f = tmp_path / "a.png"
+    f.write_bytes(b"\x89PNG")
+    gw = gateway(muse, store, "nosend", Short)
+    problem = problem_of(lambda: generate(gw, kind=MediaKind.IMAGE, files=(f,)))
+    assert slug(problem) == "page-changed"
+    assert muse.submissions == 0
+
+
+def test_upload_dropped_before_enter_is_page_changed_and_nothing_sent(
+    muse, store, tmp_path
+):
+    files = (tmp_path / "a.png", tmp_path / "b.png")
+    for f in files:
+        f.write_bytes(b"\x89PNG")
+    gw = gateway(muse, store, "dropupload")
+    problem = problem_of(lambda: generate(gw, kind=MediaKind.IMAGE, files=files))
+    assert slug(problem) == "page-changed"
+    assert muse.submissions == 0
+
+
+def test_media_text_reply_is_not_final_after_the_audio_quiet_time(muse, store):
+    # Text at once and nothing busy; fake_muse.html renders the card after 1.0 s
+    # (> quiet_s) plus 0.1 s history load and viewer capture (~1.5 s floor).
+    data = generate(gateway(muse, store, "textfirst"), kind=MediaKind.IMAGE)
+    assert b"<!--ours-->" in data
+
+
+class ViewerSpy(Fast):
+    """Counts the viewers left open once a capture ends."""
+
+    left: int = -1
+
+    async def _capture(self, page: Any, kind: MediaKind, args: list[Any]) -> bytes:
+        try:
+            return await super()._capture(page, kind, args)
+        finally:
+            self.left = await page.locator("[data-hatch-media-lightbox]").count()
+
+
+class ShortViewerSpy(ViewerSpy):
+    """``ViewerSpy`` for tests where the viewer wait is expected to expire."""
+
+    view_timeout_s = Short.view_timeout_s
+
+
+def test_viewer_is_found_by_its_mark_and_closed_after_a_capture(muse, store):
+    # An unrelated dialog with a wide image and a Close button comes first.
+    gw = gateway(muse, store, "image", ViewerSpy)
+    assert isinstance(gw, ViewerSpy)
+    assert b"<!--ours-->" in generate(gw, 1.0, kind=MediaKind.IMAGE)
+    assert gw.left == 0
+
+
+def test_viewer_without_the_full_image_is_closed_and_capture_failed(muse, store):
+    gw = gateway(muse, store, "nofull", ShortViewerSpy)
+    assert isinstance(gw, ViewerSpy)
+    problem = problem_of(lambda: generate(gw, 1.0, kind=MediaKind.IMAGE))
+    assert slug(problem) == "capture-failed"
+    assert gw.left == 0
+
+
+def test_attachment_never_ready_is_page_changed_and_nothing_sent(muse, store, tmp_path):
+    f = tmp_path / "a.png"
+    f.write_bytes(b"\x89PNG")
+    gw = gateway(muse, store, "noattach", ShortLoad)
+    problem = problem_of(lambda: generate(gw, kind=MediaKind.IMAGE, files=(f,)))
+    assert slug(problem) == "page-changed"
+    assert muse.submissions == 0
+
+
+def test_video_waits_out_its_placeholder_and_returns_the_viewer_video(muse, store):
+    # An old video card is in history and another player is outside the viewer.
+    data = generate(gateway(muse, store, "video"), kind=MediaKind.VIDEO)
+    assert data == b"ftyp-ours"
+
+
+@pytest.mark.parametrize(
+    ("scenario", "kind"),
+    [
+        ("noviewer", MediaKind.IMAGE),
+        ("videonoviewer", MediaKind.VIDEO),
+        ("videostuck", MediaKind.VIDEO),
+    ],
+)
+def test_result_that_cannot_be_viewed_is_capture_failed(muse, store, scenario, kind):
+    # Video scenarios wait 0.1 s history + 0.7 s placeholder + 0.3 s view timeout (~1.5 s).
+    problem = problem_of(
+        lambda: generate(gateway(muse, store, scenario, Short), 1.0, kind=kind)
+    )
+    assert slug(problem) == "capture-failed"
+    assert problem.retryable is False
+
+
+# -- links in a reply
+
+# What the link pattern replaces, pinned before it was made linear.
+LINKS = [
+    ("see:https://x", "[link]"),
+    ("a://b://c", "[link]"),
+    ("://x", "://x"),
+    ("a://", "a://"),
+    ("a.b", "a.b"),
+    ("a.b.c", "a.b.c"),
+    ("a.b/c", "[link]"),
+    ("x.y.z/", "[link]"),
+    ("www.x", "[link]"),
+    ("www.", "www."),
+    ("(www.x.com).", "([link]"),
+    ("-foo.com/x", "-[link]"),
+    ("a-www.x", "a-[link]"),
+    ("x_y.!foo.com/z", "x_y.![link]"),
+    ("muse.ai/settings.", "[link]"),
+    ("Visit https://x.example/help, now", "Visit [link] now"),
+    ("e.g. this/that", "e.g. this/that"),
+    ("plain words, no link.", "plain words, no link."),
+]
+
+
+@pytest.mark.parametrize(("text", "expected"), LINKS)
+def test_links_in_a_reply_are_replaced(text, expected):
+    assert muse_web._unlink(text) == expected
+
+
+# The pattern links were replaced with before it was made linear.
+OLD_LINK = re.compile(r"\S+://\S+|\bwww\.\S+|\b[\w-]+(?:\.[\w-]+)+/\S*")
+
+
+def test_links_are_replaced_as_the_old_pattern_did_on_every_short_text():
+    for n in range(1, 6):
+        for chars in itertools.product("aw.-/: ", repeat=n):
+            text = "".join(chars)
+            assert muse_web._unlink(text) == OLD_LINK.sub("[link]", text), text
+
+
+def test_link_pattern_is_fast_on_a_long_run_without_a_link():
+    start = time.perf_counter()
+    for run in ("a-" * 5_000, "a:" * 5_000, "a." * 5_000):
+        assert muse_web._unlink(run) == run
+    assert time.perf_counter() - start < 1.0
+
+
+# -- session
+
+
+def test_check_session_without_file_is_not_logged_in_without_a_browser(
+    tmp_path, monkeypatch, capsys
+):
+    def no_browser() -> None:
+        raise AssertionError("a browser was launched")
+
+    monkeypatch.setattr(muse_web, "async_playwright", no_browser)
+    gw = PlaywrightGateway(SessionStore(tmp_path / "home"))
+    problem = problem_of(lambda: asyncio.run(gw.check_session()))
+    assert slug(problem) == "not-logged-in"
+    assert problem.detail == "no saved Muse session"
+
+    assert (
+        run_cli(["auth", "status", "--json"], Deps(gw, nullcontext, MemoryHistory()))
+        == 3
+    )
+    body = json.loads(capsys.readouterr().out)
+    assert body["error"]["type"].endswith("#not-logged-in")
+    assert body["error"]["detail"] == "no saved Muse session"
+
+
+def test_check_session_true_with_composer(muse, store):
+    # Exercises unpooled PlaywrightGateway._page() launch/close; cold Chromium start ~1.5 s.
+    gw = gateway(muse, store, "audio", pooled=False)
+    assert _run(gw, gw.check_session()) is True
+
+
+def test_check_session_false_without_composer(muse, store):
+    gw = gateway(muse, store, "nocomposer", ShortLoad)
+    assert _run(gw, gw.check_session()) is False
+
+
+def test_check_session_unreachable_is_network(store):
+    gw = _pooled_class(Fast)(store, url=dead_url())
+    assert slug(problem_of(lambda: _run(gw, gw.check_session()))) == "network"
+
+
+def test_logout_deletes_the_store(store):
+    assert asyncio.run(PlaywrightGateway(store).logout()) is True
+    assert store.deleted
+
+
+def test_login_saves_the_state_once_the_composer_shows(muse, tmp_path):
+    # login() launches a persistent Chromium context on disk (~1.6 s cold start).
+    store = RecordingStore(tmp_path / "fresh")
+    kept, dropped = asyncio.run(gateway(muse, store, "auth_login").login(timeout_s=5))
+    assert store.profile_made
+    assert len(store.saved) == 1
+    assert "cookies" in store.saved[0]
+    assert kept == ["127.0.0.1"]
+    assert dropped == []
+
+
+class MuseOnly(Fast):
+    session_domains = SESSION_DOMAINS
+
+
+MUSE_ORIGIN = {
+    "origin": "https://muse.ai",
+    "localStorage": [{"name": "k", "value": "v"}],
+}
+
+
+async def state_with_muse_origin(self: Any, **kwargs: Any) -> Any:
+    """The local page has no muse.ai data; add origin storage of muse.ai only."""
+    state = await REAL_STORAGE_STATE(self, **kwargs)
+    return {**state, "origins": [*state.get("origins", []), MUSE_ORIGIN]}
+
+
+REAL_STORAGE_STATE = BrowserContext.storage_state
+
+
+def test_login_saves_only_the_session_domains(muse, tmp_path, monkeypatch):
+    monkeypatch.setattr(BrowserContext, "storage_state", state_with_muse_origin)
+    store = RecordingStore(tmp_path / "fresh")
+    kept, dropped = asyncio.run(
+        gateway(muse, store, "auth_login", MuseOnly).login(timeout_s=5)
+    )
+    assert PlaywrightGateway.session_domains == SESSION_DOMAINS
+    assert (kept, dropped) == ([], ["127.0.0.1"])
+    assert store.saved[0]["cookies"] == []
+    assert store.saved[0]["origins"] == [MUSE_ORIGIN]  # origin storage alone counts
+
+
+class OtherSiteOnly(Fast):
+    session_domains = ("example.org",)
+
+
+def test_login_that_keeps_nothing_saves_nothing(muse, tmp_path):
+    store = SessionStore(tmp_path / "home")
+    store.save({"cookies": [{"name": "earlier", "domain": "example.org"}]})
+    earlier = store.state_path.read_bytes()
+    gw = gateway(muse, store, "auth_login", OtherSiteOnly)
+
+    problem = problem_of(lambda: run(gw.login(timeout_s=5)))
+
+    assert slug(problem) == "not-logged-in"
+    assert "example.org" in problem.detail
+    assert AUTH_COOKIE_NAME not in problem.detail
+    assert AUTH_COOKIE_VALUE not in problem.detail
+    assert store.state_path.read_bytes() == earlier
+    assert list(store.home.glob("profile-*")) == []
+
+
+def test_login_profile_is_removed_after_the_browser_closes(muse, tmp_path):
+    store = RecordingStore(tmp_path / "fresh")
+    asyncio.run(gateway(muse, store, "auth_login").login(timeout_s=5))  # sets a cookie
+    assert list(store.home.glob("profile*")) == []
+
+
+def test_login_without_composer_in_time_is_login_timeout(muse, store):
+    gw = gateway(muse, store, "nocomposer", Short)
+    problem = problem_of(lambda: asyncio.run(gw.login(timeout_s=0.3)))
+    assert slug(problem) == "login-timeout"
+    assert store.saved == []
+
+
+class ClosesWindow(Short):
+    """The user closes the window before the chat shows."""
+
+    async def _goto(self, page: Any) -> None:
+        await super()._goto(page)
+        await page.context.close()
+
+
+async def closed_state(self: Any, **kwargs: Any) -> None:
+    raise PlaywrightError("Target page, context or browser has been closed")
+
+
+@pytest.mark.parametrize("when", ["before the chat shows", "while saving"])
+def test_window_closed_during_login_is_login_timeout(muse, store, monkeypatch, when):
+    if when == "while saving":
+        monkeypatch.setattr(BrowserContext, "storage_state", closed_state)
+        gw: Fast = gateway(muse, store, "audio")
+    else:
+        gw = gateway(muse, store, "nocomposer", ClosesWindow)
+    problem = problem_of(lambda: run(gw.login(timeout_s=5)))
+    assert slug(problem) == "login-timeout"
+    assert "closed" in problem.detail
+    assert store.saved == []
+
+
+# -- usage
+
+
+def test_read_usage_from_settings(muse, store):
+    gw = gateway(muse, store, "audio")
+    usage = _run(gw, gw.read_usage())
+    assert usage.plan == "Muse Free"
+    assert usage.percent_used == 1
+
+
+def test_read_usage_without_response_is_usage_unavailable(muse, store):
+    gw = gateway(muse, store, "nousage", ShortLoad)
+    problem = problem_of(lambda: _run(gw, gw.read_usage()))
+    assert slug(problem) == "usage-unavailable"
+
+
+def test_read_usage_without_settings_button_is_usage_unavailable(muse, store):
+    gw = gateway(muse, store, "nosettings", ShortLoad)
+    problem = problem_of(lambda: _run(gw, gw.read_usage()))
+    assert slug(problem) == "usage-unavailable"
+
+
+def test_read_usage_without_session_is_not_logged_in(tmp_path):
+    gw = PlaywrightGateway(SessionStore(tmp_path / "home"))
+    assert slug(problem_of(lambda: asyncio.run(gw.read_usage()))) == "not-logged-in"
+
+
+def test_a_browser_failure_during_upload_is_retryable(store):
+    class Crashed:
+        async def wait_for_function(self, *args: Any, **kwargs: Any) -> None:
+            raise PlaywrightError("Target crashed")
+
+    gw = PlaywrightGateway(store)
+    problem = problem_of(lambda: run(gw._await_upload(Crashed(), 1)))  # type: ignore[arg-type]
+    assert slug(problem) == "network"
+    assert problem.retryable is True
+
+
+def test_a_lone_row_with_our_start_but_other_words_is_not_ours(muse, store):
+    gw = gateway(muse, store, "stranger", Short)
+    assert slug(problem_of(lambda: generate(gw))) == "submit-unconfirmed"

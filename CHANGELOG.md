@@ -1,0 +1,120 @@
+# Changelog
+
+All notable changes to `musectl` will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.2.0] - 2026-12-14
+
+### Added
+
+- MCP server: `musectl mcp run` serves eight tools over stdio (credits, sign-in status, voices,
+  documentation, run history, and speech, image and video generation), using the `mcp` SDK
+  (`mcp>=2.3,<2.4`); see `docs/MCP.md`.
+- MCP generation has per-process spend limits, a duplicate-prompt check by command and prompt for
+  fifteen minutes after an attempt ends, output and reference paths confined to `--root`, and
+  `--no-spend` to remove the generation tools.
+- `musectl mcp setup --target claude-desktop|codex` adds the server to a client's configuration,
+  leaving an existing entry untouched and keeping one backup.
+- Releases attach `musectl.mcpb`, a Claude Desktop bundle, and the repository carries a Claude
+  Code plugin marketplace and a Codex plugin manifest. In the bundle and the Claude Code plugin,
+  generation stays off until `acknowledgeSpending` is ticked (`MUSECTL_MCP_SPEND`).
+- Run history of generation runs on the local machine, with `musectl history list` and
+  `musectl history clear --yes`; `MUSECTL_HISTORY` (`store`, `redacted` or `off`) sets whether
+  prompts are kept.
+- `--cost` on generation commands reports the weekly usage percentage before and after a run.
+- `--out-dir` on image commands, as an alias of `--out`.
+- MIT License, shipped in the wheel and the source distribution.
+- Documentation site: interactive home page with a command builder, sample media, a FAQ and
+  animations that stop under reduced motion.
+- Documentation site: voice selection page with samples and dialogue recipes.
+- Documentation site: "Your data" privacy page, covering local storage, network traffic and
+  Cloudflare Web Analytics.
+- Documentation site: search metadata, `llms.txt`, `llms-full.txt` and an interactive 404 page.
+
+### Changed
+
+- The voice list ships in the wheel for `musectl docs voice-list`, with a `Measured` column in
+  place of the ID column.
+- `Ctrl+C` reports an `interrupted` problem (status 499, exit 130), also with `--json`.
+- A missing chat reports `not-logged-in` with the same details in generation commands and
+  `auth status`: expired session, slow page load or page change.
+- The HTML entity check covers decimal, hexadecimal and HTML5 named entities and accepts text
+  such as `R&D;`; speaker turns holding only punctuation are refused before anything is sent.
+
+### Fixed
+
+- Chat matching uses a shortened message row only for prompts longer than 766 characters.
+- A file name collision after generation retries under a short name.
+- Image files are named from their detected format, and `.jpeg` and uppercase suffixes are accepted.
+- An `--out-file` name without a suffix gets the suffix of the saved file's format.
+- A trailing output option produces a usage error instead of a crash.
+- Usage-error suggestions keep output values such as `--out=VALUE`, and a directory named like a
+  `.png` file is refused.
+
+### Security
+
+- Captured media is bounded in size by kind, and a source from another origin is refused.
+- `auth login` saves only the cookies and origin storage of `muse.ai`, names the cookie domains
+  kept and dropped, and signs in with a temporary browser profile that is deleted afterwards.
+- `auth login` and `auth logout` remove the browser profiles left by earlier releases and by
+  interrupted sign-ins. One sign-in runs at a time; a second one fails with `busy`.
+- A sign-in that leaves nothing for `muse.ai` fails with `not-logged-in` and keeps the earlier
+  session.
+- On macOS and Linux the home folder is set to `0700` and `session.json` to `0600`.
+- Releases start from a signed version tag and publish to PyPI through Trusted Publishing, with a
+  GitHub Release and an MCP Registry entry.
+- CI runs the bandit rules, pip-audit, gitleaks and zizmor, and Dependabot proposes updates.
+
+## [0.2.0rc1] - 2026-12-13
+
+### Added
+
+- **Sign-in.** `auth login`, `auth status` and `auth logout`, with a per-user session store
+  (`~/.musectl`, or `MUSECTL_HOME`) and a lock that allows one generation at a time.
+- **Speech.** `voice tts` with one voice or several speakers, written as MP3.
+- **Images.** `image t2i` and `image i2i`, written as WebP, with `--aspect` `16:9`, `9:16` or
+  `1:1`.
+- **Video.** `video t2v`, `video i2v` and `video r2v`, written as MP4. Every clip is 10 s.
+- **Offline documentation.** `musectl docs` (long name `musectl documentation`) lists the pages shipped in the package, prints one, and
+  searches them with `--search`; `--json` works on all three.
+- **Recipes.** `musectl docs recipes` walks through common jobs and states what a run costs.
+- **Command-line help.** A mistyped command, subcommand, option or choice exits 2 and suggests
+  the corrected command line. `--version` prints the version, and every subcommand's `--help` shows an
+  example.
+- **`mctl`**, a short alias of `musectl`.
+- **More problem types**, among them `browser-unavailable` for a browser that cannot start.
+- **Result checks.** The type of each file, and the aspect of each image and video, are checked
+  against the request.
+- **Checks before spending.** A run that cannot succeed, such as an empty speaker turn or a
+  markdown link in an image prompt,
+  is refused before anything is sent, and error output carries no session URL.
+- **Root documentation**, including this changelog, the disclaimer, the known issues and the
+  third-party notices.
+
+### Changed
+
+- The tool is renamed from `muse-media` to `musectl`, so that the name also covers more than
+  media. The command, the package, `MUSECTL_HOME`, the session folder `~/.musectl` and the problem
+  `type` URLs follow. A session saved by an earlier build is not read: sign in again.
+- Failures carry a stable exit code per problem type; 0.1.0 exits 1 for every failure.
+- With `--json`, a failure is printed on stdout as `{"status": "fail", "error": ...}`.
+- The code is organised in `domain`, `application`, `adapters` and `cli` layers.
+
+## [0.1.0] - 2026-12-13
+
+### Added
+
+- `muse-cli`, renamed to `muse-media` before publication, with the `credits` command: plan usage
+  and additional token balance.
+- Pre-flight checks of speech scripts, run before any Muse quota is spent.
+- RFC 9457 problem details for failures (`not-logged-in`, `usage-unavailable`), listed in
+  `docs/problems.md`.
+- A spike that captures Muse audio by pressing Play, and notes on how muse.ai behaves
+  (`docs/okf/`).
+- A manual PyPI publish workflow that uploads the wheel through Trusted Publishing.
+
+[Unreleased]: https://github.com/ffroliva/musectl/commits/develop

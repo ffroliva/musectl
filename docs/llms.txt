@@ -1,0 +1,51 @@
+# musectl
+
+> musectl (short alias `mctl`) is an independent Python command-line tool that drives the muse.ai chat (Meta Muse) in headless Chromium: it produces speech (MP3), images (WebP) and 10-second video clips (MP4) from a terminal, script or AI agent using the user's own Muse account. It also has an MCP server for assistants. Install with `uv tool install musectl`, download Chromium with `uvx --from playwright==1.65.3 playwright install chromium`, and sign in once with `musectl auth login`. Not affiliated with Meta.
+
+## Key facts
+
+- Commands (`musectl` and short alias `mctl`): `auth login|status|logout`, `credits`, `voice tts`, `image t2i|i2i`, `video t2v|i2v|r2v`, `history list|clear`, `mcp run`, `docs` (`documentation`).
+- Release and platform: `musectl` is published on PyPI (https://pypi.org/project/musectl/). Requires Python 3.12 or newer and Playwright Chromium (`playwright==1.65.3`). Windows is the only platform measured against live muse.ai; macOS and Linux are unverified.
+- Speech (`musectl voice tts`): one voice (`--voice NAME`) or multi-speaker dialogue (repeated `--speaker Name=Voice`, lines prefixed `Name:`), from inline text or UTF-8 `--text-file`, saved as 24 kHz mono MP3 (`--out-file` or `--out-dir`). Scripts are checked before sending (max 4000 characters; no digits, `%`, currency symbols, links, email addresses, HTML entities, emoji, markdown or bracketed tags).
+- Images (`musectl image t2i`, `musectl image i2i`): text-to-image and multi-reference image-to-image (repeatable `--ref FILE` PNG, JPEG or WebP), saved as WebP (`--out-file` or `--out DIR`), optional `--aspect` (`16:9`, `9:16` or `1:1`).
+- Video (`musectl video t2v`, `musectl video i2v`, `musectl video r2v`): text-, first-frame-image- and reference-to-video, saved as MP4 (H.264 video + AAC audio, `--out-file` or `--out-dir`). Every clip is 10 seconds long; there is no `--duration`, `--model` or `--count`. `--aspect` (`16:9` or `9:16`) applies to `t2v` and `r2v` only; `i2v` takes the shape of the source image.
+- For scripts and AI agents: `--json` prints one JSON object (`{"status": "ok", ...}` on success, `{"status": "fail", "error": {...}}` on failure; `musectl credits --json` prints usage fields without `status`). Failures use RFC 9457 problem objects with `type`, `title`, `status`, `detail`, `retryable`, `remediation` and stable `exit_code`. `musectl --help`, `musectl --version` and `musectl docs` (`musectl docs <topic>`, `musectl docs --search <term>`) run offline and spend no quota.
+- MCP server: `musectl mcp run` serves eight tools over stdin and stdout to MCP clients (credits, sign-in status, voices, documentation, run history, and speech, image and video generation). The three generation tools spend quota, stop after ten attempts per server process by default and refuse a prompt that may have been sent in the last 15 minutes; `--no-spend` removes them, and files are confined to `--root`.
+- Run history: `musectl history list` shows recent generation runs kept on the local machine (`--limit N`, default 20; `--failed`; `--json`), and `musectl history clear --yes` deletes them.
+- Quota and safety guards: every generation spends the user's own Muse account quota; no Meta API key is used. A prompt is never re-sent automatically, a local lock allows one generation at a time (exit 11 when busy), an existing `--out-file` is never overwritten, image/video prompts with markdown links or HTML entities are refused before sending, and unexpected muse.ai page changes stop with exit 43 rather than guessing.
+- Session storage: `musectl auth login` opens a browser window once and saves the session locally in `~/.musectl` (or `MUSECTL_HOME`); later commands run headless. `musectl auth logout` removes the local session only and does not revoke the session on muse.ai. The session folder holds live cookies and must be kept private.
+- Status and known limits: beta. The live verification record states which builds have run against muse.ai. Refusals and exhausted-quota responses have not been observed. Independent project, not affiliated with Meta.
+
+This file is published at https://ffroliva.github.io/musectl/llms.txt
+
+The complete Markdown of every navigation page is available at https://ffroliva.github.io/musectl/llms-full.txt
+
+## Docs
+
+- [Home](https://ffroliva.github.io/musectl/): Overview, interactive command builder, quick start and FAQ.
+- [Usage](https://ffroliva.github.io/musectl/usage/): Every command, flag, output format, timeout and exit code.
+- [Recipes](https://ffroliva.github.io/musectl/recipes/): Step-by-step workflows for speech, images and video.
+- [Authentication](https://ffroliva.github.io/musectl/authentication/): One-time browser sign-in, session storage and sign-out.
+- [Configuration](https://ffroliva.github.io/musectl/configuration/): Install, Playwright Chromium, `MUSECTL_HOME` and output flags.
+- [MCP server](https://ffroliva.github.io/musectl/mcp/): Tools, options, spend guards and results of `musectl mcp run`.
+- [Error envelope](https://ffroliva.github.io/musectl/problems/): RFC 9457 problem types, `retryable` rules and exit codes.
+- [Architecture](https://ffroliva.github.io/musectl/architecture/): Layers, headless Chromium driver and result matching.
+- [Security](https://ffroliva.github.io/musectl/security/): Threat model, local cookies, pre-flight checks and no-retry guarantees.
+- [Privacy](https://ffroliva.github.io/musectl/privacy/): Local storage, file permissions, network traffic, history controls and website privacy.
+- [Development](https://ffroliva.github.io/musectl/development/): Local setup, pytest, ruff, pyright, pip-audit and zizmor.
+- [Live verification v0.2.0](https://ffroliva.github.io/musectl/live-verification-v0.2.0/): Measured timings, file formats and unverified items.
+- [Voice list](https://ffroliva.github.io/musectl/reference/voice-list/): Voice aliases and styles for `musectl voice tts`.
+- [Voices](https://ffroliva.github.io/musectl/voices/): Voice examples, dialogue pairings and text choices for delivery.
+- [Observed knowledge facts](https://ffroliva.github.io/musectl/okf/): Recorded observations of live muse.ai behaviour.
+
+## For AI coding agents
+
+- [AGENTS.md](https://raw.githubusercontent.com/ffroliva/musectl/main/AGENTS.md): Rules for coding agents working on this repository.
+- [CLAUDE.md](https://raw.githubusercontent.com/ffroliva/musectl/main/CLAUDE.md): Pointer to AGENTS.md for tools that read CLAUDE.md.
+
+## Optional
+
+- [Known issues](https://raw.githubusercontent.com/ffroliva/musectl/main/KNOWN_ISSUES.md): Open limits and workarounds.
+- [Changelog](https://raw.githubusercontent.com/ffroliva/musectl/main/CHANGELOG.md): Version-by-version user-visible changes.
+- [Disclaimer](https://raw.githubusercontent.com/ffroliva/musectl/main/DISCLAIMER.md): Independent-project notice and scope limits.
+- [Contributing](https://raw.githubusercontent.com/ffroliva/musectl/main/CONTRIBUTING.md): Contribution workflow and checks.

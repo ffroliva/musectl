@@ -1,0 +1,124 @@
+# Authentication
+
+musectl has no API key. It reuses a muse.ai browser session: the person signs in once in
+a browser window, and later commands load the saved session into a headless browser.
+musectl does not ask for or read the password itself; it is typed into the muse.ai page.
+
+!!! warning "Treat the home folder like a password"
+    It holds live cookies. Anyone who can copy it can use the account until the session ends.
+
+!!! note "Verification status"
+    `auth login` is tested in a headless browser against a local copy of the page. A person signed in with it on Windows for the [0.2.0 live verification](LIVE_VERIFICATION_v0.2.0.md); macOS and Linux are not measured.
+
+## Session storage
+
+The home folder is `~/.musectl`, or the folder named by `MUSECTL_HOME`.
+
+| Path | Content |
+|---|---|
+| `session.json` | The saved browser storage state: the cookies and origin storage of muse.ai only |
+| `musectl-profile-*/` | A temporary browser profile, present only while `auth login` runs |
+| `generate.lock` | Lock that allows one generation at a time |
+| `login.lock` | Lock that allows one `auth login` at a time |
+
+`session.json` is replaced atomically. On macOS and Linux every save sets the home folder to
+mode `0700` and `session.json` to `0600`, which also tightens a home folder created with looser
+modes. On Windows these permission bits do not apply; see
+[Security](SECURITY.md#windows-folder-permissions) for the access a new home folder receives.
+
+Earlier releases kept a persistent `profile/` folder; `auth login` and `auth logout` remove
+it when they find it. They also remove any `musectl-profile-*` folder left by a login that was
+killed, and the profiles of the 0.2.0 release candidate: folders named `profile-` followed by eight characters from
+`a`-`z`, `0`-`9` and `_` that hold Chromium's `Default/` folder. Other files and folders whose
+name starts with `profile-` are left in place.
+
+If the home folder cannot be created or made private to the current user, for example because
+it belongs to another user, the command fails with
+[`invalid-input`](problems.md#invalid-input) before anything is written.
+
+## Commands
+
+### `musectl auth login`
+
+Opens a visible browser at muse.ai with a new, empty profile. Sign in there. When the chat
+appears, the session is saved and the window closes. The command waits up to 300 seconds. It
+needs a display.
+
+Only cookies whose domain is `muse.ai` or a subdomain of it are saved, together with the origin
+storage of origins on those hosts. Cookies and origin storage of every other site used during
+sign-in are dropped. The output names the cookie domains kept and dropped, never their values;
+with `--json` they are the `cookie_domains_kept` and `cookie_domains_dropped` lists. The
+temporary profile is deleted when the browser closes, whether sign-in succeeded or not. If
+sign-in fails and the profile cannot be deleted at that moment, the command reports the
+sign-in failure, and the next `auth login` or `auth logout` deletes the profile.
+
+If no cookie and no origin storage of muse.ai remains after this filter, nothing is saved, an
+earlier saved session stays as it was, and the command fails with
+[`not-logged-in`](problems.md#not-logged-in). Origin storage of muse.ai alone counts as a
+session.
+
+Only one `auth login` runs at a time: a second one fails with [`busy`](problems.md#busy) and
+leaves the running sign-in and its profile untouched. `auth logout` also fails with `busy` while
+a sign-in runs, and removes nothing.
+
+```sh
+musectl auth login
+```
+
+Failures: [`login-timeout`](problems.md#login-timeout),
+[`network`](problems.md#network), [`browser-unavailable`](problems.md#browser-unavailable),
+[`busy`](problems.md#busy) when a browser profile cannot be deleted. The temporary profile is
+retried for about two seconds after the browser closes; if it still cannot be deleted, the
+command reports `busy` even though `session.json` is already saved, and `auth logout` removes
+the leftover folder.
+
+### `musectl auth status`
+
+Opens the chat headlessly with the saved session. Exit code 0 means the chat opened; exit
+code 3 means there is no session, or the chat did not open with it (see
+[`not-logged-in`](problems.md#not-logged-in)).
+
+```sh
+musectl auth status
+musectl auth status --json
+```
+
+### `musectl auth logout`
+
+Deletes any browser profile of musectl (`profile/`, a `musectl-profile-*` folder left by a
+login that was killed, and the profiles of the 0.2.0 release candidate), leftover temporary session files and
+`session.json`, in that order.
+
+```sh
+musectl auth logout
+```
+
+It removes the local copy only. **It does not revoke the session at Muse**: a copy of
+`session.json` made earlier may keep working until Muse ends the session. If a file cannot be
+removed, for example because the sign-in browser is still open, the command reports
+[`busy`](problems.md#busy); close the browser and run it again.
+
+## Session expiry
+
+How long a Muse session lasts is unknown. When it has expired, commands exit 3 with
+[`not-logged-in`](problems.md#not-logged-in); run `musectl auth login` again. The same
+problem is reported when the page loads too slowly or muse.ai changes its page and the
+chat box is not found.
+
+## Several accounts
+
+musectl has no profile option. A separate home folder holds a separate session:
+
+```sh
+export MUSECTL_HOME="$HOME/.musectl-second"
+musectl auth login
+```
+
+In PowerShell:
+
+```powershell
+$env:MUSECTL_HOME = "$HOME\.musectl-second"
+musectl auth login
+```
+
+The lock is per home folder.

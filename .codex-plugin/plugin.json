@@ -1,0 +1,22 @@
+{
+  "name": "musectl",
+  "version": "0.2.0",
+  "description": "Speech, images and video from Meta Muse through the musectl MCP server.",
+  "author": {
+    "name": "Flavio Oliva",
+    "url": "https://github.com/ffroliva"
+  },
+  "homepage": "https://ffroliva.github.io/musectl/",
+  "repository": "https://github.com/ffroliva/musectl",
+  "license": "MIT",
+  "keywords": ["muse", "speech", "image", "video", "mcp"],
+  "skills": "./plugins/musectl/skills/",
+  "mcpServers": "./plugins/musectl/codex.mcp.json",
+  "interface": {
+    "displayName": "musectl",
+    "shortDescription": "Speech, images and video from Meta Muse.",
+    "developerName": "Flavio Oliva",
+    "category": "Developer Tools",
+    "websiteURL": "https://ffroliva.github.io/musectl/"
+  }
+}

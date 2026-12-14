@@ -1,0 +1,105 @@
+name: MCP Registry
+
+# Publishes server.json to the Official MCP Registry.
+#
+# release.yml calls this workflow after the PyPI upload and the GitHub Release, never an
+# event: GitHub starts no workflow run from a Release created with the default
+# GITHUB_TOKEN, and mcp-publisher proves namespace ownership by reading the `mcp-name:`
+# marker from the published PyPI README, so the wheel must be on PyPI first. A call also
+# runs against the release tag, so server.json is the released one.
+#
+# Registry authentication is GitHub Actions OIDC, which is why the job needs
+# `id-token: write` and no stored token.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "Version being published, with or without a leading `v`. Must match server.json on the checked-out ref."
+        required: true
+        type: string
+  # Manual re-run, for example when the registry publish failed after PyPI succeeded.
+  # A dispatch publishes whatever server.json the ref carries, so the version is required
+  # and checked against it.
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish, e.g. 0.2.0. Must match server.json on the dispatched ref."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # OIDC exchange with registry.modelcontextprotocol.io
+    env:
+      # Pinned by version and digest: this job holds id-token write and publishes under
+      # io.github.ffroliva, so a moved tag must not change the binary that does it.
+      MCP_PUBLISHER_VERSION: "1.8.1"
+      MCP_PUBLISHER_SHA256: "a06c9096dcb9727c13555b6be26c7effa707b01f06a4c561ba7a3635443cf2cc"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: server.json must carry the version being published
+        env:
+          EXPECTED_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          expected="${EXPECTED_VERSION#v}"
+          if [ -z "${expected}" ]; then
+            echo "::error::No version to check against. Refusing to publish."
+            exit 1
+          fi
+          if [ ! -f server.json ]; then
+            echo "::error::server.json is absent on this ref: nothing to publish."
+            exit 1
+          fi
+          # A pre-release must never become the registry's active listing. release.yml
+          # skips the call for one, so only a hand dispatch reaches this.
+          case "${expected}" in
+            *-*|*a*|*b*|*rc*)
+              echo "::error::${expected} is a pre-release. Publishing it would make it the registry's active listing."
+              exit 1
+              ;;
+          esac
+          declared=$(jq -r '.version' server.json)
+          packaged=$(jq -r '[.packages[]?.version] | join(", ")' server.json)
+          if ! jq -e --arg v "${expected}" '.version == $v and all(.packages[]?.version; . == $v)' server.json >/dev/null; then
+            echo "::error::Publishing ${expected}, but server.json on this ref declares ${declared} (packages: ${packaged})."
+            echo "::error::A dispatch publishes whatever the ref carries. Dispatch the release tag."
+            exit 1
+          fi
+          echo "server.json declares ${declared} on every version site."
+
+      - name: Install mcp-publisher
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          archive="${RUNNER_TEMP}/mcp-publisher_linux_amd64.tar.gz"
+          gh release download "v${MCP_PUBLISHER_VERSION}" \
+            --repo modelcontextprotocol/registry \
+            --pattern 'mcp-publisher_linux_amd64.tar.gz' \
+            --output "${archive}" --clobber
+          echo "${MCP_PUBLISHER_SHA256}  ${archive}" | sha256sum -c -
+          tar -xzf "${archive}" -C "${RUNNER_TEMP}" mcp-publisher
+          "${RUNNER_TEMP}/mcp-publisher" --version
+          echo "${RUNNER_TEMP}" >> "${GITHUB_PATH}"
+
+      - name: Validate server.json
+        # Never `init` here: it writes a template server.json and refuses when one exists.
+        run: mcp-publisher validate
+
+      - name: Authenticate with the registry (GitHub Actions OIDC)
+        run: mcp-publisher login github-oidc
+
+      - name: Publish
+        run: mcp-publisher publish

@@ -1,0 +1,219 @@
+from dataclasses import FrozenInstanceError
+from pathlib import Path
+
+import pytest
+
+from musectl.domain.problem import (
+    ALL_KINDS,
+    NO_CHAT_DETAIL,
+    PROBLEM_BASE,
+    browser_unavailable,
+    interrupted,
+)
+
+DOC = Path(__file__).parents[2] / "docs" / "problems.md"
+AFTER_SUBMIT = {
+    "submit-unconfirmed",
+    "generation-timeout",
+    "no-media",
+    "capture-failed",
+    "output-mismatch",
+}
+
+
+def test_every_problem_type_link_has_a_heading():
+    headings = {
+        line.removeprefix("## ").strip()
+        for line in DOC.read_text(encoding="utf-8").splitlines()
+        if line.startswith("## ")
+    }
+
+    assert {kind.slug for kind in ALL_KINDS} <= headings
+
+
+def test_nothing_after_the_prompt_is_sent_is_retryable():
+    retryable = {kind.slug for kind in ALL_KINDS if kind.retryable}
+
+    assert not retryable & AFTER_SUBMIT
+
+
+def test_a_kind_builds_a_problem_with_its_fixed_members():
+    kind = ALL_KINDS[0]
+
+    problem = kind("why").problem
+
+    assert problem.type == PROBLEM_BASE + kind.slug
+    assert (problem.detail, problem.exit_code) == ("why", kind.exit_code)
+    assert problem.to_dict()["detail"] == "why"
+
+
+def test_a_missing_browser_has_its_own_exit_code():
+    assert browser_unavailable.exit_code == 24
+    assert "close other browser windows" in browser_unavailable.remediation
+
+
+def test_the_documented_exit_codes_match_the_kinds():
+    text = DOC.read_text(encoding="utf-8")
+    for kind in ALL_KINDS:
+        section = text.split(f"\n## {kind.slug}\n")[1]
+        assert section.startswith(f"**Exit:** {kind.exit_code}."), kind.slug
+        assert f"\n| {kind.exit_code} |" in text, kind.slug
+
+
+def test_interrupted_remediation_is_conditional_on_generation():
+    remediation = interrupted.remediation.lower()
+    assert "if " in remediation
+    assert "generation" in remediation
+    assert "chat" in remediation
+
+    section = (
+        DOC.read_text(encoding="utf-8")
+        .split("\n## interrupted\n")[1]
+        .split("\n## ")[0]
+        .lower()
+    )
+    assert "if " in section
+    assert "generation" in section
+    assert "chat" in section
+
+
+def test_problem_kinds_contract_and_frozen_objects():
+    expected = {
+        "invalid-input": (
+            "Invalid input",
+            400,
+            2,
+            False,
+            "Fix the command or the script and run it again.",
+        ),
+        "not-logged-in": (
+            "Not logged in to Muse",
+            401,
+            3,
+            False,
+            "Run `musectl auth login`.",
+        ),
+        "busy": (
+            "Something else is using musectl or the chat",
+            409,
+            11,
+            True,
+            "Wait for it to finish, then run the command again.",
+        ),
+        "login-timeout": (
+            "Sign-in was not completed in time",
+            408,
+            12,
+            True,
+            "Run `musectl auth login` again and finish signing in.",
+        ),
+        "network": (
+            "Muse could not be reached",
+            503,
+            42,
+            True,
+            "Check the connection and run the command again.",
+        ),
+        "page-changed": (
+            "Muse's page did not look as expected",
+            502,
+            43,
+            False,
+            "Muse may have changed its page. Report this with the detail.",
+        ),
+        "usage-unavailable": (
+            "Muse usage could not be read",
+            502,
+            43,
+            True,
+            "Run the command again; if it repeats, Muse changed its Settings page.",
+        ),
+        "submit-unconfirmed": (
+            "Muse did not confirm the prompt",
+            504,
+            44,
+            False,
+            "The prompt may have been sent. Check the muse.ai chat before running again.",
+        ),
+        "generation-timeout": (
+            "Muse did not finish in time",
+            504,
+            44,
+            False,
+            "The prompt may have been sent. Check the muse.ai chat before running again.",
+        ),
+        "no-media": (
+            "Muse replied without the media",
+            502,
+            43,
+            False,
+            "Read Muse's reply, check `musectl credits`, and check the chat.",
+        ),
+        "capture-failed": (
+            "The result could not be downloaded",
+            502,
+            43,
+            False,
+            "The result is in the muse.ai chat; save it from there.",
+        ),
+        "output-mismatch": (
+            "The result does not match the request",
+            502,
+            43,
+            False,
+            "The file was saved; inspect it before using it.",
+        ),
+        "browser-unavailable": (
+            "The browser could not be started",
+            500,
+            24,
+            False,
+            (
+                "Run `uvx --from playwright==1.65.3 playwright install chromium`, then try again. "
+                "If Chromium is installed, close other browser windows opened by musectl: "
+                "a profile in use also ends here."
+            ),
+        ),
+        "interrupted": (
+            "Interrupted",
+            499,
+            130,
+            False,
+            (
+                "If this was a generation command, the prompt may have been sent; "
+                "check the muse.ai chat before running again."
+            ),
+        ),
+        "unexpected": (
+            "Unexpected error",
+            500,
+            1,
+            False,
+            "Check the muse.ai chat, then report this with the detail.",
+        ),
+        "duplicate-prompt": (
+            "Prompt recently submitted",
+            409,
+            2,
+            False,
+            "Check the muse.ai chat and `musectl history list` before submitting again.",
+        ),
+        "spend-limit": (
+            "MCP generation limit reached",
+            429,
+            2,
+            False,
+            "Start a new MCP server process to reset its generation limit.",
+        ),
+    }
+    assert {
+        k.slug: (k.title, k.status, k.exit_code, k.retryable, k.remediation)
+        for k in ALL_KINDS
+    } == expected
+    assert NO_CHAT_DETAIL == (
+        "no chat box: the saved session may have expired, "
+        "the page may be slow to load, or Muse changed its page"
+    )
+    for obj, field in ((ALL_KINDS[0], "slug"), (ALL_KINDS[0]("why").problem, "detail")):
+        with pytest.raises(FrozenInstanceError):
+            setattr(obj, field, "other")

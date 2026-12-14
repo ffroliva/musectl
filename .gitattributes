@@ -1,0 +1,2 @@
+# The hooks run under sh, which a carriage return breaks.
+.githooks/* text eol=lf

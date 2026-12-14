@@ -1,0 +1,364 @@
+<!doctype html>
+<!-- A stand-in for the muse.ai chat, built from muse_turn_capture.html.
+     ?s=<scenario> picks how the page answers the one prompt it is sent. -->
+<html>
+<head><meta charset="utf-8"><title>fake muse</title></head>
+<body>
+<div id="toolbar"><button aria-label="Settings">S</button></div>
+<div id="menu"></div>
+<script>
+const s = new URLSearchParams(location.search).get('s') || 'audio';
+const at = (ms, fn) => setTimeout(fn, ms);
+const toolbar = document.getElementById('toolbar');
+const e2e = s.startsWith('e2e-');
+const media = ['image', 'noattach', 'noviewer', 'nofull', 'slowupload', 'stuckupload',
+  'dropupload', 'nosend', 'textfirst', 'e2e-image', 'e2e-video'].includes(s) || s.startsWith('video');
+
+function row(id, role, inner, busy) {
+  const r = document.createElement('div');
+  r.dataset.messageItem = 'true';
+  r.dataset.messageId = id;
+  r.dataset.messageRole = role;
+  const box = document.createElement('div');
+  box.setAttribute('aria-busy', busy ? 'true' : 'false');
+  box.append(...inner);
+  r.append(box);
+  return r;
+}
+function el(tag, text) {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function userRow(id, prompt, busy) {
+  // Rows up to 766 characters show whole; truncation beyond it is unmeasured.
+  // 'markdown' renders the prompt as markdown: the marks do not show.
+  const shown = s === 'markdown' ? prompt.replace(/[*_`#]/g, '') : prompt;
+  const limit = s === 'other-prefix' ? 40 : 766;
+  const chars = [...shown];
+  const p = el('p', chars.length > limit ? chars.slice(0, limit).join('') + '...' : shown);
+  p.style.whiteSpace = 'pre-wrap';
+  return row(id, 'user', [el('span', 'You:'), p], busy);
+}
+function textRow(id, text) { return row(id, 'assistant', [el('p', text)], false); }
+function cardRow(id, bytes, busy) {
+  const card = document.createElement('div');
+  card.dataset.testid = 'hatch-chat-attachment-presentation-audio';
+  const play = el('button');
+  play.type = 'button';
+  play.setAttribute('aria-label', 'Play');
+  // A dead card has a Play button that never loads anything; so does a card
+  // that is still busy or while Muse works (but 'lingering', whose card is done).
+  const working = () => s !== 'lingering' && !!toolbar.querySelector('[aria-label^="Stop"]');
+  if (bytes) play.onclick = () => {
+    if (play.closest('[aria-busy="true"]') || working()) return;
+    if (s === 'hangplay') for (;;) {}
+    const a = document.createElement('audio');
+    a.src = URL.createObjectURL(new Blob([bytes], {type: 'audio/mpeg'}));
+    if (s === 'revoked') URL.revokeObjectURL(a.src);
+    document.body.append(a);
+  };
+  card.append(play, el('span', '0:00'));
+  return row(id, 'assistant', [card], busy);
+}
+// Image and video cards, built from musectl_capture.html. Cards are lazy:
+// the opener appears only once the card scrolls into view.
+const blob = (text, type) => URL.createObjectURL(new Blob([text], {type}));
+const svg = (width, tag) => blob(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="10"><!--${tag}--></svg>`,
+  'image/svg+xml');
+const gallery = [];  // every image card in the chat, as the viewer shows them
+const ALT = 'A red lighthouse';  // old and new images share it
+function mediaRow(id, kind, tag, preparing) {
+  const card = document.createElement('div');
+  card.dataset.testid = `hatch-chat-attachment-presentation-${kind}`;
+  if (preparing) {
+    const ph = el('div', 'Preparing');
+    ph.dataset.testid = 'chat-video-placeholder';
+    card.append(ph);
+  }
+  if (kind === 'image') gallery.push(tag);
+  const seen = new IntersectionObserver(entries => {
+    if (!entries.some(e => e.isIntersecting) || card.querySelector('[aria-label^="Open"]')) return;
+    const open = el(kind === 'image' ? 'button' : 'div');
+    if (kind === 'image') open.setAttribute('aria-label', `Open generated image ${ALT}`);
+    else { open.setAttribute('role', 'button'); open.setAttribute('aria-label', `Open animated video ${tag}.mp4`); }
+    open.append(el('img'));
+    // While the placeholder shows, the viewer does not open.
+    open.onclick = () => { if (!card.querySelector('[data-testid="chat-video-placeholder"]')) viewer(kind, tag); };
+    card.append(open);
+  });
+  seen.observe(card);
+  return row(id, 'assistant', [card], false);
+}
+function viewer(kind, tag) {
+  if (s.endsWith('noviewer')) return;
+  const d = document.createElement('div');
+  d.setAttribute('role', 'dialog');
+  d.dataset.hatchMediaLightbox = 'true';
+  for (const t of gallery) { const i = el('img'); i.alt = ALT; i.src = svg(498, t); d.append(i); }
+  if (kind === 'image' && s !== 'nofull') {
+    const i = el('img'); i.alt = ALT; i.src = s === 'e2e-image' ? '/media/image.webp' : svg(1152, tag); d.append(i);
+  } else {
+    const v = el('video');
+    // Sources the capture must refuse: not a blob or https of this origin, or too big.
+    v.src = s === 'e2e-video' ? '/media/video.mp4' :
+      s === 'video-data' ? 'data:video/mp4;base64,ZnR5cA==' :
+      s === 'video-cross' ? 'https://example.invalid/clip.mp4' :
+      s === 'video-big' ? blob('x'.repeat(2048), 'video/mp4') : blob(`ftyp-${tag}`, 'video/mp4');
+    d.append(v);
+  }
+  const close = el('button', 'Close');
+  close.setAttribute('aria-label', 'Close');
+  close.onclick = () => d.remove();
+  d.append(close);
+  document.body.append(d);
+}
+
+function setBusy(r, busy) { r.firstChild.setAttribute('aria-busy', busy ? 'true' : 'false'); }
+function stop(label, on) {
+  const old = toolbar.querySelector(`[aria-label="${label}"]`);
+  if (on && !old) { const b = el('button', label); b.setAttribute('aria-label', label); toolbar.append(b); }
+  if (!on && old) old.remove();
+}
+
+// Settings -> menu item -> the usage server action.
+const settings = toolbar.querySelector('[aria-label="Settings"]');
+if (s === 'nosettings') settings.remove();
+settings.onclick = () => {
+  const item = el('div', 'Settings');
+  item.setAttribute('role', 'menuitem');
+  item.onclick = () => { if (s !== 'nousage') fetch('/usage', {method: 'POST'}); };
+  document.getElementById('menu').append(item);
+};
+
+let log;
+if (s !== 'nocomposer') {
+  const composer = document.createElement('textarea');
+  composer.setAttribute('placeholder', 'Message');
+  composer.setAttribute('aria-label', 'Message');
+  document.body.append(composer);
+  // Send stays disabled while attachments upload, and Enter then sends nothing.
+  const send = el('button', 'Send');
+  send.setAttribute('aria-label', 'Send');
+  document.body.append(send);
+  const sendOff = () => send.disabled || send.getAttribute('aria-disabled') === 'true';
+  composer.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.shiftKey) return;
+    e.preventDefault();
+    if (sendOff()) return;
+    const prompt = composer.value;
+    composer.value = '';
+    // Answer once the server has counted the prompt, so the count cannot race.
+    const attached = document.querySelectorAll('[aria-label="Remove attachment"]');
+    attached.forEach(b => b.remove());
+    fetch('/submit?files=' + attached.length, {method: 'POST', body: prompt})
+      .then(() => answer(prompt, attached.length));
+  });
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.multiple = true;
+  input.onchange = () => {
+    // The fake's rule, not measured on muse.ai: attaching after the prompt is
+    // typed loses the files, so the driver's order is tested.
+    if (composer.value || s === 'noattach') return;
+    // As measured: the Remove buttons show at once, Send only after the upload.
+    for (const f of input.files) {
+      const b = el('button', f.name);
+      b.setAttribute('aria-label', 'Remove attachment');
+      document.body.append(b);
+    }
+    if (s === 'slowupload') {
+      send.setAttribute('aria-disabled', 'true');
+      at(1500, () => send.removeAttribute('aria-disabled'));
+    } else if (s === 'nosend') {
+      send.remove();  // a renamed or removed button
+    } else if (s === 'dropupload') {
+      // One upload fails: its chip goes, and Send is enabled for the rest.
+      send.disabled = true;
+      at(300, () => { document.querySelector('[aria-label="Remove attachment"]').remove(); send.disabled = false; });
+    } else {
+      send.disabled = true;
+      if (s !== 'stuckupload') at(e2e ? 20 : 300, () => { send.disabled = false; });
+    }
+  };
+  document.body.append(input);
+  if (s === 'foreign') composer.addEventListener('input', () => {
+    // Another client sends a prompt that starts like ours while our file uploads.
+    log.append(userRow('o1', composer.value + ' and more', false));
+    log.append(cardRow('o2', 'ID3-other', false));
+  }, {once: true});
+  log = document.createElement('div');
+  log.setAttribute('role', 'log');
+  log.dataset.initialHistoryMotion = 'pending';
+  document.body.append(log);
+  if (s === 'busy') stop('Stop', true);
+  if (s === 'busytask') stop('Stop task', true);
+  if (s !== 'nohistory') at(e2e ? 10 : 100, () => {
+    if (s !== 'fresh') {  // a new account has no history
+      const oldPrompt = s === 'older-identical' ?
+        'Generate audio:\n--voice "Calming Shawl"\n--text "Hello there."' : 'an earlier prompt';
+      log.append(userRow('old-user', oldPrompt, false));
+      log.append(textRow('old-text', 'Here it is:'));
+      log.append(cardRow('old-card', 'ID3-old', false));
+    }
+    if (media) {
+      // An unrelated dialog before the viewer, with its own Close button.
+      const other = el('div');
+      other.setAttribute('role', 'dialog');
+      const wide = el('img');
+      wide.src = svg(1200, 'other');
+      const shut = el('button', 'Close');
+      shut.setAttribute('aria-label', 'Close');
+      shut.onclick = () => other.remove();
+      other.append(wide, shut);
+      document.body.prepend(other);
+      log.append(mediaRow('old-image', 'image', 'old', false));
+      log.append(mediaRow('old-video', 'video', 'old', false));
+      const spacer = el('div');
+      spacer.style.height = '3000px';  // new rows start below the fold
+      log.append(spacer);
+      // A player outside the viewer, not ours.
+      const v = el('video');
+      v.src = blob('ftyp-old', 'video/mp4');
+      document.body.prepend(v);
+    }
+    log.dataset.initialHistoryMotion = 'complete';
+    if (s === 'nofill') composer.readOnly = true;
+  });
+}
+
+const hang = () => { for (;;) {} };
+
+function answer(prompt, files) {
+  if (s === 'other-prefix') {
+    // Deliberately hostile setup: a foreign row shares only a shortened prefix.
+    log.append(userRow('o1', prompt, false), cardRow('o2', 'ID3-other', false));
+    return;
+  }
+  if (s === 'lone-different') {
+    log.append(
+      userRow(
+        'o1',
+        prompt.split('\n', 1)[0] + '\n' + 'y'.repeat(800),
+        false,
+      ),
+      cardRow('o2', 'ID3-other', false),
+    );
+    return;
+  }
+  if (s === 'other-shortened') {
+    const other = userRow('o1', prompt, false);
+    log.append(other, cardRow('o2', 'ID3-other', false));
+    return;
+  }
+  if (s === 'stranger') {
+    // Ours never shows; another client sends the same kind of prompt about other words.
+    const other = prompt.replace(/--text .*/s, '--text "other words entirely"');
+    log.append(row('o1', 'user', [el('span', 'You:'), el('p', other)], false));
+    log.append(cardRow('o2', 'ID3-other', false));
+    return;
+  }
+  if (media) {
+    const u = userRow('u1', prompt, false);
+    for (let i = 0; i < files; i++) u.firstChild.append(el('img'));
+    log.append(u);
+    if (s === 'textfirst') {
+      // Text at once and nothing busy; the card renders well after it.
+      log.append(textRow('a-0', 'Creating your image now.'));
+      at(1000, () => log.append(mediaRow('a-1', 'image', 'ours', false)));
+      return;
+    }
+    stop('Stop task', true);
+    const kind = (s.startsWith('video') || s === 'e2e-video') ? 'video' : 'image';
+    let c;
+    at(e2e ? 20 : 200, () => { c = mediaRow('a-1', kind, 'ours', kind === 'video'); log.append(c); });
+    at(e2e ? 30 : 400, () => stop('Stop task', false));
+    if (s !== 'videostuck') at(e2e ? 40 : 700, () => c.querySelector('[data-testid="chat-video-placeholder"]')?.remove());
+    return;
+  }
+  if (s === 'e2e-audio') {
+    log.append(userRow('u1', prompt, false));
+    at(20, () => log.append(cardRow('a-1', 'ID3-ours', false)));
+    return;
+  }
+  if (s === 'hang') { at(50, hang); return; }
+  if (s === 'rerender') {
+    // History re-renders with new ids; an older turn has the same first line.
+    log.replaceChildren(userRow('r-0', prompt, false), cardRow('r-1', 'ID3-old', false),
+      userRow('r-2', prompt, false));
+    return;
+  }
+  if (s === 'dup') {
+    // A history row with the same prompt renders late, before the baseline rows.
+    at(50, () => log.prepend(userRow('dup', prompt, false)));
+    return;
+  }
+  if (s === 'crash') {
+    log.append(userRow('u1', prompt, false));
+    document.querySelectorAll = () => { throw new Error('page broke'); };
+    return;
+  }
+  if (s === 'foreign') return;  // our own Enter is lost
+  if (s === 'other') {
+    // Another client on the account sends a prompt with the same first line
+    // just before ours; both rows come after the baseline.
+    log.append(userRow('o1', prompt.replace('Hello there.', 'Goodbye now.'), false));
+    log.append(cardRow('o2', 'ID3-other', false));
+    log.append(userRow('u1', prompt, false));
+    at(100, () => log.append(cardRow('a-1', 'ID3-ours', false)));
+    return;
+  }
+  if (s === 'late') {
+    // Nothing looks busy: only position tells the old card from ours.
+    const u = userRow('u1', prompt, false);
+    log.append(u);
+    at(100, () => log.insertBefore(cardRow('late-card', 'ID3-late', false), u));
+    at(500, () => log.append(cardRow('a-1', 'ID3-ours', false)));
+    return;
+  }
+  if (s === 'audio' || s === 'older-identical') {
+    const u = userRow('tmp-1', prompt, true);
+    log.append(u);
+    stop('Stop', true);
+    at(150, () => { u.dataset.messageId = 'real-1'; setBusy(u, false); });
+    at(250, () => { u.dataset.messageId = 'real-2'; });
+    at(300, () => stop('Stop task', true));
+    at(400, () => log.append(textRow('a-1', 'Here is your audio:')));
+    let c;
+    at(500, () => { c = cardRow('a-2', 'ID3-ours', true); log.append(c); });
+    at(700, () => { setBusy(c, false); stop('Stop', false); });
+    at(900, () => stop('Stop task', false));
+    return;
+  }
+  log.append(userRow('u1', prompt, false));
+  if (s === 'textonly') {
+    at(100, () => log.append(textRow('a-1', "Sorry, I can't make audio now. See https://x.example/help, "
+      + 'www.example.com/x or muse.ai/settings. ' + 'More words follow here. '.repeat(10))));
+    // A later turn, not ours, with its own card.
+    at(200, () => { log.append(userRow('u2', 'something else', false)); log.append(cardRow('a-2', 'ID3-other', false)); });
+  } else if (s === 'slow') {
+    stop('Stop', true);
+  } else if (s === 'lingering') {
+    stop('Stop task', true);
+    at(100, () => log.append(cardRow('a-1', 'ID3-ours', false)));
+  } else if (s === 'fresh' || s === 'markdown') {
+    at(100, () => log.append(cardRow('a-1', 'ID3-ours', false)));
+  } else if (s === 'minebusy') {
+    setBusy(log.lastChild, true);
+    at(100, () => log.append(cardRow('a-1', 'ID3-ours', false)));
+  } else if (s === 'cardbusy') {
+    let c;
+    at(100, () => { c = cardRow('a-1', 'ID3-ours', true); log.append(c); });
+    at(400, () => setBusy(c, false));
+  } else if (s === 'hangafter') {
+    at(300, hang);
+  } else if (s === 'hangplay' || s === 'revoked') {
+    at(100, () => log.append(cardRow('a-1', 'ID3-ours', false)));
+  } else if (s === 'deadcard') {
+    at(100, () => log.append(cardRow('a-1', '', false)));
+  }
+}
+</script>
+</body>
+</html>

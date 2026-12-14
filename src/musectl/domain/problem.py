@@ -1,0 +1,231 @@
+"""RFC 9457 problem details: every failure musectl reports has this shape.
+
+Each factory fixes the status, the exit code and whether a retry is safe, so a
+raise site supplies only the detail. Exit codes follow gflow's stable core
+(gflow-cli docs/ERRORS.md). Nothing after the prompt is sent is retryable.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+
+PROBLEM_BASE = "https://github.com/ffroliva/musectl/blob/main/docs/problems.md#"
+
+_CHECK_CHAT = (
+    "The prompt may have been sent. Check the muse.ai chat before running again."
+)
+NO_CHAT_DETAIL = (
+    "no chat box: the saved session may have expired, "
+    "the page may be slow to load, or Muse changed its page"
+)
+
+
+@dataclass(frozen=True)
+class ProblemDetails:
+    type: str
+    title: str
+    status: int
+    detail: str
+    retryable: bool
+    remediation: str
+    exit_code: int
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+
+class MuseProblem(Exception):
+    def __init__(self, problem: ProblemDetails) -> None:
+        super().__init__(problem.detail)
+        self.problem = problem
+
+
+@dataclass(frozen=True)
+class ProblemKind:
+    """One class of failure; calling it with a detail builds the exception."""
+
+    slug: str
+    title: str
+    status: int
+    exit_code: int
+    retryable: bool
+    remediation: str
+
+    def __call__(self, detail: str) -> MuseProblem:
+        return MuseProblem(
+            ProblemDetails(
+                PROBLEM_BASE + self.slug,
+                self.title,
+                self.status,
+                detail,
+                self.retryable,
+                self.remediation,
+                self.exit_code,
+            )
+        )
+
+
+# Nothing was sent to Muse.
+invalid_input = ProblemKind(
+    "invalid-input",
+    "Invalid input",
+    400,
+    2,
+    False,
+    "Fix the command or the script and run it again.",
+)
+not_logged_in = ProblemKind(
+    "not-logged-in",
+    "Not logged in to Muse",
+    401,
+    3,
+    False,
+    "Run `musectl auth login`.",
+)
+busy = ProblemKind(
+    "busy",
+    "Something else is using musectl or the chat",
+    409,
+    11,
+    True,
+    "Wait for it to finish, then run the command again.",
+)
+login_timeout = ProblemKind(
+    "login-timeout",
+    "Sign-in was not completed in time",
+    408,
+    12,
+    True,
+    "Run `musectl auth login` again and finish signing in.",
+)
+network = ProblemKind(
+    "network",
+    "Muse could not be reached",
+    503,
+    42,
+    True,
+    "Check the connection and run the command again.",
+)
+page_changed = ProblemKind(
+    "page-changed",
+    "Muse's page did not look as expected",
+    502,
+    43,
+    False,
+    "Muse may have changed its page. Report this with the detail.",
+)
+usage_unavailable = ProblemKind(
+    "usage-unavailable",
+    "Muse usage could not be read",
+    502,
+    43,
+    True,
+    "Run the command again; if it repeats, Muse changed its Settings page.",
+)
+
+# The prompt was, or may have been, sent.
+submit_unconfirmed = ProblemKind(
+    "submit-unconfirmed",
+    "Muse did not confirm the prompt",
+    504,
+    44,
+    False,
+    _CHECK_CHAT,
+)
+generation_timeout = ProblemKind(
+    "generation-timeout",
+    "Muse did not finish in time",
+    504,
+    44,
+    False,
+    _CHECK_CHAT,
+)
+no_media = ProblemKind(
+    "no-media",
+    "Muse replied without the media",
+    502,
+    43,
+    False,
+    "Read Muse's reply, check `musectl credits`, and check the chat.",
+)
+capture_failed = ProblemKind(
+    "capture-failed",
+    "The result could not be downloaded",
+    502,
+    43,
+    False,
+    "The result is in the muse.ai chat; save it from there.",
+)
+output_mismatch = ProblemKind(
+    "output-mismatch",
+    "The result does not match the request",
+    502,
+    43,
+    False,
+    "The file was saved; inspect it before using it.",
+)
+
+browser_unavailable = ProblemKind(
+    "browser-unavailable",
+    "The browser could not be started",
+    500,
+    24,
+    False,
+    "Run `uvx --from playwright==1.65.3 playwright install chromium`, then try again. "
+    "If Chromium is installed, close other browser windows opened by musectl: "
+    "a profile in use also ends here.",
+)
+interrupted = ProblemKind(
+    "interrupted",
+    "Interrupted",
+    499,
+    130,
+    False,
+    "If this was a generation command, the prompt may have been sent; "
+    "check the muse.ai chat before running again.",
+)
+unexpected = ProblemKind(
+    "unexpected",
+    "Unexpected error",
+    500,
+    1,
+    False,
+    "Check the muse.ai chat, then report this with the detail.",
+)
+
+duplicate_prompt = ProblemKind(
+    "duplicate-prompt",
+    "Prompt recently submitted",
+    409,
+    2,
+    False,
+    "Check the muse.ai chat and `musectl history list` before submitting again.",
+)
+spend_limit = ProblemKind(
+    "spend-limit",
+    "MCP generation limit reached",
+    429,
+    2,
+    False,
+    "Start a new MCP server process to reset its generation limit.",
+)
+
+ALL_KINDS: tuple[ProblemKind, ...] = (
+    invalid_input,
+    not_logged_in,
+    busy,
+    login_timeout,
+    network,
+    page_changed,
+    usage_unavailable,
+    submit_unconfirmed,
+    generation_timeout,
+    no_media,
+    capture_failed,
+    output_mismatch,
+    browser_unavailable,
+    interrupted,
+    unexpected,
+    duplicate_prompt,
+    spend_limit,
+)

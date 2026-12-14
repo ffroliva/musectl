@@ -1,0 +1,23 @@
+{
+  "name": "musectl",
+  "owner": {
+    "name": "Flavio Oliva",
+    "url": "https://github.com/ffroliva"
+  },
+  "description": "Meta Muse speech, images and video from Claude Code.",
+  "plugins": [
+    {
+      "name": "musectl",
+      "source": "./plugins/musectl",
+      "category": "Developer Tools",
+      "tags": [
+        "muse",
+        "speech",
+        "image",
+        "video",
+        "mcp"
+      ],
+      "defaultEnabled": false
+    }
+  ]
+}

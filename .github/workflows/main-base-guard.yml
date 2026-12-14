@@ -1,0 +1,42 @@
+name: Guard main base
+
+# Only `chore/release-*` and `hotfix/*` branches may target `main`; all other work goes
+# through `develop`, the integration branch. A pull request merged straight into `main`
+# bypasses `develop` and leaves `main` ahead of it.
+#
+# The job runs on every pull request and passes when the base is not `main`, so it can be
+# a required status check on `main` without leaving `develop` pull requests waiting.
+
+on:
+  pull_request:
+    types: [opened, reopened, edited, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    name: Only release/hotfix branches may target main
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify base/head pairing
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          echo "PR head '$HEAD_REF' -> base '$BASE_REF'"
+          if [ "$BASE_REF" != "main" ]; then
+            echo "Base is '$BASE_REF' (not main): nothing to enforce."
+            exit 0
+          fi
+          case "$HEAD_REF" in
+            chore/release-*|hotfix/*)
+              echo "OK: '$HEAD_REF' is allowed to target 'main'."
+              ;;
+            *)
+              echo "::error title=Wrong base branch::PR head '$HEAD_REF' must not target 'main'."
+              echo "Only 'chore/release-*' or 'hotfix/*' branches may merge into 'main'."
+              echo "Re-target this pull request to 'develop', or name a release branch 'chore/release-vX.Y.Z'."
+              exit 1
+              ;;
+          esac

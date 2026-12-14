@@ -1,0 +1,80 @@
+"""The tools that spend no quota; each returns its command's ``--json`` object."""
+
+from __future__ import annotations
+
+from argparse import Namespace
+
+from mcp.server import MCPServer
+from mcp.types import CallToolResult
+
+from musectl.cli import Deps, Result, auth, credits, docs, history
+from musectl.domain.problem import invalid_input
+from musectl.mcp.result import answer
+
+
+def register(server: MCPServer, deps: Deps) -> None:
+    """Add the read-only tools to ``server``."""
+
+    @server.tool(
+        name="musectl_get_credits",
+        description=(
+            "Muse plan, weekly usage percentage, reset time and additional tokens. Spends "
+            "no quota. Same object as `musectl credits --json`."
+        ),
+    )
+    async def musectl_get_credits() -> CallToolResult:
+        return await answer(lambda: credits._credits(Namespace(), deps))
+
+    @server.tool(
+        name="musectl_auth_status",
+        description=(
+            "Check that the saved Muse session still opens the chat. Spends no quota. "
+            "Fails with not-logged-in when it does not; signing in needs a person "
+            "running `musectl auth login`. Same object as `musectl auth status --json`."
+        ),
+    )
+    async def musectl_auth_status() -> CallToolResult:
+        return await answer(lambda: auth._status(Namespace(), deps))
+
+    @server.tool(
+        name="musectl_list_voices",
+        description=(
+            "The Muse voice list that ships with musectl: aliases and descriptions to "
+            "pass as a voice. Offline. Same object as `musectl docs voice-list --json`."
+        ),
+    )
+    async def musectl_list_voices() -> CallToolResult:
+        return await answer(
+            lambda: docs._docs(Namespace(topic="voice-list", search=None))
+        )
+
+    @server.tool(
+        name="musectl_docs",
+        description=(
+            "The musectl documentation, offline. No argument lists the topics; `topic` "
+            "prints one page; `search` prints the lines holding every word of it. Same "
+            "object as `musectl docs [TOPIC | --search TERM] --json`."
+        ),
+    )
+    async def musectl_docs(
+        topic: str | None = None, search: str | None = None
+    ) -> CallToolResult:
+        def work() -> Result:
+            if topic is not None and search is not None:
+                raise invalid_input("give topic or search, not both")
+            return docs._docs(Namespace(topic=topic, search=search))
+
+        return await answer(work)
+
+    @server.tool(
+        name="musectl_history",
+        description=(
+            "Recent generation runs on this computer, newest first: status, command, "
+            "file and problem. Offline. Same object as "
+            "`musectl history list [--limit N] [--failed] --json`."
+        ),
+    )
+    async def musectl_history(
+        limit: int = 20, failed_only: bool = False
+    ) -> CallToolResult:
+        return await answer(lambda: history.list_runs(deps.history, limit, failed_only))

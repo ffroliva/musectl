@@ -1,0 +1,187 @@
+name: CI
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+  # A new advisory can reach a lock file that has not changed.
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+# The pipeline ends within three minutes: the longest chain is a two-minute job and
+# the one-minute required check. tests/test_ci_shards.py holds the workflow to it.
+jobs:
+  static:
+    name: Lint and types
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # A pull request is checked on its head's commits that are on neither its base nor
+      # develop, so a release or hotfix pull request into main checks only its own commits.
+      # The head SHA is used, not the merge commit, whose author is whoever opened it.
+      - name: No AI attribution in commit messages
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        # A repository without develop has no origin/develop to exclude.
+        run: |
+          set -- "$HEAD_SHA" "^origin/${BASE_REF}"
+          if git rev-parse --verify --quiet origin/develop >/dev/null; then
+            set -- "$@" ^origin/develop
+          fi
+          python3 scripts/ci/check_commit_trailers.py "$@"
+      # A cancelled develop run never checks its push, so develop checks everything not yet
+      # released. main checks the push range; a new branch or force push checks its tip.
+      - name: No AI attribution in pushed commits
+        if: github.event_name == 'push'
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_NAME" = "develop" ]; then
+            python3 scripts/ci/check_commit_trailers.py "$AFTER_SHA" ^origin/main
+          else
+            python3 scripts/ci/check_commit_trailers.py --push "$BEFORE_SHA" "$AFTER_SHA"
+          fi
+      - run: uv run --frozen ruff check .
+      - run: uv run --frozen ruff format --check .
+      - run: uv run --frozen pyright
+
+  tests:
+    name: Tests (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: browser
+            paths: tests/adapters tests/integration
+            browser: true
+          - shard: site
+            paths: tests/docs
+            browser: true
+          # Everything else, so that a new test directory runs without an edit here.
+          - shard: core
+            paths: tests --ignore=tests/adapters --ignore=tests/integration --ignore=tests/docs
+            browser: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # The tests launch headless Chromium only. The runner image already has its shared
+      # libraries; --with-deps spends about 16 seconds mostly to add fonts.
+      - if: matrix.browser
+        run: uv run --frozen playwright install --only-shell chromium
+      - name: pytest (${{ matrix.shard }})
+        env:
+          COVERAGE_FILE: .coverage.${{ matrix.shard }}
+          PATHS: ${{ matrix.paths }}
+        # One shard covers part of the code; the required check enforces the floor.
+        run: uv run --frozen pytest $PATHS -q -n auto --cov --cov-fail-under=0 --cov-report=
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ matrix.shard }}
+          path: .coverage.${{ matrix.shard }}
+          include-hidden-files: true
+          if-no-files-found: error
+
+  # The required check. It runs even when a needed job fails, is skipped or is
+  # cancelled, because a skipped required check counts as passed. The result check
+  # comes first, so the coverage steps after it run only when every needed job succeeded.
+  verdict:
+    name: Lint, types and tests
+    needs: [static, tests]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    env:
+      HAS_SONAR_TOKEN: ${{ secrets.SONAR_TOKEN != '' }}
+    steps:
+      - name: Every needed job succeeded
+        shell: python
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          import os
+
+          results = os.environ["RESULTS"].split()
+          print("needed job results:", results)
+          if set(results) != {"success"}:
+              raise SystemExit("a needed job did not succeed")
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0 # SonarQube Cloud reads the history to tell new code from old
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-*
+          merge-multiple: true
+      - run: uv run --frozen coverage combine
+      # The floor of 90% fails the run (pyproject.toml); 95% is the target.
+      - run: uv run --frozen coverage report
+      - run: uv run --frozen coverage xml
+      - name: Coverage target
+        run: uv run --frozen coverage report --fail-under=95 > /dev/null || echo "::warning::Coverage is below the 95% target"
+      - name: SonarQube Cloud
+        # A pull request from a fork has no token.
+        if: env.HAS_SONAR_TOKEN == 'true'
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: https://sonarcloud.io
+
+  security:
+    name: Secrets, dependencies and workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      pull-requests: read # the secret scan lists a pull request's commits
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0 # the secret scan covers the history
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false" # commenting needs a write permission
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Known vulnerabilities in the locked dependencies
+        run: uv run --frozen pip-audit --skip-editable
+      - name: Workflow and Dependabot audit
+        run: uv run --frozen zizmor .
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  dependency-review:
+    name: Dependency review
+    # GitHub offers it to public repositories.
+    if: github.event_name == 'pull_request' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate

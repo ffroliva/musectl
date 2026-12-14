@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+dist/
+build/
+
+# Test artefacts
+.coverage
+coverage.xml
+.pytest_cache/
+.ruff_cache/
+
+# Environment
+.env
+.env.local
+
+# Browser state
+.auth/
+chrome_profile/
+
+# Runtime
+data/
+output/
+*.mp3
+*.m4a
+*.mp4
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Private working files
+.local/
+.claude/worktrees/
+!docs/assets/clips/*.mp4
+!docs/assets/voices/*.mp3

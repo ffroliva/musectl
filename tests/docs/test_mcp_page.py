@@ -1,0 +1,52 @@
+"""The MCP pages say which tools exist and how each install path starts."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+DOCS = Path(__file__).resolve().parents[2] / "docs"
+
+
+def _page(name: str) -> str:
+    return (DOCS / name).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("name", "stale"),
+    [
+        ("USAGE.md", "serves the read-only commands as tools"),
+        ("MCP.md", "None of the tools below generates media"),
+    ],
+)
+def test_no_page_says_the_server_cannot_generate(name: str, stale: str) -> None:
+    assert stale not in " ".join(_page(name).split())
+
+
+@pytest.mark.parametrize(
+    ("path", "start"),
+    [
+        ("`musectl mcp setup`", "On"),
+        ("Codex plugin", "On"),
+        ("Claude Code plugin", "Off until the box is ticked"),
+        ("`.mcpb` bundle", "Off until the box is ticked"),
+        ("`uvx musectl mcp run`", "On"),
+    ],
+)
+def test_each_install_path_states_its_start_and_is_not_verified(
+    path: str, start: str
+) -> None:
+    rows = [
+        line for line in _page("MCP.md").splitlines() if line.startswith(f"| {path} |")
+    ]
+    assert len(rows) == 1, path
+    cells = [cell.strip() for cell in rows[0].strip("|").split("|")]
+    assert cells[1] == start
+    assert cells[2].startswith("Not verified")
+
+
+def test_the_store_build_and_the_tick_box_are_marked_unverified() -> None:
+    page = " ".join(_page("MCP.md").split())
+    assert "Microsoft Store build of Claude Desktop is not verified" in page
+    assert "tick-box has not been verified end to end" in page

@@ -1,0 +1,183 @@
+"""The pull-request pipeline runs every test once and ends within its time budget.
+
+The workflow is read as text, so it keeps one shape: jobs indented by two spaces,
+job keys by four, inline ``needs`` lists and one ``include`` entry per shard.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+import textwrap
+from pathlib import Path, PurePosixPath
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+TESTS = ROOT / "tests"
+WORKFLOW = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+
+AGGREGATE = "Lint, types and tests"
+BUDGET_MINUTES = 3
+# Checks that are not part of the aggregate; dependency review is skipped while the
+# repository is private.
+NOT_TESTS = {"security", "dependency-review"}
+# Excluded from the default run by pyproject.toml.
+NEVER_IN_CI = ("tests/spike/", "tests/e2e/test_live_commands.py")
+
+
+def _jobs() -> dict[str, str]:
+    body = WORKFLOW.split("\njobs:\n", 1)[1]
+    parts = re.split(r"^  ([\w-]+):\n", body, flags=re.MULTILINE)
+    return dict(zip(parts[1::2], parts[2::2], strict=True))
+
+
+def _key(job: str, key: str) -> str | None:
+    found = re.search(rf"^    {key}: (.+)$", job, flags=re.MULTILINE)
+    return found.group(1).strip() if found else None
+
+
+def _needs(job: str) -> list[str]:
+    value = _key(job, "needs")
+    return [name.strip() for name in value.strip("[]").split(",")] if value else []
+
+
+def _shards() -> list[tuple[str, list[str], bool]]:
+    entries = re.findall(
+        r"- shard: (\S+)\n\s+paths: (.+)\n\s+browser: (true|false)\n",
+        _jobs()["tests"],
+    )
+    return [
+        (name, paths.split(), browser == "true") for name, paths, browser in entries
+    ]
+
+
+def _runs(paths: list[str], test_file: str) -> bool:
+    ignored = [p.removeprefix("--ignore=") for p in paths if p.startswith("--ignore=")]
+    wanted = [p for p in paths if not p.startswith("-")]
+
+    def under(roots: list[str]) -> bool:
+        return any(PurePosixPath(test_file).is_relative_to(root) for root in roots)
+
+    return under(wanted) and not under(ignored)
+
+
+def _shards_running(test_file: str) -> list[str]:
+    return [name for name, paths, _ in _shards() if _runs(paths, test_file)]
+
+
+def _test_files() -> list[str]:
+    files = (p.relative_to(ROOT).as_posix() for p in TESTS.rglob("test_*.py"))
+    return sorted(f for f in files if not f.startswith(NEVER_IN_CI))
+
+
+def test_every_test_file_runs_in_exactly_one_shard() -> None:
+    assert len(_shards()) >= 2
+    wrong = {f: _shards_running(f) for f in _test_files()}
+    assert not {f: s for f, s in wrong.items() if len(s) != 1}
+
+
+def test_a_new_test_directory_lands_in_the_last_shard_without_an_edit() -> None:
+    assert _shards_running("tests/mcp/test_server.py") == [_shards()[-1][0]]
+    assert _shards_running("tests/test_new.py") == [_shards()[-1][0]]
+
+
+def test_a_shard_without_a_browser_runs_no_browser_test() -> None:
+    job = _jobs()["tests"]
+    install = job.split("playwright install")[0].rsplit("- ", 1)[1]
+    assert "if: matrix.browser" in install
+    without = [paths for _, paths, browser in _shards() if not browser]
+    assert without
+    drivers = re.compile(
+        r"^\s*from (playwright\.\w+_api|musectl\.adapters\.muse_web) import",
+        flags=re.MULTILINE,
+    )
+    for test_file in _test_files():
+        if drivers.search((ROOT / test_file).read_text(encoding="utf-8")):
+            assert not any(_runs(paths, test_file) for paths in without), test_file
+
+
+def test_shards_leave_the_coverage_floor_to_the_combined_report() -> None:
+    jobs = _jobs()
+    shard = jobs["tests"]
+    coverage = next(j for j in jobs.values() if _key(j, "name") == AGGREGATE)
+    assert "COVERAGE_FILE: .coverage.${{ matrix.shard }}" in shard
+    assert "--cov-fail-under=0" in shard
+    assert "include-hidden-files: true" in shard
+    assert "if-no-files-found: error" in shard
+    assert "coverage" not in jobs
+    assert "tests" in _needs(coverage)
+    # The results are checked before any coverage work, and no step outlives that check.
+    assert coverage.index("RESULTS:") < coverage.index("coverage combine")
+    steps = coverage.split("\n    steps:\n", 1)[1]
+    assert "always()" not in steps
+    assert "continue-on-error" not in steps
+    assert re.search(r"run: uv run --frozen coverage report\n", coverage)
+    assert "--fail-under=95" in coverage
+    assert "sonarqube-scan-action@" in coverage
+    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert "fail_under = 90\n" in pyproject
+    assert "relative_files = true" in pyproject
+
+
+def test_the_required_check_needs_every_other_test_job() -> None:
+    jobs = _jobs()
+    named = [key for key, job in jobs.items() if _key(job, "name") == AGGREGATE]
+    assert len(named) == 1
+    aggregate = jobs[named[0]]
+    assert set(_needs(aggregate)) == set(jobs) - NOT_TESTS - {named[0]}
+    # Without always() a failed dependency skips the job, and a skip passes.
+    assert _key(aggregate, "if") == "${{ always() }}"
+    assert "RESULTS: ${{ join(needs.*.result, ' ') }}" in aggregate
+
+
+@pytest.mark.parametrize(
+    ("results", "passes"),
+    [
+        ("success success", True),
+        ("success failure", False),
+        ("success skipped", False),
+        ("cancelled success", False),
+        ("", False),
+    ],
+)
+def test_the_verdict_passes_only_when_every_result_is_success(
+    results: str, passes: bool
+) -> None:
+    aggregate = next(j for j in _jobs().values() if _key(j, "name") == AGGREGATE)
+    assert "shell: python" in aggregate
+    block = aggregate.split("run: |\n", 1)[1].split("\n      - ", 1)[0]
+    script = textwrap.dedent(block)
+    done = subprocess.run(
+        [sys.executable, "-c", script],
+        env=os.environ | {"RESULTS": results},
+        check=False,
+        capture_output=True,
+    )
+    assert (done.returncode == 0) is passes
+
+
+def test_every_job_has_a_timeout_and_the_critical_path_fits_the_budget() -> None:
+    jobs = _jobs()
+    missing = [key for key, job in jobs.items() if not _key(job, "timeout-minutes")]
+    assert not missing
+    # One minute leaves no margin for setup on a slow runner.
+    limits = {key: _key(job, "timeout-minutes") for key, job in jobs.items()}
+    assert (limits["static"], limits["tests"], limits["verdict"]) == ("2", "2", "1")
+
+    def longest(key: str) -> int:
+        before = max((longest(n) for n in _needs(jobs[key])), default=0)
+        return before + int(_key(jobs[key], "timeout-minutes") or 0)
+
+    assert max(longest(key) for key in jobs) <= BUDGET_MINUTES
+
+
+def test_the_documentation_site_is_built_in_one_place() -> None:
+    builders = [
+        path.name
+        for path in sorted((TESTS / "docs").glob("*.py"))
+        if re.search(r'"mkdocs",\s*"build"', path.read_text(encoding="utf-8"))
+    ]
+    assert builders == ["conftest.py"]

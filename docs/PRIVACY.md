@@ -1,0 +1,317 @@
+# Privacy
+
+This page states what `musectl` stores on the local machine, what it sends over the network,
+how to control or clear stored data, and what the documentation website loads and stores in the
+browser. Every statement comes from the code, the test suite, the built website or, where it is
+attributed to Cloudflare, from Cloudflare's published pages; anything not covered by those
+sources is stated as unknown.
+
+## What musectl stores on the machine
+
+`musectl` has no configuration file. It stores runtime state in one home folder, `~/.musectl`
+by default or the path set in `MUSECTL_HOME`, and writes generated media to the destination
+chosen for each command.
+
+| Path | Location | Purpose | Written by |
+|---|---|---|---|
+| `session.json` | home folder | Unencrypted Playwright browser storage state limited to `muse.ai`: cookies whose domain is `muse.ai` or a subdomain of it, and the origin storage of origins on those hosts | `musectl auth login` |
+| `musectl-profile-*/` | home folder | Temporary Chromium browser profile used for interactive sign-in; deleted when the sign-in browser closes | `musectl auth login` |
+| `history.db` | home folder | SQLite database of generation runs, including prompt text by default | Generation commands, `musectl history list` (when not `off`), `musectl history clear --yes` |
+| `generate.lock` | home folder | OS handle lock that allows one generation at a time | Generation commands |
+| `login.lock` | home folder | OS handle lock that allows one sign-in at a time; holds no account data | `musectl auth login`, `musectl auth logout` |
+| `muse-<subcommand>-<8 hex>.<ext>` | current directory or chosen output path | Generated MP3, WebP or MP4 output | Generation commands |
+
+`musectl mcp setup` writes outside the home folder: it adds an entry to the configuration file of
+the chosen MCP client and, when that file already existed, first keeps a copy of it beside it,
+named `<file>.musectl-backup`. The copy holds everything the file held, including any secrets in
+other entries, and stays until it is deleted by hand. A run killed mid-write can leave a
+`*.musectl-tmp` file in the same folder. The file is located through `APPDATA` on Windows,
+`XDG_CONFIG_HOME` on Linux and `CODEX_HOME` for Codex. `musectl mcp run` reads
+`MUSECTL_MCP_SPEND`, which only decides whether the generation tools are offered.
+
+Output destination options are mutually exclusive per command:
+
+- `musectl voice tts`, `musectl video t2v`, `musectl video i2v` and `musectl video r2v` accept
+  `--out-dir` (directory) or `--out-file` (exact file path).
+- `musectl image t2i` and `musectl image i2i` accept `--out-dir` (or its alias `--out`) or
+  `--out-file`.
+- Without an output option, generated files are written in the current directory.
+
+Additional temporary or side files can appear during a run, and some can persist if a run is
+interrupted or killed:
+
+- A `musectl-profile-*/` folder (holding the cookies of every site used during sign-in) can persist if
+  `musectl auth login` is killed before it deletes it, or if sign-in fails while the browser
+  still holds a file of it, until the next `musectl auth login`, `musectl auth logout` or manual
+  deletion removes it. A `profile/` folder written by an earlier release is deleted the same
+  way when it holds Chromium's `Default/` folder, as is such a `profile-` folder of the 0.2.0 release candidate (see [What `auth logout` removes](#what-auth-logout-removes)). Only folders are removed.
+- `session-*.tmp` in the home folder while `session.json` is written atomically before
+  replacing `session.json`. If a save is killed mid-write, a `session-*.tmp` file (holding
+  session cookies) can persist until `musectl auth logout` or manual deletion removes it.
+- `history.db-journal` created by SQLite as its rollback journal alongside `history.db` during
+  transactions; a journal file can persist after an interrupted run. WAL mode is not set, so
+  `history.db-wal` and `history.db-shm` files are not expected.
+- A temporary `.probe` file (or the requested `--out-file` path) created and deleted in the
+  output folder before generation starts to verify write access.
+- Temporary browser data created by Playwright and Chromium during headless runs: `musectl`
+  does not configure a user-data directory for headless launches, so where Playwright places
+  temporary browser data (or whether any remains after an abrupt exit) is unknown to `musectl`.
+
+Playwright's Chromium binary is downloaded separately into Playwright's own browser cache (see
+[Configuration](CONFIGURATION.md#install)); `musectl` does not manage that cache.
+
+### What run history records
+
+When `MUSECTL_HISTORY` is `store` (the default), `history.db` stores one row per generation
+run in the `runs` table:
+
+- Run identity and timing: `id`, `started_at`, `finished_at`, `status` (`running`, `ok` or
+  `fail`), `command`, `kind`, `source` and `elapsed_seconds`.
+- Prompt data: `prompt` (the prompt or spoken text passed to the command) and `prompt_sha256`
+  (the SHA-256 hex digest of the prompt's UTF-8 bytes).
+- Outcome and output metadata: `problem_type` (the problem slug on failure), `detail` (stored
+  when supplied under `store`, left `null` by CLI generations), `path`, `format`, `bytes`,
+  `width`, `height`, `duration_seconds`, and `usage_before` and `usage_after` when `--cost` is
+  passed.
+
+No row is written for runs refused before generation starts:
+
+- Invalid input (command-line parse errors, prompt, script, aspect or attachment validation
+  failures, and pre-flight output checks such as an existing `--out-file`, a file-like
+  `--out-dir` name, or an unwritable output folder).
+- Local lock contention (`busy` when another generation holds `generate.lock`).
+- A failed initial `--cost` usage reading before generation begins.
+
+Once those checks pass, `musectl` inserts a `running` row before calling the browser driver for
+generation, so later failures (such as a missing or expired session without `--cost`, a busy
+chat, network or page errors, timeouts, capture failures or output mismatches) are recorded as
+`fail` rows.
+
+### File permissions
+
+| Item | POSIX (macOS and Linux) | Windows |
+|---|---|---|
+| Home folder (`~/.musectl` or `MUSECTL_HOME`) | Created with mode `0700` and set to `0700` on each save of `session.json` and each sign-in, which also tightens an existing folder | On Python 3.12.4 and later, Python applies a restricted access list when `musectl` creates the folder with mode `0700` (measured on Python 3.12.11 and 3.13.7: inheritance disabled, full control for `SYSTEM`, `Administrators` and `OWNER RIGHTS` only); earlier Python releases ignore the mode. Existing folders keep their current permissions |
+| `musectl-profile-*/` | Created by `tempfile.mkdtemp` with mode `0700`; modes of individual files created inside by Chromium are unknown | On Python 3.12.4 and later, created with the same restricted access list for mode `0700` (measured on Python 3.12.11 and 3.13.7); earlier Python releases ignore the mode. Permissions of individual files created inside by Chromium are unknown |
+| `session.json` | Written to a `tempfile.mkstemp` file that is set to mode `0600` (owner read and write only) whatever the umask, then moved into place | Inherits NTFS permissions from the home folder |
+| `history.db` | Created with mode `0600` before SQLite opens it, and set to `0600` on each connection | Inherits NTFS permissions from the home folder |
+| `generate.lock`, `login.lock` | Created with default file permissions (subject to the process umask) | Inherits NTFS permissions from the home folder |
+| Generated output files | Created with default file permissions (subject to the process umask) | Follow inherited NTFS permissions of the chosen output folder |
+
+`musectl` does not encrypt `session.json` or `history.db`. It calls `os.chmod` on the home
+folder on every platform; on Windows that call changes only the read-only attribute, not the
+access list. On Windows, the restricted access list on `0700` folders comes from Python's `mkdir`
+implementation in Python 3.12.4 and later and applies only when `musectl` creates a new folder.
+On POSIX, the `0600` and `0700` creation modes are covered by unit tests; live runs on macOS
+and Linux have not been measured against `muse.ai`.
+
+## What musectl sends and to whom
+
+`musectl` has no HTTP client, analytics or telemetry of its own. Its two runtime dependencies are
+Playwright and `mcp`, and the only URL configured in its browser driver is `https://muse.ai`.
+
+These commands open no browser and make no network requests:
+
+- `musectl --help` and `musectl --version`
+- `musectl docs` (and `musectl documentation`)
+- `musectl history list` and `musectl history clear --yes`
+- `musectl auth logout`
+
+Online commands launch Chromium and navigate to `https://muse.ai`:
+
+| Command | Browser mode | Data sent via Chromium |
+|---|---|---|
+| `musectl auth login` | Visible window using a new temporary `musectl-profile-*/` folder | Credentials and input entered by the user during sign-in; `musectl` does not ask for, read or store a password. Reads the browser context's `storage_state()`, keeps only cookies whose domain is `muse.ai` or a subdomain of it and the origin storage of origins on those hosts, and saves that to `session.json`; cookies and origin storage of other sites used during sign-in are dropped, and their cookie domain names (never values) are printed |
+| `musectl auth status` | Headless with `session.json` | Saved browser storage state from `session.json` |
+| `musectl credits` | Headless with `session.json` | Saved browser storage state; opens Settings to read weekly usage and additional token balance |
+| `musectl voice tts` | Headless with `session.json` | Saved browser storage state plus the formatted prompt containing the spoken text (inline or from `--text-file`) and `--voice` or `--speaker` values; with `--cost`, also reads Settings before and after generation |
+| `musectl image t2i`, `musectl image i2i` | Headless with `session.json` | Saved browser storage state, formatted prompt (with `--aspect` wording if given), and any `--ref` image files; with `--cost`, also reads Settings |
+| `musectl video t2v`, `musectl video i2v`, `musectl video r2v` | Headless with `session.json` | Saved browser storage state, formatted prompt (with `--aspect` wording if given), and any source image, `--initial-frame` or `--ref` image files; with `--cost`, also reads Settings |
+
+Attached files (`--ref` on `musectl image i2i` and `musectl video r2v`, and the source image or
+`--initial-frame` on `musectl video i2v`) are uploaded unmodified as stored on disk, including
+the file name and any metadata embedded inside the file (such as EXIF camera or location data).
+
+While a page is open, Chromium sends standard browser requests (including any matching cookies
+from `session.json`) and loads whatever assets or third-party endpoints the `muse.ai` web
+application requests. Which secondary hosts `muse.ai` contacts, and what Meta or `muse.ai`
+stores, logs, retains or does with account data, prompts, uploaded images or generated media,
+is unknown to `musectl`. Prompts, uploaded attachments and generated results also remain in the
+account's `muse.ai` chat history.
+
+`musectl` sends nothing to the `musectl` maintainers, GitHub or PyPI when commands run.
+
+## Controlling run history
+
+Run history is controlled by the `MUSECTL_HISTORY` environment variable, which accepts three
+values: `store` (default), `redacted` and `off`. An empty value counts as unset. With any other
+value a generation command fails with exit code 2 before anything is sent; commands that write no
+history, among them `history list`, `history clear` and `auth logout`, run as usual.
+
+| Value | Writes `history.db` | Stores `prompt` and `detail` | Stores `prompt_sha256` and run metadata |
+|---|---|---|---|
+| `store` | Yes | Yes | Yes |
+| `redacted` | Yes | No (`null`) | Yes |
+| `off` | No | No | No |
+
+`MUSECTL_HISTORY` controls only `history.db`. A prompt passed on the command line still stays
+in the shell's command history and is visible in operating system process lists while the
+command runs, whatever `MUSECTL_HISTORY` is set to. For `musectl voice tts`, `--text-file`
+avoids placing spoken text on the command line; the image and video commands accept prompts
+only as command-line arguments.
+
+### Switch history off
+
+Set `MUSECTL_HISTORY=off` in the shell environment:
+
+```sh
+export MUSECTL_HISTORY=off
+```
+
+In PowerShell:
+
+```powershell
+$env:MUSECTL_HISTORY = "off"
+```
+
+When `MUSECTL_HISTORY=off`, generation commands do not create or update `history.db`, and
+`musectl history list` prints `No history.` without reading the database. Switching history
+off does not delete an existing `history.db`; clear stored rows with
+`musectl history clear --yes`.
+
+### Keep prompts out of history
+
+Set `MUSECTL_HISTORY=redacted`:
+
+```sh
+export MUSECTL_HISTORY=redacted
+```
+
+In PowerShell:
+
+```powershell
+$env:MUSECTL_HISTORY = "redacted"
+```
+
+In `redacted` mode, `prompt` and `detail` are stored as `null`. Timestamps, command name,
+status, failure slug (`problem_type`), output file `path`, media dimensions and size, usage
+percentages and the unsalted `prompt_sha256` hash are still stored. Earlier rows written under
+`store` are not rewritten automatically; remove them with `musectl history clear --yes`.
+
+### List history
+
+```sh
+musectl history list
+musectl history list --limit 50
+musectl history list --failed --json
+```
+
+`musectl history list` runs offline, shows the latest 20 runs by default (newest first), and
+accepts `--limit`, `--failed` and `--json`.
+
+### Clear history
+
+```sh
+musectl history clear --yes
+musectl history clear --yes --json
+```
+
+`musectl history clear --yes` runs offline and requires `--yes` (without `--yes`, it exits
+with code 2). It deletes all rows in `runs` even when `MUSECTL_HISTORY=off`. SQLite runs with
+`PRAGMA secure_delete = ON`, which overwrites deleted prompt bytes inside `history.db` with
+zeroes; this does not cover the SQLite rollback journal (`history.db-journal`). If `history.db`
+is corrupt or not a valid SQLite database, the command removes `history.db` and any `-wal`,
+`-shm` and `-journal` side files; if any of those files cannot be removed, it fails with exit
+code 2 (`invalid-input`) instead of reporting success. Clearing history does not remove
+generated output files or `muse.ai` chat history.
+
+## What `auth logout` removes
+
+```sh
+musectl auth logout
+musectl auth logout --json
+```
+
+`musectl auth logout` opens no browser and removes only the local sign-in files from the home
+folder, in this order:
+
+1. `profile/` and the sign-in profiles: any `musectl-profile-*/` folder left by a killed
+   sign-in, and the profiles of earlier releases that hold Chromium's `Default/` folder, which
+   are `profile/` and those of the 0.2.0 release candidate, named `profile-` followed by eight characters from
+   `a`-`z`, `0`-`9` and `_`. Any other `profile/` or `profile-*` folder or file is kept,
+   including a left-over one without `Default/`, which holds no cookies
+2. leftover `session-*.tmp` files
+3. `session.json`
+
+While `musectl auth login` is running, `musectl auth logout` removes nothing and fails with
+exit code 11 (`busy`).
+
+Removing the profile folders first is intended behaviour: if removing one fails (for example,
+because a browser window holds a file open), the command fails with exit code 11 (`busy`) and
+leaves any `session-*.tmp` files and `session.json` in place so a retry after closing the
+browser still finds and removes the session. Likewise, if a `session-*.tmp` file or
+`session.json` cannot be removed, the command fails with exit code 11 (`busy`).
+
+It keeps `history.db`, `generate.lock`, `login.lock`, generated output files and any unrelated files in the
+home folder. It does not revoke the session on `muse.ai`: any copy of `session.json` made
+earlier may keep working until `muse.ai` ends the session.
+
+## Documentation website
+
+The documentation site at `https://ffroliva.github.io/musectl/` is a static site built with
+MkDocs and Material for MkDocs.
+
+### What the site loads
+
+- **One third-party script.** Every built page loads the Cloudflare Web Analytics beacon,
+  described under [Web analytics](#web-analytics). Apart from that one tag, the built HTML pages
+  and stylesheets load only assets hosted on the site itself. There is no Google Analytics.
+- **No third-party fonts.** External fonts are disabled in `website/mkdocs.yml` (`font: false`),
+  and the display typeface (`Bricolage Grotesque`) is self-hosted under `assets/fonts/`; body and
+  code text use system fonts.
+- **No GitHub API calls.** The repository link template omits `data-md-component="source"`, so
+  the theme does not request repository metadata from `api.github.com`.
+- **Local search and command builder.** Documentation search runs in the browser against
+  `search/search_index.json`. The home-page command builder fetches only same-origin
+  `javascripts/commands.json` and sends nothing that a visitor types. Sample audio, images and
+  video clips are served from the site itself.
+
+Hyperlinks to external sites (such as GitHub, PyPI and `muse.ai`) are plain links that load
+only if clicked. What server-side access logs or telemetry the hosting provider (GitHub Pages)
+collects is outside the site's code and is unknown here.
+
+### Web analytics
+
+The beacon is the script `https://static.cloudflareinsights.com/beacon.min.js`, served by
+Cloudflare, with a site token that is public by design. It concerns the website only; `musectl`
+itself does not load it.
+
+Cloudflare states the following:
+
+- The beacon [collects timing metrics](https://developers.cloudflare.com/web-analytics/data-metrics/data-origin-and-collection/)
+  about page loads. For a site that is not proxied through Cloudflare, as is the case here, it
+  sends them to `https://cloudflareinsights.com/cdn-cgi/rum`.
+- [Cloudflare Web Analytics](https://www.cloudflare.com/web-analytics/) "does not use any
+  client-side state, such as cookies or localStorage, to collect usage metrics", and does not
+  fingerprint individuals by IP address, User Agent string or any other data for the purpose of
+  displaying analytics.
+
+The tests block both Cloudflare hosts, so these statements are not verified by this project.
+What Cloudflare records about the requests on its servers is unknown here.
+
+### What the site stores in the browser
+
+This list covers the site's own scripts, measured with the analytics beacon blocked. For the
+beacon, see [Web analytics](#web-analytics).
+
+- **Cookies:** none are set by the site's own scripts or the theme bundle.
+- **`localStorage`:** Material for MkDocs writes `<base-path>.__palette` (for example
+  `/musectl/.__palette` on the published site, or `/.__palette` at the root) on initial page
+  load with the active light or dark colour scheme, and updates it when the colour scheme
+  toggle is used. The theme bundle also contains storage helpers for `.__tabs` (linked content
+  tabs; no page on this site currently uses content tabs) and `.__announce` (dismissed
+  announcement bars; none are configured).
+- **`sessionStorage`:** the theme bundle contains code for `.__outdated` (version banners; not
+  configured) and `.__source` (repository stats cache; unused because GitHub API fetches are
+  disabled). Loading and browsing the site makes these scripts write no `sessionStorage` keys.
+- **`indexedDB`:** not used.

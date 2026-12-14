@@ -1,0 +1,48 @@
+{
+  "manifest_version": "0.4",
+  "name": "musectl",
+  "display_name": "musectl",
+  "version": "0.2.0",
+  "description": "Speech, images and video from Meta Muse, through the muse.ai chat in a headless browser.",
+  "author": {
+    "name": "Flavio Oliva",
+    "url": "https://github.com/ffroliva"
+  },
+  "homepage": "https://ffroliva.github.io/musectl/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ffroliva/musectl"
+  },
+  "license": "MIT",
+  "keywords": ["muse", "speech", "image", "video", "mcp"],
+  "server": {
+    "type": "uv",
+    "entry_point": "server.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${__dirname}",
+        "server.py",
+        "--root",
+        "${DOCUMENTS}/musectl-output"
+      ],
+      "env": {"MUSECTL_MCP_SPEND": "${user_config.acknowledgeSpending}"}
+    }
+  },
+  "user_config": {
+    "acknowledgeSpending": {
+      "type": "boolean",
+      "title": "I understand this extension can spend my Muse quota",
+      "description": "The speech, image and video tools spend the quota of the muse.ai account signed in on this computer. They stay off unless this box is ticked.",
+      "default": false
+    }
+  },
+  "compatibility": {
+    "platforms": ["darwin", "win32", "linux"],
+    "runtimes": {
+      "python": ">=3.12"
+    }
+  }
+}

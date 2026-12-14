@@ -1,0 +1,453 @@
+"""Explicitly opted-in commands against muse.ai; never run by the default suite."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from musectl.adapters.session_store import SESSION_DOMAINS, keep_session_domains
+from musectl.cli import _default_deps, run
+from musectl.domain.media import audio_format
+
+
+def covers(*commands: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    def decorate(function: Callable[..., Any]) -> Callable[..., Any]:
+        function.__e2e_commands__ = commands  # type: ignore[attr-defined]
+        return function
+
+    return decorate
+
+
+@pytest.fixture(autouse=True, scope="session")
+def isolated_session_home(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Iterator[None]:
+    """Keep live auth commands away from the owner's normal session."""
+    old_home = os.environ.get("MUSECTL_HOME")
+    live_home = tmp_path_factory.mktemp("musectl-live-home")
+    os.environ["MUSECTL_HOME"] = str(live_home)
+    yield
+    if old_home is None:
+        os.environ.pop("MUSECTL_HOME", None)
+    else:
+        os.environ["MUSECTL_HOME"] = old_home
+    shutil.rmtree(live_home, ignore_errors=True)
+
+
+def has_live_session() -> bool:
+    return (Path(os.environ["MUSECTL_HOME"]) / "session.json").is_file()
+
+
+def invoke(
+    argv: list[str], capsys: pytest.CaptureFixture[str]
+) -> tuple[int, dict[str, Any]]:
+    code = run([*argv, "--json"], _default_deps)
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    return code, json.loads(captured.out)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_auth
+@covers("auth login")
+def test_auth_login(capsys: pytest.CaptureFixture[str]) -> None:
+    code, body = invoke(["auth", "login"], capsys)
+    assert code == 0
+    assert set(body) == {
+        "status",
+        "logged_in",
+        "cookie_domains_kept",
+        "cookie_domains_dropped",
+    }
+    assert {k: body[k] for k in ("status", "logged_in")} == {
+        "status": "ok",
+        "logged_in": True,
+    }
+    # Re-filtering the reported names keeps exactly the kept ones.
+    names = body["cookie_domains_kept"] + body["cookie_domains_dropped"]
+    state = {"cookies": [{"domain": name} for name in names], "origins": []}
+    _, kept, dropped = keep_session_domains(state, SESSION_DOMAINS)
+    assert body["cookie_domains_kept"]
+    assert (kept, dropped) == (
+        body["cookie_domains_kept"],
+        body["cookie_domains_dropped"],
+    )
+    assert has_live_session()
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_auth
+@pytest.mark.e2e_free
+@covers("auth status")
+def test_auth_status(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code, body = invoke(["auth", "status"], capsys)
+    if has_live_session():
+        assert code == 0
+        assert body == {"status": "ok", "logged_in": True}
+    else:
+        assert code == 3
+        assert body["status"] == "fail"
+        assert body["error"]["exit_code"] == 3
+        assert body["error"]["type"].endswith("#not-logged-in")
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("history list")
+def test_history_list_is_offline(capsys: pytest.CaptureFixture[str]) -> None:
+    code, body = invoke(["history", "list"], capsys)
+    assert code == 0
+    assert isinstance(body["runs"], list)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("history clear")
+def test_history_clear_is_offline(capsys: pytest.CaptureFixture[str]) -> None:
+    code, body = invoke(["history", "clear", "--yes"], capsys)
+    assert code == 0
+    assert isinstance(body["cleared"], int)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("credits")
+def test_credits(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code, body = invoke(["credits"], capsys)
+    if has_live_session():
+        assert code == 0
+        assert isinstance(body["plan"], str)
+        assert isinstance(body["percent_used"], (int, float))
+    else:
+        assert code == 3
+        assert body["status"] == "fail"
+        assert body["error"]["exit_code"] == 3
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+def test_voice_tts_rejects_missing_text(capsys: pytest.CaptureFixture[str]) -> None:
+    code, body = invoke(["voice", "tts"], capsys)
+    assert code == 2
+    assert body["status"] == "fail"
+    assert body["error"]["exit_code"] == 2
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_voice
+@covers("voice tts")
+def test_voice_tts_live_file(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    if not has_live_session():
+        pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
+    target = tmp_path / "speech.mp3"
+    code, body = invoke(
+        [
+            "voice",
+            "tts",
+            "A short live verification sample.",
+            "--voice",
+            "Calming Shawl",
+            "--out-file",
+            str(target),
+        ],
+        capsys,
+    )
+    assert code == 0
+    assert body["status"] == "ok"
+    assert body["format"] == "mp3"
+    assert body["path"] == str(target)
+    data = target.read_bytes()
+    assert audio_format(data) == "mp3"
+    assert body["bytes"] == len(data)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_image
+@covers("image t2i")
+def test_image_t2i_live_file(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    if not has_live_session():
+        pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
+    target = tmp_path / "image.webp"
+    code, body = invoke(
+        [
+            "image",
+            "t2i",
+            "A small blue ceramic bowl on a white table",
+            "--out-file",
+            str(target),
+        ],
+        capsys,
+    )
+    assert code == 0
+    assert body["status"] == "ok"
+    assert body["format"] == "webp"
+    assert body["path"] == str(target)
+    data = target.read_bytes()
+    assert data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    assert body["bytes"] == len(data)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+def test_image_i2i_rejects_missing_reference(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code, body = invoke(["image", "i2i", "edit the picture"], capsys)
+    assert code == 2
+    assert body["status"] == "fail"
+    assert body["error"]["exit_code"] == 2
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_image
+@covers("image i2i")
+def test_image_i2i_live_file(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, reference_image: Path
+) -> None:
+    if not has_live_session():
+        pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
+    target = tmp_path / "edited.webp"
+    code, body = invoke(
+        [
+            "image",
+            "i2i",
+            "Add a small blue flower",
+            "--ref",
+            str(reference_image),
+            "--out-file",
+            str(target),
+        ],
+        capsys,
+    )
+    assert code == 0
+    assert body["status"] == "ok"
+    assert body["format"] == "webp"
+    assert body["path"] == str(target)
+    data = target.read_bytes()
+    assert data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    assert body["bytes"] == len(data)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_video
+@covers("video t2v")
+def test_video_t2v_live_file(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    if not has_live_session():
+        pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
+    target = tmp_path / "clip.mp4"
+    code, body = invoke(
+        [
+            "video",
+            "t2v",
+            "A paper kite drifting over a grassy field",
+            "--out-file",
+            str(target),
+        ],
+        capsys,
+    )
+    assert code == 0
+    assert body["status"] == "ok"
+    assert body["format"] == "mp4"
+    assert body["path"] == str(target)
+    data = target.read_bytes()
+    assert data[4:8] == b"ftyp"
+    assert body["bytes"] == len(data)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+def test_video_i2v_rejects_missing_image(capsys: pytest.CaptureFixture[str]) -> None:
+    code, body = invoke(["video", "i2v"], capsys)
+    assert code == 2
+    assert body["status"] == "fail"
+    assert body["error"]["exit_code"] == 2
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_video
+@covers("video i2v")
+def test_video_i2v_live_file(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, reference_image: Path
+) -> None:
+    if not has_live_session():
+        pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
+    target = tmp_path / "animated.mp4"
+    code, body = invoke(
+        [
+            "video",
+            "i2v",
+            str(reference_image),
+            "A slow camera move",
+            "--out-file",
+            str(target),
+        ],
+        capsys,
+    )
+    assert code == 0
+    assert body["status"] == "ok"
+    assert body["format"] == "mp4"
+    assert body["path"] == str(target)
+    data = target.read_bytes()
+    assert data[4:8] == b"ftyp"
+    assert body["bytes"] == len(data)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+def test_video_r2v_rejects_missing_reference(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code, body = invoke(["video", "r2v", "A short clip"], capsys)
+    assert code == 2
+    assert body["status"] == "fail"
+    assert body["error"]["exit_code"] == 2
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_video
+@covers("video r2v")
+def test_video_r2v_live_file(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, reference_image: Path
+) -> None:
+    if not has_live_session():
+        pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
+    target = tmp_path / "referenced.mp4"
+    code, body = invoke(
+        [
+            "video",
+            "r2v",
+            "A short clip featuring the reference",
+            "--ref",
+            str(reference_image),
+            "--out-file",
+            str(target),
+        ],
+        capsys,
+    )
+    assert code == 0
+    assert body["status"] == "ok"
+    assert body["format"] == "mp4"
+    assert body["path"] == str(target)
+    data = target.read_bytes()
+    assert data[4:8] == b"ftyp"
+    assert body["bytes"] == len(data)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("docs")
+def test_docs_live_output(capsys: pytest.CaptureFixture[str]) -> None:
+    code, body = invoke(["docs"], capsys)
+    assert code == 0
+    assert body["status"] == "ok"
+    assert {topic["topic"] for topic in body["topics"]} >= {
+        "usage",
+        "authentication",
+        "problems",
+    }
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("mcp setup")
+def test_mcp_setup_entry_starts_a_server(tmp_path: Path) -> None:
+    """The entry that setup writes starts a server; only a temporary config is touched."""
+    import asyncio
+    import subprocess
+    import sys
+    import tomllib
+
+    from mcp import Client, StdioServerParameters
+
+    command = "import sys; from musectl.cli import main; sys.exit(main())"
+    env = {**os.environ, "CODEX_HOME": str(tmp_path / "codex")}
+    subprocess.run(
+        [sys.executable, "-c", command, "mcp", "setup", "--target", "codex"],
+        env=env,
+        check=True,
+    )
+    config = tomllib.loads((tmp_path / "codex" / "config.toml").read_text("utf-8"))
+    entry = config["mcp_servers"]["musectl"]
+    assert entry["command"] == "uvx"
+    assert entry["args"][0] == "musectl"
+    # This checkout's interpreter stands in for uvx, which would fetch the published version.
+    params = StdioServerParameters(
+        command=sys.executable,
+        args=["-c", command, *entry["args"][1:], "--no-spend", "--root", str(tmp_path)],
+        env=env,
+    )
+
+    async def names() -> set[str]:
+        async with Client(params) as client:
+            return {tool.name for tool in (await client.list_tools()).tools}
+
+    assert "musectl_auth_status" in asyncio.run(names())
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("mcp run")
+def test_mcp_run_live_read_tools(tmp_path: Path) -> None:
+    import asyncio
+    import sys
+
+    from mcp import Client, StdioServerParameters
+
+    command = "import sys; from musectl.cli import main; sys.exit(main())"
+    params = StdioServerParameters(
+        command=sys.executable,
+        args=["-c", command, "mcp", "run", "--no-spend", "--root", str(tmp_path)],
+        env=dict(os.environ),
+    )
+
+    async def call() -> list[Any]:
+        async with Client(params) as client:
+            return [
+                await client.call_tool(name, {})
+                for name in ("musectl_auth_status", "musectl_get_credits")
+            ]
+
+    status, credits = asyncio.run(call())
+    if has_live_session():
+        assert status.structured_content == {"status": "ok", "logged_in": True}
+        assert isinstance(credits.structured_content["plan"], str)
+    else:
+        for result in (status, credits):
+            assert result.is_error
+            assert result.structured_content["error"]["exit_code"] == 3
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_auth
+@pytest.mark.e2e_free
+@covers("auth logout")
+def test_auth_logout(capsys: pytest.CaptureFixture[str]) -> None:
+    had_session = has_live_session()
+    code, body = invoke(["auth", "logout"], capsys)
+    assert code == 0
+    assert body == {"status": "ok", "removed": had_session}
+    code, body = invoke(["auth", "status"], capsys)
+    assert code == 3
+    assert body["error"]["exit_code"] == 3
+
+
+@pytest.fixture
+def reference_image() -> Path:
+    """A real picture: muse.ai gave no result for a 1x1 pixel reference."""
+    return Path(__file__).resolve().parents[2] / "docs" / "assets" / "social.png"

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.ffroliva/musectl",
+  "title": "musectl",
+  "description": "MCP server and CLI for muse.ai: speech, images and video from Meta Muse",
+  "version": "0.2.0",
+  "websiteUrl": "https://ffroliva.github.io/musectl/",
+  "repository": {
+    "url": "https://github.com/ffroliva/musectl",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "musectl",
+      "version": "0.2.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        },
+        {
+          "type": "positional",
+          "value": "run"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "MUSECTL_HOME",
+          "description": "Where musectl keeps its browser session and run history. Defaults to ~/.musectl.",
+          "isRequired": false,
+          "isSecret": false
+        }
+      ]
+    }
+  ]
+}

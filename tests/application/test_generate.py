@@ -1,0 +1,642 @@
+import asyncio
+from contextlib import nullcontext
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import cast
+
+import pytest
+
+from musectl.adapters.output import FileOutput
+from musectl.application.generate import Artifact, generate
+from musectl.application.ports import MuseGateway
+from musectl.domain.history import RunStart
+from musectl.domain.inspect import Info
+from musectl.domain.media import MediaKind, Turn
+from musectl.domain.problem import MuseProblem, invalid_input
+from musectl.domain.usage import Usage
+
+
+def test_generate_saves_audio(tmp_path: Path, gateway) -> None:
+    artifact = asyncio.run(
+        generate(
+            Turn("hello", MediaKind.AUDIO, 900),
+            gateway=gateway,
+            output=FileOutput(None, tmp_path, "clip"),
+            lock=nullcontext,
+        )
+    )
+    assert artifact.path.read_bytes() == gateway.media
+    assert artifact == Artifact(artifact.path, "mp3", len(gateway.media), None)
+
+
+def test_run_recorded_ok_with_path(tmp_path: Path, gateway) -> None:
+    from tests.memory_history import MemoryHistory
+
+    history = MemoryHistory()
+    artifact = asyncio.run(
+        generate(
+            Turn("private prompt", MediaKind.AUDIO, 900),
+            gateway=gateway,
+            output=FileOutput(None, tmp_path, "clip"),
+            lock=nullcontext,
+            history=history,
+            run=RunStart("voice tts", MediaKind.AUDIO, "private prompt", "cli"),
+        )
+    )
+    [record] = history.runs(20, False)
+    assert record.status == "ok"
+    assert record.path == str(artifact.path)
+
+
+def test_failed_run_recorded_with_problem_type(tmp_path: Path, gateway) -> None:
+    from tests.memory_history import MemoryHistory
+
+    history = MemoryHistory()
+    gateway.error = MuseProblem(invalid_input("bad").problem)
+    with pytest.raises(MuseProblem) as exc:
+        asyncio.run(
+            generate(
+                Turn("prompt", MediaKind.AUDIO, 900),
+                gateway=gateway,
+                output=FileOutput(None, tmp_path, "clip"),
+                lock=nullcontext,
+                history=history,
+                run=RunStart("voice tts", MediaKind.AUDIO, "prompt", "cli"),
+            )
+        )
+    [record] = history.runs(20, True)
+    assert record.problem_type == exc.value.problem.type.rsplit("#", 1)[-1]
+
+
+def test_history_write_failure_never_fails_run(tmp_path: Path, gateway, capsys) -> None:
+    import sqlite3
+
+    from tests.memory_history import MemoryHistory
+
+    class BrokenHistory(MemoryHistory):
+        def start(self, run):
+            raise sqlite3.OperationalError("private prompt leaked")
+
+        def finish(self, run_id, outcome):
+            raise sqlite3.OperationalError("private prompt leaked")
+
+    artifact = asyncio.run(
+        generate(
+            Turn("prompt", MediaKind.AUDIO, 900),
+            gateway=gateway,
+            output=FileOutput(None, tmp_path, "clip"),
+            lock=nullcontext,
+            history=BrokenHistory(),
+            run=RunStart("voice tts", MediaKind.AUDIO, "prompt", "cli"),
+        )
+    )
+    assert artifact.path.is_file()
+    assert capsys.readouterr().err.count("\n") == 1
+
+
+def test_cost_reads_usage_before_and_after(tmp_path: Path, gateway) -> None:
+    usage = Usage("plan", 20, datetime.now(UTC), "ok", None, None, None)
+    readings = iter([usage, Usage("plan", 23, usage.resets_at, "ok", None, None, None)])
+
+    async def read_usage():
+        return next(readings)
+
+    gateway.read_usage = read_usage
+    artifact = asyncio.run(
+        generate(
+            Turn("hello", MediaKind.AUDIO, 900),
+            gateway=gateway,
+            output=FileOutput(None, tmp_path, "clip"),
+            lock=nullcontext,
+            cost=True,
+        )
+    )
+    assert artifact.usage_before == 20
+    assert artifact.usage_after == 23
+
+
+def test_zero_point_cost_is_valid(tmp_path: Path, gateway) -> None:
+    usage = Usage("plan", 20, datetime.now(UTC), "ok", None, None, None)
+    readings = iter([usage, usage])
+
+    async def read_usage():
+        return next(readings)
+
+    gateway.read_usage = read_usage
+    artifact = asyncio.run(
+        generate(
+            Turn("hello", MediaKind.AUDIO, 900),
+            gateway=gateway,
+            output=FileOutput(None, tmp_path, "clip"),
+            lock=nullcontext,
+            cost=True,
+        )
+    )
+    assert artifact.usage_before == artifact.usage_after == 20
+
+
+def test_failed_first_read_sends_no_prompt(tmp_path: Path, gateway) -> None:
+    gateway.error = RuntimeError("usage unavailable")
+    with pytest.raises(RuntimeError, match="usage unavailable"):
+        asyncio.run(
+            generate(
+                Turn("hello", MediaKind.AUDIO, 900),
+                gateway=gateway,
+                output=FileOutput(None, tmp_path, "clip"),
+                lock=nullcontext,
+                cost=True,
+            )
+        )
+    assert gateway.turns == []
+
+
+def test_cost_skips_second_usage_read_for_network_failure(
+    tmp_path: Path, gateway
+) -> None:
+    from musectl.domain.problem import network
+
+    usage = Usage("plan", 20, datetime.now(UTC), "ok", None, None, None)
+    reads = 0
+
+    async def read_usage():
+        nonlocal reads
+        reads += 1
+        return usage
+
+    async def fail_generate(turn):
+        raise network("offline")
+
+    gateway.read_usage = read_usage
+    gateway.generate = fail_generate
+    with pytest.raises(MuseProblem) as exc:
+        asyncio.run(
+            generate(
+                Turn("hello", MediaKind.AUDIO, 900),
+                gateway=gateway,
+                output=FileOutput(None, tmp_path, "clip"),
+                lock=nullcontext,
+                cost=True,
+            )
+        )
+    assert exc.value.problem.type.endswith("#network")
+    assert reads == 1
+
+
+def test_failed_second_read_keeps_file_and_exit_0(
+    deps, gateway, capsys, tmp_path, monkeypatch
+) -> None:
+    class Reader:
+        def __init__(self):
+            self.calls = 0
+
+        async def read_usage(self):
+            self.calls += 1
+            if self.calls == 2:
+                raise RuntimeError("read failed")
+            return Usage("plan", 20, datetime.now(UTC), "ok", None, None, None)
+
+        async def generate(self, turn):
+            return gateway.media
+
+    reader = Reader()
+    from musectl.cli import Deps
+
+    assert (
+        __import__("musectl.cli", fromlist=["run"]).run(
+            [
+                "voice",
+                "tts",
+                "hi",
+                "--voice",
+                "Helio",
+                "--out-dir",
+                str(tmp_path),
+                "--json",
+                "--cost",
+            ],
+            Deps(cast("MuseGateway", reader), deps.lock, deps.history),
+        )
+        == 0
+    )
+    import json
+
+    captured = capsys.readouterr()
+    result = json.loads(captured.out)
+    assert result["usage_after_percent"] is None
+    assert len(list(tmp_path.glob("*.mp3"))) == 1
+    assert reader.calls == 2
+    assert captured.err.count("\n") == 1
+
+
+def test_keyboard_interrupt_during_second_read_keeps_saved_path(
+    deps, gateway, capsys, tmp_path
+) -> None:
+    class Reader:
+        calls = 0
+
+        async def read_usage(self):
+            self.calls += 1
+            if self.calls == 2:
+                raise KeyboardInterrupt
+            return Usage("plan", 20, datetime.now(UTC), "ok", None, None, None)
+
+        async def generate(self, turn):
+            return gateway.media
+
+    from musectl.cli import Deps, run
+
+    assert (
+        run(
+            [
+                "voice",
+                "tts",
+                "hi",
+                "--voice",
+                "Helio",
+                "--out-dir",
+                str(tmp_path),
+                "--cost",
+            ],
+            Deps(cast("MuseGateway", Reader()), deps.lock, deps.history),
+        )
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert str(tmp_path) in out
+    assert "Usage before: 20%; after: unknown" in out
+
+
+@pytest.mark.parametrize(
+    "command", [["voice", "tts", "hi", "--voice", "Helio"], ["image", "t2i", "hi"]]
+)
+def test_an_unread_second_usage_prints_unknown_never_none(
+    command, deps, capsys, tmp_path
+) -> None:
+    class Reader:
+        calls = 0
+
+        async def read_usage(self):
+            self.calls += 1
+            if self.calls == 2:
+                raise RuntimeError("no reading")
+            return Usage("plan", 20, datetime.now(UTC), "ok", None, None, None)
+
+        async def generate(self, turn):
+            return b"unrecognised bytes"
+
+    from musectl.cli import Deps, run
+
+    argv = [*command, "--out-dir", str(tmp_path), "--cost"]
+    assert run(argv, Deps(cast("MuseGateway", Reader()), deps.lock, deps.history)) == 43
+    error = capsys.readouterr().err
+    assert "usage before: 20%, after: unknown" in error
+    assert "None" not in error
+
+
+def test_generate_mismatch_saves_then_errors(tmp_path: Path, gateway) -> None:
+    gateway.media = b"unknown"
+    coroutine = generate(
+        Turn("hello", MediaKind.AUDIO, 900),
+        gateway=gateway,
+        output=FileOutput(None, tmp_path, "clip"),
+        lock=nullcontext,
+    )
+    with pytest.raises(MuseProblem) as exc:
+        asyncio.run(coroutine)
+    assert exc.value.problem.type.endswith("#output-mismatch")
+    assert (tmp_path / "clip.bin").exists()
+
+
+def test_mismatch_history_records_written_file(tmp_path: Path, gateway) -> None:
+    from tests.memory_history import MemoryHistory
+
+    history = MemoryHistory()
+    gateway.media = b"unknown"
+    with pytest.raises(MuseProblem):
+        asyncio.run(
+            generate(
+                Turn("hello", MediaKind.AUDIO, 900),
+                gateway=gateway,
+                output=FileOutput(None, tmp_path, "clip"),
+                lock=nullcontext,
+                history=history,
+                run=RunStart("voice tts", MediaKind.AUDIO, "hello", "cli"),
+            )
+        )
+    [record] = history.runs(1, True)
+    assert record.path == str(tmp_path / "clip.bin")
+    assert record.format is None
+    assert record.bytes == len(gateway.media)
+
+
+def test_nothing_sent_failure_skips_second_usage_read(tmp_path: Path, gateway) -> None:
+    calls = 0
+
+    async def read_usage():
+        nonlocal calls
+        calls += 1
+        return Usage("plan", 20, datetime.now(UTC), "ok", None, None, None)
+
+    gateway.read_usage = read_usage
+    gateway.error = MuseProblem(invalid_input("bad").problem)
+    with pytest.raises(MuseProblem):
+        asyncio.run(
+            generate(
+                Turn("hello", MediaKind.AUDIO, 900),
+                gateway=gateway,
+                output=FileOutput(None, tmp_path, "clip"),
+                lock=nullcontext,
+                cost=True,
+            )
+        )
+    assert calls == 1
+
+
+def test_history_starts_after_output_check_inside_lock(tmp_path: Path, gateway) -> None:
+    from tests.memory_history import MemoryHistory
+
+    events = []
+    real_output = FileOutput(None, tmp_path, "clip")
+
+    class Output:
+        def check(self):
+            events.append("check")
+            real_output.check()
+
+        def write(self, data, extension):
+            return real_output.write(data, extension)
+
+        def suffix_mismatch(self, extension):
+            return real_output.suffix_mismatch(extension)
+
+    class Lock:
+        def __enter__(self):
+            events.append("lock")
+
+        def __exit__(self, *args):
+            return False
+
+    class History(MemoryHistory):
+        def start(self, run):
+            events.append("start")
+            return super().start(run)
+
+    asyncio.run(
+        generate(
+            Turn("hello", MediaKind.AUDIO, 900),
+            gateway=gateway,
+            output=Output(),
+            lock=Lock,
+            history=History(),
+            run=RunStart("voice tts", MediaKind.AUDIO, "hello", "cli"),
+        )
+    )
+    assert events == ["check", "lock", "start"]
+
+
+def test_generate_rejects_suffix_mismatch(tmp_path: Path, gateway) -> None:
+    output = FileOutput(tmp_path / "wrong.wav", None, "clip")
+    coroutine = generate(
+        Turn("hello", MediaKind.AUDIO, 900),
+        gateway=gateway,
+        output=output,
+        lock=nullcontext,
+    )
+    with pytest.raises(MuseProblem) as exc:
+        asyncio.run(coroutine)
+    assert exc.value.problem.type.endswith("#output-mismatch")
+    assert (tmp_path / "wrong.mp3").exists()
+
+
+def test_audio_other_than_mp3_is_a_mismatch_without_a_suffix(
+    tmp_path: Path, gateway
+) -> None:
+    gateway.media = b"OggS-not-mp3"
+    coroutine = generate(
+        Turn("hello", MediaKind.AUDIO, 900),
+        gateway=gateway,
+        output=FileOutput(None, tmp_path, "clip"),
+        lock=nullcontext,
+    )
+    with pytest.raises(MuseProblem) as exc:
+        asyncio.run(coroutine)
+    assert exc.value.problem.type.endswith("#output-mismatch")
+    assert (tmp_path / "clip.ogg").read_bytes() == b"OggS-not-mp3"
+
+
+def test_output_check_prevents_gateway_call(tmp_path: Path, gateway) -> None:
+    existing = tmp_path / "exists.mp3"
+    existing.write_bytes(b"x")
+    coroutine = generate(
+        Turn("hello", MediaKind.AUDIO, 900),
+        gateway=gateway,
+        output=FileOutput(existing, None, "clip"),
+        lock=nullcontext,
+    )
+    with pytest.raises(MuseProblem) as exc:
+        asyncio.run(coroutine)
+    assert exc.value.problem.type.endswith("#invalid-input")
+    assert gateway.turns == []
+
+
+def png(width: int, height: int) -> bytes:
+    size = width.to_bytes(4, "big") + height.to_bytes(4, "big")
+    return b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + size
+
+
+def jpeg(width: int, height: int) -> bytes:
+    return (
+        b"\xff\xd8\xff\xc0\x00\x11\x08"
+        + height.to_bytes(2, "big")
+        + width.to_bytes(2, "big")
+        + bytes(9)
+        + b"\xff\xd9"
+    )
+
+
+def test_jpeg_result_saved_as_jpg(tmp_path: Path, gateway) -> None:
+    gateway.media = jpeg(640, 360)
+    artifact = run_generate(tmp_path, gateway, MediaKind.IMAGE)
+    assert artifact.path == tmp_path / "clip.jpg"
+    assert artifact.path.read_bytes() == gateway.media
+
+
+def test_jpeg_suffixless_out_file_gets_jpg_suffix(tmp_path: Path, gateway) -> None:
+    gateway.media = jpeg(640, 360)
+    output = FileOutput(tmp_path / "portrait", None, "clip")
+    artifact = asyncio.run(
+        generate(
+            Turn("hello", MediaKind.IMAGE, 600),
+            gateway=gateway,
+            output=output,
+            lock=nullcontext,
+        )
+    )
+    assert artifact.path == tmp_path / "portrait.jpg"
+
+
+def test_jpeg_format_accepts_jpeg_suffix(tmp_path: Path, gateway) -> None:
+    gateway.media = jpeg(640, 360)
+    output = FileOutput(tmp_path / "portrait.jpeg", None, "clip")
+    artifact = asyncio.run(
+        generate(
+            Turn("hello", MediaKind.IMAGE, 600),
+            gateway=gateway,
+            output=output,
+            lock=nullcontext,
+        )
+    )
+    assert artifact.path == tmp_path / "portrait.jpeg"
+
+
+def test_mismatch_names_the_fallback_file_that_was_written(
+    tmp_path: Path, gateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from musectl.adapters import output as output_module
+
+    gateway.media = png(1021, 1000)
+    (tmp_path / "clip.png").mkdir()
+    real_create = output_module._create
+
+    def create(path: Path, data: bytes) -> Path:
+        if path.name == "clip.png":
+            raise IsADirectoryError()
+        return real_create(path, data)
+
+    monkeypatch.setattr(output_module, "_create", create)
+    with pytest.raises(MuseProblem) as exc:
+        run_generate(tmp_path, gateway, MediaKind.IMAGE, "1:1")
+    assert exc.value.problem.type.endswith("#output-mismatch")
+    saved = exc.value.problem.detail.split("saved file: ", 1)[1]
+    assert Path(saved).is_file()
+
+
+def test_unknown_bytes_never_take_requested_suffix(tmp_path: Path, gateway) -> None:
+    gateway.media = b"junk"
+    output = FileOutput(tmp_path / "x.webp", None, "clip")
+    coroutine = generate(
+        Turn("hello", MediaKind.IMAGE, 600),
+        gateway=gateway,
+        output=output,
+        lock=nullcontext,
+    )
+    with pytest.raises(MuseProblem) as exc:
+        asyncio.run(coroutine)
+    assert exc.value.problem.type.endswith("#output-mismatch")
+    assert "x.bin" in exc.value.problem.detail
+    assert (tmp_path / "x.bin").read_bytes() == b"junk"
+    assert not (tmp_path / "x.webp").exists()
+
+
+def test_jpeg_under_webp_out_file(tmp_path: Path, gateway) -> None:
+    gateway.media = jpeg(640, 360)
+    output = FileOutput(tmp_path / "x.webp", None, "clip")
+    coroutine = generate(
+        Turn("hello", MediaKind.IMAGE, 600),
+        gateway=gateway,
+        output=output,
+        lock=nullcontext,
+    )
+    with pytest.raises(MuseProblem) as exc:
+        asyncio.run(coroutine)
+    assert exc.value.problem.type.endswith("#output-mismatch")
+    assert "x.jpg" in exc.value.problem.detail
+    assert (tmp_path / "x.jpg").read_bytes() == gateway.media
+    assert not (tmp_path / "x.webp").exists()
+
+
+def box(kind: bytes, body: bytes) -> bytes:
+    return (len(body) + 8).to_bytes(4, "big") + kind + body
+
+
+def mp4(width: int, height: int) -> bytes:
+    size = (width << 16).to_bytes(4, "big") + (height << 16).to_bytes(4, "big")
+    trak = box(b"trak", box(b"tkhd", bytes(76) + size))
+    return box(b"ftyp", b"isom") + box(b"moov", trak)
+
+
+def run_generate(tmp_path: Path, gateway, kind: MediaKind, aspect: str | None = None):
+    return asyncio.run(
+        generate(
+            Turn("hello", kind, 600),
+            gateway=gateway,
+            output=FileOutput(None, tmp_path, "clip"),
+            lock=nullcontext,
+            aspect=aspect,
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    ("kind", "data", "format"),
+    [(MediaKind.IMAGE, png(16, 9), "png"), (MediaKind.VIDEO, mp4(16, 9), "mp4")],
+)
+def test_images_and_videos_are_named_by_their_bytes(
+    kind, data, format, tmp_path: Path, gateway
+) -> None:
+    gateway.media = data
+    artifact = run_generate(tmp_path, gateway, kind, "16:9")
+    info = Info(format, 16, 9, None)
+    assert artifact == Artifact(tmp_path / f"clip.{format}", format, len(data), info)
+    assert artifact.path.read_bytes() == data
+
+
+@pytest.mark.parametrize(
+    ("kind", "data"),
+    [(MediaKind.IMAGE, mp4(16, 9)), (MediaKind.VIDEO, png(16, 9))],
+)
+def test_the_wrong_kind_of_media_is_saved_then_refused(
+    kind, data, tmp_path: Path, gateway
+) -> None:
+    gateway.media = data
+    with pytest.raises(MuseProblem) as exc:
+        run_generate(tmp_path, gateway, kind)
+    assert exc.value.problem.type.endswith("#output-mismatch")
+    assert (tmp_path / "clip.bin").read_bytes() == data
+
+
+@pytest.mark.parametrize(("width", "height"), [(1020, 1000), (980, 1000)])
+def test_an_aspect_up_to_two_percent_off_is_accepted(
+    width, height, tmp_path: Path, gateway
+) -> None:
+    gateway.media = png(width, height)
+    assert run_generate(tmp_path, gateway, MediaKind.IMAGE, "1:1").path.exists()
+
+
+@pytest.mark.parametrize(("width", "height"), [(1021, 1000), (979, 1000)])
+def test_an_aspect_over_two_percent_off_is_saved_then_refused(
+    width, height, tmp_path: Path, gateway
+) -> None:
+    gateway.media = png(width, height)
+    with pytest.raises(MuseProblem) as exc:
+        run_generate(tmp_path, gateway, MediaKind.IMAGE, "1:1")
+    assert exc.value.problem.type.endswith("#output-mismatch")
+    assert "1:1" in exc.value.problem.detail
+    assert f"{width}x{height}" in exc.value.problem.detail
+    assert (tmp_path / "clip.png").exists()
+
+
+@pytest.mark.parametrize(
+    "aspect", ["", "wide", "16", "16:9:4", "16:x", "0:9", "9:0", "-1:1"]
+)
+def test_an_unreadable_aspect_sends_nothing(aspect, tmp_path: Path, gateway) -> None:
+    gateway.media = png(16, 9)
+    with pytest.raises(MuseProblem) as exc:
+        run_generate(tmp_path, gateway, MediaKind.IMAGE, aspect)
+    assert exc.value.problem.type.endswith("#invalid-input")
+    assert gateway.turns == []
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_an_aspect_in_non_ascii_digits_is_refused(tmp_path: Path, gateway) -> None:
+    coroutine = generate(
+        Turn("x", MediaKind.IMAGE, 600),
+        gateway=gateway,
+        output=FileOutput(None, tmp_path, "clip"),
+        lock=nullcontext,
+        aspect="1\u0666:9",
+    )
+    with pytest.raises(MuseProblem) as exc:
+        asyncio.run(coroutine)
+    assert exc.value.problem.type.endswith("#invalid-input")
+    assert gateway.turns == []

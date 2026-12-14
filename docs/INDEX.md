@@ -1,0 +1,57 @@
+# musectl documentation
+
+`musectl` (short name `mctl`) produces speech, images and video from
+[Meta Muse](https://muse.ai) on the command line. It drives the muse.ai chat in a headless
+browser with the account of the person running it. It is independent and not affiliated with
+Meta, and a change to the muse.ai page can break it.
+
+| Doc | Purpose | Read when... |
+|---|---|---|
+| [Usage](USAGE.md) | Every command, flag, output and exit code | Running or scripting a command |
+| [Recipes](RECIPES.md) | Common jobs, step by step, and what they cost | Starting from a goal, not a command |
+| [Authentication](AUTHENTICATION.md) | Sign-in, the saved session, sign-out | Setting up, or after exit code 3 |
+| [Configuration](CONFIGURATION.md) | Install, browser, home folder, settings | Installing or moving the session |
+| [MCP server](MCP.md) | `musectl mcp run` and its tools for MCP clients | Connecting an assistant or agent |
+| [Error envelope](problems.md) | Problem types and exit codes | Handling a failure |
+| [Architecture](ARCHITECTURE.md) | Layers, the path of a generation, testing | Changing the code |
+| [Security](SECURITY.md) | Threat model and secrets | Deciding whether and where to run it |
+| [Privacy](PRIVACY.md) | Local storage, network traffic, history controls and website privacy | Checking what is stored or sent |
+| [Development](DEVELOPMENT.md) | Tests, checks, documentation build | Contributing |
+| [Testing](TESTING.md) | Test tiers, end-to-end and live release gates | Verifying changes or releases |
+| [Live verification v0.2.0](LIVE_VERIFICATION_v0.2.0.md) | What was measured against muse.ai | Judging what is proven |
+| [Voice list](reference/voice-list.md) | Voices for `voice tts` | Choosing a voice |
+| [Voices](VOICES.md) | Voice suggestions, commands and dialogue pairings | Choosing or pairing voices |
+| [Knowledge notes](okf/INDEX.md) | How muse.ai behaves, as observed | The page changed, or a detail is in doubt |
+
+The top-level pages and the voice list are available offline (the `okf/` notes are not shipped):
+
+```sh
+musectl docs
+musectl docs usage
+```
+
+## Topic shortcuts
+
+| Question | Page |
+|---|---|
+| How do I install it? | [Configuration](CONFIGURATION.md#install) |
+| How do I sign in? | [Authentication](AUTHENTICATION.md#commands) |
+| How do I make a two-voice clip? | [Usage](USAGE.md#musectl-voice-tts) |
+| How long is a video? | [Usage](USAGE.md#musectl-video-t2v) |
+| Where is my session stored? | [Authentication](AUTHENTICATION.md#session-storage) |
+| Is it safe to retry? | [Error envelope](problems.md#members) |
+| How much quota does a run use? | [Recipes](RECIPES.md#what-a-run-costs) |
+| How is a result matched to its prompt? | [Architecture](ARCHITECTURE.md#matching-the-result-to-the-turn) |
+
+## Documentation governance
+
+- Each subject has one page; other pages link to it.
+- A claim about muse.ai rests on a measurement or on the code. No documentation claims a
+  behaviour that no test or live record covers; anything else is stated as unknown. See
+  [Testing](TESTING.md).
+- Observations of the live site are recorded in the [knowledge notes](okf/INDEX.md).
+- A change to a command, flag, problem type or file layout updates its page in the same
+  change. `tests/docs/` checks links, problem types, the command reference, the version and
+  the command examples.
+- Problem type URLs point at [problems.md](problems.md): the file path and its type headings
+  stay as they are.

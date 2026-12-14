@@ -1,0 +1,7 @@
+# The Claude Desktop bundle: the host installs the published musectl with uv.
+[project]
+name = "musectl-mcpb"
+version = "0.2.0"
+description = "Claude Desktop bundle of the musectl MCP server"
+requires-python = ">=3.12"
+dependencies = ["musectl==0.2.0"]

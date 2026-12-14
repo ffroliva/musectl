@@ -1,0 +1,686 @@
+"""Integration tests: every CLI leaf command through local Chromium to disk."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+from collections.abc import AsyncGenerator, Callable, Iterator
+from contextlib import asynccontextmanager, suppress
+from pathlib import Path
+from typing import Any, TypeVar
+
+import pytest
+from playwright.async_api import Browser, Page
+from playwright.async_api import Error as PlaywrightError
+
+from musectl.adapters import muse_web
+from musectl.adapters.lock import FileLock
+from musectl.adapters.muse_web import _first_page
+from musectl.adapters.session_store import SessionStore
+from musectl.cli import Deps, run
+from musectl.domain.problem import not_logged_in
+from tests.adapters.fake_muse import (
+    AUTH_COOKIE_NAME,
+    AUTH_COOKIE_VALUE,
+    DEFAULT_MP4,
+    DEFAULT_WEBP,
+    BrowserPool,
+    FakeMuse,
+    Fast,
+    start_fake_muse,
+)
+
+F = TypeVar("F", bound=Callable[..., Any])
+PNG_REF = b"\x89PNG\r\n\x1a\n"
+
+
+def covers(*commands: str) -> Callable[[F], F]:
+    """Tag an integration test with the leaf CLI command paths it exercises."""
+
+    def decorate(fn: F) -> F:
+        fn.__integration_commands__ = commands  # type: ignore[attr-defined]
+        return fn
+
+    return decorate
+
+
+@covers("history list")
+def test_history_list_json_shape(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    from musectl.adapters.history_sqlite import SqliteHistory
+    from musectl.domain.history import RunOutcome, RunStart
+    from musectl.domain.media import MediaKind
+
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path / "home"))
+    history = SqliteHistory(tmp_path / "home" / "history.db", "store")
+    run_id = history.start(RunStart("voice tts", MediaKind.AUDIO, "private", "cli"))
+    saved_path = str(tmp_path / "result.mp3")
+    history.finish(
+        run_id,
+        RunOutcome(
+            "ok", None, None, saved_path, "mp3", 4, None, None, None, 1.0, None, None
+        ),
+    )
+    assert (
+        run(
+            ["history", "list", "--json"],
+            lambda: pytest.fail("offline command requested deps"),
+        )
+        == 0
+    )
+    body = json.loads(capsys.readouterr().out)
+    assert set(body) == {"runs"}
+    assert body["runs"][0]["path"] == saved_path
+    assert "session_url" not in body["runs"][0]
+
+
+@covers("history clear")
+def test_history_clear_requires_yes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path / "home"))
+    assert (
+        run(["history", "clear"], lambda: pytest.fail("offline command requested deps"))
+        == 2
+    )
+    assert "requires --yes" in capsys.readouterr().err
+
+
+@covers("mcp setup")
+def test_mcp_setup_merges_into_a_temporary_codex_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    import tomllib
+
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
+    config = tmp_path / "codex" / "config.toml"
+    config.parent.mkdir()
+    config.write_text('model = "x"\n', encoding="utf-8")
+    argv = ["mcp", "setup", "--target", "codex", "--json"]
+    no_deps = lambda: pytest.fail("offline command requested deps")
+
+    assert run(argv, no_deps) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "status": "ok",
+        "target": "codex",
+        "config": str(config),
+        "changed": True,
+    }
+    assert tomllib.loads(config.read_text(encoding="utf-8"))["mcp_servers"] == {
+        "musectl": {"command": "uvx", "args": ["musectl", "mcp", "run"]}
+    }
+
+    assert run(argv, no_deps) == 0  # a second run leaves the entry alone
+    assert json.loads(capsys.readouterr().out)["changed"] is False
+
+    config.write_text("not = [toml", encoding="utf-8")
+    assert run(argv, no_deps) == 2
+    assert json.loads(capsys.readouterr().out)["error"]["type"].endswith(
+        "#invalid-input"
+    )
+
+
+@pytest.fixture(scope="module")
+def _pool() -> Iterator[BrowserPool]:
+    pool = BrowserPool()
+    try:
+        pool.start()
+        yield pool
+    finally:
+        pool.stop()
+
+
+class E2EGateway(Fast):
+    """Real ``PlaywrightGateway`` reusing the module Chromium with isolated contexts."""
+
+    def __init__(self, store: SessionStore, url: str, browser: Browser) -> None:
+        super().__init__(store, url=url)
+        self._browser = browser
+
+    @asynccontextmanager
+    async def _page(self) -> AsyncGenerator[Page]:
+        ctx = None
+        try:
+            try:
+                ctx = await self._browser.new_context(
+                    storage_state=str(self.store.state_path)
+                )
+            except PlaywrightError as exc:
+                raise not_logged_in("the saved session cannot be read") from exc
+            page = await _first_page(ctx)
+            yield page
+        finally:
+            if ctx is not None:
+                with suppress(PlaywrightError, TimeoutError):
+                    await asyncio.wait_for(ctx.close(), self.load_timeout_s)
+
+
+@pytest.fixture(scope="module")
+def _server() -> Iterator[FakeMuse]:
+    with start_fake_muse() as server:
+        yield server
+
+
+@pytest.fixture
+def muse(_server: FakeMuse) -> FakeMuse:
+    _server.reset()
+    return _server
+
+
+@pytest.fixture
+def store(tmp_path: Path) -> SessionStore:
+    session = SessionStore(tmp_path / "home")
+    session.save({"cookies": [], "origins": []})
+    return session
+
+
+def test_gateway_loads_saved_storage_state(
+    muse: FakeMuse, _pool: BrowserPool, store: SessionStore
+) -> None:
+    store.save(
+        {
+            "cookies": [
+                {
+                    "name": "saved-session",
+                    "value": "from-storage-state",
+                    "domain": "127.0.0.1",
+                    "path": "/",
+                    "expires": -1,
+                    "httpOnly": False,
+                    "secure": False,
+                    "sameSite": "Lax",
+                }
+            ],
+            "origins": [],
+        }
+    )
+    assert _pool.browser is not None
+    gateway = E2EGateway(store, muse.url("e2e-audio"), _pool.browser)
+
+    async def has_saved_cookie() -> bool:
+        async with gateway._page() as page:
+            cookies = await page.context.cookies()
+            return any(
+                cookie.get("name") == "saved-session"
+                and cookie.get("value") == "from-storage-state"
+                for cookie in cookies
+            )
+
+    assert _pool.loop.run_until_complete(has_saved_cookie())
+
+
+@pytest.fixture
+def ref_image(tmp_path: Path) -> Path:
+    path = tmp_path / "ref.png"
+    path.write_bytes(PNG_REF)
+    return path
+
+
+def _deps(
+    muse: FakeMuse, session: SessionStore, scenario: str, pool: BrowserPool
+) -> Deps:
+    assert pool.browser is not None
+    gw = E2EGateway(session, url=muse.url(scenario), browser=pool.browser)
+    from musectl.adapters.history_sqlite import SqliteHistory
+
+    return Deps(
+        gw,
+        lambda: FileLock(session.lock_path),
+        SqliteHistory(session.home / "history.db", "store"),
+    )
+
+
+def _run_json(
+    argv: list[str],
+    deps: Deps,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    pool: BrowserPool,
+) -> tuple[int, dict[str, Any]]:
+    monkeypatch.setattr(asyncio, "run", pool.loop.run_until_complete)
+    monkeypatch.setattr(muse_web, "async_playwright", pool.driver)
+    code = run(argv, deps)
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    return code, json.loads(captured.out)
+
+
+@covers("auth login", "auth status", "auth logout")
+def test_auth_login_status_logout_lifecycle(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = SessionStore(tmp_path / "fresh-home")
+    assert not session.state_path.exists()
+
+    code, body = _run_json(
+        ["auth", "login", "--json"],
+        _deps(muse, session, "auth_login", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 0
+    assert body == {
+        "status": "ok",
+        "logged_in": True,
+        "cookie_domains_kept": ["127.0.0.1"],
+        "cookie_domains_dropped": [],
+    }
+    assert session.state_path.is_file()
+    assert list(session.home.glob("*profile*")) == []
+    saved = json.loads(session.state_path.read_text(encoding="utf-8"))
+    assert any(
+        c["name"] == AUTH_COOKIE_NAME and c["value"] == AUTH_COOKIE_VALUE
+        for c in saved["cookies"]
+    )
+
+    # Status must succeed using only the storage state saved by login.
+    code, body = _run_json(
+        ["auth", "status", "--json"],
+        _deps(muse, session, "auth_session", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 0
+    assert body == {"status": "ok", "logged_in": True}
+    assert muse.authed_checks == 1
+
+    code, body = _run_json(
+        ["auth", "logout", "--json"],
+        _deps(muse, session, "auth_session", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 0
+    assert body == {"status": "ok", "removed": True}
+    assert not session.state_path.exists()
+    assert not session.profile_dir.exists()
+
+    code, body = _run_json(
+        ["auth", "status", "--json"],
+        _deps(muse, session, "auth_session", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 3
+    assert body["status"] == "fail"
+    assert body["error"]["type"].endswith("#not-logged-in")
+    assert body["error"]["exit_code"] == 3
+
+
+@covers("voice tts")
+def test_voice_tts_single_speaker(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    target = tmp_path / "single.mp3"
+    argv = [
+        "voice",
+        "tts",
+        "Hello there.",
+        "--voice",
+        "Calming Shawl",
+        "--out-file",
+        str(target),
+        "--json",
+    ]
+    code, body = _run_json(
+        argv, _deps(muse, store, "e2e-audio", _pool), capsys, monkeypatch, _pool
+    )
+    assert code == 0
+    assert body["status"] == "ok"
+    assert body["format"] == "mp3"
+    assert body["path"] == str(target)
+    assert body["elapsed_seconds"] >= 0
+    data = target.read_bytes()
+    assert data.startswith(b"ID3")
+    assert body["bytes"] == len(data)
+    assert muse.submissions == 1
+    assert "Hello there." in muse.prompts[0]
+    assert "Calming Shawl" in muse.prompts[0]
+
+
+@covers("voice tts")
+def test_voice_tts_two_speakers(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    out_dir = tmp_path / "audio"
+    argv = [
+        "voice",
+        "tts",
+        "Alice: Hello there.\nBob: Good morning.",
+        "--speaker",
+        "Alice=Calming Shawl",
+        "--speaker",
+        "Bob=Helio",
+        "--out-dir",
+        str(out_dir),
+        "--json",
+    ]
+    code, body = _run_json(
+        argv, _deps(muse, store, "e2e-audio", _pool), capsys, monkeypatch, _pool
+    )
+    assert code == 0
+    assert body["status"] == "ok"
+    assert body["format"] == "mp3"
+    saved = Path(body["path"])
+    assert saved.parent == out_dir
+    assert re.fullmatch(r"muse-tts-[0-9a-f]{8}\.mp3", saved.name)
+    data = saved.read_bytes()
+    assert data.startswith(b"ID3")
+    assert body["bytes"] == len(data)
+    assert muse.submissions == 1
+    assert "--speaker Alice=Calming Shawl" in muse.prompts[0]
+    assert "--speaker Bob=Helio" in muse.prompts[0]
+
+
+@covers("image t2i")
+def test_image_t2i(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    out_dir = tmp_path / "images"
+    argv = [
+        "image",
+        "t2i",
+        "a quiet harbour at dawn",
+        "--aspect",
+        "16:9",
+        "--out",
+        str(out_dir),
+        "--json",
+    ]
+    code, body = _run_json(
+        argv, _deps(muse, store, "e2e-image", _pool), capsys, monkeypatch, _pool
+    )
+    assert code == 0
+    assert body["status"] == "ok"
+    assert body["format"] == "webp"
+    assert body["width"] == 1152
+    assert body["height"] == 648
+    assert body["duration_seconds"] is None
+    assert body["elapsed_seconds"] >= 0
+    saved = Path(body["path"])
+    assert saved.parent == out_dir
+    assert re.fullmatch(r"muse-t2i-[0-9a-f]{8}\.webp", saved.name)
+    data = saved.read_bytes()
+    assert data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    assert data == DEFAULT_WEBP
+    assert body["bytes"] == len(data)
+    assert (muse.submissions, muse.files) == (1, 0)
+    assert "a quiet harbour at dawn" in muse.prompts[0]
+    assert "16:9" in muse.prompts[0]
+
+
+@covers("image i2i")
+def test_image_i2i(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    ref_image: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    target = tmp_path / "edited.webp"
+    argv = [
+        "image",
+        "i2i",
+        "add falling snow",
+        "--ref",
+        str(ref_image),
+        "--aspect",
+        "16:9",
+        "--out-file",
+        str(target),
+        "--json",
+    ]
+    code, body = _run_json(
+        argv, _deps(muse, store, "e2e-image", _pool), capsys, monkeypatch, _pool
+    )
+    assert code == 0
+    assert body["status"] == "ok"
+    assert body["format"] == "webp"
+    assert body["width"] == 1152
+    assert body["height"] == 648
+    assert body["path"] == str(target)
+    data = target.read_bytes()
+    assert data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    assert body["bytes"] == len(data)
+    assert (muse.submissions, muse.files) == (1, 1)
+    assert "add falling snow" in muse.prompts[0]
+    assert "16:9" in muse.prompts[0]
+
+
+@covers("video t2v")
+def test_video_t2v(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    out_dir = tmp_path / "videos"
+    argv = [
+        "video",
+        "t2v",
+        "a lighthouse beam turns",
+        "--aspect",
+        "16:9",
+        "--out-dir",
+        str(out_dir),
+        "--json",
+    ]
+    code, body = _run_json(
+        argv, _deps(muse, store, "e2e-video", _pool), capsys, monkeypatch, _pool
+    )
+    assert code == 0
+    assert body["status"] == "ok"
+    assert body["format"] == "mp4"
+    assert body["width"] == 1280
+    assert body["height"] == 720
+    assert body["duration_seconds"] == 10.0
+    assert body["elapsed_seconds"] >= 0
+    saved = Path(body["path"])
+    assert saved.parent == out_dir
+    assert re.fullmatch(r"muse-t2v-[0-9a-f]{8}\.mp4", saved.name)
+    data = saved.read_bytes()
+    assert data[4:8] == b"ftyp"
+    assert data == DEFAULT_MP4
+    assert body["bytes"] == len(data)
+    assert (muse.submissions, muse.files) == (1, 0)
+    assert "a lighthouse beam turns" in muse.prompts[0]
+    assert "16:9" in muse.prompts[0]
+
+
+@covers("video i2v")
+def test_video_i2v(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    ref_image: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    target = tmp_path / "animated.mp4"
+    argv = [
+        "video",
+        "i2v",
+        str(ref_image),
+        "slow camera push in",
+        "--out-file",
+        str(target),
+        "--json",
+    ]
+    code, body = _run_json(
+        argv, _deps(muse, store, "e2e-video", _pool), capsys, monkeypatch, _pool
+    )
+    assert code == 0
+    assert body["status"] == "ok"
+    assert body["format"] == "mp4"
+    assert body["width"] == 1280
+    assert body["height"] == 720
+    assert body["duration_seconds"] == 10.0
+    assert body["path"] == str(target)
+    data = target.read_bytes()
+    assert data[4:8] == b"ftyp"
+    assert body["bytes"] == len(data)
+    assert (muse.submissions, muse.files) == (1, 1)
+    assert "slow camera push in" in muse.prompts[0]
+
+
+@covers("video r2v")
+def test_video_r2v(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    ref_image: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    second_ref = tmp_path / "ref2.png"
+    second_ref.write_bytes(PNG_REF)
+    target = tmp_path / "referenced.mp4"
+    argv = [
+        "video",
+        "r2v",
+        "waves break on the shore",
+        "--ref",
+        str(ref_image),
+        "--ref",
+        str(second_ref),
+        "--aspect",
+        "16:9",
+        "--out-file",
+        str(target),
+        "--json",
+    ]
+    code, body = _run_json(
+        argv, _deps(muse, store, "e2e-video", _pool), capsys, monkeypatch, _pool
+    )
+    assert code == 0
+    assert body["status"] == "ok"
+    assert body["format"] == "mp4"
+    assert body["width"] == 1280
+    assert body["height"] == 720
+    assert body["duration_seconds"] == 10.0
+    assert body["path"] == str(target)
+    data = target.read_bytes()
+    assert data[4:8] == b"ftyp"
+    assert body["bytes"] == len(data)
+    assert (muse.submissions, muse.files) == (1, 2)
+    assert "waves break on the shore" in muse.prompts[0]
+    assert "16:9" in muse.prompts[0]
+
+
+@covers("credits")
+def test_credits(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    code, body = _run_json(
+        ["credits", "--json"],
+        _deps(muse, store, "e2e-audio", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 0
+    assert body["plan"] == "Muse Free"
+    assert body["percent_used"] == 1
+    assert body["quota_status"] == "SUFFICIENT"
+    assert body["resets_at"] == "2026-06-01T00:00:00+00:00"
+
+
+@covers("mcp run")
+def test_mcp_run_serves_credits_from_the_page(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from mcp import Client
+
+    from musectl.mcp import server
+
+    answers: list[Any] = []
+
+    async def serve(mcp_server: Any) -> None:  # an in-memory client instead of stdio
+        async with Client(mcp_server) as client:
+            answers.append(await client.call_tool("musectl_get_credits", {}))
+
+    monkeypatch.setattr(server, "serve_stdio", serve)
+    code, body = _run_json(
+        ["mcp", "run", "--root", str(tmp_path / "out"), "--json"],
+        _deps(muse, store, "e2e-audio", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert (code, body) == (0, {"status": "ok"})
+    assert not answers[0].is_error
+    assert answers[0].structured_content["plan"] == "Muse Free"
+    assert answers[0].structured_content["resets_at"] == "2026-06-01T00:00:00+00:00"
+
+
+@covers("docs")
+def test_docs(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    code, body = _run_json(
+        ["docs", "--json"],
+        _deps(muse, store, "e2e-audio", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 0
+    assert body["status"] == "ok"
+    topics = {entry["topic"] for entry in body["topics"]}
+    assert {"usage", "authentication", "problems"} <= topics
+
+    code, page = _run_json(
+        ["docs", "usage", "--json"],
+        _deps(muse, store, "e2e-audio", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 0
+    assert page["status"] == "ok"
+    assert page["topic"] == "usage"
+    assert page["content"].startswith("# Usage")

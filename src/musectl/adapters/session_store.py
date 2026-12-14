@@ -1,0 +1,180 @@
+"""The per-user home holding the saved Muse session. It holds live cookies."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import tempfile
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager, suppress
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+from musectl.adapters.lock import FileLock
+from musectl.domain.problem import MuseProblem, busy, invalid_input
+
+# Sites whose cookies and origin storage the saved session keeps.
+SESSION_DOMAINS: tuple[str, ...] = ("muse.ai",)
+
+_PROFILE_PREFIX = "musectl-profile-"
+# 0.2.0rc1 used "profile-" and the eight characters ``mkdtemp`` adds.
+_OLD_PROFILE = re.compile(r"profile-[a-z0-9_]{8}")
+
+
+def _allowed(host: str, domains: tuple[str, ...]) -> bool:
+    host = host.lower().lstrip(".")
+    return any(host == d or host.endswith("." + d) for d in domains)
+
+
+def keep_session_domains(
+    state: dict[str, Any], domains: tuple[str, ...]
+) -> tuple[dict[str, Any], list[str], list[str]]:
+    """Keep only cookies and origin storage of ``domains`` and their subdomains.
+
+    Returns the filtered state and the cookie domain names kept and dropped.
+    """
+    cookies = state.get("cookies", [])
+    keep = [c for c in cookies if _allowed(c.get("domain", ""), domains)]
+    origins = [
+        o
+        for o in state.get("origins", [])
+        if _allowed(urlsplit(o.get("origin", "")).hostname or "", domains)
+    ]
+    kept = {c.get("domain", "") for c in keep}
+    dropped = {c.get("domain", "") for c in cookies} - kept
+    return (
+        {**state, "cookies": keep, "origins": origins},
+        sorted(kept),
+        sorted(dropped),
+    )
+
+
+def default_home() -> Path:
+    """``$MUSECTL_HOME``, or ``~/.musectl``."""
+    return Path(os.environ.get("MUSECTL_HOME") or Path.home() / ".musectl")
+
+
+class SessionStore:
+    def __init__(self, home: Path) -> None:
+        self.home = home
+        self.state_path = home / "session.json"  # Playwright storage state
+        self.profile_dir = home / "profile"  # persistent profile of older releases
+        self.lock_path = home / "generate.lock"
+        self.login_lock_path = home / "login.lock"
+
+    def exists(self) -> bool:
+        return self.state_path.is_file()
+
+    def _make_home(self) -> None:
+        try:
+            self.home.mkdir(mode=0o700, parents=True, exist_ok=True)
+            os.chmod(self.home, 0o700)  # tightens a home made looser earlier
+        except OSError:
+            # For example a home owned by another user; the path stays out of the detail.
+            raise invalid_input(
+                "the musectl home folder cannot be made private to this user; "
+                "set MUSECTL_HOME to a folder this user owns"
+            ) from None
+
+    def _profiles(self) -> list[Path]:
+        """The sign-in profiles still on disk.
+
+        ``profile/`` and a ``profile-*`` folder of an earlier release count only with
+        Chromium's ``Default/``, which holds the cookies; others are the user's.
+        """
+        old = [p for p in self.home.glob("profile-*") if _OLD_PROFILE.fullmatch(p.name)]
+        new = [p for p in self.home.glob(f"{_PROFILE_PREFIX}*") if p.is_dir()]
+        return new + [
+            p for p in (self.profile_dir, *old) if os.path.isdir(p / "Default")
+        ]
+
+    @contextmanager
+    def login_profile(self) -> Iterator[Path]:
+        """A fresh browser profile for one sign-in, removed when it ends.
+
+        Raises ``busy`` if another login runs or a profile stays on disk.
+        """
+        self._make_home()
+        # The lock keeps a running login's profile from being taken for a leftover.
+        with FileLock(self.login_lock_path, "another sign-in is running"):
+            for leftover in self._profiles():
+                _remove_profile(leftover)
+            profile = Path(tempfile.mkdtemp(dir=self.home, prefix=_PROFILE_PREFIX))
+            try:
+                yield profile
+            except BaseException:
+                # The login's own error wins; the next login removes the profile.
+                with suppress(MuseProblem):
+                    _remove_profile(profile, tries=20)
+                raise
+            # A closing browser can hold profile files for a moment on Windows.
+            _remove_profile(profile, tries=20)
+
+    def save(self, state: Any) -> None:
+        """Write the storage state atomically, readable by this user only."""
+        self._make_home()
+        fd, temporary = tempfile.mkstemp(
+            dir=self.home, prefix="session-", suffix=".tmp"
+        )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                json.dump(state, stream)
+            os.chmod(temporary, 0o600)  # mkstemp's mode is reduced by the umask
+            os.replace(temporary, self.state_path)
+        except BaseException:
+            Path(temporary).unlink(missing_ok=True)
+            raise
+
+    def delete(self) -> bool:
+        """Remove the login profiles and session. False if there was no session.
+
+        Raises ``busy`` if either stays on disk or a sign-in is running.
+        """
+        if not os.path.isdir(self.home):
+            return False  # taking the lock would create it
+        try:
+            # A running sign-in would save its session after this reported success.
+            with FileLock(self.login_lock_path, "a sign-in is running"):
+                return self._delete()
+        except OSError:  # the lock file itself cannot be opened
+            raise busy("the saved session could not be removed") from None
+
+    def _delete(self) -> bool:
+        # Profiles first: if one is held, the session stays and a retry still finds it.
+        # A login that was killed before it cleaned up leaves its profile.
+        for profile in self._profiles():
+            _remove_profile(profile)
+        # A save killed mid-write leaves its temp file, cookies and all.
+        try:
+            for leftover in self.home.glob("session-*.tmp"):
+                leftover.unlink(missing_ok=True)
+        except OSError:
+            raise busy("a partial session file could not be removed") from None
+        try:
+            self.state_path.unlink()
+        except FileNotFoundError:
+            return False
+        except OSError:
+            raise busy("the saved session could not be removed") from None
+        return True
+
+
+def _remove_profile(path: Path, tries: int = 1) -> None:
+    for attempt in range(tries):
+        try:
+            shutil.rmtree(path, onexc=_ignore_missing)
+            return
+        except OSError:
+            if attempt + 1 < tries:
+                time.sleep(0.1)
+    raise busy("the login profile could not be removed; close its browser")
+
+
+def _ignore_missing(function: object, path: str, error: BaseException) -> None:
+    """``rmtree`` hook: an entry that is already gone is not a failure."""
+    if not isinstance(error, FileNotFoundError):
+        raise error

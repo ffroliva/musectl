@@ -1,0 +1,95 @@
+site_name: musectl
+site_url: https://ffroliva.github.io/musectl/
+site_description: >-
+  musectl — speech, images and video from Meta Muse on the command line.
+repo_url: https://github.com/ffroliva/musectl
+repo_name: ffroliva/musectl
+copyright: >-
+  Not affiliated with Meta · your account, your quota, your risk.
+docs_dir: ../docs
+site_dir: site
+
+theme:
+  name: material
+  custom_dir: overrides
+  favicon: assets/favicon.svg
+  language: en
+  # System fonts only — no Google Fonts fetch (matches the site identity, works offline).
+  font: false
+  icon:
+    repo: fontawesome/brands/github
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light
+  features:
+    - navigation.instant
+    - navigation.tracking
+    - navigation.sections
+    - navigation.footer
+    - toc.follow
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.code.annotate
+
+extra_css:
+  - stylesheets/extra.css
+
+extra_javascript:
+  - javascripts/play.js
+  - javascripts/burst.js
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - toc:
+      permalink: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.superfences
+  - pymdownx.inlinehilite
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.details
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+
+# Makes INDEX.md the home page.
+hooks:
+  - hooks.py
+
+nav:
+  - Start:
+      - Introduction: INDEX.md
+      - Authentication: AUTHENTICATION.md
+  - Use:
+      - Muse commands: USAGE.md
+      - Recipes: RECIPES.md
+      - MCP server: MCP.md
+      - Error envelope: problems.md
+  - Reference:
+      - Voices: VOICES.md
+      - Architecture: ARCHITECTURE.md
+      - Configuration: CONFIGURATION.md
+      - Development: DEVELOPMENT.md
+      - Security: SECURITY.md
+      - Privacy: PRIVACY.md
+      - Live verification v0.2.0: LIVE_VERIFICATION_v0.2.0.md
+
+plugins:
+  - search
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/ffroliva/musectl

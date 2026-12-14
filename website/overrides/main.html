@@ -1,0 +1,1315 @@
+{% extends "base.html" %}
+{% set is_home = page and (page.is_homepage or (page.file and page.file.dest_uri == "index.html")) %}
+{% set home_faqs = [
+  {
+    "q": "Is musectl an official Meta tool?",
+    "a": "No. musectl is an independent project, not affiliated with, endorsed by or sponsored by Meta Platforms, Inc. It drives the muse.ai web chat in headless Chromium using your own signed-in Muse account.",
+    "html": "No. <code>musectl</code> is an independent project, not affiliated with, endorsed by or sponsored by Meta Platforms, Inc. It drives the muse.ai web chat in headless Chromium using your own signed-in Muse account."
+  },
+  {
+    "q": "Do I need a Meta Muse API key?",
+    "a": "No. Run musectl auth login once to sign in to muse.ai in a browser window; the session is saved locally in ~/.musectl (or MUSECTL_HOME), and later generations run headlessly against your own account quota.",
+    "html": "No. Run <code>musectl auth login</code> once to sign in to muse.ai in a browser window; the session is saved locally in <code>~/.musectl</code> (or <code>MUSECTL_HOME</code>), and later generations run headlessly against your own account quota."
+  },
+  {
+    "q": "How do I use musectl from a script or an AI agent?",
+    "a": "Add --json to any command for a single JSON object on stdout, with RFC 9457 error objects and stable exit codes on failure. Agents can inspect commands and bundled documentation offline with musectl --help and musectl docs, which spend no quota.",
+    "html": "Add <code>--json</code> to any command for a single JSON object on stdout, with RFC 9457 error objects and stable exit codes on failure. Agents can inspect commands and bundled documentation offline with <code>musectl --help</code> and <code>musectl docs</code>, which spend no quota."
+  },
+  {
+    "q": "Is there an MCP server for assistants?",
+    "a": "Yes. musectl mcp run starts a Model Context Protocol server over stdin and stdout with eight tools: credits, sign-in status, voices, documentation, run history, and speech, image and video generation. The three generation tools spend quota, stop after ten attempts per server process by default and refuse a prompt that may have been sent in the last 15 minutes; --no-spend removes them. See the MCP server page.",
+    "html": "Yes. <code>musectl mcp run</code> starts a Model Context Protocol server over stdin and stdout with eight tools: credits, sign-in status, voices, documentation, run history, and speech, image and video generation. The three generation tools spend quota, stop after ten attempts per server process by default and refuse a prompt that may have been sent in the last 15 minutes; <code>--no-spend</code> removes them. See the <a href=\"mcp/\">MCP server page</a>."
+  },
+  {
+    "q": "Can a video clip be longer or shorter than 10 seconds?",
+    "a": "No. Every clip from musectl video t2v, video i2v and video r2v is 10 seconds long, saved as MP4 with H.264 video and AAC audio. There are no --duration, --model or --count options.",
+    "html": "No. Every clip from <code>musectl video t2v</code>, <code>video i2v</code> and <code>video r2v</code> is 10 seconds long, saved as MP4 with H.264 video and AAC audio. There are no <code>--duration</code>, <code>--model</code> or <code>--count</code> options."
+  },
+  {
+    "q": "Does musectl retry failed generations automatically?",
+    "a": "No. A prompt is never re-sent automatically, and a local lock allows one generation at a time (a second concurrent run stops with exit code 11). If a failure may follow sending, inspect the muse.ai chat before trying again.",
+    "html": "No. A prompt is never re-sent automatically, and a local lock allows one generation at a time (a second concurrent run stops with exit code 11). If a failure may follow sending, inspect the muse.ai chat before trying again."
+  },
+  {
+    "q": "Which platforms and release version are available?",
+    "a": "musectl requires Python 3.12 or newer and Playwright Chromium (playwright==1.65.3). It is published on PyPI as musectl, and Windows is the only platform measured against live muse.ai; macOS and Linux are unverified.",
+    "html": "<code>musectl</code> requires Python 3.12 or newer and Playwright Chromium (<code>playwright==1.65.3</code>). It is published on PyPI as <code>musectl</code>, and Windows is the only platform measured against live muse.ai; macOS and Linux are unverified."
+  }
+] %}
+
+{% block htmltitle %}
+  {% if page and page.meta and page.meta.seo_title %}
+    <title>{{ page.meta.seo_title }}</title>
+  {% elif is_home %}
+    <title>{{ config.site_name }} — Your Muse, scriptable.</title>
+  {% else %}
+    {{ super() }}
+  {% endif %}
+{% endblock %}
+
+{% block styles %}
+  {% if is_home %}
+    <link rel="stylesheet" href="{{ 'assets/stylesheets/main.57a0d79d.min.css' | url }}" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="{{ 'assets/stylesheets/palette.fb2fffe2.min.css' | url }}" media="print" onload="this.media='all'">
+    <noscript>
+      <link rel="stylesheet" href="{{ 'assets/stylesheets/main.57a0d79d.min.css' | url }}">
+      <link rel="stylesheet" href="{{ 'assets/stylesheets/palette.fb2fffe2.min.css' | url }}">
+    </noscript>
+  {% else %}
+    {{ super() }}
+  {% endif %}
+{% endblock %}
+
+{% block extrahead %}
+  {% set seo_title = page.meta.seo_title if (page and page.meta and page.meta.seo_title) else ((page.title ~ " - " ~ config.site_name) if (page and page.title and not is_home) else config.site_name) %}
+  {% set seo_desc = page.meta.description if (page and page.meta and page.meta.description) else config.site_description %}
+  {% set social_img = (config.site_url ~ "assets/social.png") if config.site_url else ("assets/social.png" | url) %}
+  {% set social_alt = "musectl (mctl): speech, images and video from Meta Muse on the command line. uv tool install musectl" %}
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{ config.site_name }}">
+  <meta property="og:title" content="{{ seo_title }}">
+  <meta property="og:description" content="{{ seo_desc }}">
+  {% if page and page.canonical_url %}
+  <meta property="og:url" content="{{ page.canonical_url }}">
+  {% endif %}
+  <meta property="og:image" content="{{ social_img }}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="{{ social_alt }}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{ seo_title }}">
+  <meta name="twitter:description" content="{{ seo_desc }}">
+  <meta name="twitter:image" content="{{ social_img }}">
+  <meta name="twitter:image:alt" content="{{ social_alt }}">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="{{ 'assets/fonts/bricolage-grotesque-latin.woff2' | url }}">
+  <script>document.documentElement.classList.remove("no-js");document.documentElement.classList.add("js");</script>
+  {% if is_home %}
+  <meta name="google-site-verification" content="N-39d2HUgQFtHIR74IujGpie5UeqZ3izSIob2wUslyY" />
+  <link rel="stylesheet" href="{{ 'stylesheets/home.css' | url }}">
+  <script>
+    /* Lay the page out as home.js will before the first paint; undo it if home.js never runs. */
+    document.documentElement.classList.add("nb-js");
+    addEventListener("load", function () {
+      if (!document.querySelector(".nb-js-ready")) document.documentElement.classList.remove("nb-js");
+    });
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "musectl",
+        "alternateName": "mctl",
+        "description": "Independent command-line tool that drives the muse.ai chat (Meta Muse) in headless Chromium to generate speech (MP3), images (WebP) and 10-second video clips (MP4) from a terminal, script or AI agent on your own account. Includes an MCP server for assistants. Not affiliated with Meta.",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Windows",
+        "softwareRequirements": "Python 3.12 or newer, Playwright Chromium (playwright==1.65.3), a Muse account with chat access",
+        "inLanguage": "en",
+        "featureList": [
+          "Speech to MP3 in one voice or multi-speaker dialogue (musectl voice tts)",
+          "Text-to-image and image-to-image WebP generation (musectl image t2i, image i2i)",
+          "10-second text-, image- and reference-to-video MP4 clips with audio (musectl video t2v, video i2v, video r2v)",
+          "Machine-readable --json output, RFC 9457 error envelopes, stable exit codes and offline docs (musectl docs)",
+          "Pre-flight script and prompt checks, local single-run lock and no automatic retries",
+          "MCP server (musectl mcp run) with eight tools, spend guards and a --no-spend mode"
+        ],
+        "url": {{ (config.site_url or "https://ffroliva.github.io/musectl/") | tojson }},
+        "downloadUrl": "https://pypi.org/project/musectl/",
+        "installUrl": "https://pypi.org/project/musectl/",
+        "sameAs": [
+          "https://github.com/ffroliva/musectl",
+          "https://pypi.org/project/musectl/"
+        ],
+        "author": {
+          "@type": "Person",
+          "name": "ffroliva",
+          "url": "https://github.com/ffroliva"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {% for item in home_faqs %}
+          {
+            "@type": "Question",
+            "name": {{ item.q | tojson }},
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": {{ item.a | tojson }}
+            }
+          }{% if not loop.last %},{% endif %}
+          {% endfor %}
+        ]
+      }
+    ]
+  }
+  </script>
+  {% endif %}
+{% endblock %}
+
+{% block site_nav %}
+  {% if not is_home %}
+    {{ super() }}
+  {% endif %}
+{% endblock %}
+
+{% block container %}
+  {% if is_home %}
+  <div class="nb-home" data-nb-home data-commands-url="{{ 'javascripts/commands.json' | url }}">
+    <div class="nb-shell">
+
+      <!-- Top Utility Bar -->
+      <header class="nb-topbar" aria-label="Site navigation">
+        <a class="nb-brand" href="{{ (nav.homepage.url if nav and nav.homepage else '') | url }}" title="musectl home">
+          {% include "partials/logo.html" %}
+          <span class="nb-brand-name">musectl</span>
+          <span class="nb-brand-alias">mctl</span>
+        </a>
+
+        <span class="nb-disclaimer-pill">Not affiliated with Meta</span>
+
+        <nav class="nb-nav-actions" aria-label="Primary">
+          <button type="button" class="nb-btn nb-btn-icon" data-nb-search title="Search documentation">
+            <span class="nb-sr-only">Search documentation</span>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="2.8"/>
+              <path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.8" stroke-linecap="square"/>
+            </svg>
+          </button>
+          <button class="nb-btn nb-btn-icon" type="button" data-nb-theme-toggle aria-label="Switch colour scheme" title="Switch colour scheme">
+            <svg class="nb-icon-moon" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/>
+            </svg>
+            <svg class="nb-icon-sun" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="4.5" stroke="currentColor" stroke-width="2.6"/>
+              <path d="M12 2.5V5M12 19V21.5M2.5 12H5M19 12H21.5M5.3 5.3L7.1 7.1M16.9 16.9L18.7 18.7M18.7 5.3L16.9 7.1M7.1 16.9L5.3 18.7" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/>
+            </svg>
+          </button>
+          <a class="nb-btn nb-btn-lime" href="#quick-start">Install</a>
+          <a class="nb-btn nb-btn-orange" href="{{ 'usage/' | url }}">Docs</a>
+        </nav>
+      </header>
+
+      <!-- First Screen: Interactive HyperCard Stack -->
+      <section class="nb-deck-arena" id="musectl-documentation" data-nb-deck aria-label="Interactive command builder card stack">
+        <div class="nb-tab-bar">
+          <div class="nb-tab-rail" role="tablist" aria-label="Card deck tabs">
+            <button
+              type="button"
+              class="nb-tab nb-tab-overview"
+              id="nb-tab-overview"
+              role="tab"
+              aria-selected="true"
+              aria-controls="nb-panel-overview"
+              tabindex="0"
+              data-nb-tab="overview">
+              <span>Overview</span>
+            </button>
+            <button
+              type="button"
+              class="nb-tab nb-tab-speech"
+              id="nb-tab-speech"
+              role="tab"
+              aria-selected="false"
+              aria-controls="nb-panel-speech"
+              tabindex="-1"
+              data-nb-tab="speech">
+              <span>Speech</span>
+              <span class="nb-tab-ext">MP3</span>
+            </button>
+            <button
+              type="button"
+              class="nb-tab nb-tab-image"
+              id="nb-tab-image"
+              role="tab"
+              aria-selected="false"
+              aria-controls="nb-panel-image"
+              tabindex="-1"
+              data-nb-tab="image">
+              <span>Image</span>
+              <span class="nb-tab-ext">WebP</span>
+            </button>
+            <button
+              type="button"
+              class="nb-tab nb-tab-video"
+              id="nb-tab-video"
+              role="tab"
+              aria-selected="false"
+              aria-controls="nb-panel-video"
+              tabindex="-1"
+              data-nb-tab="video">
+              <span>Video</span>
+              <span class="nb-tab-ext">MP4</span>
+            </button>
+          </div>
+
+          <div class="nb-deck-nav" aria-label="Card deck step controls">
+            <button type="button" class="nb-deck-step" data-nb-step="-1" aria-label="Previous card">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M10.5 3L5.5 8L10.5 13" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/>
+              </svg>
+            </button>
+            <button type="button" class="nb-deck-step" data-nb-step="1" aria-label="Next card">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M5.5 3L10.5 8L5.5 13" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="nb-stack-stage" data-nb-stage>
+          <!-- Stacked physical back-card edges (hover-reactive and clickable) -->
+          <button type="button" class="nb-sheet nb-sheet-3" data-nb-step="1" tabindex="-1" aria-hidden="true"></button>
+          <button type="button" class="nb-sheet nb-sheet-2" data-nb-step="1" tabindex="-1" aria-hidden="true"></button>
+          <button type="button" class="nb-sheet nb-sheet-1" data-nb-step="1" tabindex="-1" aria-hidden="true"></button>
+
+          <!-- CARD 0: OVERVIEW -->
+          <div
+            class="nb-card nb-card-overview is-active"
+            id="nb-panel-overview"
+            role="tabpanel"
+            aria-labelledby="nb-tab-overview"
+            data-nb-panel="overview">
+            <div class="nb-overview-left">
+              <div class="nb-hero-block">
+                <h1 class="nb-hero-headline">Your Muse,<br>scriptable.</h1>
+                <p class="nb-hero-lead">
+                  One command-line tool that makes <strong>speech</strong>, <strong>images</strong> and <strong>video</strong> from your own Meta Muse account.
+                </p>
+              </div>
+
+              <div class="nb-install-tray">
+                <div class="nb-install-cmd">
+                  <span class="nb-sigil" aria-hidden="true">$</span>
+                  <code>uv tool install musectl</code>
+                </div>
+                <button class="nb-copy-trigger" type="button" data-nb-copy-static="uv tool install musectl">Copy</button>
+              </div>
+
+              <div class="nb-cta-row">
+                <a class="nb-btn nb-btn-lime nb-btn-lg" href="#quick-start">
+                  <span>Get started</span>
+                  <svg width="20" height="20" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+                    <path d="M4 13H21M14 6L21 13L14 20" stroke="currentColor" stroke-width="4" stroke-linecap="square"/>
+                  </svg>
+                </a>
+                <a class="nb-btn nb-btn-orange nb-btn-lg" href="{{ 'usage/' | url }}">Read docs</a>
+              </div>
+
+              <div class="nb-stipple-rule" aria-hidden="true"></div>
+            </div>
+
+            <div class="nb-overview-right">
+              <!-- Real Example Flipper -->
+              <div class="nb-example-box">
+                <div class="nb-example-head">
+                  <span class="nb-example-label">Real outputs</span>
+                  <div class="nb-example-pills" role="group" aria-label="Choose an example output">
+                    <button type="button" class="nb-pill is-selected" data-nb-example-idx="0" aria-pressed="true">Bridge</button>
+                    <button type="button" class="nb-pill" data-nb-example-idx="1" aria-pressed="false">Lighthouse</button>
+                    <button type="button" class="nb-pill" data-nb-example-idx="2" aria-pressed="false">Beach</button>
+                  </div>
+                </div>
+
+                <div class="nb-example-layout" data-nb-ex-layout data-orientation="landscape">
+                  <div class="nb-example-stage">
+                    <div class="nb-ex-frame nb-ex-frame-landscape is-shown" data-nb-ex-slide="0">
+                      <img src="{{ 'assets/examples/bridge.webp' | url }}" srcset="{{ 'assets/examples/bridge-640.webp' | url }} 640w, {{ 'assets/examples/bridge-960.webp' | url }} 960w, {{ 'assets/examples/bridge.webp' | url }} 1280w" sizes="(max-width: 960px) calc(100vw - 60px), 520px" width="1280" height="713" alt="A stone bridge over a quiet river at dawn, generated with image t2i" loading="eager" fetchpriority="high" decoding="async" data-nb-example-load>
+                    </div>
+                    <div class="nb-ex-frame nb-ex-frame-portrait" data-nb-ex-slide="1">
+                      <img src="{{ 'assets/examples/lighthouse.webp' | url }}" srcset="{{ 'assets/examples/lighthouse-480.webp' | url }} 480w, {{ 'assets/examples/lighthouse.webp' | url }} 720w" sizes="240px" width="720" height="1280" alt="A lighthouse with a small coloured flag on top, generated with image i2i" loading="lazy" decoding="async" data-nb-example-load>
+                    </div>
+                    <div class="nb-ex-frame nb-ex-frame-landscape" data-nb-ex-slide="2">
+                      <video
+                        class="nb-ex-video"
+                        data-nb-ex-video
+                        src="{{ 'assets/clips/beach-sunset.mp4' | url }}"
+                        poster="{{ 'assets/clips/beach-sunset.webp' | url }}"
+                        muted
+                        playsinline
+                        preload="none"
+                        loop
+                        controls
+                        aria-label="Waves rolling onto a pebble beach at sunset, generated with video t2v"></video>
+                    </div>
+                  </div>
+
+                  <div class="nb-example-meta">
+                    <div class="nb-example-meta-top">
+                      <span class="nb-ex-badge" data-nb-ex-badge>image t2i · 16:9</span>
+                      <button type="button" class="nb-ex-action" data-nb-example-load data-nb-ex-action>Load in Image builder</button>
+                    </div>
+                    <code class="nb-ex-cmd" data-nb-ex-cmd>musectl image t2i "A stone bridge over a quiet river at dawn" --aspect 16:9</code>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Three Flush Horizontal Media Rows (matching challenger sketch) -->
+              <div class="nb-media-rows">
+                <button type="button" class="nb-media-row nb-row-speech" data-nb-open-card="speech">
+                  <span class="nb-media-art" aria-hidden="true">
+                    <svg class="nb-ico nb-ico-speech" width="72" height="58" viewBox="0 0 144 124" fill="none">
+                      <path d="M22 48 L74 26 V94 L22 72 Z" fill="#000000" transform="translate(5,5)"/>
+                      <path d="M18 46 L70 24 V92 L18 70 Z" fill="#FFFFFF" stroke="#000000" stroke-width="5" stroke-linejoin="miter"/>
+                      <rect x="26" y="70" width="16" height="26" rx="2" fill="#000000"/>
+                      <rect x="10" y="46" width="10" height="24" rx="2" fill="#000000"/>
+                      <path class="nb-ico-wave nb-ico-wave-1" d="M84 42 C96 50 96 66 84 74" stroke="#000000" stroke-width="6" stroke-linecap="square"/>
+                      <path class="nb-ico-wave nb-ico-wave-2" d="M98 30 C118 44 118 72 98 86" stroke="#000000" stroke-width="6" stroke-linecap="square"/>
+                      <path class="nb-ico-wave nb-ico-wave-3" d="M114 20 C138 40 138 76 114 96" stroke="#000000" stroke-width="6" stroke-linecap="square"/>
+                    </svg>
+                  </span>
+                  <span class="nb-media-meta">
+                    <span class="nb-media-head">
+                      <span class="nb-media-title">Speech</span>
+                      <span class="nb-fmt-chip">MP3</span>
+                    </span>
+                    <code class="nb-row-cmd">musectl voice tts</code>
+                  </span>
+                </button>
+
+                <button type="button" class="nb-media-row nb-row-image" data-nb-open-card="image">
+                  <span class="nb-media-art" aria-hidden="true">
+                    <svg class="nb-ico nb-ico-image" width="72" height="58" viewBox="0 0 144 124" fill="none">
+                      <defs>
+                        <clipPath id="nb-ico-pic-clip">
+                          <rect x="26" y="24" width="86" height="60"/>
+                        </clipPath>
+                      </defs>
+                      <rect x="20" y="18" width="110" height="92" rx="4" fill="#000000"/>
+                      <rect x="14" y="12" width="110" height="92" rx="4" fill="#FFFFFF" stroke="#000000" stroke-width="5"/>
+                      <rect x="24" y="22" width="90" height="64" fill="#FF8A3D" stroke="#000000" stroke-width="4"/>
+                      <g clip-path="url(#nb-ico-pic-clip)">
+                        <circle class="nb-ico-sun" cx="94" cy="40" r="11" fill="#B7F34B" stroke="#000000" stroke-width="4"/>
+                        <polygon class="nb-ico-hill nb-ico-hill-back" points="62,86 90,52 114,86" fill="#FFFFFF" stroke="#000000" stroke-width="4" stroke-linejoin="miter"/>
+                        <g class="nb-ico-hill nb-ico-hill-front">
+                          <polygon points="24,86 58,42 92,86" fill="#000000"/>
+                          <polygon points="58,48 68,61 59,58 53,64 48,58" fill="#FFFFFF"/>
+                        </g>
+                      </g>
+                      <rect x="24" y="22" width="90" height="64" fill="none" stroke="#000000" stroke-width="4"/>
+                    </svg>
+                  </span>
+                  <span class="nb-media-meta">
+                    <span class="nb-media-head">
+                      <span class="nb-media-title">Image</span>
+                      <span class="nb-fmt-chip">WebP</span>
+                    </span>
+                    <code class="nb-row-cmd">musectl image t2i</code>
+                  </span>
+                </button>
+
+                <button type="button" class="nb-media-row nb-row-video" data-nb-open-card="video">
+                  <span class="nb-media-art" aria-hidden="true">
+                    <svg class="nb-ico nb-ico-video" width="72" height="58" viewBox="0 0 144 124" fill="none">
+                      <defs>
+                        <clipPath id="nb-ico-film-clip">
+                          <rect x="18" y="27" width="108" height="70"/>
+                        </clipPath>
+                      </defs>
+                      <rect x="10" y="20" width="124" height="84" rx="4" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="2"/>
+                      <rect x="14" y="24" width="116" height="76" rx="2" fill="#000000"/>
+                      <g clip-path="url(#nb-ico-film-clip)">
+                        <g class="nb-ico-film-strip">
+                          <rect x="0" y="29" width="14" height="9" fill="#FFFFFF"/>
+                          <rect x="22" y="29" width="14" height="9" fill="#FFFFFF"/>
+                          <rect x="44" y="29" width="14" height="9" fill="#FFFFFF"/>
+                          <rect x="66" y="29" width="14" height="9" fill="#FFFFFF"/>
+                          <rect x="88" y="29" width="14" height="9" fill="#FFFFFF"/>
+                          <rect x="110" y="29" width="14" height="9" fill="#FFFFFF"/>
+                          <rect x="132" y="29" width="14" height="9" fill="#FFFFFF"/>
+                          <rect x="0" y="86" width="14" height="9" fill="#FFFFFF"/>
+                          <rect x="22" y="86" width="14" height="9" fill="#FFFFFF"/>
+                          <rect x="44" y="86" width="14" height="9" fill="#FFFFFF"/>
+                          <rect x="66" y="86" width="14" height="9" fill="#FFFFFF"/>
+                          <rect x="88" y="86" width="14" height="9" fill="#FFFFFF"/>
+                          <rect x="110" y="86" width="14" height="9" fill="#FFFFFF"/>
+                          <rect x="132" y="86" width="14" height="9" fill="#FFFFFF"/>
+                          <rect x="-26" y="43" width="42" height="38" fill="#FFFFFF"/>
+                          <rect x="22" y="43" width="24" height="38" fill="#FF8A3D"/>
+                          <rect x="52" y="43" width="42" height="38" fill="#B7F34B"/>
+                          <polygon class="nb-ico-film-play" points="66,51 66,73 84,62" fill="#000000"/>
+                          <rect x="100" y="43" width="24" height="38" fill="#FFFFFF"/>
+                          <rect x="130" y="43" width="24" height="38" fill="#FF8A3D"/>
+                        </g>
+                      </g>
+                    </svg>
+                  </span>
+                  <span class="nb-media-meta">
+                    <span class="nb-media-head">
+                      <span class="nb-media-title">Video</span>
+                      <span class="nb-fmt-chip">MP4</span>
+                    </span>
+                    <code class="nb-row-cmd">musectl video t2v</code>
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- CARD 1: SPEECH BUILDER -->
+          <div
+            class="nb-card nb-card-builder nb-card-speech"
+            id="nb-panel-speech"
+            role="tabpanel"
+            aria-labelledby="nb-tab-speech"
+            data-nb-panel="speech">
+            <div class="nb-card-head">
+              <div class="nb-card-title-wrap">
+                <h2 class="nb-card-title">Speech to MP3.</h2>
+                <span class="nb-static-tag">Static builder · sends nothing</span>
+              </div>
+              {% set clip = page.meta.voice_clip if page and page.meta else none %}
+              {% if clip %}
+              <div class="nb-taster">
+                <button type="button" class="nb-play" data-src="{{ clip.src | url }}" aria-pressed="false" aria-label="Play the sample dialogue">Play</button>
+                <div class="nb-taster-lines">
+                  {% for who, said in clip.lines %}
+                  <p><b>{{ who }}:</b> {{ said }}</p>
+                  {% endfor %}
+                </div>
+              </div>
+              {% endif %}
+              <div class="nb-waveform-wrap" aria-hidden="true">
+                <svg class="nb-waveform" viewBox="0 0 180 48" fill="none">
+                  <rect class="nb-wave-bar" x="6" y="18" width="9" height="12" rx="2"/>
+                  <rect class="nb-wave-bar" x="21" y="10" width="9" height="28" rx="2"/>
+                  <rect class="nb-wave-bar" x="36" y="4" width="9" height="40" rx="2"/>
+                  <rect class="nb-wave-bar" x="51" y="14" width="9" height="20" rx="2"/>
+                  <rect class="nb-wave-bar" x="66" y="6" width="9" height="36" rx="2"/>
+                  <rect class="nb-wave-bar" x="81" y="12" width="9" height="24" rx="2"/>
+                  <rect class="nb-wave-bar" x="96" y="3" width="9" height="42" rx="2"/>
+                  <rect class="nb-wave-bar" x="111" y="15" width="9" height="18" rx="2"/>
+                  <rect class="nb-wave-bar" x="126" y="8" width="9" height="32" rx="2"/>
+                  <rect class="nb-wave-bar" x="141" y="13" width="9" height="22" rx="2"/>
+                  <rect class="nb-wave-bar" x="156" y="19" width="9" height="10" rx="2"/>
+                </svg>
+              </div>
+            </div>
+
+            <div class="nb-builder-body nb-speech-grid">
+              <div class="nb-field-col">
+                <div class="nb-control-row">
+                  <div class="nb-seg" role="group" aria-label="Voice mode">
+                    <button type="button" class="nb-seg-btn is-selected" data-speech-voice-mode="single" aria-pressed="true">One voice</button>
+                    <button type="button" class="nb-seg-btn" data-speech-voice-mode="dialogue" aria-pressed="false">Two speakers</button>
+                  </div>
+                  <div class="nb-seg" role="group" aria-label="Script source">
+                    <button type="button" class="nb-seg-btn is-selected" data-speech-source="inline" aria-pressed="true">Text</button>
+                    <button type="button" class="nb-seg-btn" data-speech-source="file" aria-pressed="false">--text-file</button>
+                  </div>
+                </div>
+
+                <div class="nb-field" data-speech-inline-wrap>
+                  <label class="nb-label" for="nb-speech-text">Spoken text</label>
+                  <textarea id="nb-speech-text" class="nb-textarea" rows="3" data-speech-text>The harbour lights came on one after another.</textarea>
+                  <span class="nb-hint" data-speech-hint>Plain spoken words only (no digits, markdown, brackets or emoji, max 4000 characters).</span>
+                </div>
+
+                <div class="nb-field" data-speech-file-wrap hidden>
+                  <label class="nb-label" for="nb-speech-file">UTF-8 script file (--text-file)</label>
+                  <input id="nb-speech-file" class="nb-input" type="text" value="script.txt" data-speech-file>
+                  <span class="nb-hint">Reads spoken text from a local UTF-8 file instead of a positional argument.</span>
+                </div>
+              </div>
+
+              <div class="nb-field-col">
+                <div class="nb-field" data-speech-single-wrap>
+                  <span class="nb-label" id="nb-speech-voice-label">Voice alias (--voice)</span>
+                  <details class="nb-voice-picker" id="nb-speech-voice" data-speech-voice data-voice-radio-name="nb-speech-voice-radio">
+                    <summary class="nb-voice-summary" aria-labelledby="nb-speech-voice-label nb-speech-voice-val">
+                      <span class="nb-voice-summary-text" id="nb-speech-voice-val" data-voice-summary-text><span class="nb-voice-summary-alias">Helio</span><span class="nb-voice-summary-sep">, </span><span class="nb-voice-summary-style">Gentle, Friendly</span></span>
+                      <svg class="nb-voice-caret" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                        <path d="M2.5 5L7 9.5L11.5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/>
+                      </svg>
+                    </summary>
+                    <div class="nb-voice-menu" role="radiogroup" aria-labelledby="nb-speech-voice-label" data-voice-list>
+                      <label class="nb-voice-opt">
+                        <input type="radio" name="nb-speech-voice-radio" value="Helio" checked>
+                        <span class="nb-voice-opt-row">
+                          <span class="nb-voice-opt-alias">Helio</span>
+                          <span class="nb-voice-opt-style">Gentle, Friendly</span>
+                        </span>
+                      </label>
+                    </div>
+                  </details>
+                  <span class="nb-hint">Aliases from the voice list; --voice takes the alias.</span>
+                </div>
+
+                <div class="nb-speakers-box" data-speech-dialogue-wrap hidden>
+                  <div class="nb-speaker-row">
+                    <div class="nb-field">
+                      <label class="nb-label" for="nb-sp1-name">Speaker 1</label>
+                      <input id="nb-sp1-name" class="nb-input" type="text" value="Marcus" data-speech-sp1-name>
+                    </div>
+                    <div class="nb-field">
+                      <span class="nb-label" id="nb-sp1-voice-label">Voice</span>
+                      <details class="nb-voice-picker" id="nb-sp1-voice" data-speech-sp1-voice data-voice-radio-name="nb-sp1-voice-radio">
+                        <summary class="nb-voice-summary" aria-labelledby="nb-sp1-voice-label nb-sp1-voice-val">
+                          <span class="nb-voice-summary-text" id="nb-sp1-voice-val" data-voice-summary-text><span class="nb-voice-summary-alias">Helio</span><span class="nb-voice-summary-sep">, </span><span class="nb-voice-summary-style">Gentle, Friendly</span></span>
+                          <svg class="nb-voice-caret" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                            <path d="M2.5 5L7 9.5L11.5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/>
+                          </svg>
+                        </summary>
+                        <div class="nb-voice-menu" role="radiogroup" aria-labelledby="nb-sp1-voice-label" data-voice-list>
+                          <label class="nb-voice-opt">
+                            <input type="radio" name="nb-sp1-voice-radio" value="Helio" checked>
+                            <span class="nb-voice-opt-row">
+                              <span class="nb-voice-opt-alias">Helio</span>
+                              <span class="nb-voice-opt-style">Gentle, Friendly</span>
+                            </span>
+                          </label>
+                        </div>
+                      </details>
+                    </div>
+                  </div>
+                  <div class="nb-speaker-row">
+                    <div class="nb-field">
+                      <label class="nb-label" for="nb-sp2-name">Speaker 2</label>
+                      <input id="nb-sp2-name" class="nb-input" type="text" value="Elena" data-speech-sp2-name>
+                    </div>
+                    <div class="nb-field">
+                      <span class="nb-label" id="nb-sp2-voice-label">Voice</span>
+                      <details class="nb-voice-picker" id="nb-sp2-voice" data-speech-sp2-voice data-voice-radio-name="nb-sp2-voice-radio">
+                        <summary class="nb-voice-summary" aria-labelledby="nb-sp2-voice-label nb-sp2-voice-val">
+                          <span class="nb-voice-summary-text" id="nb-sp2-voice-val" data-voice-summary-text><span class="nb-voice-summary-alias">Calming Shawl</span><span class="nb-voice-summary-sep">, </span><span class="nb-voice-summary-style">Low, Soothing</span></span>
+                          <svg class="nb-voice-caret" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                            <path d="M2.5 5L7 9.5L11.5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/>
+                          </svg>
+                        </summary>
+                        <div class="nb-voice-menu" role="radiogroup" aria-labelledby="nb-sp2-voice-label" data-voice-list>
+                          <label class="nb-voice-opt">
+                            <input type="radio" name="nb-sp2-voice-radio" value="Calming Shawl" checked>
+                            <span class="nb-voice-opt-row">
+                              <span class="nb-voice-opt-alias">Calming Shawl</span>
+                              <span class="nb-voice-opt-style">Low, Soothing</span>
+                            </span>
+                          </label>
+                        </div>
+                      </details>
+                    </div>
+                  </div>
+                  <span class="nb-hint">Each non-blank script line starts with Name: (for example, Marcus: Hello).</span>
+                </div>
+
+                <div class="nb-output-row">
+                  <fieldset class="nb-field nb-output-fieldset">
+                    <legend class="nb-label">Output</legend>
+                    <div class="nb-seg nb-seg-radio">
+                      <label class="nb-seg-radio-opt">
+                        <input type="radio" name="nb-speech-out-mode" value="default" data-speech-out-mode>
+                        <span>Default name</span>
+                      </label>
+                      <label class="nb-seg-radio-opt">
+                        <input type="radio" name="nb-speech-out-mode" value="file" checked data-speech-out-mode>
+                        <span>--out-file</span>
+                      </label>
+                      <label class="nb-seg-radio-opt">
+                        <input type="radio" name="nb-speech-out-mode" value="dir" data-speech-out-mode>
+                        <span>--out-dir</span>
+                      </label>
+                    </div>
+                  </fieldset>
+                  <div class="nb-field nb-output-val" data-speech-out-val-wrap>
+                    <label class="nb-label" for="nb-speech-out-val">File or folder</label>
+                    <input id="nb-speech-out-val" class="nb-input" type="text" value="lights.mp3" data-speech-out-val>
+                  </div>
+                  <label class="nb-check">
+                    <input type="checkbox" data-speech-json>
+                    <span>--json</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div class="nb-cmd-dock">
+              <div class="nb-dock-top">
+                <div class="nb-shell-switch" role="group" aria-label="Shell quoting">
+                  <button type="button" class="nb-shell-btn is-selected" data-nb-shell="bash" aria-pressed="true">bash</button>
+                  <button type="button" class="nb-shell-btn" data-nb-shell="pwsh" aria-pressed="false">PowerShell</button>
+                </div>
+                <span class="nb-dock-note">MP3 · 24 kHz mono · copy and run in your terminal</span>
+              </div>
+              <div class="nb-cmd-tray">
+                <div class="nb-cmd-line">
+                  <code class="nb-cmd-code" data-nb-cmd-output="speech">musectl voice tts --voice Helio --out-file lights.mp3 'The harbour lights came on one after another.'</code>
+                  <span class="nb-cmd-warn" data-nb-cmd-warn="speech" role="alert" hidden></span>
+                </div>
+                <button type="button" class="nb-copy-trigger" data-nb-copy-card="speech">Copy</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- CARD 2: IMAGE BUILDER -->
+          <div
+            class="nb-card nb-card-builder nb-card-image"
+            id="nb-panel-image"
+            role="tabpanel"
+            aria-labelledby="nb-tab-image"
+            data-nb-panel="image">
+            <div class="nb-card-head">
+              <div class="nb-card-title-wrap">
+                <h2 class="nb-card-title">Images to WebP.</h2>
+                <span class="nb-static-tag">Static builder · sends nothing</span>
+              </div>
+              <div class="nb-seg nb-seg-head" role="group" aria-label="Image mode">
+                <button type="button" class="nb-seg-btn is-selected" data-image-mode="image.t2i" aria-pressed="true">t2i</button>
+                <button type="button" class="nb-seg-btn" data-image-mode="image.i2i" aria-pressed="false">i2i</button>
+              </div>
+            </div>
+
+            <div class="nb-builder-body nb-media-builder-grid">
+              <div class="nb-field-col">
+                <div class="nb-field">
+                  <label class="nb-label" for="nb-image-prompt">Prompt</label>
+                  <textarea id="nb-image-prompt" class="nb-textarea" rows="3" data-image-prompt>A stone bridge over a quiet river at dawn</textarea>
+                </div>
+
+                <div class="nb-refs-box" data-image-refs-wrap hidden>
+                  <div class="nb-refs-head">
+                    <span class="nb-label">Reference images (--ref, at least one)</span>
+                    <button type="button" class="nb-mini-add" data-image-add-ref>+ Add --ref</button>
+                  </div>
+                  <div class="nb-refs-list" data-image-refs-list>
+                    <div class="nb-ref-item">
+                      <input type="text" class="nb-input" value="photo.png" aria-label="Reference image file">
+                    </div>
+                  </div>
+                </div>
+
+                <div class="nb-output-row">
+                  <fieldset class="nb-field nb-output-fieldset">
+                    <legend class="nb-label">Output</legend>
+                    <div class="nb-seg nb-seg-radio">
+                      <label class="nb-seg-radio-opt">
+                        <input type="radio" name="nb-image-out-mode" value="default" checked data-image-out-mode>
+                        <span>Default name</span>
+                      </label>
+                      <label class="nb-seg-radio-opt">
+                        <input type="radio" name="nb-image-out-mode" value="file" data-image-out-mode>
+                        <span>--out-file</span>
+                      </label>
+                      <label class="nb-seg-radio-opt">
+                        <input type="radio" name="nb-image-out-mode" value="dir" data-image-out-mode>
+                        <span>--out</span>
+                      </label>
+                    </div>
+                  </fieldset>
+                  <div class="nb-field nb-output-val" data-image-out-val-wrap hidden>
+                    <label class="nb-label" for="nb-image-out-val">File or folder</label>
+                    <input id="nb-image-out-val" class="nb-input" type="text" value="bridge.webp" data-image-out-val>
+                  </div>
+                  <label class="nb-check">
+                    <input type="checkbox" data-image-json>
+                    <span>--json</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="nb-shape-col">
+                <div class="nb-seg nb-aspect-seg" role="group" aria-label="Image aspect ratio">
+                  <button type="button" class="nb-seg-btn is-selected" data-image-aspect="16:9" aria-pressed="true">16:9</button>
+                  <button type="button" class="nb-seg-btn" data-image-aspect="9:16" aria-pressed="false">9:16</button>
+                  <button type="button" class="nb-seg-btn" data-image-aspect="1:1" aria-pressed="false">1:1</button>
+                  <button type="button" class="nb-seg-btn" data-image-aspect="" aria-pressed="false">Auto</button>
+                </div>
+                <div class="nb-frame-stage" aria-live="polite">
+                  <div class="nb-aspect-frame nb-ratio-16-9" data-image-frame>
+                    <svg class="nb-frame-art" viewBox="0 0 110 80" fill="none" aria-hidden="true">
+                      <circle cx="82" cy="22" r="10" fill="#B7F34B" stroke="#000000" stroke-width="3"/>
+                      <polygon points="48,74 78,36 106,74" fill="#FFFFFF" stroke="#000000" stroke-width="3" stroke-linejoin="miter"/>
+                      <polygon points="6,74 44,26 82,74" fill="#000000"/>
+                      <polygon points="44,32 54,45 45,42 39,48 34,42" fill="#FFFFFF"/>
+                    </svg>
+                    <span class="nb-frame-meta" data-image-frame-meta>16:9 · 2048x1152</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="nb-cmd-dock">
+              <div class="nb-dock-top">
+                <div class="nb-shell-switch" role="group" aria-label="Shell quoting">
+                  <button type="button" class="nb-shell-btn is-selected" data-nb-shell="bash" aria-pressed="true">bash</button>
+                  <button type="button" class="nb-shell-btn" data-nb-shell="pwsh" aria-pressed="false">PowerShell</button>
+                </div>
+                <span class="nb-dock-note">WebP · images use --out for folders</span>
+              </div>
+              <div class="nb-cmd-tray">
+                <div class="nb-cmd-line">
+                  <code class="nb-cmd-code" data-nb-cmd-output="image">musectl image t2i --aspect 16:9 'A stone bridge over a quiet river at dawn'</code>
+                  <span class="nb-cmd-warn" data-nb-cmd-warn="image" role="alert" hidden></span>
+                </div>
+                <button type="button" class="nb-copy-trigger" data-nb-copy-card="image">Copy</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- CARD 3: VIDEO BUILDER -->
+          <div
+            class="nb-card nb-card-builder nb-card-video"
+            id="nb-panel-video"
+            role="tabpanel"
+            aria-labelledby="nb-tab-video"
+            data-nb-panel="video">
+            <div class="nb-card-head">
+              <div class="nb-card-title-wrap">
+                <h2 class="nb-card-title">Video to MP4.</h2>
+                <span class="nb-static-tag">10 s clip · sends nothing</span>
+              </div>
+              <div class="nb-video-head-right">
+                <div class="nb-filmstrip-wrap" aria-hidden="true">
+                  <svg class="nb-filmstrip" viewBox="0 0 184 44" fill="none">
+                    <rect x="2" y="2" width="180" height="40" rx="4" fill="#000000" stroke="#B7F34B" stroke-width="3"/>
+                    <g class="nb-film-track">
+                      <rect x="10" y="6" width="10" height="5" fill="#FFFFFF"/>
+                      <rect x="30" y="6" width="10" height="5" fill="#FFFFFF"/>
+                      <rect x="50" y="6" width="10" height="5" fill="#FFFFFF"/>
+                      <rect x="70" y="6" width="10" height="5" fill="#FFFFFF"/>
+                      <rect x="90" y="6" width="10" height="5" fill="#FFFFFF"/>
+                      <rect x="110" y="6" width="10" height="5" fill="#FFFFFF"/>
+                      <rect x="130" y="6" width="10" height="5" fill="#FFFFFF"/>
+                      <rect x="150" y="6" width="10" height="5" fill="#FFFFFF"/>
+                      <rect x="170" y="6" width="10" height="5" fill="#FFFFFF"/>
+                      <rect x="10" y="33" width="10" height="5" fill="#FFFFFF"/>
+                      <rect x="30" y="33" width="10" height="5" fill="#FFFFFF"/>
+                      <rect x="50" y="33" width="10" height="5" fill="#FFFFFF"/>
+                      <rect x="70" y="33" width="10" height="5" fill="#FFFFFF"/>
+                      <rect x="90" y="33" width="10" height="5" fill="#FFFFFF"/>
+                      <rect x="110" y="33" width="10" height="5" fill="#FFFFFF"/>
+                      <rect x="130" y="33" width="10" height="5" fill="#FFFFFF"/>
+                      <rect x="150" y="33" width="10" height="5" fill="#FFFFFF"/>
+                      <rect x="170" y="33" width="10" height="5" fill="#FFFFFF"/>
+                      <rect x="10" y="14" width="28" height="16" fill="#FF8A3D"/>
+                      <rect x="44" y="14" width="28" height="16" fill="#B7F34B"/>
+                      <rect x="78" y="14" width="28" height="16" fill="#FFFFFF"/>
+                      <rect x="112" y="14" width="28" height="16" fill="#FF8A3D"/>
+                      <rect x="146" y="14" width="28" height="16" fill="#B7F34B"/>
+                    </g>
+                  </svg>
+                </div>
+                <div class="nb-seg nb-seg-head" role="group" aria-label="Video mode">
+                  <button type="button" class="nb-seg-btn is-selected" data-video-mode="video.t2v" aria-pressed="true">t2v</button>
+                  <button type="button" class="nb-seg-btn" data-video-mode="video.i2v" aria-pressed="false">i2v</button>
+                  <button type="button" class="nb-seg-btn" data-video-mode="video.r2v" aria-pressed="false">r2v</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="nb-builder-body nb-media-builder-grid">
+              <div class="nb-field-col">
+                <div class="nb-field" data-video-source-wrap hidden>
+                  <label class="nb-label" for="nb-video-source">Source image (IMAGE, first frame)</label>
+                  <input id="nb-video-source" class="nb-input" type="text" value="photo.png" data-video-source>
+                </div>
+
+                <div class="nb-field">
+                  <label class="nb-label" for="nb-video-prompt">Prompt</label>
+                  <textarea id="nb-video-prompt" class="nb-textarea" rows="3" data-video-prompt>Waves rolling onto a pebble beach at sunset</textarea>
+                </div>
+
+                <div class="nb-refs-box" data-video-refs-wrap hidden>
+                  <div class="nb-refs-head">
+                    <span class="nb-label">Reference images (--ref, at least one)</span>
+                    <button type="button" class="nb-mini-add" data-video-add-ref>+ Add --ref</button>
+                  </div>
+                  <div class="nb-refs-list" data-video-refs-list>
+                    <div class="nb-ref-item">
+                      <input type="text" class="nb-input" value="lighthouse.png" aria-label="Reference image file">
+                    </div>
+                  </div>
+                </div>
+
+                <div class="nb-output-row">
+                  <fieldset class="nb-field nb-output-fieldset">
+                    <legend class="nb-label">Output</legend>
+                    <div class="nb-seg nb-seg-radio">
+                      <label class="nb-seg-radio-opt">
+                        <input type="radio" name="nb-video-out-mode" value="default" checked data-video-out-mode>
+                        <span>Default name</span>
+                      </label>
+                      <label class="nb-seg-radio-opt">
+                        <input type="radio" name="nb-video-out-mode" value="file" data-video-out-mode>
+                        <span>--out-file</span>
+                      </label>
+                      <label class="nb-seg-radio-opt">
+                        <input type="radio" name="nb-video-out-mode" value="dir" data-video-out-mode>
+                        <span>--out-dir</span>
+                      </label>
+                    </div>
+                  </fieldset>
+                  <div class="nb-field nb-output-val" data-video-out-val-wrap hidden>
+                    <label class="nb-label" for="nb-video-out-val">File or folder</label>
+                    <input id="nb-video-out-val" class="nb-input" type="text" value="waves.mp4" data-video-out-val>
+                  </div>
+                  <label class="nb-check">
+                    <input type="checkbox" data-video-json>
+                    <span>--json</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="nb-shape-col">
+                <div class="nb-seg nb-aspect-seg" role="group" aria-label="Video aspect ratio" data-video-aspect-group>
+                  <button type="button" class="nb-seg-btn is-selected" data-video-aspect="16:9" aria-pressed="true">16:9</button>
+                  <button type="button" class="nb-seg-btn" data-video-aspect="9:16" aria-pressed="false">9:16</button>
+                  <button type="button" class="nb-seg-btn" data-video-aspect="" aria-pressed="false">Auto</button>
+                </div>
+                <div class="nb-i2v-note" data-video-i2v-note hidden>
+                  <strong>Source picture shape</strong>
+                  <span>video i2v animates the source picture as the first frame and takes no --aspect option. Every clip is 10 s.</span>
+                </div>
+                <div class="nb-video-clip-box" data-video-clip-box>
+                  <div class="nb-video-clip-layout" data-video-clip-layout data-orientation="landscape">
+                    <div class="nb-video-clip-stage">
+                      <video
+                        class="nb-clip-video is-shown"
+                        data-video-clip="16:9"
+                        src="{{ 'assets/clips/beach-sunset.mp4' | url }}"
+                        poster="{{ 'assets/clips/beach-sunset.webp' | url }}"
+                        muted
+                        playsinline
+                        preload="none"
+                        loop
+                        controls
+                        aria-label="Waves rolling onto a pebble beach at sunset, 16:9 clip"></video>
+                      <video
+                        class="nb-clip-video nb-clip-video-portrait"
+                        data-video-clip="9:16"
+                        src="{{ 'assets/clips/paper-lantern.mp4' | url }}"
+                        poster="{{ 'assets/clips/paper-lantern.webp' | url }}"
+                        muted
+                        playsinline
+                        preload="none"
+                        loop
+                        controls
+                        aria-label="A paper lantern rising into a night sky, 9:16 clip"></video>
+                      <video
+                        class="nb-clip-video"
+                        data-video-clip=""
+                        src="{{ 'assets/clips/mountain-clouds.mp4' | url }}"
+                        poster="{{ 'assets/clips/mountain-clouds.webp' | url }}"
+                        muted
+                        playsinline
+                        preload="none"
+                        loop
+                        controls
+                        aria-label="Clouds drifting fast over a mountain ridge, Auto aspect clip"></video>
+                    </div>
+                    <div class="nb-video-clip-meta">
+                      <code class="nb-clip-cmd" data-video-clip-cmd>musectl video t2v "Waves rolling onto a pebble beach at sunset" --aspect 16:9</code>
+                      <div class="nb-clip-foot">
+                        <span class="nb-clip-note">Generated with Muse, scaled for the web</span>
+                        <button type="button" class="nb-ex-action" data-video-clip-load>Load prompt</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="nb-frame-stage" aria-live="polite" data-video-r2v-stage hidden>
+                  <div class="nb-aspect-frame nb-aspect-frame-video nb-ratio-16-9" data-video-frame>
+                    <span class="nb-frame-meta" data-video-frame-meta>16:9 · 1280x720 · 10 s</span>
+                  </div>
+                  <p class="nb-r2v-note"><code>video r2v</code> guides a 10 s clip from your <code class="nb-code-nowrap">--ref</code> images. The sample clips on the <code>t2v</code> tab are from <code>video t2v</code>, not <code>r2v</code>.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="nb-cmd-dock">
+              <div class="nb-dock-top">
+                <div class="nb-shell-switch" role="group" aria-label="Shell quoting">
+                  <button type="button" class="nb-shell-btn is-selected" data-nb-shell="bash" aria-pressed="true">bash</button>
+                  <button type="button" class="nb-shell-btn" data-nb-shell="pwsh" aria-pressed="false">PowerShell</button>
+                </div>
+                <span class="nb-dock-note">MP4 H.264 + AAC · always 10 s</span>
+              </div>
+              <div class="nb-cmd-tray">
+                <div class="nb-cmd-line">
+                  <code class="nb-cmd-code" data-nb-cmd-output="video">musectl video t2v --aspect 16:9 'Waves rolling onto a pebble beach at sunset'</code>
+                  <span class="nb-cmd-warn" data-nb-cmd-warn="video" role="alert" hidden></span>
+                </div>
+                <button type="button" class="nb-copy-trigger" data-nb-copy-card="video">Copy</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- BELOW THE FIRST SCREEN -->
+
+      <!-- One section per medium -->
+      <section class="nb-section nb-media-sections" id="media" aria-label="Supported media">
+        <div class="nb-band nb-band-speech">
+          <div class="nb-band-header">
+            <h2>Speech</h2>
+            <span class="nb-fmt-chip">MP3 · 24 kHz mono</span>
+          </div>
+          <div class="nb-band-grid">
+            <div class="nb-band-main">
+              <p>Turn a script into spoken audio in one voice or a multi-speaker dialogue. Measured runs take 17 to 21 seconds and move weekly Free-plan usage by at most one point.</p>
+              <div class="nb-cmd-snippet">
+                <code>musectl voice tts "The harbour lights came on one after another." --voice Helio --out-file lights.mp3</code>
+              </div>
+              <div class="nb-band-actions">
+                <button type="button" class="nb-btn nb-btn-lime" data-nb-jump-card="speech">Build a speech command</button>
+                <a class="nb-btn" href="{{ 'usage/#musectl-voice-tts' | url }}">Speech reference</a>
+              </div>
+            </div>
+            <dl class="nb-spec-list">
+              <div>
+                <dt>Command</dt>
+                <dd><code>musectl voice tts</code></dd>
+              </div>
+              <div>
+                <dt>Output</dt>
+                <dd>MP3, 24 kHz mono (<code>--out-file</code> or <code>--out-dir</code>)</dd>
+              </div>
+              <div>
+                <dt>Accepts</dt>
+                <dd>Inline text or UTF-8 <code>--text-file</code> (up to 4000 characters), one <code>--voice</code> alias or repeated <code>--speaker Name=Voice</code>, optional <code>--json</code></dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+
+        <div class="nb-band nb-band-image">
+          <div class="nb-band-header">
+            <h2>Images</h2>
+            <span class="nb-fmt-chip">WebP · 16:9 / 9:16 / 1:1</span>
+          </div>
+          <div class="nb-band-grid">
+            <div class="nb-band-main">
+              <p>Generate a picture from a prompt or edit from one or more reference pictures. Measured runs produce 2048x1152, 1152x2048 or 1600x1600 WebP files in 20 to 37 seconds.</p>
+              <div class="nb-cmd-snippet">
+                <code>musectl image i2i "Add a small flag with exactly the colour of the second image on top of the lighthouse" --ref lighthouse.png --ref colour.png --aspect 9:16</code>
+              </div>
+              <div class="nb-band-actions">
+                <button type="button" class="nb-btn nb-btn-orange" data-nb-jump-card="image">Build an image command</button>
+                <a class="nb-btn" href="{{ 'usage/#musectl-image-t2i' | url }}">Image reference</a>
+              </div>
+            </div>
+            <dl class="nb-spec-list">
+              <div>
+                <dt>Commands</dt>
+                <dd><code>musectl image t2i</code>, <code>musectl image i2i</code></dd>
+              </div>
+              <div>
+                <dt>Output</dt>
+                <dd>WebP (<code>--out-file</code> or <code>--out DIR</code>)</dd>
+              </div>
+              <div>
+                <dt>Accepts</dt>
+                <dd>Plain-text prompt, repeatable <code>--ref</code> PNG/JPEG/WebP files for <code>i2i</code>, <code>--aspect 16:9|9:16|1:1</code>, optional <code>--json</code></dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+
+        <div class="nb-band nb-band-video">
+          <div class="nb-band-header">
+            <h2>Video</h2>
+            <span class="nb-fmt-chip">MP4 · 10 s with audio</span>
+          </div>
+          <div class="nb-band-grid">
+            <div class="nb-band-main">
+              <p>Create 10-second MP4 clips with H.264 video and AAC audio from text, a first-frame picture or reference images. Measured runs take 49 to 58 seconds and use 2 to 3 weekly Free-plan points.</p>
+              <div class="nb-cmd-snippet">
+                <code>musectl video t2v "Waves rolling onto a pebble beach at sunset" --aspect 16:9</code>
+              </div>
+              <div class="nb-band-actions">
+                <button type="button" class="nb-btn nb-btn-lime" data-nb-jump-card="video">Build a video command</button>
+                <a class="nb-btn" href="{{ 'usage/#musectl-video-t2v' | url }}">Video reference</a>
+              </div>
+            </div>
+            <dl class="nb-spec-list">
+              <div>
+                <dt>Commands</dt>
+                <dd><code>musectl video t2v</code>, <code>video i2v</code>, <code>video r2v</code></dd>
+              </div>
+              <div>
+                <dt>Output</dt>
+                <dd>MP4 H.264 + AAC, 10 s (<code>--out-file</code> or <code>--out-dir</code>)</dd>
+              </div>
+              <div>
+                <dt>Accepts</dt>
+                <dd>Prompt; <code>--aspect 16:9|9:16</code> on <code>t2v</code> and <code>r2v</code> only; source <code>IMAGE</code> on <code>i2v</code> (no aspect flag); repeatable <code>--ref</code> PNG/JPEG/WebP on <code>r2v</code></dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      <!-- Quick Start -->
+      <section class="nb-section nb-quickstart" id="quick-start" aria-labelledby="nb-qs-heading">
+        <div class="nb-section-head">
+          <h2 id="nb-qs-heading">Quick start</h2>
+          <p>Requires Python 3.12 or newer, <code>uv</code>, a Muse account and a display for the one-time sign-in. Windows is the only platform measured.</p>
+        </div>
+
+        <ol class="nb-steps">
+          <li class="nb-step">
+            <span class="nb-step-num">1</span>
+            <div class="nb-step-body">
+              <h3>Install the CLI</h3>
+              <div class="nb-step-cmd">
+                <code>uv tool install musectl</code>
+                <button type="button" class="nb-step-copy" data-nb-copy-static="uv tool install musectl">Copy</button>
+              </div>
+            </div>
+          </li>
+
+          <li class="nb-step">
+            <span class="nb-step-num">2</span>
+            <div class="nb-step-body">
+              <h3>Download Playwright Chromium</h3>
+              <div class="nb-step-cmd">
+                <code>uvx --from playwright==1.65.3 playwright install chromium</code>
+                <button type="button" class="nb-step-copy" data-nb-copy-static="uvx --from playwright==1.65.3 playwright install chromium">Copy</button>
+              </div>
+            </div>
+          </li>
+
+          <li class="nb-step">
+            <span class="nb-step-num">3</span>
+            <div class="nb-step-body">
+              <h3>Sign in once</h3>
+              <div class="nb-step-cmd">
+                <code>musectl auth login</code>
+                <button type="button" class="nb-step-copy" data-nb-copy-static="musectl auth login">Copy</button>
+              </div>
+              <p class="nb-step-note">Opens a browser window once and saves the session locally in <code>~/.musectl</code>. Verify with <code>musectl auth status</code> and <code>musectl credits</code>; every generation after that runs headless.</p>
+            </div>
+          </li>
+
+          <li class="nb-step">
+            <span class="nb-step-num">4</span>
+            <div class="nb-step-body">
+              <h3>Run a first command</h3>
+              <div class="nb-step-cmd">
+                <code>musectl voice tts "The harbour lights came on one after another." --voice Helio --out-file lights.mp3</code>
+                <button type="button" class="nb-step-copy" data-nb-copy-static="musectl voice tts &quot;The harbour lights came on one after another.&quot; --voice Helio --out-file lights.mp3">Copy</button>
+              </div>
+              <p class="nb-step-note">Add <code>--json</code> on any command for a single JSON object with path, bytes, format and timing.</p>
+            </div>
+          </li>
+        </ol>
+      </section>
+
+      <!-- Frequently asked questions -->
+      <section class="nb-section nb-faq" id="faq" aria-labelledby="nb-faq-heading">
+        <div class="nb-section-head">
+          <h2 id="nb-faq-heading">Frequently asked questions</h2>
+          <p>Short answers grounded in the CLI, documentation and live verification record.</p>
+        </div>
+
+        <div class="nb-faq-grid">
+          {% for item in home_faqs %}
+          <div class="nb-faq-item">
+            <h3>{{ item.q }}</h3>
+            <p>{{ item.html | safe }}</p>
+          </div>
+          {% endfor %}
+        </div>
+      </section>
+
+      <!-- What it refuses to do -->
+      <section class="nb-section nb-refusals" id="refusals" aria-labelledby="nb-refusals-heading">
+        <div class="nb-section-head">
+          <h2 id="nb-refusals-heading">What it refuses to do</h2>
+          <p>Every generation spends your own Muse quota. The tool checks inputs before sending and stops loudly rather than guessing.</p>
+        </div>
+
+        <ul class="nb-refusal-grid">
+          <li>
+            <strong>No automatic retries</strong>
+            <span>A prompt is never re-sent automatically. After a failure that may follow sending, inspect the muse.ai chat before trying again.</span>
+          </li>
+          <li>
+            <strong>No concurrent runs</strong>
+            <span>A local lock allows one generation at a time. A second concurrent command stops with exit code 11 and sends nothing.</span>
+          </li>
+          <li>
+            <strong>No invalid scripts or prompts</strong>
+            <span>Speech scripts with digits, currency symbols, links, email addresses, HTML entities, emoji, markdown, bracketed tags or over 4000 characters exit 2 before sending. Image and video prompts with markdown links or HTML entities are also refused.</span>
+          </li>
+          <li>
+            <strong>No silent overwrites</strong>
+            <span>Naming an existing file with <code>--out-file</code> is refused before anything is sent. Unspecified names use <code>muse-&lt;command&gt;-&lt;8 hex&gt;.&lt;ext&gt;</code>.</span>
+          </li>
+          <li>
+            <strong>No guessing when the page changes</strong>
+            <span>If the muse.ai page no longer matches what the driver expects, the run stops with exit code 43 and an RFC 9457 problem object.</span>
+          </li>
+          <li>
+            <strong>No invented controls</strong>
+            <span>There are no <code>--duration</code>, <code>--model</code> or <code>--count</code> flags. Every video clip is 10 seconds long.</span>
+          </li>
+        </ul>
+      </section>
+
+      <!-- Run history -->
+      <section class="nb-section nb-history" id="run-history" aria-labelledby="nb-history-heading">
+        <div class="nb-section-head">
+          <h2 id="nb-history-heading">Every run is recorded</h2>
+          <p>Each generation run adds a row to a local SQLite database, <code>~/.musectl/history.db</code>. <code>musectl history</code> reads it offline: no browser and no quota.</p>
+        </div>
+
+        <div class="nb-history-grid">
+          <dl class="nb-history-fields">
+            <div><dt>Request</dt><dd>Command, prompt text and its SHA-256</dd></div>
+            <div><dt>Result</dt><dd>Status, and the problem type when a run fails</dd></div>
+            <div><dt>File</dt><dd>Path, format, size, and dimensions or duration when known</dd></div>
+            <div><dt>Time</dt><dd>Start, finish and elapsed seconds</dd></div>
+            <div><dt>Quota</dt><dd>Usage before and after, when the run used <code>--cost</code></dd></div>
+          </dl>
+
+          <div class="nb-history-term">
+            <div class="nb-seg nb-history-tabs" role="group" aria-label="History sample">
+              <button type="button" class="nb-seg-btn is-selected" data-nb-history-tab="all" aria-pressed="true">All runs</button>
+              <button type="button" class="nb-seg-btn" data-nb-history-tab="failed" aria-pressed="false">Failed only</button>
+              <button type="button" class="nb-seg-btn" data-nb-history-tab="json" aria-pressed="false">As JSON</button>
+            </div>
+            <div class="nb-history-panel" data-nb-history-panel="all">
+              <div class="nb-cmd-tray">
+                <div class="nb-cmd-line"><code class="nb-cmd-code">musectl history list</code></div>
+                <button type="button" class="nb-copy-trigger" data-nb-copy-static="musectl history list">Copy</button>
+              </div>
+              <pre class="nb-history-out" tabindex="0" aria-label="Sample output of musectl history list">3 ok voice tts lights.mp3
+2 ok image t2i boat.webp
+1 fail video t2v</pre>
+            </div>
+            <div class="nb-history-panel" data-nb-history-panel="failed">
+              <div class="nb-cmd-tray">
+                <div class="nb-cmd-line"><code class="nb-cmd-code">musectl history list --failed</code></div>
+                <button type="button" class="nb-copy-trigger" data-nb-copy-static="musectl history list --failed">Copy</button>
+              </div>
+              <pre class="nb-history-out" tabindex="0" aria-label="Sample output of musectl history list --failed">1 fail video t2v</pre>
+            </div>
+            <div class="nb-history-panel" data-nb-history-panel="json">
+              <div class="nb-cmd-tray">
+                <div class="nb-cmd-line"><code class="nb-cmd-code">musectl history list --limit 1 --json</code></div>
+                <button type="button" class="nb-copy-trigger" data-nb-copy-static="musectl history list --limit 1 --json">Copy</button>
+              </div>
+              <pre class="nb-history-out" tabindex="0" aria-label="Sample output of musectl history list --limit 1 --json">{
+  "runs": [
+    {
+      "id": 3,
+      "started_at": "2026-12-13T09:14:02.114000+00:00",
+      "finished_at": "2026-12-13T09:14:43.326000+00:00",
+      "status": "ok",
+      "command": "voice tts",
+      "prompt": "The harbour lights came on one after another.",
+      "prompt_sha256": "a1ea95675e354db4eb7e469f2c83b5a75a0f74ee0717bf41a8b9a6e9e166ed70",
+      "source": "cli",
+      "problem_type": null,
+      "detail": null,
+      "path": "lights.mp3",
+      "format": "mp3",
+      "bytes": 61484,
+      "width": null,
+      "height": null,
+      "duration_seconds": 3.8,
+      "elapsed_seconds": 41.2,
+      "usage_before": null,
+      "usage_after": null
+    }
+  ]
+}</pre>
+              <span class="nb-history-caption">Indented here; the command prints one line.</span>
+            </div>
+          </div>
+        </div>
+
+        <p class="nb-history-note">The sample rows are made up. Set <code>MUSECTL_HISTORY</code> to <code>redacted</code> to leave prompt text out, or <code>off</code> to record nothing. <code>musectl history clear --yes</code> deletes the rows.</p>
+        <div class="nb-band-actions">
+          <a class="nb-btn nb-btn-lime" href="{{ 'usage/' | url }}#musectl-history">History reference</a>
+        </div>
+      </section>
+
+      <!-- Privacy -->
+      <section class="nb-section nb-privacy" id="your-data" aria-labelledby="nb-privacy-heading">
+        <div class="nb-section-head">
+          <h2 id="nb-privacy-heading">Privacy</h2>
+          <p>Local state stays in one folder, and online commands open <code>muse.ai</code> in Chromium; the <code>muse.ai</code> page may load other hosts.</p>
+        </div>
+
+        <ul class="nb-privacy-grid">
+          <li>
+            <strong>Stored on disk</strong>
+            <span><code>~/.musectl</code> (or <code>MUSECTL_HOME</code>) holds unencrypted <code>session.json</code> (only <code>muse.ai</code> cookies and origin storage; the sign-in profile is deleted after each login), <code>generate.lock</code> and <code>history.db</code> (prompts included by default). Outputs go to the path you choose.</span>
+          </li>
+          <li>
+            <strong>Sent to muse.ai</strong>
+            <span><code>musectl</code> itself has no telemetry or HTTP client and opens only <code>https://muse.ai</code> in Chromium with your saved session, prompts and attached images; the <code>muse.ai</code> page may load other hosts.</span>
+          </li>
+          <li>
+            <strong>Logout</strong>
+            <span><code>musectl auth logout</code> removes the local sign-in files. Run history is kept until <code>musectl history clear --yes</code>.</span>
+          </li>
+          <li>
+            <strong>Static documentation site</strong>
+            <span>This site loads no third-party fonts. Its one third-party script is Cloudflare Web Analytics. The site's own scripts set no cookies and store only the active colour scheme in <code>localStorage</code> on page load and when toggled.</span>
+          </li>
+        </ul>
+
+        <div class="nb-band-actions nb-privacy-actions">
+          <a class="nb-btn nb-btn-lime" href="{{ 'privacy/' | url }}">Read the privacy page</a>
+        </div>
+      </section>
+
+      <!-- Disclaimer -->
+      <section class="nb-section nb-disclaimer-box" id="disclaimer" aria-labelledby="nb-disclaimer-heading">
+        <div class="nb-disclaimer-head">
+          <h2 id="nb-disclaimer-heading">Not affiliated with Meta</h2>
+          <span class="nb-fmt-chip">Independent project</span>
+        </div>
+        <p>
+          <code>musectl</code> is an independent open-source CLI, not affiliated with, endorsed by or sponsored by Meta Platforms, Inc. It automates the muse.ai web page in headless Chromium with your own signed-in account: Meta's terms apply, every run spends your account's quota, and the local session folder <code>~/.musectl</code> (or <code>MUSECTL_HOME</code>) holds live cookies that must be kept private.
+        </p>
+        <div class="nb-band-actions">
+          <a class="nb-btn" href="{{ 'authentication/' | url }}">Authentication</a>
+          <a class="nb-btn" href="{{ 'security/' | url }}">Security</a>
+          <a class="nb-btn" href="{{ 'problems/' | url }}">Error envelope</a>
+        </div>
+      </section>
+
+      <div class="nb-live-region" aria-live="polite" data-nb-live></div>
+    </div>
+  </div>
+  {# Inside the container, not in the scripts block: instant navigation re-runs only these. #}
+  <script src="{{ 'javascripts/home.js' | url }}" defer></script>
+  {% else %}
+    {{ super() }}
+  {% endif %}
+{% endblock %}
+
+{% block footer %}
+  {% if is_home %}
+  <footer class="nb-footer">
+    <div class="nb-shell nb-footer-inner">
+      <div class="nb-footer-brand">
+        <strong>musectl</strong>
+        <span>Not affiliated with Meta · your account, your quota, your risk.</span>
+      </div>
+      <nav class="nb-footer-links" aria-label="Footer">
+        <a href="{{ 'usage/' | url }}">Usage</a>
+        <a href="{{ 'recipes/' | url }}">Recipes</a>
+        <a href="{{ 'authentication/' | url }}">Authentication</a>
+        <a href="{{ 'privacy/' | url }}">Privacy</a>
+        <a href="{{ 'problems/' | url }}">Problems</a>
+        <a href="https://github.com/ffroliva/musectl" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </footer>
+  {% else %}
+    {{ super() }}
+  {% endif %}
+{% endblock %}
+
+{% block scripts %}
+  <script src="{{ 'assets/javascripts/bundle.a5f9d56c.min.js' | url }}" defer></script>
+  {% for script in config.extra_javascript %}
+    <script src="{{ (script.path if script.path is defined else script) | url }}" defer></script>
+  {% endfor %}
+  <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "d894697066694ef7b98ebad4f9e9224a"}'></script>
+{% endblock %}

@@ -1,0 +1,215 @@
+"""The read-only tools, through an in-memory MCP client."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+from contextlib import nullcontext
+from pathlib import Path
+from typing import Any
+
+import pytest
+from mcp import Client
+from mcp.server import MCPServer
+from mcp.types import CallToolResult
+
+from musectl.adapters.history_sqlite import SqliteHistory
+from musectl.cli import Deps, run
+from musectl.domain.history import RunStart
+from musectl.domain.media import MediaKind
+from musectl.domain.problem import not_logged_in
+from musectl.mcp.server import McpSettings, build_server
+from tests.conftest import FakeGateway
+
+READ_TOOLS = {
+    "musectl_get_credits",
+    "musectl_auth_status",
+    "musectl_list_voices",
+    "musectl_docs",
+    "musectl_history",
+    "musectl_voice_tts",
+    "musectl_generate_image",
+    "musectl_generate_video",
+}
+
+
+@pytest.fixture
+def home_deps(gateway: FakeGateway) -> Deps:
+    """Deps whose history is the database ``musectl history list`` reads."""
+    history = SqliteHistory(Path(os.environ["MUSECTL_HOME"]) / "history.db", "store")
+    return Deps(gateway, nullcontext, history)
+
+
+def _server(tmp_path: Path, deps: Deps) -> MCPServer:
+    return build_server(McpSettings(tmp_path / "out", no_spend=False), deps)
+
+
+def _call(server: MCPServer, name: str, arguments: dict[str, Any]) -> CallToolResult:
+    async def go() -> CallToolResult:
+        async with Client(server) as client:
+            return await client.call_tool(name, arguments)
+
+    return asyncio.run(go())
+
+
+def _cli_json(argv: list[str], deps: Deps, capsys: pytest.CaptureFixture[str]) -> Any:
+    run([*argv, "--json"], deps)
+    return json.loads(capsys.readouterr().out)
+
+
+def test_read_tools_answer_when_the_root_cannot_be_created(
+    tmp_path: Path, deps: Deps
+) -> None:
+    blocker = tmp_path / "file"
+    blocker.write_text("")
+    server = build_server(McpSettings(blocker / "out", no_spend=False), deps)
+    result = _call(server, "musectl_docs", {})
+    assert not result.is_error
+    assert not (blocker / "out").exists()
+
+
+def test_wrong_argument_type_is_an_sdk_text_error(tmp_path: Path, deps: Deps) -> None:
+    # The SDK checks argument types before the tool runs: no problem object.
+    result = _call(_server(tmp_path, deps), "musectl_history", {"limit": "ten"})
+    assert result.is_error
+    assert result.structured_content is None
+    text = result.content[0].text  # type: ignore[union-attr]
+    assert text.startswith("Error executing tool musectl_history:")
+    assert "limit" in text
+
+
+def test_tools_list_shows_the_read_tools_and_their_parameters(
+    tmp_path: Path, deps: Deps
+) -> None:
+    async def go() -> dict[str, set[str]]:
+        async with Client(_server(tmp_path, deps)) as client:
+            listed = await client.list_tools()
+        return {
+            tool.name: set(tool.input_schema.get("properties", {}))
+            for tool in listed.tools
+        }
+
+    tools = asyncio.run(go())
+    assert set(tools) == READ_TOOLS
+    assert tools["musectl_docs"] == {"topic", "search"}
+    assert tools["musectl_history"] == {"limit", "failed_only"}
+    assert tools["musectl_voice_tts"] == {
+        "text",
+        "voice",
+        "speakers",
+        "out_file",
+        "out_dir",
+        "cost",
+        "repeat",
+    }
+    assert tools["musectl_generate_image"] == {
+        "prompt",
+        "refs",
+        "aspect",
+        "out_file",
+        "out_dir",
+        "cost",
+        "repeat",
+    }
+    assert tools["musectl_generate_video"] == {
+        "prompt",
+        "mode",
+        "refs",
+        "aspect",
+        "out_file",
+        "out_dir",
+        "cost",
+        "repeat",
+    }
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "argv"),
+    [
+        ("musectl_get_credits", {}, ["credits"]),
+        ("musectl_auth_status", {}, ["auth", "status"]),
+        ("musectl_list_voices", {}, ["docs", "voice-list"]),
+        ("musectl_docs", {}, ["docs"]),
+        ("musectl_docs", {"topic": "usage"}, ["docs", "usage"]),
+        ("musectl_docs", {"search": "aspect"}, ["docs", "--search", "aspect"]),
+        ("musectl_history", {}, ["history", "list"]),
+        (
+            "musectl_history",
+            {"limit": 1, "failed_only": True},
+            ["history", "list", "--limit", "1", "--failed"],
+        ),
+    ],
+)
+def test_read_tools_return_json_objects(
+    tool: str,
+    arguments: dict[str, Any],
+    argv: list[str],
+    tmp_path: Path,
+    home_deps: Deps,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    home_deps.history.start(RunStart("voice tts", MediaKind.AUDIO, "hello", "cli"))
+    result = _call(_server(tmp_path, home_deps), tool, arguments)
+    assert not result.is_error
+    assert result.structured_content == _cli_json(argv, home_deps, capsys)
+    assert json.loads(result.content[0].text) == result.structured_content  # type: ignore[union-attr]
+
+
+def test_history_tool_reads_the_injected_history(tmp_path: Path, deps: Deps) -> None:
+    deps.history.start(RunStart("voice tts", MediaKind.AUDIO, "hello", "mcp"))
+    result = _call(_server(tmp_path, deps), "musectl_history", {})
+    runs = (result.structured_content or {})["runs"]
+    assert [(r["command"], r["source"]) for r in runs] == [("voice tts", "mcp")]
+
+
+def _failure(result: CallToolResult) -> dict[str, Any]:
+    assert result.is_error
+    body = result.structured_content
+    assert body is not None
+    assert body["status"] == "fail"
+    assert json.loads(result.content[0].text) == body  # type: ignore[union-attr]
+    return body["error"]
+
+
+def test_failure_is_problem_object(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway
+) -> None:
+    gateway.error = not_logged_in("no session")
+    error = _failure(_call(_server(tmp_path, deps), "musectl_get_credits", {}))
+    assert error == not_logged_in("no session").problem.to_dict()
+
+
+def test_auth_status_failure_when_signed_out(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway
+) -> None:
+    gateway.logged_in = False
+    error = _failure(_call(_server(tmp_path, deps), "musectl_auth_status", {}))
+    assert error["type"].endswith("#not-logged-in")
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [{"topic": "usage", "search": "aspect"}, {"limit": -1}],
+    ids=["docs-topic-and-search", "history-negative-limit"],
+)
+def test_bad_arguments_are_invalid_input(
+    arguments: dict[str, Any], tmp_path: Path, deps: Deps
+) -> None:
+    tool = "musectl_docs" if "topic" in arguments else "musectl_history"
+    error = _failure(_call(_server(tmp_path, deps), tool, arguments))
+    assert error["type"].endswith("#invalid-input")
+
+
+def test_unexpected_error_names_class_only(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway
+) -> None:
+    leak = "https://www.meta.ai/c/0123-secret-chat D:/private/.musectl"
+    gateway.error = RuntimeError(leak)
+    result = _call(_server(tmp_path, deps), "musectl_get_credits", {})
+    error = _failure(result)
+    assert error["type"].endswith("#unexpected")
+    assert error["detail"] == "RuntimeError"
+    wire = result.model_dump_json()
+    assert "secret" not in wire
+    assert ".musectl" not in wire

@@ -1,0 +1,354 @@
+# Usage
+
+`musectl` is also installed as `mctl`; the two names behave the same. Install and browser
+setup are in [Configuration](CONFIGURATION.md#install).
+
+## Synopsis
+
+```text
+musectl [--help] [--version]
+|-- auth
+|   |-- login   [--json]
+|   |-- status  [--json]
+|   `-- logout  [--json]
+|-- credits     [--json]
+|-- voice
+|   `-- tts     (TEXT | --text-file FILE) [--voice NAME | --speaker Name=Voice ...]
+|               [--out-file FILE | --out-dir DIR] [--cost] [--json]
+|-- image
+|   |-- t2i     PROMPT [--aspect 16:9|9:16|1:1] [--out-dir DIR | --out DIR | --out-file FILE] [--cost] [--json]
+|   `-- i2i     PROMPT --ref FILE ... [--aspect 16:9|9:16|1:1]
+|               [--out-dir DIR | --out DIR | --out-file FILE] [--cost] [--json]
+|-- video
+|   |-- t2v     PROMPT [--aspect 16:9|9:16] [--out-dir DIR | --out-file FILE] [--cost] [--json]
+|   |-- i2v     [IMAGE] [PROMPT] [--initial-frame FILE]
+|   |           [--out-dir DIR | --out-file FILE] [--cost] [--json]
+|   `-- r2v     PROMPT --ref FILE ... [--aspect 16:9|9:16]
+|               [--out-dir DIR | --out-file FILE] [--cost] [--json]
+|-- history
+|   |-- list    [--limit N] [--failed] [--json]
+|   `-- clear   --yes [--json]
+|-- docs        [TOPIC | --search TERM] [--json]
+`-- mcp
+    `-- run     [--no-spend] [--root DIR] [--max-generations N] [--json]
+```
+
+Every command accepts `--help`; that of a subcommand shows an example. `musectl --version` prints the
+version.
+
+## Common behaviour
+
+**Output files.** Without `--out-file`, the file is named `muse-<command>-<8 hex>.<ext>` and
+is written to `--out-dir` or `--out` for images, or to the current directory. An output directory
+whose name ends in `.png`, `.jpg`, `.jpeg`, `.webp`, `.mp4` or `.mp3` is refused. Missing
+directories are created. An existing file is never overwritten: naming one with `--out-file`
+is refused before anything is sent. A name given with `--out-file` ends in the command's
+extension (`.mp3`, `.webp` or `.mp4`) or has no extension. A name without one gets the suffix of
+the saved file's format, and is refused before anything is sent if a file with that name and
+the command's extension already exists (for an image, also `.jpg` or `.png`).
+
+**Output.** A generation prints the saved path. With `--json` it prints one object with
+`"status": "ok"`, or `{"status": "fail", "error": {...}}` on failure; see
+[Error envelope reference](problems.md).
+
+**Checks.** The type of the saved file is checked, and an image or video asked for with
+`--aspect` must match that ratio within 2%. A mismatch is
+[`output-mismatch`](problems.md#output-mismatch); the file is kept.
+
+**One at a time.** One generation runs at a time, and a prompt is never sent twice.
+
+**Cost readings.** Voice, image and video commands accept `--cost`. The command reads weekly
+usage before and after generation and reports `usage_before_percent` and `usage_after_percent`
+with `--json`. Readings are whole percentage points; 0 is a valid cost. If the first reading
+fails, no prompt is sent. If the second fails, the saved result remains successful and the
+after value is `null` with `--json` and `unknown` in text.
+
+**Plain text.** An image or video prompt with a markdown link or an HTML entity is refused
+before anything is sent.
+
+**Typing mistakes.** A mistyped command, subcommand, option or choice exits 2 and suggests
+the corrected command line: for `musectl vidoe t2v "x"` the suggestion is
+`musectl video t2v x`. With `--json` the suggestion is in `error.remediation`.
+
+**Exit codes.** 0 on success, 2 for a wrong command line, 130 when interrupted with
+`Ctrl+C`; the rest are listed in [Error envelope reference](problems.md#exit-codes).
+
+## `musectl auth`
+
+Manages the saved Muse session. See [Authentication](AUTHENTICATION.md).
+
+| Command | Does | Text output | `--json` fields |
+|---|---|---|---|
+| `musectl auth login` | Opens a visible browser and waits up to 300 s for sign-in | `Logged in to Muse.` and the cookie domains kept and dropped | `status`, `logged_in`, `cookie_domains_kept`, `cookie_domains_dropped` |
+| `musectl auth status` | Checks that the saved session opens the chat | `Logged in to Muse.` | `status`, `logged_in` |
+| `musectl auth logout` | Deletes the local session | says whether one was removed | `status`, `removed` |
+
+The only flag is `--json`.
+
+```sh
+musectl auth login
+musectl auth status --json
+musectl auth logout
+```
+
+Exit codes: 0; 3 (`status` without a working session); 11 (`logout` could not remove the
+files); 12 (`login` not completed); 24; 42.
+
+## `musectl credits`
+
+Shows plan usage and the additional-token balance. It sends no prompt.
+
+| Flag | Meaning |
+|---|---|
+| `--json` | Print JSON |
+
+```sh
+musectl credits
+musectl credits --json
+```
+
+Text output:
+
+```text
+Plan:              <plan name>
+Weekly usage:      <n>% used (<quota status>)
+Resets:            YYYY-MM-DD HH:MM UTC
+Additional tokens: <Muse's label, or none>
+```
+
+`--json` fields (this object has no `status` member): `plan`, `percent_used`, `resets_at`
+(ISO 8601), `quota_status`, `topup_label`, `topup_balance`, `topup_total`. The last three can
+be `null`.
+
+Exit codes: 0; 3; 24; 42; 43.
+
+## `musectl voice tts`
+
+Turns text into speech and saves an MP3.
+
+| Flag or argument | Meaning |
+|---|---|
+| `TEXT` | The words to speak. Give exactly one of `TEXT` or `--text-file` |
+| `--text-file FILE` | Read the words from a UTF-8 file |
+| `--voice NAME` | One voice for the whole text; see the [voice list](reference/voice-list.md) (`musectl docs voice-list`) |
+| `--speaker Name=Voice` | Repeat for two or more speakers; cannot be combined with `--voice` |
+| `--out-file FILE` | Exact output file (`.mp3`) |
+| `--out-dir DIR` | Output folder |
+| `--json` | Print JSON |
+
+```sh
+musectl voice tts "The harbour lights came on one after another." --voice Helio --out-file lights.mp3
+musectl voice tts --text-file script.txt --speaker "Marcus=Helio" --speaker "Elena=Calming Shawl"
+```
+
+With several speakers every non-blank line of the script is `Name: words`, each name has a
+`--speaker`, the names are distinct, and every declared speaker has a line.
+
+The script is checked before anything is sent. It is refused if it:
+
+- is empty or longer than 4000 characters;
+- contains digits, `%` or a currency symbol (write them out in words);
+- contains a link, an email address, an HTML entity or emoji;
+- contains brackets or tags such as `[whispers]`, or markdown;
+- contains consecutive words in capitals;
+- contains speaker labels such as `Lan:` in a single-voice clip.
+
+**Output:** the saved path. `--json` fields: `status`, `path`, `bytes`, `format`,
+`elapsed_seconds`.
+
+**Exit codes:** 0; 2; 3; 11; 24; 42; 43; 44.
+
+## `musectl image t2i`
+
+Generates an image from a prompt. The file is saved with the suffix for its detected format.
+
+| Flag or argument | Meaning |
+|---|---|
+| `PROMPT` | What to draw |
+| `--aspect` | `16:9`, `9:16` or `1:1`. Without it, Muse chooses |
+| `--out DIR` | Output folder |
+| `--out-dir DIR` | Output folder; alias of `--out` |
+| `--out-file FILE` | Output file; the suffix is changed to match the detected format |
+| `--json` | Print JSON |
+
+```sh
+musectl image t2i "A stone bridge over a quiet river at dawn" --aspect 16:9
+musectl image t2i "A paper boat on still water" --aspect 1:1 --out pictures --json
+```
+
+**Output:** the saved path. `--json` fields: `status`, `path`, `bytes`, `format`, `width`,
+`height`, `duration_seconds`, `elapsed_seconds`.
+
+**Exit codes:** 0; 2; 3; 11; 24; 42; 43; 44.
+
+If Muse returns a format different from the requested suffix, the file is saved under the
+suffix of its detected format and exit 43 names the saved file.
+
+## `musectl image i2i`
+
+Makes a new image from one or more reference images.
+
+| Flag or argument | Meaning |
+|---|---|
+| `PROMPT` | What to change or make |
+| `--ref FILE` | A PNG, JPEG or WebP image; required, repeatable |
+| `--aspect` | `16:9`, `9:16` or `1:1` |
+| `--out DIR` | Output folder |
+| `--out-dir DIR` | Output folder; alias of `--out` |
+| `--out-file FILE` | Exact output file (`.webp`) |
+| `--json` | Print JSON |
+
+```sh
+musectl image i2i "Make it a bright summer noon" --ref photo.png --aspect 9:16
+musectl image i2i "Put the flag on the lighthouse" --ref lighthouse.png --ref flag.png
+```
+
+**Output and exit codes:** as for `image t2i`. An input that cannot be read or is not an
+image exits 2.
+
+## `musectl video t2v`
+
+Generates a video from a prompt and saves an MP4 with sound. **Every clip is 10 seconds
+long**; there is no flag for duration, model or count.
+
+| Flag or argument | Meaning |
+|---|---|
+| `PROMPT` | What happens in the clip |
+| `--aspect` | `16:9` or `9:16` |
+| `--out-dir DIR` | Output folder |
+| `--out-file FILE` | Exact output file (`.mp4`) |
+| `--json` | Print JSON |
+
+```sh
+musectl video t2v "Waves rolling onto a pebble beach" --aspect 16:9
+```
+
+**Output:** the saved path. `--json` fields: `status`, `path`, `bytes`, `format`, `width`,
+`height`, `duration_seconds`, `elapsed_seconds`.
+
+**Exit codes:** 0; 2; 3; 11; 24; 42; 43; 44.
+
+## `musectl video i2v`
+
+Animates an image, using it as the first frame. There is no `--aspect`: the clip takes the
+shape of the source picture.
+
+| Flag or argument | Meaning |
+|---|---|
+| `IMAGE` | The first frame (PNG, JPEG or WebP) |
+| `PROMPT` | Optional description of the motion |
+| `--initial-frame FILE` | The first frame as a flag; the only positional argument is then the prompt |
+| `--out-dir DIR` | Output folder |
+| `--out-file FILE` | Exact output file (`.mp4`) |
+| `--json` | Print JSON |
+
+```sh
+musectl video i2v photo.png "The camera slowly pushes in"
+musectl video i2v "Gentle waves" --initial-frame photo.png
+```
+
+**Output and exit codes:** as for `video t2v`.
+
+## `musectl video r2v`
+
+Generates a video that uses images as references, not as the first frame.
+
+| Flag or argument | Meaning |
+|---|---|
+| `PROMPT` | What happens in the clip |
+| `--ref FILE` | A PNG, JPEG or WebP image; required, repeatable |
+| `--aspect` | `16:9` or `9:16` |
+| `--out-dir DIR` | Output folder |
+| `--out-file FILE` | Exact output file (`.mp4`) |
+| `--json` | Print JSON |
+
+```sh
+musectl video r2v "The lighthouse at night" --ref lighthouse.png --ref flag.png
+```
+
+**Output and exit codes:** as for `video t2v`.
+
+## `musectl docs`
+
+Prints these pages. They ship inside the package, so the command works offline. The long name
+`musectl documentation` does the same.
+
+| Flag or argument | Meaning |
+|---|---|
+| none | List the topics |
+| `TOPIC` | Print a page. The topic is the file name in `docs/` or `docs/reference/`, lower case with `_` as `-`; a unique prefix works |
+| `--search TERM` | Print matching lines as `docs/FILE.md:LINE` |
+| `--json` | Print JSON, for all three forms |
+
+```sh
+musectl docs
+musectl docs usage
+musectl docs --search lock
+musectl docs authentication --json
+```
+
+**Output:** the list, the page, or at most 20 matching lines. With `--json`: `status` and, for the
+list, `topics` (each with `topic`, `file`, `summary`); for a page, `topic`, `file`, `content`; for a
+search, `matches` (each with `file`, `line`, `text`) and `total`.
+
+**Exit codes:** 0; 2 for an unknown or ambiguous topic, an empty search term, or a topic together
+with `--search`.
+
+## `musectl history`
+
+History commands work offline. `history list` prints the latest 20 runs by default; `--limit N`
+sets the maximum, `--failed` selects failed runs, and `--json` prints records as JSON. Records
+include prompts when `MUSECTL_HISTORY=store`; redacted mode omits prompt text.
+
+```sh
+musectl history list
+musectl history list --failed --limit 5 --json
+musectl history clear --yes
+```
+
+`history clear` requires `--yes`; without it the command exits with code 2. `auth logout` removes
+the local session and keeps generation history.
+
+## `musectl mcp`
+
+`mcp run` serves the read-only commands and three generation tools (speech, image, video) to an
+MCP client over stdin and stdout, until the client closes stdin. `--no-spend`, or a
+`MUSECTL_MCP_SPEND` value other than `true`, `1` or `yes`, offers no tool that spends quota, `--root DIR` names the
+folder for the tools' files (default `musectl-output` under the working directory, not created at
+start), and `--max-generations N` sets the per-process limit for tools that generate media (at
+least 1, default 10). `--json`
+applies to a failure before the server starts. The tools and their results are in
+[MCP server](MCP.md).
+
+```sh
+musectl mcp run --no-spend
+```
+
+**Exit codes:** 0 when the client closes stdin; 2 for a `--max-generations` below 1.
+
+`mcp setup --target claude-desktop|codex` adds the server entry `uvx musectl mcp run` to the
+client's configuration file; for Claude Desktop the entry adds an absolute `--root` under the
+home folder's `Documents`. It merges into the file, leaves an existing `musectl` entry
+untouched, keeps one backup of the original and refuses a file it cannot parse. The details are
+in [MCP server](MCP.md#add-the-server-to-a-client).
+
+```sh
+musectl mcp setup --target codex --json
+```
+
+**Exit codes:** 0 when the entry is added or already present; 2 for a configuration file that
+cannot be read, parsed or written.
+
+## Timeouts
+
+| Stage | Limit |
+|---|---|
+| Page, chat history or Settings to load | 20 s |
+| Sent prompt to appear in the chat | 30 s |
+| Attachments to upload | 120 s |
+| Speech result | 900 s |
+| Image result | 600 s |
+| Video result | 1200 s |
+| Text-only reply, unchanged, taken as final | 30 s (speech), 180 s (image, video) |
+
+Measured run times are in [Live verification](LIVE_VERIFICATION_v0.2.0.md).

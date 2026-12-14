@@ -1,0 +1,63 @@
+# Contributing to musectl
+
+This page describes how a change to `musectl` is made and checked. Before `1.0.0`, APIs may
+change between minor versions.
+
+## Set up
+
+Python 3.12 or newer and [uv](https://docs.astral.sh/uv/).
+
+```bash
+uv sync
+uv run playwright install chromium
+uv run pytest --cov -n 4
+uv run ruff check src tests
+uv run ruff format --check src tests
+uv run pyright
+```
+
+Coverage must stay at 90 % or above. More detail is in
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [docs/TESTING.md](docs/TESTING.md).
+
+## Rules for a change
+
+1. **Test first.** A behaviour change comes with a test that fails without it. Every leaf
+   command has an integration test against the local page, enforced by
+   `tests/integration/test_coverage_gate.py`, and a live test in `tests/e2e/`. See
+   [docs/TESTING.md](docs/TESTING.md) for the three tiers.
+2. **Keep live tests opt-in.** The live suite is excluded by default and never runs in CI; the
+   owner runs it or requests it. It can spend quota. Run the full suite and record the results
+   before each final release.
+3. **Never re-send a prompt.** A generation spends the account's quota.
+4. **Refuse before spending.** Input that cannot succeed is rejected before anything is sent.
+5. **Verified beats claimed.** No documentation claims a behaviour that no test or live record
+   covers. A statement about muse.ai needs a measurement; without one, say that it is unknown.
+6. **Keep the layers.** `domain` has no I/O; `application` defines the ports; `adapters`
+   implement them; `cli` wires them together.
+7. **Update the documents** the change touches, and add a line under `[Unreleased]` in
+   [CHANGELOG.md](CHANGELOG.md).
+
+## Commits and branches
+
+Use Conventional Commit subjects such as `feat(mcp): add a read tool`. Commits must be
+cryptographically signed and must not credit an AI assistant, as a trailer, a footer or the
+author. CI refuses AI attribution with `scripts/ci/check_commit_trailers.py` on every pull
+request and push. Install the versioned hooks with `git config core.hooksPath .githooks`: the
+`commit-msg` hook runs the same check on each message, and `pre-commit` runs Ruff on staged
+Python files. Configure Git signing with `git config commit.gpgsign true` and a GPG or SSH key
+registered with the GitHub account.
+
+`develop` is the default integration branch. Feature branches target `develop`. Only release
+branches (`chore/release-vX.Y.Z`) and `hotfix/*` branches target `main`; release tags are signed and pushed only after the
+release owner gives explicit go-ahead. See [RELEASE.md](RELEASE.md) for the complete sequence.
+
+## Reporting a problem
+
+Include the command, the exit code, the problem object (`--json`), the operating system and
+`musectl --version`. Never attach `session.json`, cookies, a HAR file or anything from
+`~/.musectl`.
+
+## Third-party code
+
+Code adapted from another project keeps a note naming its source, and its licence text is added
+to [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -1,0 +1,205 @@
+# musectl: speech, images and video from Meta Muse on the command line
+
+<!-- mcp-name: io.github.ffroliva/musectl -->
+
+> **`musectl` (short alias `mctl`) is a command-line tool that drives the [muse.ai](https://muse.ai) chat in a headless Chromium.** It produces speech (MP3), images (WebP) and video (MP4) with the user's own Muse account, from a terminal, a script or a coding agent, and serves the same over an MCP server. Install it with `uv tool install musectl`. It is an independent project, not affiliated with Meta.
+
+[![PyPI version](https://img.shields.io/pypi/v/musectl.svg)](https://pypi.org/project/musectl/)
+[![Python versions](https://img.shields.io/pypi/pyversions/musectl.svg)](https://pypi.org/project/musectl/)
+[![Status: beta](https://img.shields.io/badge/status-beta-blue.svg)](https://github.com/ffroliva/musectl/blob/main/ROADMAP.md)
+
+The tool works on a signed-in Muse session, so Meta's terms apply to the account. Read the [DISCLAIMER](https://github.com/ffroliva/musectl/blob/main/DISCLAIMER.md) first.
+
+## musectl at a glance
+
+| | |
+|---|---|
+| **What it is** | One Python package with the commands `musectl` and `mctl` |
+| **Speech** | One voice or several speakers, MP3 |
+| **Images** | Text-to-image and image-to-image, WebP, 16:9, 9:16 or 1:1 |
+| **Video** | Text-, image- and reference-to-video, MP4 with sound, 16:9 or 9:16, always 10 s |
+| **For scripts** | `--json` on every generation, typed exit codes, RFC 9457 problem details |
+| **For assistants** | An MCP server (`musectl mcp run`) with eight tools and spend guards |
+| **Requirements** | Python 3.12 or newer, two runtime dependencies (Playwright and `mcp`) and Playwright's Chromium |
+| **Maturity** | Beta. Releases are listed in the [changelog](https://github.com/ffroliva/musectl/blob/main/CHANGELOG.md) |
+
+## What can musectl do?
+
+- **Speak a script**: `musectl voice tts` reads text in one voice, or a dialogue with one voice per speaker.
+- **Generate images**: `musectl image t2i` from a prompt, `musectl image i2i` from a prompt and reference pictures.
+- **Generate video**: `musectl video t2v` from a prompt, `musectl video i2v` from a picture, `musectl video r2v` from reference pictures.
+- **Report usage**: `musectl credits` prints the plan, the weekly percentage used, the reset time and the additional tokens.
+- **Serve assistants**: `musectl mcp run` is an MCP server for MCP clients.
+- **Explain itself offline**: `musectl docs` prints the documentation that ships inside the package.
+
+## How do I use musectl from a script or a coding agent?
+
+Add `--json` to get one JSON object. A successful generation reports the saved file:
+
+```json
+{"status": "ok", "path": "...", "bytes": 0, "format": "...", "elapsed_seconds": 0.0}
+```
+
+Images and video also report `width`, `height` and `duration_seconds`. `musectl credits --json` prints the usage fields without a `status` member. A failure is a problem object with a `retryable` flag, a `remediation` and an `exit_code`:
+
+```json
+{"status": "fail", "error": {"type": "...", "title": "...", "status": 0, "detail": "...", "retryable": false, "remediation": "...", "exit_code": 0}}
+```
+
+Without `--json` the saved path is printed on success, and the problem object goes to stderr on failure. Every type and exit code is listed in [problems.md](https://github.com/ffroliva/musectl/blob/main/docs/problems.md).
+
+A mistyped command, subcommand, option or choice exits 2 and suggests the corrected command line. `musectl --version` prints the version, and every subcommand's `--help` shows an example.
+
+## Does musectl have an MCP server?
+
+Yes. `musectl mcp run` is a [Model Context Protocol](https://modelcontextprotocol.io) server over stdin and stdout with eight tools: credits, sign-in status, voices, documentation, run history, and speech, image and video generation.
+
+The three generation tools spend quota. They stop after ten attempts per server process by default, refuse a prompt that may have been sent in the last 15 minutes and write only under `--root`. `--no-spend` removes them. Client configuration and every tool are in [MCP.md](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md).
+
+## 60-second quick start
+
+**Before you install**, check for:
+
+- Python 3.12 or newer and [`uv`](https://docs.astral.sh/uv/getting-started/installation/);
+- a Muse account that can use the muse.ai chat;
+- a display for the one-time sign-in.
+
+Windows is the only platform measured. macOS and Linux are unverified.
+
+```bash
+# 1 · Install, then download the browser
+uv tool install musectl
+uvx --from playwright==1.65.3 playwright install chromium
+
+# 2 · Sign in (opens a browser window)
+musectl auth login
+musectl auth status
+musectl credits
+
+# 3 · Generate
+musectl voice tts "The harbour lights came on one after another." --voice Helio --out-file lights.mp3
+musectl image t2i "A stone bridge over a quiet river at dawn" --aspect 16:9
+musectl video t2v "Waves rolling onto a pebble beach" --aspect 16:9
+```
+
+To install from a checkout instead, run `uv tool install .`. The [live verification record](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.2.0.md) states what has been run against the live site. The browser window of `auth login` is covered by unit tests only; it has not been run by a person against the live site.
+
+## Examples
+
+![A stone bridge in mist, a lighthouse on a rocky shore and a sunset over a pebble beach](https://github.com/ffroliva/musectl/blob/main/docs/assets/examples.webp?raw=true)
+
+Outputs from the 0.2.0 live verification: a `t2i` image, an `i2i` image and a frame of a `t2v` clip.
+
+## Which outputs does musectl support?
+
+| Command | Output | Measured size and time |
+|---|---|---|
+| `voice tts` | MP3, 24 kHz mono | 17 to 38 s per run |
+| `image t2i` | WebP: 2048x1152, 1152x2048 or 1600x1600 with `--aspect` (1920x1280 seen without it) | 20 to 39 s |
+| `image i2i` | WebP in the requested aspect | 25 to 45 s |
+| `video t2v`, `video r2v` | MP4 H.264 and AAC, 10 s, 1280x720 or 720x1280 (`r2v` has also given 1248x704, with and without `--aspect`) | 49 to 66 s |
+| `video i2v` | MP4, 10 s, the source picture's shape (704x1248 or 1248x704 measured) | 52 to 66 s |
+
+Measured on 2026-12-13 on Windows 11, with one account on the Free plan. Other plans are unknown.
+
+```bash
+musectl voice tts --text-file script.txt --speaker "Marcus=Helio" --speaker "Elena=Calming Shawl"
+musectl image i2i "Make it a bright summer noon" --ref photo.png --aspect 9:16
+musectl video i2v photo.png "The camera slowly pushes in"
+musectl video i2v "Gentle waves" --initial-frame photo.png
+musectl video r2v "The lighthouse at night" --ref lighthouse.png --ref flag.png
+```
+
+There are no `--duration`, `--model` or `--count` options: Muse offers no such control here. A script is checked before anything is sent (plain spoken words, no digits, markdown or bracketed tags, at most 4000 characters). With several speakers, every line of the script starts with `Name:`. Every option is described in [USAGE.md](https://github.com/ffroliva/musectl/blob/main/docs/USAGE.md), and [RECIPES.md](https://github.com/ffroliva/musectl/blob/main/docs/RECIPES.md) walks through common jobs.
+
+A file is named `muse-<command>-<8 hex>.<ext>` in the current directory unless `--out-file`, or `--out-dir` (`--out` for images), says otherwise. An existing file is never overwritten.
+
+## How does musectl protect your quota and account?
+
+- **A prompt is never re-sent automatically.** After a failure that may follow sending, check the muse.ai chat before trying again.
+- **One generation at a time.** A lock makes a second run stop with exit 11, with nothing sent.
+- **Checks before spending.** A wrong command line or an invalid script exits 2 before anything is sent.
+- **Checks after spending.** The file type, and the aspect of an image or video, must match the request.
+- **Fails loudly.** When the muse.ai page is not as expected, the run stops with exit 43 instead of guessing.
+- **The session stays local.** It is stored in `~/.musectl` (move it with `MUSECTL_HOME`). It holds live cookies: treat it like a password.
+
+Measured on the Free plan: speech and images moved the weekly usage percentage by at most one point, and one video used 2 to 3 points. `musectl credits` shows the current figure.
+
+## Frequently asked questions
+
+### Is musectl an official Meta tool?
+
+No. It is independent, and not affiliated with or endorsed by Meta.
+
+### Does it need an API key?
+
+No. It uses the signed-in muse.ai session of the user's own account.
+
+### Can a clip be longer or shorter than 10 seconds?
+
+No. Every clip is 10 s.
+
+### Does `auth logout` revoke the Muse session?
+
+No. It removes the local session only.
+
+### What happens when Muse refuses a prompt or the quota runs out?
+
+It has not been observed. See [Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md).
+
+### Which Python version?
+
+3.12 or newer.
+
+## Documentation
+
+[**docs/INDEX.md**](https://github.com/ffroliva/musectl/blob/main/docs/INDEX.md) is the index. The top-level pages and the voice list (not the knowledge notes) ship inside the package: `musectl docs` lists the topics, `musectl docs usage` prints one, and `musectl docs --search aspect` searches them, all offline.
+
+| Topic | Read |
+|---|---|
+| **Getting started** | [Usage](https://github.com/ffroliva/musectl/blob/main/docs/USAGE.md) · [Authentication](https://github.com/ffroliva/musectl/blob/main/docs/AUTHENTICATION.md) · [Configuration](https://github.com/ffroliva/musectl/blob/main/docs/CONFIGURATION.md) |
+| **Assistants** | [MCP server](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md) |
+| **Errors** | [Problem types](https://github.com/ffroliva/musectl/blob/main/docs/problems.md) · [Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md) |
+| **Internals** | [Architecture](https://github.com/ffroliva/musectl/blob/main/docs/ARCHITECTURE.md) · [Security](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md) · [Live verification of 0.2.0](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.2.0.md) |
+| **Releases** | [Changelog](https://github.com/ffroliva/musectl/blob/main/CHANGELOG.md) · [Roadmap](https://github.com/ffroliva/musectl/blob/main/ROADMAP.md) · [Release protocol](https://github.com/ffroliva/musectl/blob/main/RELEASE.md) |
+| **Contributing** | [Contributing](https://github.com/ffroliva/musectl/blob/main/CONTRIBUTING.md) · [Development](https://github.com/ffroliva/musectl/blob/main/docs/DEVELOPMENT.md) |
+
+## For AI agents & LLMs
+
+| File | Audience |
+|---|---|
+| [**AGENTS.md**](https://github.com/ffroliva/musectl/blob/main/AGENTS.md) | Coding agents working on this repository |
+| [**CLAUDE.md**](https://github.com/ffroliva/musectl/blob/main/CLAUDE.md) | The same rules, for tools that load this file name |
+| [**llms.txt**](https://github.com/ffroliva/musectl/blob/main/llms.txt) | LLM-readable summary (llmstxt.org format) |
+
+An agent that only uses the tool can read `musectl --help` and `musectl docs`, which spend nothing.
+
+## Architecture & current limitations
+
+```text
+musectl / mctl
+   cli ─→ application ─→ domain (request and result checks)
+              └─→ adapters ─→ headless Chromium ─→ muse.ai chat
+                          └─→ session, lock and output files
+```
+
+**Remaining limits.**
+
+- The site can change at any time; then commands fail with exit 43 rather than guess.
+- Only Windows has been measured.
+- A dropped attachment, or a browser crash while files attach or the message box is filled, is reported as `page-changed`.
+
+The full list is in [KNOWN_ISSUES.md](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md).
+
+## Project status
+
+**Beta.** On 2026-12-13, live runs of voice tts, image t2i and i2i, and video t2v, i2v and r2v each gave a new file of the requested kind 3 times out of 3. Plans for the unmeasured areas are in [ROADMAP.md](https://github.com/ffroliva/musectl/blob/main/ROADMAP.md).
+
+## Legal
+
+Licensed under the [MIT License](https://github.com/ffroliva/musectl/blob/main/LICENSE). An independent project, not affiliated with or endorsed by Meta. Meta's terms govern the user's account and its generations. See the [DISCLAIMER](https://github.com/ffroliva/musectl/blob/main/DISCLAIMER.md) and the [third-party notices](https://github.com/ffroliva/musectl/blob/main/THIRD_PARTY_NOTICES.md).
+
+## Acknowledgements
+
+- [`dtthaison/muse-mcp`](https://github.com/dtthaison/muse-mcp), whose script checks and audio capture approach are adapted here ([notices](https://github.com/ffroliva/musectl/blob/main/THIRD_PARTY_NOTICES.md)).
+- [Playwright](https://playwright.dev/), which drives the browser.

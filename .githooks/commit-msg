@@ -1,0 +1,3 @@
+#!/bin/sh
+set -eu
+exec uv run python scripts/ci/check_commit_trailers.py --message-file "$1"

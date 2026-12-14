@@ -1,0 +1,37 @@
+# musectl
+
+> musectl is a Python command-line tool that drives the muse.ai chat (Meta Muse) in a headless Chromium: it produces speech (MP3), images (WebP) and video (MP4) with the user's own account. It also has an MCP server for assistants. Install with `uv tool install musectl`, then download the browser with `uvx --from playwright==1.65.3 playwright install chromium`, and sign in once with `musectl auth login`. Independent project, not affiliated with Meta.
+
+## Key facts
+
+- Commands `musectl` and `mctl`: `auth login|status|logout`, `credits`, `voice tts`, `image t2i|i2i`, `video t2v|i2v|r2v`, `history list|clear`, `mcp run`, `docs`.
+- Python 3.12+; Windows is the only platform measured; macOS and Linux are unverified.
+- Video clips are always 10 s. There is no `--duration`, `--model` or `--count`.
+- `--aspect`: images take 16:9, 9:16 or 1:1; `video t2v` and `r2v` take 16:9 or 9:16; `video i2v` has none.
+- `--json` prints one object; failures are RFC 9457 problem details with `retryable`, `remediation` and `exit_code`.
+- A prompt is never re-sent automatically, and one generation runs at a time.
+- MCP server: `musectl mcp run` serves eight tools over stdin and stdout to MCP clients (credits, sign-in status, voices, documentation, run history, and speech, image and video generation). The three generation tools spend quota, stop after ten attempts per server process by default and refuse a prompt that may have been sent in the last 15 minutes; `--no-spend` removes them, and files are confined to `--root`.
+- Every generation spends the account's quota. `--help`, `--version` and `docs` spend nothing.
+- The session in `~/.musectl` (or `MUSECTL_HOME`) holds live cookies.
+
+## Docs
+
+- [Usage](https://raw.githubusercontent.com/ffroliva/musectl/main/docs/USAGE.md): every command
+- [Recipes](https://raw.githubusercontent.com/ffroliva/musectl/main/docs/RECIPES.md): common jobs and their cost
+- [Authentication](https://raw.githubusercontent.com/ffroliva/musectl/main/docs/AUTHENTICATION.md): sign-in and the session
+- [Configuration](https://raw.githubusercontent.com/ffroliva/musectl/main/docs/CONFIGURATION.md): settings
+- [MCP server](https://raw.githubusercontent.com/ffroliva/musectl/main/docs/MCP.md): tools for MCP clients and their spend guards
+- [Problem types](https://raw.githubusercontent.com/ffroliva/musectl/main/docs/problems.md): errors and exit codes
+- [Known issues](https://raw.githubusercontent.com/ffroliva/musectl/main/KNOWN_ISSUES.md): limits and workarounds
+
+## Development
+
+- [AGENTS.md](https://raw.githubusercontent.com/ffroliva/musectl/main/AGENTS.md): rules for coding agents
+- [Architecture](https://raw.githubusercontent.com/ffroliva/musectl/main/docs/ARCHITECTURE.md): design
+- [Development](https://raw.githubusercontent.com/ffroliva/musectl/main/docs/DEVELOPMENT.md): set-up and checks
+
+## Optional
+
+- [Changelog](https://raw.githubusercontent.com/ffroliva/musectl/main/CHANGELOG.md)
+- [Security](https://raw.githubusercontent.com/ffroliva/musectl/main/docs/SECURITY.md)
+- [Disclaimer](https://raw.githubusercontent.com/ffroliva/musectl/main/DISCLAIMER.md)

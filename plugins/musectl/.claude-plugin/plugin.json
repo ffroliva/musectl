@@ -1,0 +1,30 @@
+{
+  "name": "musectl",
+  "version": "0.2.0",
+  "description": "Speech, images and video from Meta Muse through the musectl MCP server.",
+  "author": {
+    "name": "Flavio Oliva",
+    "url": "https://github.com/ffroliva"
+  },
+  "homepage": "https://ffroliva.github.io/musectl/",
+  "repository": "https://github.com/ffroliva/musectl",
+  "license": "MIT",
+  "keywords": [
+    "muse",
+    "meta",
+    "speech",
+    "image-generation",
+    "video-generation",
+    "mcp"
+  ],
+  "defaultEnabled": false,
+  "userConfig": {
+    "acknowledgeSpending": {
+      "type": "boolean",
+      "title": "I understand this plugin can spend my Muse quota",
+      "description": "The musectl MCP server drives the muse.ai chat signed in to your own account. Its speech, image and video tools spend that account's quota; the read-only tools do not. The three generation tools are offered only when this box is ticked. Enabling this plugin starts the MCP server automatically.",
+      "required": true,
+      "default": false
+    }
+  }
+}

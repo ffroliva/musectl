@@ -1,0 +1,69 @@
+"""Every CLI leaf is represented by an MCP tool or has an explicit exemption."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+from collections.abc import Iterator
+from contextlib import nullcontext
+from pathlib import Path
+
+from mcp import Client
+
+from musectl.cli import Deps, build_parser
+from musectl.mcp.server import McpSettings, build_server
+from tests.conftest import FakeGateway
+from tests.memory_history import MemoryHistory
+
+TOOL_FOR_LEAF = {
+    "credits": "musectl_get_credits",
+    "auth status": "musectl_auth_status",
+    "voice tts": "musectl_voice_tts",
+    "image t2i": "musectl_generate_image",
+    "image i2i": "musectl_generate_image",
+    "video t2v": "musectl_generate_video",
+    "video i2v": "musectl_generate_video",
+    "video r2v": "musectl_generate_video",
+    "docs": "musectl_docs",
+    "history list": "musectl_history",
+}
+EXEMPT = {
+    "auth login": "needs a person and a visible window",
+    "auth logout": "destructive, operator only",
+    "history clear": "destructive, operator only",
+    "mcp run": "the server itself",
+    "mcp setup": "configures a client, not a tool for one",
+}
+
+
+def _leaves(parser: argparse.ArgumentParser, prefix: str = "") -> Iterator[str]:
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            for name, child in action.choices.items():
+                path = f"{prefix} {name}".strip()
+                if any(
+                    isinstance(a, argparse._SubParsersAction) for a in child._actions
+                ):
+                    yield from _leaves(child, path)
+                else:
+                    yield path
+
+
+def test_cli_mcp_parity() -> None:
+    leaves = set(_leaves(build_parser()))
+    assert set(TOOL_FOR_LEAF) | set(EXEMPT) == leaves
+    assert all(EXEMPT[path] for path in leaves if path in EXEMPT)
+
+
+def test_mapped_tool_names_match_server_tools_list(tmp_path: Path) -> None:
+    server = build_server(
+        McpSettings(tmp_path, False),
+        Deps(FakeGateway(), nullcontext, MemoryHistory()),
+    )
+
+    async def listed() -> set[str]:
+        async with Client(server) as client:
+            return {tool.name for tool in (await client.list_tools()).tools}
+
+    names = asyncio.run(listed())
+    assert all(name in names for name in TOOL_FOR_LEAF.values())

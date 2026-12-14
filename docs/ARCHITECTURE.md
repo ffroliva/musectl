@@ -1,0 +1,120 @@
+# Architecture
+
+musectl is a single Python package arranged as ports and adapters. Its two runtime
+dependencies are Playwright and `mcp`.
+
+## Layers
+
+| Layer | Holds | May use |
+|---|---|---|
+| `domain` | Requests, validation, problem types, file inspection, usage parsing, run records | standard library |
+| `application` | The `generate` use case and the ports it needs | `domain` |
+| `adapters` | The muse.ai browser gateway, session store, lock, file output, run history | `domain`, `application` ports, Playwright, SQLite |
+| `cli` | Argument parsing, output, exit codes | all of the above |
+| `mcp` | The MCP server and its tools | `cli`, `domain`, `mcp` |
+
+`cli` is the composition root: it builds the real gateway, lock and history and passes them to
+each command, so tests can pass replacements. `mcp` receives the same objects and calls the
+functions the commands call.
+
+## Folder layout
+
+```text
+src/musectl/
+|-- domain/
+|   |-- media.py          MediaKind, Turn, audio format detection
+|   |-- inspect.py        width, height and duration read from image and video bytes
+|   |-- requests.py       image and video requests and their prompt wording
+|   |-- speech.py         speech requests and their prompt wording
+|   |-- script.py         speech script checks
+|   |-- problem.py        RFC 9457 problem types
+|   |-- history.py        run records and prompt hashing
+|   `-- usage.py          plan usage parsing
+|-- application/
+|   |-- ports.py          MuseGateway, Output, Lock, History
+|   `-- generate.py       one validated generation
+|-- adapters/
+|   |-- muse_web.py       PlaywrightGateway
+|   |-- session_store.py  the home folder
+|   |-- lock.py           FileLock
+|   |-- output.py         FileOutput
+|   |-- history_sqlite.py SqliteHistory, the run history database
+|   `-- docs_pages.py     the pages `docs` reads
+|-- cli/                  one module per command group
+`-- mcp/
+    |-- server.py         settings, result envelope, stdio transport
+    `-- read_tools.py     the tools that spend no quota
+```
+
+## The path of one generation
+
+1. `cli` parses the command line and builds a request. Its constructor validates the prompt,
+   script, speakers and input images.
+2. `generate` checks the destination by creating and deleting a probe file, so that an
+   unwritable target fails before quota is spent.
+3. The lock is taken. The run is recorded in the history before the prompt is sent, and its
+   outcome afterwards; a history that cannot be written prints a warning and stops nothing.
+4. The gateway opens muse.ai headlessly with the saved session, waits for the chat history to
+   load, and stops if Muse is still answering.
+5. Input files are attached, the message box is filled, and the upload is awaited.
+6. The rows already in the chat are recorded, then Enter is pressed. From this point nothing
+   is retried.
+7. The page is polled until the result card for this turn is ready, then the file is read
+   from inside the page.
+8. The lock is released. The bytes are inspected, written to disk and compared with the
+   request (file type, aspect ratio).
+
+### Prompts sent to the chat
+
+| Mode | Message |
+|---|---|
+| Speech, one voice | `Generate voice audio: --voice "..." --speed 100 --format mp3 --text "..."` |
+| Speech, speakers | `Generate conversation:` with one `--speaker Name=Voice` line each, then `--speed`, `--format`, `--text` |
+| `image t2i` | `Generate an image[, aspect ratio W:H]: <prompt>` |
+| `image i2i` | `Edit the attached image into a new image[, aspect ratio W:H]: <prompt>` |
+| `video t2v` | `Generate a video[, aspect ratio W:H]: <prompt>` |
+| `video i2v` | `Animate the attached image into a video, using it as the first frame[: <prompt>]` |
+| `video r2v` | `Generate a video[, aspect ratio W:H], using the attached images as references (not as the first frame): <prompt>` |
+
+## Matching the result to the turn
+
+One chat holds every earlier result, so a new result has to be told apart from old ones. The
+observed markers are recorded in [OKF-007](okf/007-chat-turn-markers.md) and
+[OKF-008](okf/008-image-and-video-results.md).
+
+- The chat history loads after the message box. musectl waits until the history is
+  complete; otherwise an old clip would pass as new.
+- The message ids present just before Enter are the baseline.
+- The turn's row is a user row after the baseline whose letters and digits match the prompt.
+  Case, spacing and punctuation are ignored, so markdown rendering does not matter. If the
+  whole prompt appears in a row, that row is selected. A shortened row is considered only
+  when the prompt is longer than 766 characters and the row is the sole candidate after the
+  baseline. OKF-007 measured messages up to 766 characters in full; truncation beyond that
+  length is unmeasured.
+- The result is the last card of the requested kind in the assistant rows between that row
+  and the next user row.
+- If the history was re-rendered and no baseline row is left, nothing is matched.
+- A text-only reply that stays unchanged is reported as
+  [`no-media`](problems.md#no-media).
+
+Audio is captured by pressing Play and reading the loaded file. Images and videos are opened
+in the page's viewer; the full file, not the thumbnail, is read.
+
+## Concurrency
+
+`generate.lock` is an operating system file lock (`msvcrt` on Windows, `fcntl` elsewhere), so
+a crashed process leaves no stale lock. A second generation using the same home folder exits
+11 at once; nothing queues. A generation also exits 11 when the chat shows that Muse is still
+working, for example on a prompt typed in another window. `credits` and `auth` do not take
+the lock.
+
+## Testing topology
+
+| Directory | Tests | Needs |
+|---|---|---|
+| `tests/domain/` | validation, inspection, problem types | nothing |
+| `tests/application/` | the use case with replacement ports | nothing |
+| `tests/cli/` | command line, output and exit codes | nothing |
+| `tests/adapters/` | lock, output, session store; the gateway against local HTML pages | Chromium for the gateway |
+| `tests/docs/` | documentation against the code | git |
+| `tests/spike/` | manual probes of the live site; excluded from the test run | a signed-in session |

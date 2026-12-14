@@ -1,0 +1,236 @@
+"""SQLite and in-process implementations of run history."""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, cast
+
+from musectl.application.ports import History
+from musectl.domain.history import (
+    RunOutcome,
+    RunRecord,
+    RunStart,
+    RunStatus,
+    prompt_hash,
+)
+from musectl.domain.problem import MuseProblem, invalid_input
+
+_SCHEMA = """CREATE TABLE IF NOT EXISTS runs (
+    id INTEGER PRIMARY KEY,
+    started_at TEXT NOT NULL,
+    finished_at TEXT,
+    status TEXT NOT NULL,
+    command TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    prompt TEXT,
+    prompt_sha256 TEXT NOT NULL,
+    source TEXT NOT NULL,
+    problem_type TEXT,
+    detail TEXT,
+    path TEXT,
+    format TEXT,
+    bytes INTEGER,
+    width INTEGER,
+    height INTEGER,
+    duration_seconds REAL,
+    elapsed_seconds REAL NOT NULL DEFAULT 0,
+    usage_before INTEGER,
+    usage_after INTEGER
+)"""
+
+
+_SELECT = (
+    "SELECT id, started_at, finished_at, status, command, prompt, prompt_sha256, source, "
+    "problem_type, detail, path, format, bytes, width, height, duration_seconds, "
+    "elapsed_seconds, usage_before, usage_after FROM runs "
+)
+
+
+def _record(row: tuple[Any, ...]) -> RunRecord:
+    started = datetime.fromisoformat(str(row[1]))
+    finished = datetime.fromisoformat(str(row[2])) if row[2] is not None else None
+    return RunRecord(
+        int(row[0]),
+        started,
+        finished,
+        cast(RunStatus, row[3]),
+        str(row[4]),
+        None if row[5] is None else str(row[5]),
+        str(row[6]),
+        str(row[7]),
+        None if row[8] is None else str(row[8]),
+        None if row[9] is None else str(row[9]),
+        None if row[10] is None else str(row[10]),
+        None if row[11] is None else str(row[11]),
+        None if row[12] is None else int(row[12]),
+        None if row[13] is None else int(row[13]),
+        None if row[14] is None else int(row[14]),
+        None if row[15] is None else float(row[15]),
+        float(row[16]),
+        None if row[17] is None else int(row[17]),
+        None if row[18] is None else int(row[18]),
+    )
+
+
+class SqliteHistory(History):
+    def __init__(self, path: Path, policy: str) -> None:
+        self.path = path
+        self.policy = policy  # checked only before writing: reading needs no policy
+
+    def check(self) -> None:
+        if self.policy not in ("store", "redacted", "off"):
+            raise invalid_input("MUSECTL_HISTORY must be store, redacted, or off")
+
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        connection: sqlite3.Connection | None = None
+        try:
+            self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            if not self.path.exists():
+                descriptor = os.open(
+                    self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600
+                )
+                os.close(descriptor)
+            connection = sqlite3.connect(self.path, timeout=2.0)
+            connection.execute("PRAGMA busy_timeout = 2000")
+            if os.name == "posix":
+                os.chmod(self.path, 0o600)
+            connection.execute("PRAGMA secure_delete = ON")
+            version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+            if version > 1:
+                raise invalid_input(
+                    f"history database schema version {version} is newer than supported version 1"
+                )
+            if version == 0:
+                connection.execute(_SCHEMA)
+                connection.execute("PRAGMA user_version = 1")
+                connection.commit()
+            with connection:
+                yield connection
+        except (ValueError, TypeError):
+            raise invalid_input("history database could not be used") from None
+        finally:
+            if connection is not None:
+                connection.close()
+
+    def start(self, run: RunStart) -> int | None:
+        self.check()
+        if self.policy == "off":
+            return None
+        now = datetime.now(UTC).isoformat()
+        prompt = run.prompt if self.policy == "store" else None
+        with self._connect() as connection:
+            cursor = connection.execute(
+                "INSERT INTO runs (started_at, status, command, kind, prompt, prompt_sha256, source) "
+                "VALUES (?, 'running', ?, ?, ?, ?, ?)",
+                (
+                    now,
+                    run.command,
+                    run.kind.value,
+                    prompt,
+                    prompt_hash(run.prompt),
+                    run.source,
+                ),
+            )
+            return int(cursor.lastrowid or 0)
+
+    def finish(self, run_id: int | None, outcome: RunOutcome) -> None:
+        if self.policy == "off" or run_id is None:
+            return
+        now = datetime.now(UTC).isoformat()
+        detail = outcome.detail if self.policy == "store" else None
+        with self._connect() as connection:
+            connection.execute(
+                "UPDATE runs SET finished_at=?, status=?, problem_type=?, detail=?, path=?, format=?, "
+                "bytes=?, width=?, height=?, duration_seconds=?, elapsed_seconds=?, usage_before=?, usage_after=? "
+                "WHERE id=?",
+                (
+                    now,
+                    outcome.status,
+                    outcome.problem_type,
+                    detail,
+                    outcome.path,
+                    outcome.format,
+                    outcome.bytes,
+                    outcome.width,
+                    outcome.height,
+                    outcome.duration_seconds,
+                    outcome.elapsed_seconds,
+                    outcome.usage_before,
+                    outcome.usage_after,
+                    run_id,
+                ),
+            )
+
+    def runs(self, limit: int, failed_only: bool) -> list[RunRecord]:
+        if self.policy == "off":
+            return []
+        where = "WHERE status='fail' " if failed_only else ""
+        query = f"{_SELECT}{where}ORDER BY id DESC LIMIT ?"
+        try:
+            with self._connect() as connection:
+                rows = connection.execute(
+                    query, (min(max(0, limit), 2**63 - 1),)
+                ).fetchall()
+                return [_record(row) for row in rows]
+        except (MuseProblem, OSError, sqlite3.Error, ValueError, TypeError) as error:
+            if isinstance(error, MuseProblem):
+                raise
+            raise invalid_input("history database could not be read") from None
+
+    def recent(self, ended_since: datetime, open_since: datetime) -> list[RunRecord]:
+        if self.policy == "off":
+            return []
+        try:
+            with self._connect() as connection:
+                rows = connection.execute(
+                    f"{_SELECT}WHERE finished_at >= ? "
+                    "OR (finished_at IS NULL AND started_at >= ?) ORDER BY id DESC",
+                    (
+                        ended_since.astimezone(UTC).isoformat(),
+                        open_since.astimezone(UTC).isoformat(),
+                    ),
+                ).fetchall()
+                return [_record(row) for row in rows]
+        except (MuseProblem, OSError, sqlite3.Error, ValueError, TypeError) as error:
+            if isinstance(error, MuseProblem):
+                raise
+            raise invalid_input("history database could not be read") from None
+
+    def clear(self) -> int:
+        if self.policy == "off" and not self.path.exists():
+            return 0
+        try:
+            with self._connect() as connection:
+                cursor = connection.execute("DELETE FROM runs")
+                return cursor.rowcount
+        except (MuseProblem, OSError, sqlite3.Error, ValueError, TypeError) as error:
+            if isinstance(error, sqlite3.DatabaseError) and any(
+                marker in str(error).lower()
+                for marker in ("not a database", "malformed", "disk image")
+            ):
+                self._remove_database_files()
+                return 0
+            if isinstance(error, MuseProblem):
+                raise
+            raise invalid_input("history database could not be cleared") from None
+
+    def _remove_database_files(self) -> None:
+        failed = False
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            try:
+                Path(str(self.path) + suffix).unlink(missing_ok=True)
+            except OSError:
+                failed = True
+        if failed:
+            raise invalid_input("history database could not be cleared") from None
+
+
+def history_policy() -> str:
+    """``MUSECTL_HISTORY``; unset or empty means ``store``."""
+    return os.environ.get("MUSECTL_HISTORY") or "store"

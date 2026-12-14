@@ -1,0 +1,305 @@
+{
+  "program": "musectl",
+  "scriptChecks": {
+    "maxChars": 4000,
+    "rules": [
+      {
+        "id": "digits",
+        "pattern": "\\d",
+        "message": "Spoken text contains digits: write numbers, prices, dates and units in words."
+      },
+      {
+        "id": "currency",
+        "pattern": "[%$€£¥₫]",
+        "message": "Spoken text contains %, $ or another currency symbol: write it out in words."
+      },
+      {
+        "id": "link",
+        "pattern": "https?://|www\\.|\\S@\\S(?:[^\\s@.]|\\.(?!\\w))*@?\\.\\w",
+        "flags": "i",
+        "message": "Spoken text contains a link or email address: say it in words or leave it out."
+      },
+      {
+        "id": "tags",
+        "pattern": "[\\[\\]<>{}]",
+        "message": "Spoken text contains brackets or tags like [whispers]: remove the tags."
+      },
+      {
+        "id": "markdown",
+        "pattern": "\\*\\*|__|`|^[ \\t]*(?:#{1,6}\\s|[-*]\\s)",
+        "flags": "m",
+        "message": "Spoken text contains markdown: write plain spoken text."
+      }
+    ],
+    "tooLongMessage": "Spoken text is longer than 4000 characters: split it into several clips."
+  },
+  "voices": [
+    {
+      "alias": "Helio",
+      "style": "Gentle, Friendly"
+    },
+    {
+      "alias": "Aria",
+      "style": "Warm, Friendly"
+    },
+    {
+      "alias": "Calming Shawl",
+      "style": "Low, Soothing"
+    },
+    {
+      "alias": "Dramatic Thundercloud",
+      "style": "Deep, Crisp, Dramatic"
+    },
+    {
+      "alias": "Breathless Windchime",
+      "style": "Very high, Resonant"
+    },
+    {
+      "alias": "Looming Foghorn",
+      "style": "Dramatic, Pirate"
+    },
+    {
+      "alias": "Coppery Crown",
+      "style": "Commanding, Queen"
+    },
+    {
+      "alias": "Dynamic Sparkler",
+      "style": "Confident, Dynamic"
+    },
+    {
+      "alias": "Regal Icicle",
+      "style": "Steely, Queen"
+    },
+    {
+      "alias": "Animated Cymbal",
+      "style": "Nigerian, Intense"
+    },
+    {
+      "alias": "Boomy Mountain",
+      "style": "British, Regal, Deep"
+    },
+    {
+      "alias": "Confident Trumpet",
+      "style": "Passionate, Storyteller"
+    },
+    {
+      "alias": "Wise Lighthouse",
+      "style": "Calm, Wise"
+    },
+    {
+      "alias": "Intense Cymbal",
+      "style": "Polished, Villain"
+    }
+  ],
+  "aspectDimensions": {
+    "image": {
+      "16:9": "2048x1152",
+      "9:16": "1152x2048",
+      "1:1": "1600x1600"
+    },
+    "video": {
+      "16:9": "1280x720",
+      "9:16": "720x1280"
+    }
+  },
+  "modes": {
+    "voice.tts": {
+      "group": "voice",
+      "subcommand": "tts",
+      "textFileFlag": "--text-file",
+      "voiceFlag": "--voice",
+      "speakerFlag": "--speaker",
+      "outFileFlag": "--out-file",
+      "outDirFlag": "--out-dir",
+      "jsonFlag": "--json",
+      "aspects": [],
+      "refFlag": null,
+      "refRequired": false,
+      "positionals": ["text"],
+      "extension": ".mp3",
+      "defaults": {
+        "text": "The harbour lights came on one after another.",
+        "textFile": "script.txt",
+        "voice": "Helio",
+        "speakers": [
+          { "name": "Marcus", "voice": "Helio" },
+          { "name": "Elena", "voice": "Calming Shawl" }
+        ],
+        "outFile": "lights.mp3",
+        "outDir": "audio"
+      }
+    },
+    "image.t2i": {
+      "group": "image",
+      "subcommand": "t2i",
+      "outFileFlag": "--out-file",
+      "outDirFlag": "--out",
+      "jsonFlag": "--json",
+      "aspects": ["16:9", "9:16", "1:1"],
+      "refFlag": null,
+      "refRequired": false,
+      "positionals": ["prompt"],
+      "extension": ".webp",
+      "defaults": {
+        "prompt": "A stone bridge over a quiet river at dawn",
+        "aspect": "16:9",
+        "outFile": "bridge.webp",
+        "outDir": "pictures"
+      }
+    },
+    "image.i2i": {
+      "group": "image",
+      "subcommand": "i2i",
+      "outFileFlag": "--out-file",
+      "outDirFlag": "--out",
+      "jsonFlag": "--json",
+      "aspects": ["16:9", "9:16", "1:1"],
+      "refFlag": "--ref",
+      "refRequired": true,
+      "positionals": ["prompt"],
+      "extension": ".webp",
+      "defaults": {
+        "prompt": "Add a small flag with exactly the colour of the second image on top of the lighthouse",
+        "refs": ["lighthouse.png", "colour.png"],
+        "aspect": "9:16",
+        "outFile": "lighthouse.webp",
+        "outDir": "pictures"
+      }
+    },
+    "video.t2v": {
+      "group": "video",
+      "subcommand": "t2v",
+      "outFileFlag": "--out-file",
+      "outDirFlag": "--out-dir",
+      "jsonFlag": "--json",
+      "aspects": ["16:9", "9:16"],
+      "refFlag": null,
+      "refRequired": false,
+      "positionals": ["prompt"],
+      "extension": ".mp4",
+      "defaults": {
+        "prompt": "Waves rolling onto a pebble beach at sunset",
+        "aspect": "16:9",
+        "outFile": "waves.mp4",
+        "outDir": "clips"
+      }
+    },
+    "video.i2v": {
+      "group": "video",
+      "subcommand": "i2v",
+      "outFileFlag": "--out-file",
+      "outDirFlag": "--out-dir",
+      "jsonFlag": "--json",
+      "aspects": [],
+      "refFlag": null,
+      "refRequired": false,
+      "positionals": ["image", "prompt"],
+      "extension": ".mp4",
+      "defaults": {
+        "image": "photo.png",
+        "prompt": "The camera slowly pushes in",
+        "outFile": "motion.mp4",
+        "outDir": "clips"
+      }
+    },
+    "video.r2v": {
+      "group": "video",
+      "subcommand": "r2v",
+      "outFileFlag": "--out-file",
+      "outDirFlag": "--out-dir",
+      "jsonFlag": "--json",
+      "aspects": ["16:9", "9:16"],
+      "refFlag": "--ref",
+      "refRequired": true,
+      "positionals": ["prompt"],
+      "extension": ".mp4",
+      "defaults": {
+        "prompt": "The lighthouse at night",
+        "refs": ["lighthouse.png", "colour.png"],
+        "aspect": "16:9",
+        "outFile": "lighthouse.mp4",
+        "outDir": "clips"
+      }
+    }
+  },
+  "examples": [
+    {
+      "id": "bridge",
+      "label": "Bridge",
+      "kind": "image",
+      "orientation": "landscape",
+      "file": "assets/examples/bridge.webp",
+      "badge": "image t2i · 16:9",
+      "command": "musectl image t2i \"A stone bridge over a quiet river at dawn\" --aspect 16:9",
+      "actionLabel": "Load in Image builder",
+      "card": "image",
+      "mode": "image.t2i",
+      "aspect": "16:9",
+      "prompt": "A stone bridge over a quiet river at dawn",
+      "refs": []
+    },
+    {
+      "id": "lighthouse",
+      "label": "Lighthouse",
+      "kind": "image",
+      "orientation": "portrait",
+      "file": "assets/examples/lighthouse.webp",
+      "badge": "image i2i · 9:16",
+      "command": "musectl image i2i \"Add a small flag with exactly the colour of the second image on top of the lighthouse\" --ref lighthouse.png --ref colour.png --aspect 9:16",
+      "actionLabel": "Load in Image builder",
+      "card": "image",
+      "mode": "image.i2i",
+      "aspect": "9:16",
+      "prompt": "Add a small flag with exactly the colour of the second image on top of the lighthouse",
+      "refs": ["lighthouse.png", "colour.png"]
+    },
+    {
+      "id": "beach",
+      "label": "Beach",
+      "kind": "video",
+      "orientation": "landscape",
+      "file": "assets/clips/beach-sunset.mp4",
+      "poster": "assets/clips/beach-sunset.webp",
+      "badge": "video t2v · 16:9",
+      "command": "musectl video t2v \"Waves rolling onto a pebble beach at sunset\" --aspect 16:9",
+      "actionLabel": "Load in Video builder",
+      "card": "video",
+      "mode": "video.t2v",
+      "aspect": "16:9",
+      "prompt": "Waves rolling onto a pebble beach at sunset",
+      "refs": []
+    }
+  ],
+  "videoClips": {
+    "16:9": {
+      "id": "beach-sunset",
+      "orientation": "landscape",
+      "file": "assets/clips/beach-sunset.mp4",
+      "poster": "assets/clips/beach-sunset.webp",
+      "aspect": "16:9",
+      "mode": "video.t2v",
+      "prompt": "Waves rolling onto a pebble beach at sunset",
+      "command": "musectl video t2v \"Waves rolling onto a pebble beach at sunset\" --aspect 16:9"
+    },
+    "9:16": {
+      "id": "paper-lantern",
+      "orientation": "portrait",
+      "file": "assets/clips/paper-lantern.mp4",
+      "poster": "assets/clips/paper-lantern.webp",
+      "aspect": "9:16",
+      "mode": "video.t2v",
+      "prompt": "A paper lantern rising into a night sky",
+      "command": "musectl video t2v \"A paper lantern rising into a night sky\" --aspect 9:16"
+    },
+    "": {
+      "id": "mountain-clouds",
+      "orientation": "landscape",
+      "file": "assets/clips/mountain-clouds.mp4",
+      "poster": "assets/clips/mountain-clouds.webp",
+      "aspect": "",
+      "mode": "video.t2v",
+      "prompt": "Clouds drifting fast over a mountain ridge",
+      "command": "musectl video t2v \"Clouds drifting fast over a mountain ridge\""
+    }
+  }
+}

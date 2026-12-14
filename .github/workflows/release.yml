@@ -1,0 +1,150 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+# Write scopes live at job level: a workflow-level grant reaches every job.
+permissions:
+  contents: read
+
+jobs:
+  # Verifies the tag, tests and builds with no publishing right: a harmful dependency
+  # finds no token here.
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      prerelease: ${{ steps.tag_kind.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Verify tag is signed
+        run: |
+          TAG=${GITHUB_REF_NAME}
+          # Lightweight tags resolve directly to a commit, not a tag object.
+          TYPE=$(git cat-file -t "$TAG")
+          if [ "$TYPE" != "tag" ]; then
+            echo "::error::$TAG is a lightweight tag. Use 'git tag -s' to create a signed annotated tag."
+            exit 1
+          fi
+          # Annotated but unsigned tags have no signature header in the object.
+          if ! git cat-file -p "$TAG" | grep -qE "BEGIN (PGP|SSH) SIGNATURE"; then
+            echo "::error::$TAG is not signed. Use 'git tag -s' when cutting releases."
+            exit 1
+          fi
+
+      - name: Verify tag matches pyproject version
+        run: |
+          TAG=${GITHUB_REF_NAME#v}
+          PROJ_VERSION=$(grep -E '^version = ' pyproject.toml | head -1 | cut -d'"' -f2)
+          if [ "$TAG" != "$PROJ_VERSION" ]; then
+            echo "::error::Tag ($TAG) does not match pyproject.toml version ($PROJ_VERSION)"
+            exit 1
+          fi
+
+      - name: Classify the tag
+        # The one source of pre-release status: it sets the GitHub Release flag and
+        # decides whether the MCP Registry publish runs.
+        #   semver suffixes:  v1.2.3-rc1 (any '-')
+        #   PEP 440 suffixes: v1.2.3a1, v1.2.3b1, v1.2.3rc1
+        id: tag_kind
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          case "${TAG}" in
+            *-*|*a*|*b*|*rc*) prerelease=true ;;
+            *)                prerelease=false ;;
+          esac
+          echo "prerelease=${prerelease}" >> "${GITHUB_OUTPUT}"
+          echo "${TAG} -> prerelease=${prerelease}"
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false # a poisoned cache must not reach a release
+      # The browser adapter is tested against a local page.
+      - run: uv run --frozen playwright install --with-deps chromium
+      - run: uv run --frozen pytest -q --cov
+      - run: uv build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/*
+          if-no-files-found: error
+      # The Claude Desktop bundle, zipped with files only: the official unpacker turns a
+      # directory entry into a file. A separate artifact, so it never reaches PyPI.
+      - name: Build the Claude Desktop bundle
+        working-directory: mcpb
+        run: |
+          mkdir ../mcpb-dist
+          python3 -m zipfile -c ../mcpb-dist/musectl.mcpb manifest.json pyproject.toml server.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mcpb
+          path: mcpb-dist/musectl.mcpb
+          if-no-files-found: error
+
+  # The only job that holds the PyPI token. It runs no code from the repository or its
+  # dependencies. A private copy of the repository publishes nothing.
+  publish:
+    needs: build
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/musectl
+    permissions:
+      id-token: write # PyPI Trusted Publishing (OIDC)
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          attestations: true
+
+  github-release:
+    needs: [build, publish]
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # creates the GitHub Release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mcpb
+          path: mcpb-dist
+      # The runner's gh CLI, not a third-party action, in the job that holds contents: write.
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+        run: gh release create "$TAG" dist/* mcpb-dist/musectl.mcpb --verify-tag --generate-notes --prerelease="$PRERELEASE"
+
+  # Called, not triggered by the Release: GitHub starts no workflow run from an event that
+  # the default GITHUB_TOKEN created. `needs:` also keeps the order mcp-publisher requires,
+  # since it reads the `mcp-name:` marker from the published PyPI README. A pre-release
+  # never becomes the registry's active listing.
+  mcp-registry:
+    needs: [build, github-release]
+    if: ${{ !github.event.repository.private && needs.build.outputs.prerelease != 'true' }}
+    permissions:
+      contents: read
+      id-token: write # OIDC exchange with registry.modelcontextprotocol.io
+    # The local path, which GitHub documents for reusable workflows; zizmor 1.33 prefers `$/`.
+    uses: ./.github/workflows/mcp-registry.yml # zizmor: ignore[self-repository]
+    with:
+      version: ${{ github.ref_name }}

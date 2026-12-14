@@ -1,0 +1,478 @@
+"""Spend tools validate every guard before calling the fake gateway."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+from contextlib import nullcontext
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+from mcp import Client
+from mcp.server import MCPServer
+from mcp.types import CallToolResult
+
+from musectl.adapters.history_sqlite import SqliteHistory
+from musectl.cli import Deps
+from musectl.domain.history import RunOutcome, RunStart
+from musectl.domain.media import MediaKind
+from musectl.mcp.server import McpSettings, build_server
+from tests.conftest import FakeGateway
+from tests.memory_history import MemoryHistory
+
+SPEND_NAMES = {"musectl_voice_tts", "musectl_generate_image", "musectl_generate_video"}
+
+
+def _server(root: Path, deps: Deps, max_generations: int = 10) -> MCPServer:
+    return build_server(McpSettings(root, False, max_generations), deps)
+
+
+def _call(
+    server: MCPServer, tool: str, arguments: dict[str, Any], **kwargs: Any
+) -> CallToolResult:
+    async def go() -> CallToolResult:
+        async with Client(server) as client:
+            return await client.call_tool(tool, arguments, **kwargs)
+
+    return asyncio.run(go())
+
+
+def _error(result: CallToolResult) -> dict[str, Any]:
+    assert result.is_error and result.structured_content
+    return result.structured_content["error"]
+
+
+def _mp4(width: int, height: int) -> bytes:
+    def box(kind: bytes, body: bytes) -> bytes:
+        return (len(body) + 8).to_bytes(4, "big") + kind + body
+
+    size = (width << 16).to_bytes(4, "big") + (height << 16).to_bytes(4, "big")
+    trak = box(b"trak", box(b"tkhd", bytes(76) + size))
+    return box(b"ftyp", b"isom") + box(b"moov", trak)
+
+
+@pytest.mark.parametrize("out_file", ["../x.webp"])
+def test_out_file_outside_root_refused(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway, out_file: str
+) -> None:
+    result = _call(
+        _server(tmp_path / "root", deps),
+        "musectl_generate_image",
+        {"prompt": "scene", "out_file": out_file},
+    )
+    assert _error(result)["type"].endswith("#invalid-input")
+    assert gateway.turns == []
+
+
+def test_out_file_absolute_outside_root_refused(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway
+) -> None:
+    result = _call(
+        _server(tmp_path / "root", deps),
+        "musectl_generate_image",
+        {"prompt": "scene", "out_file": str(tmp_path / "x.webp")},
+    )
+    assert _error(result)["type"].endswith("#invalid-input")
+    assert gateway.turns == []
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "media"),
+    [
+        ("musectl_voice_tts", {"text": "out file", "voice": "Helio"}, b"ID3fake-mp3"),
+        (
+            "musectl_generate_image",
+            {"prompt": "out file"},
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x10\x00\x00\x00\x09",
+        ),
+        (
+            "musectl_generate_video",
+            {"prompt": "out file"},
+            _mp4(16, 9),
+        ),
+    ],
+)
+def test_out_file_succeeds_for_each_tool(
+    tmp_path: Path,
+    deps: Deps,
+    gateway: FakeGateway,
+    tool: str,
+    arguments: dict[str, Any],
+    media: bytes,
+) -> None:
+    gateway.media = media
+    root = tmp_path / "root"
+    root.mkdir()
+    result = _call(_server(root, deps), tool, {**arguments, "out_file": "chosen"})
+    assert not result.is_error
+    assert len(gateway.turns) == 1
+
+
+def test_out_file_symlink_outside_root_refused(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway
+) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    link = root / "escape.webp"
+    try:
+        link.symlink_to(tmp_path / "outside.webp")
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are unavailable")
+    result = _call(
+        _server(root, deps),
+        "musectl_generate_image",
+        {"prompt": "scene", "out_file": str(link)},
+    )
+    assert _error(result)["type"].endswith("#invalid-input")
+    assert gateway.turns == []
+
+
+@pytest.mark.parametrize(
+    "refs",
+    [
+        lambda tmp: [str(tmp / "outside.webp")],
+    ],
+)
+def test_ref_outside_root_refused(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway, refs: Any
+) -> None:
+    result = _call(
+        _server(tmp_path / "root", deps),
+        "musectl_generate_image",
+        {"prompt": "scene", "refs": refs(tmp_path)},
+    )
+    assert _error(result)["type"].endswith("#invalid-input")
+    assert gateway.turns == []
+
+
+def test_ref_inside_home_refused(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = Path(os.environ["MUSECTL_HOME"])
+    monkeypatch.setenv("MUSECTL_HOME", str(home))
+    root = tmp_path / "root"
+    root.mkdir()
+    secret = home / "secret.webp"
+    secret.parent.mkdir(parents=True)
+    secret.write_bytes(b"RIFFxxxxWEBP")
+    # The home is protected even when its location is below the output root.
+    monkeypatch.setenv("MUSECTL_HOME", str(root / ".musectl"))
+    protected = root / ".musectl" / "secret.webp"
+    protected.parent.mkdir()
+    protected.write_bytes(b"RIFFxxxxWEBP")
+    result = _call(
+        _server(root, deps),
+        "musectl_generate_image",
+        {"prompt": "scene", "refs": [str(protected)]},
+    )
+    assert _error(result)["type"].endswith("#invalid-input")
+    assert gateway.turns == []
+
+
+def test_ref_not_an_image_refused(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway
+) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / "bad.webp").write_bytes(b"not an image")
+    result = _call(
+        _server(root, deps),
+        "musectl_generate_image",
+        {"prompt": "scene", "refs": ["bad.webp"]},
+    )
+    assert _error(result)["type"].endswith("#invalid-input")
+    assert gateway.turns == []
+
+
+def test_duplicate_prompt_within_window_refused(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway
+) -> None:
+    row_id = deps.history.start(
+        RunStart("image t2i", MediaKind.IMAGE, "same scene", "mcp")
+    )
+    memory = cast(MemoryHistory, deps.history)
+    record = memory._records[0]
+    memory._records[0] = replace(
+        record, started_at=datetime.now(UTC) - timedelta(seconds=60)
+    )
+    result = _call(
+        _server(tmp_path / "root", deps),
+        "musectl_generate_image",
+        {"prompt": "same scene"},
+    )
+    error = _error(result)
+    assert error["type"].endswith("#duplicate-prompt")
+    assert str(row_id) in error["detail"] and "chat" in error["detail"]
+    assert gateway.turns == []
+
+
+def test_nothing_sent_failure_does_not_block_retry(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway
+) -> None:
+    run_id = deps.history.start(
+        RunStart("voice tts", MediaKind.AUDIO, "retry me", "mcp")
+    )
+    deps.history.finish(
+        run_id,
+        RunOutcome(
+            "fail", "busy", "busy", None, None, None, None, None, None, 0, None, None
+        ),
+    )
+    result = _call(
+        _server(tmp_path / "root", deps),
+        "musectl_voice_tts",
+        {"text": "retry me", "voice": "Helio"},
+    )
+    assert not result.is_error
+    assert len(gateway.turns) == 1
+
+
+def test_eleventh_spend_call_gets_spend_limit(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway
+) -> None:
+    server = _server(tmp_path / "root", deps, 10)
+    for index in range(10):
+        word = (
+            "zero",
+            "one",
+            "two",
+            "three",
+            "four",
+            "five",
+            "six",
+            "seven",
+            "eight",
+            "nine",
+        )[index]
+        result = _call(
+            server, "musectl_voice_tts", {"text": f"unique {word}", "voice": "Helio"}
+        )
+        assert not result.is_error
+    result = _call(
+        server, "musectl_voice_tts", {"text": "unique eleven", "voice": "Helio"}
+    )
+    assert _error(result)["type"].endswith("#spend-limit")
+    assert len(gateway.turns) == 10
+
+
+def test_nothing_sent_failure_refunds_spend_and_duplicate_reservation(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway
+) -> None:
+    from musectl.domain.problem import busy
+
+    server = _server(tmp_path / "root", deps, 1)
+    gateway.error = busy("busy")
+    first = _call(server, "musectl_voice_tts", {"text": "retry", "voice": "Helio"})
+    assert _error(first)["type"].endswith("#busy")
+    gateway.error = None
+    retry = _call(server, "musectl_voice_tts", {"text": "retry", "voice": "Helio"})
+    assert not retry.is_error
+    assert len(gateway.turns) == 2
+
+
+def test_concurrent_duplicate_prompt_is_refused_without_spending_count(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway
+) -> None:
+    history_off = Deps(gateway, nullcontext, MemoryHistory("off"))
+    server = _server(tmp_path / "root", history_off, 2)
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def held_generate(turn: Any) -> bytes:
+        gateway.turns.append(turn)
+        entered.set()
+        await asyncio.wait_for(release.wait(), 10)
+        return gateway.media
+
+    gateway.generate = held_generate
+
+    async def go() -> tuple[CallToolResult, CallToolResult, CallToolResult]:
+        async with Client(server) as client:
+            first = asyncio.create_task(
+                client.call_tool(
+                    "musectl_voice_tts", {"text": "same", "voice": "Helio"}
+                )
+            )
+            await asyncio.wait_for(entered.wait(), 10)
+            second = asyncio.create_task(
+                client.call_tool(
+                    "musectl_voice_tts", {"text": "same", "voice": "Helio"}
+                )
+            )
+            await asyncio.sleep(0.05)
+            release.set()
+            first_result, second_result = await asyncio.gather(first, second)
+            third = await client.call_tool(
+                "musectl_voice_tts", {"text": "distinct", "voice": "Helio"}
+            )
+            return first_result, second_result, third
+
+    first, second, third = asyncio.run(go())
+    assert not first.is_error
+    assert _error(second)["type"].endswith("#duplicate-prompt")
+    assert not third.is_error
+    assert len(gateway.turns) == 2
+
+
+def test_history_off_guards_in_memory(
+    tmp_path: Path, gateway: FakeGateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    monkeypatch.setenv("MUSECTL_HOME", str(home))
+    deps = Deps(gateway, nullcontext, SqliteHistory(home / "history.db", "off"))
+    server = _server(tmp_path / "root", deps)
+    assert not _call(
+        server, "musectl_voice_tts", {"text": "same", "voice": "Helio"}
+    ).is_error
+    result = _call(server, "musectl_voice_tts", {"text": "same", "voice": "Helio"})
+    assert _error(result)["type"].endswith("#duplicate-prompt")
+    assert not (home / "history.db").exists()
+    assert len(gateway.turns) == 1
+
+
+def test_no_spend_hides_spend_tools(tmp_path: Path, deps: Deps) -> None:
+    server = build_server(McpSettings(tmp_path / "root", True), deps)
+
+    async def go() -> set[str]:
+        async with Client(server) as client:
+            return {tool.name for tool in (await client.list_tools()).tools}
+
+    assert not (SPEND_NAMES & asyncio.run(go()))
+
+
+def test_repeat_true_sends_once(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway
+) -> None:
+    server = _server(tmp_path / "root", deps)
+    result = _call(
+        server,
+        "musectl_voice_tts",
+        {"text": "repeat once", "voice": "Helio", "repeat": True},
+    )
+    assert not result.is_error
+    assert len(gateway.turns) == 1
+
+
+def test_progress_reported_while_generating(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from musectl.mcp import spend_tools
+
+    reports: list[Any] = []
+
+    async def slow(turn: Any) -> bytes:
+        await asyncio.sleep(0.12)
+        gateway.turns.append(turn)
+        return gateway.media
+
+    monkeypatch.setattr(gateway, "generate", slow)
+    monkeypatch.setattr(spend_tools.SpendTools, "PROGRESS_EVERY_S", 0.05)
+
+    async def progress_callback(
+        progress: float, total: float | None, message: str | None
+    ) -> None:
+        reports.append((progress, total, message))
+
+    async def go() -> CallToolResult:
+        async with Client(_server(tmp_path / "root", deps)) as client:
+            return await client.call_tool(
+                "musectl_voice_tts",
+                {"text": "slow", "voice": "Helio"},
+                progress_callback=progress_callback,
+                meta={"progressToken": "token"},
+            )
+
+    result = asyncio.run(go())
+    assert not result.is_error
+    assert reports
+
+
+@pytest.mark.parametrize("present", [False, True])
+@pytest.mark.parametrize("out_file", [".", "", "sub/..", "ROOT"])
+def test_out_file_naming_the_root_is_refused(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway, out_file: str, present: bool
+) -> None:
+    root = tmp_path / "root"
+    if present:
+        root.mkdir()
+    value = str(root) if out_file == "ROOT" else out_file
+    result = _call(
+        _server(root, deps),
+        "musectl_voice_tts",
+        {"text": "beside the root", "voice": "Helio", "out_file": value},
+    )
+    assert _error(result)["type"].endswith("#invalid-input")
+    assert gateway.turns == []
+    assert list(tmp_path.iterdir()) == ([root] if present else [])
+
+
+@pytest.mark.parametrize("argument", ["out_file", "out_dir", "refs"])
+def test_unc_paths_are_refused_for_every_path_argument(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway, argument: str
+) -> None:
+    value = "\\\\host\\share\\x.png"
+    result = _call(
+        _server(tmp_path / "root", deps),
+        "musectl_generate_image",
+        {"prompt": "remote", argument: [value] if argument == "refs" else value},
+    )
+    assert _error(result)["type"].endswith("#invalid-input")
+    assert gateway.turns == []
+
+
+def _progress_reports(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway, monkeypatch: pytest.MonkeyPatch
+) -> tuple[CallToolResult, list[float]]:
+    from musectl.mcp import spend_tools
+
+    reports: list[float] = []
+
+    async def slow(turn: Any) -> bytes:
+        await asyncio.sleep(0.25)
+        gateway.turns.append(turn)
+        return gateway.media
+
+    monkeypatch.setattr(gateway, "generate", slow)
+    monkeypatch.setattr(spend_tools.SpendTools, "PROGRESS_EVERY_S", 0.05)
+
+    async def progress_callback(
+        progress: float, total: float | None, message: str | None
+    ) -> None:
+        reports.append(progress)
+
+    async def go() -> CallToolResult:
+        async with Client(_server(tmp_path / "root", deps)) as client:
+            return await client.call_tool(
+                "musectl_voice_tts",
+                {"text": "slow", "voice": "Helio"},
+                progress_callback=progress_callback,
+                meta={"progressToken": "token"},
+            )
+
+    return asyncio.run(go()), reports
+
+
+def test_progress_reports_strictly_increasing_elapsed_seconds(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result, reports = _progress_reports(tmp_path, deps, gateway, monkeypatch)
+    assert not result.is_error
+    assert len(reports) >= 2
+    assert reports[0] > 0
+    assert reports == sorted(set(reports))
+
+
+def test_a_failing_progress_report_does_not_cancel_the_generation(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from mcp.server.mcpserver.context import Context
+
+    async def failing(*_: Any, **__: Any) -> None:
+        raise RuntimeError("the client went away")
+
+    monkeypatch.setattr(Context, "report_progress", failing)
+    result, _ = _progress_reports(tmp_path, deps, gateway, monkeypatch)
+    assert not result.is_error
+    assert len(gateway.turns) == 1

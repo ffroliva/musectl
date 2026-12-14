@@ -1,0 +1,97 @@
+{% extends "main.html" %}
+
+{% block htmltitle %}
+  <title>404 - Not found - {{ config.site_name }}</title>
+{% endblock %}
+
+{% block extrahead %}
+  {{ super() }}
+  <link rel="stylesheet" href="{{ 'stylesheets/404.css' | url }}">
+{% endblock %}
+
+{% block content %}
+<section class="nb-404" data-nb-404 data-base-url="{{ base_url }}" aria-labelledby="nb-404-title">
+  <div class="nb-404-tabbar">
+    <span class="nb-404-tab">
+      <span>404</span>
+      <span class="nb-404-tab-code">NOT FOUND</span>
+    </span>
+  </div>
+
+  <div class="nb-404-card">
+    <header class="nb-404-head">
+      <h1 id="nb-404-title" class="nb-404-title">404 — Page not found</h1>
+      <p class="nb-404-lead">
+        That page is not in the stack. Head back to the docs, search the site, or break the 404 while you are here.
+      </p>
+      <div class="nb-404-path-row" data-nb-404-path-row hidden>
+        <span class="nb-404-path-label">Requested</span>
+        <code class="nb-404-path" data-nb-404-path></code>
+      </div>
+      <script>
+        (function () {
+          var row = document.querySelector("[data-nb-404-path-row]");
+          var el = document.querySelector("[data-nb-404-path]");
+          if (row && el) {
+            var p = window.location.pathname;
+            try { p = decodeURIComponent(p); } catch (_) {}
+            if (p) { el.textContent = p; row.hidden = false; }
+          }
+          addEventListener("load", function () {
+            var r = document.querySelector("[data-nb-404]");
+            if (r && !r.classList.contains("nb-404--ready")) r.classList.add("nb-404--no-game");
+          });
+        })();
+      </script>
+    </header>
+
+    <div class="nb-404-guess-wrap" data-nb-404-guess-wrap hidden>
+      <span class="nb-404-guess-label">Did you mean…</span>
+      <a class="nb-404-btn nb-404-btn--orange nb-404-btn--lg" data-nb-404-guess href="{{ base_url }}">
+        <span data-nb-404-guess-title></span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M4 12H20M13 5L20 12L13 19" stroke="currentColor" stroke-width="3.2" stroke-linecap="square"/>
+        </svg>
+      </a>
+    </div>
+
+    <div class="nb-404-game" data-nb-404-game>
+      <div class="nb-404-hud">
+        <div class="nb-404-stats">
+          <span class="nb-404-chip" data-nb-404-bricks>34 bricks left</span>
+          <span class="nb-404-chip nb-404-chip--orange" data-nb-404-balls>3 balls</span>
+        </div>
+        <button type="button" class="nb-404-btn nb-404-btn--sm nb-404-btn--lime" data-nb-404-action>
+          Serve ball
+        </button>
+      </div>
+
+      <div class="nb-404-canvas-wrap">
+        <canvas
+          class="nb-404-canvas"
+          data-nb-404-canvas
+          tabindex="0"
+          role="img"
+          aria-label="Break the 404 brick-breaker game. Focus the canvas and press Space or tap to serve, then move the paddle with the pointer, touch, or left and right arrow keys."></canvas>
+      </div>
+
+      <p class="nb-404-controls">
+        Click, tap, or press <kbd>Space</kbd> to serve · Pointer, touch, or <kbd>&larr;</kbd> <kbd>&rarr;</kbd> move the paddle
+      </p>
+    </div>
+
+    <footer class="nb-404-exit">
+      <p class="nb-404-status" data-nb-404-status aria-live="polite"></p>
+      <div class="nb-404-actions">
+        <a class="nb-404-btn nb-404-btn--lime" data-nb-404-home href="{{ base_url }}">Home</a>
+        <button type="button" class="nb-404-btn" data-nb-404-search>Search</button>
+      </div>
+    </footer>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+  {{ super() }}
+  <script src="{{ 'javascripts/404.js' | url }}" defer></script>
+{% endblock %}

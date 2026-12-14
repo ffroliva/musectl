@@ -1,0 +1,203 @@
+# MCP server
+
+`musectl mcp run` serves musectl's commands as tools to a Model Context Protocol (MCP)
+client, such as a desktop assistant or a coding agent. The server speaks MCP over stdin and
+stdout; the client starts it as a child process. The MCP Python SDK is a dependency of
+musectl, so the command works right after install. A client can also start the published
+package without an install, with `uvx musectl mcp run`; this needs
+[uv](https://docs.astral.sh/uv/).
+
+## Add the server to a client
+
+Whether the three generation tools, which spend quota, are offered at start depends on the
+install path:
+
+| Install path | Generation tools at start | Live record |
+|---|---|---|
+| `musectl mcp setup` | On | Not verified |
+| Codex plugin | On | Not verified |
+| Claude Code plugin | Off until the box is ticked | Not verified |
+| `.mcpb` bundle | Off until the box is ticked | Not verified |
+| `uvx musectl mcp run` | On | Not verified |
+
+The box is the `acknowledgeSpending` setting, which the plugin and the bundle pass to the server
+as `MUSECTL_MCP_SPEND` (see [Start](#start)). Neither client documents how it writes a boolean,
+and the tick-box has not been verified end to end. The Microsoft Store build of Claude Desktop
+is not verified.
+
+### Claude Desktop or Codex: `musectl mcp setup`
+
+```sh
+musectl mcp setup --target claude-desktop
+musectl mcp setup --target codex
+```
+
+The command adds this entry to the client's configuration file, then the client needs a
+restart. For Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "musectl": {"command": "uvx", "args": ["musectl", "mcp", "run", "--root", "<home>/Documents/musectl-output"]}
+  }
+}
+```
+
+`<home>` stands for the absolute path of the home folder of the user who runs the command.
+Claude Desktop can start the server in `/` or a system folder, so its entry names an absolute
+output folder, as the `.mcpb` bundle does. The Codex entry keeps the default root.
+
+For Codex:
+
+```toml
+[mcp_servers.musectl]
+command = "uvx"
+args = ["musectl", "mcp", "run"]
+```
+
+| Target | File |
+|---|---|
+| `claude-desktop` | `%APPDATA%\Claude\claude_desktop_config.json` on Windows, `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS, `$XDG_CONFIG_HOME/Claude/claude_desktop_config.json` (default `~/.config`) elsewhere |
+| `codex` | `config.toml` in `$CODEX_HOME`, default `~/.codex` |
+
+The command changes the file only by merging:
+
+- The other settings keep their values, and non-ASCII text stays text. A JSON file
+  is written back with two-space indentation, so its layout, line endings and byte order mark
+  can change; a TOML file gets the new table appended and is otherwise unchanged.
+- An existing `musectl` entry is left untouched, however it was written, and the command
+  reports `"changed": false`.
+- The first write over an existing file keeps a copy beside it, named
+  `<file>.musectl-backup`. Later runs never replace that copy.
+- The new file replaces the old one in a single step, so an interrupted run leaves either
+  the old file or the new one.
+- A file that is not UTF-8 text, not valid JSON or TOML, or whose server table has another
+  shape, is refused with [`invalid-input`](problems.md#invalid-input) and left unchanged.
+  In Codex, an inline `mcp_servers = { ... }` table is such a shape: add the entry by hand.
+
+The entry starts the published musectl package through `uvx`, not the copy that ran the
+command. It works with version 0.2.0 and later.
+
+### Claude Desktop: the `.mcpb` bundle
+
+Each GitHub Release from the first one that includes it carries `musectl.mcpb`, a Claude
+Desktop bundle (manifest version 0.4, server type `uv`). The bundle holds no code of its own
+beyond a short entry point: it depends on the musectl version of the release, which the
+host installs with uv, and it runs `musectl mcp run --root <Documents>/musectl-output`. The
+generation tools stay off until the box is ticked.
+
+The bundle's manifest passes the check of the official `mcpb` tool, version 2.1.2, which also
+unpacks the bundle. Opening it in Claude Desktop has no live record yet: this path is not
+verified.
+
+### Claude Code and Codex plugins
+
+The repository carries a Claude Code plugin marketplace (`.claude-plugin/marketplace.json`)
+with one plugin, `plugins/musectl`: the `uvx musectl mcp run` entry in `.mcp.json` and a skill
+on how to use the tools. The plugin is off by default and asks for an acknowledgement that its tools
+can spend Muse quota; until the box is ticked, the server starts without the generation tools.
+`.codex-plugin/plugin.json` points Codex at the same skill and at `codex.mcp.json`, the same
+entry without the variable, so the generation tools start on.
+Installing either plugin has no live record yet: this path is not verified.
+
+### First run
+
+No tool signs in or installs the browser. Before the first call, run in a terminal:
+
+```sh
+uvx --from playwright==1.65.3 playwright install chromium
+uvx musectl auth login
+```
+
+When the session or the browser is missing, a tool call fails with
+[`not-logged-in`](problems.md#not-logged-in) or
+[`browser-unavailable`](problems.md#browser-unavailable), and the remediation names the command
+to run. `musectl_auth_status` reports whether the saved session is signed in.
+
+## Start
+
+```sh
+musectl mcp run
+musectl mcp run --no-spend --root musectl-output
+```
+
+| Option | Meaning |
+|---|---|
+| `--no-spend` | Offer no tool that spends quota; the server instructions tell the client so. |
+| `--root DIR` | The folder for files that the server's tools write. Default: `musectl-output` under the server's working directory. Not created at start, so the read-only tools below also work in a folder the server cannot write to. |
+| `--max-generations N` | Per-process limit for the three generation tools; at least 1, default 10. The read-only tools are not counted. |
+
+The environment variable `MUSECTL_MCP_SPEND` does the work of `--no-spend` for a client that
+can only set variables. When it is set, only `true`, `1` or `yes` (in any case) keeps the three
+generation tools; any other value, empty text included, behaves as `--no-spend`. When it is
+unset, it changes nothing. `--no-spend` wins over it.
+
+A client entry passes these options after `mcp run`, for example
+`"args": ["musectl", "mcp", "run", "--no-spend"]` with `"command": "uvx"`.
+
+The server uses the same saved session as the command line (see
+[Authentication](AUTHENTICATION.md)) and the same home folder (see
+[Configuration](CONFIGURATION.md)).
+
+## Tools
+
+Each tool returns the object that the matching command prints with `--json`.
+
+| Tool | Arguments | Same as |
+|---|---|---|
+| `musectl_get_credits` | none | `musectl credits --json` |
+| `musectl_auth_status` | none | `musectl auth status --json` |
+| `musectl_list_voices` | none | `musectl docs voice-list --json` |
+| `musectl_docs` | `topic`, `search` (at most one) | `musectl docs [TOPIC \| --search TERM] --json` |
+| `musectl_history` | `limit` (default 20), `failed_only` (default false) | `musectl history list [--limit N] [--failed] --json` |
+| `musectl_voice_tts` | `text`, `voice` or `speakers`, `out_file` or `out_dir`, `cost`, `repeat` | `musectl voice tts` |
+| `musectl_generate_image` | `prompt`, optional `refs` and `aspect`, destination, `cost`, `repeat` | `musectl image t2i` or `i2i` |
+| `musectl_generate_video` | `prompt`, `mode`, optional `refs` and `aspect`, destination, `cost`, `repeat` | `musectl video t2v`, `i2v` or `r2v` |
+
+The three generation tools spend quota. A tool call is refused after ten generation attempts
+per server process by default. A call with the same command and prompt as an earlier attempt
+that may have reached the chat is refused with
+[`duplicate-prompt`](problems.md#duplicate-prompt) while that attempt runs and for fifteen
+minutes after it ends. The command is the one in `musectl_history`, such as `image t2i` or
+`video i2v`, so the same prompt for another command is sent. The same command and prompt with
+other reference files or other voices is still refused, an empty image-to-video prompt
+included. A history row with no recorded end, left by a stopped process, blocks for at most
+the video deadline (1200 s) plus fifteen minutes. `repeat: true` explicitly permits one new
+generation. After a timeout, do not call the generation tool again until the chat and
+`musectl_history` have been checked. The read-only tools do not spend quota.
+
+Every supplied output path and reference path resolves under `--root`, with links followed.
+Paths under the musectl home are refused, as are UNC and device paths (any path that starts with
+two of `\` and `/`) and an `out_file` that names the root itself. Reference files must be
+readable images. The root
+folder is created only when a tool writes a file. With `MUSECTL_HISTORY=off`, recent run hashes
+remain in memory for the life of the server, so duplicate checks still apply without creating
+`history.db`.
+
+`musectl_docs`, `musectl_list_voices` and `musectl_history` work offline;
+`musectl_get_credits` and `musectl_auth_status` contact muse.ai with the saved session.
+
+No tool signs in or out. Signing in needs a person at a browser window: after a
+`not-logged-in` failure, run `musectl auth login` in a terminal.
+
+## Results and failures
+
+A successful call returns the object as structured content and as JSON text. A failure raised
+by musectl is marked as an error and returns the `--json` failure envelope,
+`{"status": "fail", "error": {...}}`, described in the [Error envelope reference](problems.md).
+An error that musectl does not recognise is reported as
+[`unexpected`](problems.md#unexpected) with only the name of its class as the detail, so no
+message, path or session address reaches the client.
+
+An argument of the wrong type, such as `"limit": "ten"` for `musectl_history`, is refused by
+the MCP SDK before the tool runs. That call is marked as an error but carries no failure
+envelope: its only content is a text message that starts with
+`Error executing tool <name>:` and names the rejected argument. An argument of the right type
+that musectl refuses, such as a negative `limit`, returns the
+[`invalid-input`](problems.md#invalid-input) failure envelope.
+
+## Output stream
+
+Stdout carries the MCP messages and nothing else. Once the transport holds stdout, anything
+else the process prints, including the message printed when the server stops, goes to stderr.
+The server stops when the client closes its stdin.

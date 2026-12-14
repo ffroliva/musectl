@@ -1,0 +1,151 @@
+# Error envelope reference
+
+Every failure musectl reports is an RFC 9457 problem object. Each `type` is a link to its
+entry on this page.
+
+With `--json` the object is printed on stdout inside an envelope:
+
+```json
+{"status": "fail", "error": {"type": "https://github.com/ffroliva/musectl/blob/main/docs/problems.md#not-logged-in", "title": "Not logged in to Muse", "status": 401, "detail": "no saved Muse session", "retryable": false, "remediation": "Run `musectl auth login`.", "exit_code": 3}}
+```
+
+Without `--json` the bare problem object goes to stderr. A mistyped command line is the
+exception: without `--json` it is reported as usage text, with a suggested command.
+
+An [MCP](MCP.md) tool that fails returns the same envelope as its result, marked as an error.
+
+## Members
+
+| Member | Type | Meaning |
+|---|---|---|
+| `type` | string | URL of the entry below; the part after `#` names the type |
+| `title` | string | Short, fixed text for the type |
+| `status` | integer | HTTP-style status of the type |
+| `detail` | string | What happened this time |
+| `retryable` | boolean | True only when the same command may simply be run again |
+| `remediation` | string | What to do next |
+| `exit_code` | integer | The exit code of the process |
+
+musectl never resends a prompt by itself, and no failure that follows sending is
+`retryable`.
+
+## Every `type`
+
+| Type | Exit | Status | `retryable` | Was the prompt sent? |
+|---|---|---|---|---|
+| [`invalid-input`](#invalid-input) | 2 | 400 | false | No |
+| [`not-logged-in`](#not-logged-in) | 3 | 401 | false | No |
+| [`busy`](#busy) | 11 | 409 | true | No |
+| [`login-timeout`](#login-timeout) | 12 | 408 | true | No |
+| [`network`](#network) | 42 | 503 | true | No |
+| [`page-changed`](#page-changed) | 43 | 502 | false | No |
+| [`usage-unavailable`](#usage-unavailable) | 43 | 502 | true | No |
+| [`submit-unconfirmed`](#submit-unconfirmed) | 44 | 504 | false | Perhaps |
+| [`generation-timeout`](#generation-timeout) | 44 | 504 | false | Yes |
+| [`no-media`](#no-media) | 43 | 502 | false | Yes |
+| [`capture-failed`](#capture-failed) | 43 | 502 | false | Yes |
+| [`output-mismatch`](#output-mismatch) | 43 | 502 | false | Yes |
+| [`browser-unavailable`](#browser-unavailable) | 24 | 500 | false | No |
+| [`interrupted`](#interrupted) | 130 | 499 | false | Perhaps |
+| [`unexpected`](#unexpected) | 1 | 500 | false | Unknown |
+| [`duplicate-prompt`](#duplicate-prompt) | 2 | 409 | false | Perhaps |
+| [`spend-limit`](#spend-limit) | 2 | 429 | false | No |
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | Unexpected error |
+| 2 | Wrong command line or invalid input; nothing was sent |
+| 3 | Not logged in |
+| 11 | Something else is using musectl or the chat |
+| 12 | Sign-in not completed in time |
+| 24 | The browser could not be started |
+| 42 | Muse could not be reached, or an upload did not finish |
+| 43 | Muse's page, reply or result was not as expected |
+| 44 | Timed out, or the prompt may have been sent unconfirmed; check the chat |
+| 130 | Interrupted (`Ctrl+C`); if generating, check the chat before retrying |
+
+## invalid-input
+**Exit:** 2. The command line or the request was refused before anything was sent. For a
+request that fails validation, `detail` lists every problem found. It is also reported when the
+musectl home folder cannot be created or made private to the current user, for example because
+it belongs to another user; set `MUSECTL_HOME` to a folder that user owns. `mcp setup` reports
+it for a client configuration that cannot be read, parsed or written; that file is left
+unchanged.
+
+## not-logged-in
+**Exit:** 3. There is no saved session, it cannot be read, or the chat box did not appear.
+`auth login` also reports it when sign-in left no cookie and no origin storage of muse.ai; it
+then saves nothing and keeps an earlier saved session as it was. A
+missing chat box usually means an expired session, and can also mean that the page loaded too
+slowly or that muse.ai changed its page. Run `musectl auth login`; if the problem stays, check
+the muse.ai page.
+
+## busy
+**Exit:** 11. Another `musectl` generation holds the lock, or the muse.ai chat is still
+working on an earlier request. Nothing was sent. `auth logout` also reports it when the session or
+login profile cannot be removed, for example while its browser is still open.
+
+## login-timeout
+**Exit:** 12. The chat did not appear in time, or the sign-in window was closed first.
+
+## network
+**Exit:** 42. muse.ai could not be opened, or the upload of the attached files did not finish
+(too slow, or the browser failed while it ran). Nothing was sent.
+
+## page-changed
+**Exit:** 43. An element musectl needs was not on the page, or the page stopped responding,
+before anything was sent. A dropped attachment and a browser crash while files attach or the
+message box is filled are also reported this way.
+
+## usage-unavailable
+**Exit:** 43. The Settings menu did not open, no response carried the usage record, or the
+response had an unexpected shape. See
+[OKF-006](okf/006-usage-and-token-balance.md) for the expected response.
+
+## submit-unconfirmed
+**Exit:** 44. The prompt may have been sent, but it did not appear in the chat, or the
+browser failed afterwards. Check the chat before running the command again.
+
+## generation-timeout
+**Exit:** 44. The prompt was accepted and no result arrived before the deadline. Muse may
+still produce it in the chat.
+
+## no-media
+**Exit:** 43. Muse answered without the requested media; `detail` carries the start of the
+reply, with links replaced by `[link]`. It may be a refusal or an exhausted quota.
+
+## capture-failed
+**Exit:** 43. Muse produced the result, but it could not be read from the page or written to
+disk (a partial file may remain). Save it from the chat.
+
+## output-mismatch
+**Exit:** 43. The result was saved, but it is not what was asked for: another file type or
+another aspect ratio. A file with a different requested suffix is saved under the suffix of
+its detected format. `detail` names the saved file.
+
+## browser-unavailable
+**Exit:** 24. Chromium could not be started or did not give a usable page. Install it with
+`uvx --from playwright==1.65.3 playwright install chromium`. `auth login` also needs a display.
+If Chromium is installed, close other browser windows opened by musectl: a profile in use
+also ends here.
+
+## interrupted
+**Exit:** 130. The command was interrupted (`Ctrl+C`) before it finished. If the command was a
+generation, the prompt may have been sent; check the muse.ai chat before running again.
+
+## unexpected
+**Exit:** 1. A failure musectl does not classify. `detail` names the error class only, so
+that no session URL is printed.
+
+## duplicate-prompt
+**Exit:** 2. A recent run of the same command with the same prompt may have reached the muse.ai
+chat. Check the
+muse.ai chat and `musectl history list` before deciding whether to submit a new request. The MCP
+tool's `repeat` argument explicitly permits another submission.
+
+## spend-limit
+**Exit:** 2. The MCP server has reached its per-process generation limit. Start a new server
+process to reset the limit.

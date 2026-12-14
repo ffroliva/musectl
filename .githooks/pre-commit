@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+
+files=$(git diff --cached --name-only --diff-filter=ACMR -- '*.py')
+[ -z "$files" ] && exit 0
+git diff --cached --name-only --diff-filter=ACMR -z -- '*.py' |
+  xargs -0 uv run ruff check --
+git diff --cached --name-only --diff-filter=ACMR -z -- '*.py' |
+  xargs -0 uv run ruff format --check --

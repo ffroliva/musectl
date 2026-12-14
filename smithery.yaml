@@ -1,0 +1,14 @@
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties:
+      musectlHome:
+        type: string
+        description: "Where musectl keeps its browser session and run history"
+  commandFunction: |-
+    (config) => ({
+      command: 'uvx',
+      args: ['musectl', 'mcp', 'run'],
+      env: config.musectlHome ? { MUSECTL_HOME: config.musectlHome } : {}
+    })
