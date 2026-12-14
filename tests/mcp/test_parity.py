@@ -33,6 +33,10 @@ EXEMPT = {
     "history clear": "destructive, operator only",
     "mcp run": "the server itself",
     "mcp setup": "configures a client, not a tool for one",
+    "telemetry status": "local telemetry settings; not a Muse capability",
+    "telemetry show": "local telemetry settings; not a Muse capability",
+    "telemetry on": "local telemetry settings; not a Muse capability",
+    "telemetry off": "local telemetry settings; not a Muse capability",
 }
 
 

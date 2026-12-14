@@ -119,6 +119,21 @@ def test_history_clear_is_offline(capsys: pytest.CaptureFixture[str]) -> None:
 
 @pytest.mark.e2e
 @pytest.mark.e2e_free
+@covers("telemetry status", "telemetry show", "telemetry on", "telemetry off")
+def test_telemetry_is_offline(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path / "telemetry-home"))
+    code, body = invoke(["telemetry", "status"], capsys)
+    assert code == 0
+    assert isinstance(body["enabled"], bool)
+    assert isinstance(body["weeks_stored"], int)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
 @covers("credits")
 def test_credits(
     capsys: pytest.CaptureFixture[str],

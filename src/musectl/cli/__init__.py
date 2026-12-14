@@ -13,10 +13,11 @@ import asyncio
 import io
 import json
 import sys
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from importlib.metadata import version
-from typing import NoReturn
+from typing import Literal, NoReturn
 
 from musectl.application.ports import History, Lock, MuseGateway
 from musectl.cli.advice import EXAMPLES, advise
@@ -41,6 +42,11 @@ class Result:
     data: dict[str, object]  # printed with --json
     text: str  # printed without it
     exit_code: int = 0
+    transport: Literal["noise", "browser", "cache"] | None = None
+    fallback: bool = False
+
+
+_NO_TELEMETRY_COMMANDS: frozenset[str] = frozenset({"docs", "telemetry"})
 
 
 def report_usage_failure(after: int | None) -> None:
@@ -65,7 +71,17 @@ class _Parser(argparse.ArgumentParser):
 
 def build_parser() -> argparse.ArgumentParser:
     """The whole command tree; imports no adapter."""
-    from musectl.cli import auth, credits, docs, history, image, mcp, video, voice
+    from musectl.cli import (
+        auth,
+        credits,
+        docs,
+        history,
+        image,
+        mcp,
+        telemetry,
+        video,
+        voice,
+    )
 
     parser = _Parser(
         prog="musectl",
@@ -78,7 +94,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="print the version and exit",
     )
     sub = parser.add_subparsers(dest="command", required=True)
-    for group in (auth, credits, voice, image, video, docs, history, mcp):
+    for group in (auth, credits, voice, image, video, docs, history, mcp, telemetry):
         group.register(sub)
     _add_examples(parser, "")
     return parser
@@ -90,9 +106,84 @@ def _add_examples(parser: argparse.ArgumentParser, path: str) -> None:
         parser.epilog = f"example: {EXAMPLES[path]}"
         # Argparse would otherwise wrap the command across lines.
         parser.formatter_class = argparse.RawDescriptionHelpFormatter
+        parser.set_defaults(_command_path=path, _leaf_parser=parser)
     for group in groups:
         for name, child in group.choices.items():
             _add_examples(child, f"{path} {name}".strip())
+
+
+def _extract_flags(
+    leaf: argparse.ArgumentParser, argv: Sequence[str], command_path: str
+) -> tuple[str, ...]:
+    """Return sorted canonical ``--long`` option names given in ``argv``."""
+    options = leaf._option_string_actions
+    tokens = list(argv[len(command_path.split()) :])
+    found: set[str] = set()
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if token == "--":  # noqa: S105 - POSIX end-of-options delimiter
+            break
+        if token.startswith("--"):
+            name, has_eq, _ = token.partition("=")
+            action = options.get(name)
+            if action is None:
+                matches = [a for opt, a in options.items() if opt.startswith(name)]
+                if len(matches) == 1:
+                    action = matches[0]
+            if action is not None:
+                long_name = next(
+                    (opt for opt in action.option_strings if opt.startswith("--")),
+                    None,
+                )
+                if long_name is not None:
+                    found.add(long_name)
+                if not has_eq:
+                    if action.nargs is None:
+                        index += 1
+                    elif isinstance(action.nargs, int) and action.nargs > 0:
+                        index += action.nargs
+        index += 1
+    return tuple(sorted(found))
+
+
+def _record_cli_telemetry(
+    args: argparse.Namespace,
+    argv: Sequence[str],
+    *,
+    exit_code: int,
+    problem_slug: str | None,
+    duration_seconds: float,
+    transport: Literal["noise", "browser", "cache"] | None = None,
+    fallback: bool = False,
+    exc: BaseException | None = None,
+) -> None:
+    if getattr(args, "command", None) in _NO_TELEMETRY_COMMANDS:
+        return
+    command_path = getattr(args, "_command_path", None)
+    leaf = getattr(args, "_leaf_parser", None)
+    if not isinstance(command_path, str) or not isinstance(
+        leaf, argparse.ArgumentParser
+    ):
+        return
+    try:
+        from musectl.adapters.telemetry_sqlite import record_telemetry
+        from musectl.domain.telemetry import TelemetryEvent, crash_key
+
+        event = TelemetryEvent(
+            command=command_path,
+            flags=_extract_flags(leaf, argv, command_path),
+            exit_code=exit_code,
+            problem_slug=problem_slug,
+            duration_seconds=duration_seconds,
+            surface="cli",
+            transport=transport,
+            fallback=fallback,
+            crash=crash_key(exc) if exc is not None else None,
+        )
+        record_telemetry(event)
+    except Exception:  # noqa: BLE001 - telemetry is strictly fail-open
+        return
 
 
 def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
@@ -111,6 +202,7 @@ def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
         return _usage_failure(parser, argv, exc)
     as_json = getattr(args, "json", False)
 
+    started = time.monotonic()
     try:
         offline = getattr(args, "offline", None)
         if offline is not None:
@@ -120,16 +212,50 @@ def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
                 deps = deps()
             result = asyncio.run(args.handler(args, deps))
     except MuseProblem as exc:
-        return _fail(exc.problem, as_json)
-    except KeyboardInterrupt:
-        return _fail(
-            interrupted("interrupted before the command finished").problem, as_json
+        code = _fail(exc.problem, as_json)
+        _record_cli_telemetry(
+            args,
+            argv,
+            exit_code=code,
+            problem_slug=exc.problem.type.rsplit("#", 1)[-1],
+            duration_seconds=time.monotonic() - started,
         )
+        return code
+    except KeyboardInterrupt:
+        problem = interrupted("interrupted before the command finished").problem
+        code = _fail(problem, as_json)
+        _record_cli_telemetry(
+            args,
+            argv,
+            exit_code=code,
+            problem_slug=problem.type.rsplit("#", 1)[-1],
+            duration_seconds=time.monotonic() - started,
+        )
+        return code
     except Exception as exc:  # noqa: BLE001 - last line of defence
         # Only the class name: a browser error message can carry session URLs.
-        return _fail(unexpected(type(exc).__name__).problem, as_json)
+        problem = unexpected(type(exc).__name__).problem
+        code = _fail(problem, as_json)
+        _record_cli_telemetry(
+            args,
+            argv,
+            exit_code=code,
+            problem_slug=problem.type.rsplit("#", 1)[-1],
+            duration_seconds=time.monotonic() - started,
+            exc=exc,
+        )
+        return code
 
     print(json.dumps(result.data) if as_json else result.text)
+    _record_cli_telemetry(
+        args,
+        argv,
+        exit_code=result.exit_code,
+        problem_slug=None,
+        duration_seconds=time.monotonic() - started,
+        transport=result.transport,
+        fallback=result.fallback,
+    )
     return result.exit_code
 
 

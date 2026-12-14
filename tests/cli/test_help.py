@@ -25,6 +25,10 @@ LEAVES = {
     "history clear",
     "mcp run",
     "mcp setup",
+    "telemetry status",
+    "telemetry show",
+    "telemetry on",
+    "telemetry off",
 }
 
 

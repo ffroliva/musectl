@@ -64,10 +64,10 @@ class FakeGateway:
 
 
 @pytest.fixture(autouse=True)
-def _isolated_home(tmp_path, monkeypatch, request):
+def _isolated_home(tmp_path_factory, monkeypatch, request):
     if request.node.get_closest_marker("e2e") is not None:
         return
-    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path_factory.mktemp("musectl") / "home"))
 
 
 @pytest.fixture
