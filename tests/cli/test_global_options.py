@@ -85,3 +85,12 @@ def test_the_chosen_transport_reads_either_position(
         _chosen_transport(_parse(["--transport", "browser", "chat", "list"]))
         == "browser"
     )
+
+
+@pytest.mark.parametrize("leaf", LEAVES, ids=" ".join)
+def test_every_leaf_accepts_debug_wire_in_both_positions(
+    leaf: tuple[str, ...],
+) -> None:
+    rest = _REQUIRED.get(leaf, [])
+    assert _parse(["--debug-wire", *leaf, *rest]).debug_wire is True
+    assert _parse([*leaf, *rest, "--debug-wire"]).debug_wire is True

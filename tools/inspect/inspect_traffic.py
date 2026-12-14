@@ -1,6 +1,6 @@
 """Read-only probe of the RPCs the muse.ai page sends over its encrypted WebSocket.
 
-    uv run python tests/spike/probe_noise_rpc.py --out FINDINGS.json
+    uv run python tools/inspect/inspect_traffic.py --out FINDINGS.json
 
 Loads the signed-in page in headless Chromium and visits read-only views. An init
 script wraps ``crypto.subtle.encrypt``/``decrypt`` for AES-GCM so the Noise

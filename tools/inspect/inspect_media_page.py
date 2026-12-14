@@ -1,6 +1,6 @@
 """Headless probe of attachments and result viewers. Sends nothing, spends no quota.
 
-    uv run python tests/spike/probe_media.py FILE [FILE ...]
+    uv run python tools/inspect/inspect_media_page.py FILE [FILE ...]
 
 Attaches the files and reports the composer's buttons, then opens the newest image
 and video results in the chat history and reports what the viewer holds. Reads

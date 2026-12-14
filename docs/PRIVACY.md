@@ -131,7 +131,8 @@ These commands open no browser and make no network requests:
 Online commands reach Muse in one of two ways, chosen by `--transport` or `MUSECTL_TRANSPORT`
 (see [Configuration](CONFIGURATION.md)): the browser transport, which launches Chromium, and the
 Noise transport, which makes no browser. With `auto`, the Noise transport is tried first and the
-browser is used only when it fails before anything is sent.
+browser is used only when it fails before anything is sent. `--debug-wire` prints the shape of the Noise
+traffic (routes, key names and value types) to stderr and never a value, token, cookie or text.
 
 ### Noise transport
 

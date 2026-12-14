@@ -154,6 +154,13 @@ def _add_global_options(parser: argparse.ArgumentParser) -> None:
         default=argparse.SUPPRESS,
         help="read this .env file in place of ./.env; env MUSECTL_ENV_FILE",
     )
+    parser.add_argument(
+        "--debug-wire",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="print the shape of every Noise request and response to stderr "
+        "(routes, key names, value types; never values)",
+    )
     for group in (
         a for a in parser._actions if isinstance(a, argparse._SubParsersAction)
     ):
@@ -337,7 +344,14 @@ def _execute(args: argparse.Namespace, deps: Deps | Callable[[], Deps]) -> Resul
         deps = replace(
             deps, transport=chosen, transport_flag=getattr(args, "transport", None)
         )
-    return asyncio.run(args.handler(args, deps))
+    from musectl.adapters.noise import wire_trace
+
+    if getattr(args, "debug_wire", False):
+        wire_trace.use(lambda line: print(line, file=sys.stderr))
+    try:
+        return asyncio.run(args.handler(args, deps))
+    finally:
+        wire_trace.use(None)
 
 
 def _fail_run(

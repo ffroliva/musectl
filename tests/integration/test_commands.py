@@ -921,3 +921,86 @@ def test_commands_use_real_noise_gateway(tmp_path: Path, capsys) -> None:
         loop.call_soon_threadsafe(loop.stop)
         thread.join(timeout=5)
         loop.close()
+
+
+def test_debug_wire_prints_only_the_shape_of_the_traffic(
+    tmp_path: Path, capsys
+) -> None:
+    import threading
+    from contextlib import nullcontext
+
+    from musectl.adapters.noise.bootstrap import HatchBootstrap
+    from musectl.adapters.noise.gateway import NoiseGateway
+    from musectl.adapters.noise.secret import Secret
+    from musectl.adapters.sqlite import CacheStore
+    from tests.conftest import FakeGateway
+    from tests.memory_history import MemoryHistory
+    from tests.noise.fake_hatch import FakeHatch
+
+    fake = FakeHatch()
+    loop = asyncio.new_event_loop()
+    thread = threading.Thread(target=loop.run_forever, daemon=True)
+    thread.start()
+    asyncio.run_coroutine_threadsafe(fake.start(), loop).result(timeout=5)
+    fake.routes[("POST", "/api/ping")] = lambda _: (200, b'{"ok":true}')
+    listing = {
+        "ok": True,
+        "result": {
+            "sessions": [
+                {
+                    "session_id": "session-1",
+                    "title": "Main",
+                    "is_primary": True,
+                    "is_thread": False,
+                    "archived": False,
+                    "pinned": False,
+                    "unread_count": 0,
+                }
+            ]
+        },
+    }
+    fake.routes[("GET", "/api/session/list")] = lambda _: (
+        200,
+        json.dumps(listing).encode(),
+    )
+
+    async def boot(_cookies):
+        return HatchBootstrap(
+            Secret("vm-token"),
+            Secret(fake.url),
+            Secret("admission-token"),
+            None,
+            "en-US",
+            "account",
+        )
+
+    gateway = NoiseGateway("opaque", boot, endpoint=fake.endpoint)
+    cache = CacheStore(tmp_path / "cache.db", "store")
+    deps = Deps(
+        FakeGateway(),
+        nullcontext,
+        MemoryHistory(),
+        conversations=gateway,
+        session=gateway,
+        cache=lambda: cache,
+    )
+    try:
+        assert (
+            run(
+                ["--debug-wire", "--transport", "noise", "chat", "list", "--json"], deps
+            )
+            == 0
+        )
+        captured = capsys.readouterr()
+        assert json.loads(captured.out)["conversations"][0]["title"] == "Main"
+        assert "<- 200 /api/session/list" in captured.err
+        assert '"sessions":[{' in captured.err
+        for private in ("session-1", "Main", "vm-token", "admission-token"):
+            assert private not in captured.err
+        assert run(["--transport", "noise", "chat", "list", "--json"], deps) == 0
+        assert capsys.readouterr().err == ""
+    finally:
+        asyncio.run_coroutine_threadsafe(fake.close(), loop).result(timeout=5)
+        loop.call_soon_threadsafe(loop.stop)
+        thread.join(timeout=5)
+        loop.close()

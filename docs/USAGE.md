@@ -6,7 +6,7 @@ setup are in [Configuration](CONFIGURATION.md#install).
 ## Synopsis
 
 ```text
-musectl [--help] [--version] [--transport auto|noise|browser] [--env-file PATH]
+musectl [--help] [--version] [--transport auto|noise|browser] [--env-file PATH] [--debug-wire]
 |-- auth
 |   |-- login   [--json]
 |   |-- status  [--json]
@@ -86,6 +86,10 @@ are the same. When an option is given in both places, the one after the command 
 `--env-file PATH` (or `MUSECTL_ENV_FILE`) names a `.env` file that takes the place of `./.env`; it
 must exist, otherwise the command exits 2 naming it. See
 [Configuration](CONFIGURATION.md#env-files).
+`--debug-wire` is also accepted in both positions. It prints one line to stderr for every Noise request
+and response: the direction (`->` or `<-`), the verb or status, the route without its query, and the
+JSON body reduced to key names and value types. No value, token, query value, cookie or text is printed.
+It is off by default and leaves stdout and `--json` output unchanged.
 
 **Transport.** `--transport` or `MUSECTL_TRANSPORT` chooses how Muse is
 reached: `auto` (the default), `noise` or `browser`; the flag wins over the variable. With `auto`,
