@@ -205,3 +205,21 @@ def test_auth_logout_purges_the_conversation_cache(gateway, tmp_path):
     assert store.conversations(ACCOUNT, 10) == []
     assert store.last_account_key() is None
     assert run(["auth", "logout"], replace(deps, cache=None)) == 0
+
+
+def test_auth_logout_removes_a_damaged_cache(gateway, tmp_path):
+    path = tmp_path / "cache.db"
+    path.write_bytes(b"garbage" * 100)
+    store = CacheStore(path, "store")
+    deps = Deps(gateway, nullcontext, MemoryHistory(), cache=lambda: store)
+    assert run(["auth", "logout"], deps) == 0
+    assert not path.exists()
+
+
+def test_cached_listing_of_a_damaged_cache_is_a_usage_error(gateway, tmp_path, capsys):
+    path = tmp_path / "cache.db"
+    path.write_bytes(b"garbage" * 100)
+    store = CacheStore(path, "store")
+    deps = Deps(gateway, nullcontext, MemoryHistory(), cache=lambda: store)
+    assert run(["chat", "list", "--cached"], deps) == 2
+    assert "cache database could not be used" in capsys.readouterr().err

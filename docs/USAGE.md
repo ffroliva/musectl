@@ -134,7 +134,7 @@ transport` where that transport is not available. They take no lock and spend no
 `--limit` is 1 to 200 for `list` and 1 to 500 for `show` (default 20); anything else, and an `ID`
 that is not 1 to 128 ASCII letters, digits, `_`, `.`, `:` or `-`, is refused before any
 connection. `list` and `show` store what they read in the cache. `--cached` reads only the cache
-and never touches the network; it cannot be combined with `--transport`, and exits 2 with
+and never touches the network; it cannot be combined with the `--transport` flag, and exits 2 with
 `nothing cached yet; run musectl chat sync` before any read. `sync --from-beginning` also marks
 cached messages that Muse no longer returns as removed; the stored position never moves back, and
 stops before a message that is still being written. With `MUSECTL_HISTORY=off` nothing is stored

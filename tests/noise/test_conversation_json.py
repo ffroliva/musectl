@@ -425,7 +425,7 @@ def test_cursor_all_complete_and_empty() -> None:
 
 
 def test_cursor_without_sequence() -> None:
-    assert transcript_cursor(Transcript(None, (_msg("a", None),))) == Cursor(0, "a")
+    assert transcript_cursor(Transcript(None, (_msg("a", None),))) == Cursor()
 
 
 # --- busy -----------------------------------------------------------------

@@ -56,7 +56,7 @@ def _parse(line: str) -> tuple[str, str] | None:
 
 def _read_text(path: Path) -> str | None:
     try:
-        with open(path, encoding="utf-8", newline="") as handle:
+        with open(path, encoding="utf-8-sig", newline="") as handle:
             return handle.read()
     except FileNotFoundError:
         return None
@@ -102,8 +102,10 @@ def local_path() -> Path:
 def read_local() -> dict[str, str]:
     """The local file's settings; a named file must exist, the default one need not."""
     path = local_path()
-    if is_explicit() and not path.is_file():
-        raise invalid_input(f"the env file {path} does not exist or is not a file")
+    if not path.is_file():
+        if is_explicit():
+            raise invalid_input(f"the env file {path} does not exist or is not a file")
+        return {}  # e.g. a virtualenv named .env
     return read(path)
 
 

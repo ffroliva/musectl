@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -20,8 +21,9 @@ from musectl.domain.conversation import (
     Message,
     MessageRole,
     Transcript,
+    transcript_cursor,
 )
-from musectl.domain.problem import invalid_input
+from musectl.domain.problem import MuseProblem, invalid_input
 
 
 def account_key(stable_account_id: str) -> str:
@@ -153,19 +155,8 @@ class CacheStore:
                             "UPDATE messages SET removed_upstream_at=? WHERE account_key=? AND conversation_id=? AND message_id=?",
                             (now, account_key, cid, mid),
                         )
-            boundary = 0
-            last = None
-            blocked = False
-            for m in sorted(
-                transcript.messages,
-                key=lambda m: m.event_seq if m.event_seq is not None else -1,
-            ):
-                if not m.complete:
-                    blocked = True
-                elif (
-                    not blocked and m.event_seq is not None and m.event_seq >= boundary
-                ):
-                    boundary, last = m.event_seq, m.id
+            cursor = transcript_cursor(transcript)
+            boundary, last = cursor.event_seq, cursor.last_message_id
             db.execute(
                 "INSERT INTO chat_cursors(account_key,conversation_id,last_event_seq,last_message_id,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(account_key,conversation_id) DO UPDATE SET last_event_seq=MAX(last_event_seq,excluded.last_event_seq),last_message_id=CASE WHEN excluded.last_event_seq>=last_event_seq THEN excluded.last_message_id ELSE last_message_id END,updated_at=excluded.updated_at",
                 (account_key, cid, boundary, last, now),
@@ -244,6 +235,18 @@ class CacheStore:
     def purge(self, account_key: str | None = None):
         if not self.path.exists():
             return
+        try:
+            self._purge(account_key)
+        except (MuseProblem, sqlite3.Error) as error:
+            # A cache that cannot be opened holds nothing worth keeping; any other failure stays.
+            if isinstance(error, MuseProblem) and not error.problem.type.endswith(
+                "#invalid-input"
+            ):
+                raise
+            for suffix in ("", "-wal", "-shm"):
+                Path(f"{self.path}{suffix}").unlink(missing_ok=True)
+
+    def _purge(self, account_key: str | None):
         with connect(self.path) as db:
             statements = (
                 "DELETE FROM conversations",

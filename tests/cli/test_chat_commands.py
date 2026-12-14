@@ -140,6 +140,12 @@ def test_show_text_keeps_a_message_on_one_line_and_clean(chat_deps, port, capsys
     assert len(lines) == 1 and "\x1b" not in lines[0]
 
 
+def test_show_text_strips_terminal_controls_from_message_ids(chat_deps, port, capsys):
+    port.messages = (message("m\x1b]0;x\x07", 1, "hi"),)
+    assert run(["chat", "show", "s-1"], chat_deps) == 0
+    assert "\x1b" not in capsys.readouterr().out
+
+
 def test_empty_transcript_says_so(chat_deps, port, capsys):
     port.messages = ()
     assert run(["chat", "show"], chat_deps) == 0
@@ -214,6 +220,13 @@ def test_cached_works_without_a_noise_port(tmp_path, gateway, port, capsys):
 def test_cached_with_an_explicit_transport_is_refused(chat_deps, port, flag):
     assert run(["--transport", flag, "chat", "list", "--cached"], chat_deps) == 2
     assert port.calls == []
+
+
+def test_cached_with_a_stored_transport_is_allowed(chat_deps, monkeypatch, capsys):
+    run(["chat", "sync", "s-1"], chat_deps)
+    capsys.readouterr()
+    monkeypatch.setenv("MUSECTL_TRANSPORT", "noise")
+    assert run(["chat", "list", "--cached"], chat_deps) == 0
 
 
 def test_cached_with_the_cache_missing_is_refused(chat_deps):

@@ -35,6 +35,7 @@ from musectl.domain.problem import (
     invalid_input,
     unexpected,
 )
+from musectl.domain.transport import Capability, Transport, engines_for
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,14 @@ class Deps:
     session: SessionPort | None = None
     cache: Callable[[], CachePort] | None = None
     transport: str = "auto"
+    transport_flag: str | None = (
+        None  # only what --transport carried on the command line
+    )
+
+
+def require_transport(deps: Deps, capability: Capability) -> None:
+    """Refuse (exit 2) before anything is sent when ``--transport`` cannot run it."""
+    engines_for(capability, Transport(deps.transport))
 
 
 @dataclass(frozen=True)
@@ -279,7 +288,11 @@ def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
                 deps = deps()
             chosen = _chosen_transport(args)
             if chosen is not None:
-                deps = replace(deps, transport=chosen)
+                deps = replace(
+                    deps,
+                    transport=chosen,
+                    transport_flag=getattr(args, "transport", None),
+                )
             result = asyncio.run(args.handler(args, deps))
     except MuseProblem as exc:
         code = _fail(exc.problem, as_json)

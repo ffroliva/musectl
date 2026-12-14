@@ -6,7 +6,8 @@ import argparse
 import json
 from dataclasses import asdict
 
-from musectl.cli import Deps, Result
+from musectl.cli import Deps, Result, require_transport
+from musectl.domain.transport import Capability
 
 
 def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -16,6 +17,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
 
 
 async def _credits(args: argparse.Namespace, deps: Deps) -> Result:
+    require_transport(deps, Capability.READ_USAGE)
     usage = await deps.gateway.read_usage()
     return Result(
         json.loads(json.dumps(asdict(usage), default=lambda d: d.isoformat())),

@@ -173,9 +173,9 @@ def _unset(args: argparse.Namespace) -> Result:
     from musectl.adapters import config_store as store
 
     if lookup(args.key) is not None:
-        warnings = store.unset_value(args.key, local=args.local)
+        removed, warnings = store.unset_value(args.key, local=args.local)
         _warn(warnings)
-        return Result({"key": args.key.upper(), "removed": True}, "")
+        return Result({"key": args.key.upper(), "removed": removed}, "")
     key, path = store.unset_unknown(args.key, local=args.local)
     return Result({"key": key, "path": str(path)}, f"removed {key} from {path}")
 
