@@ -153,7 +153,9 @@ def register(server: MCPServer, deps: Deps, settings: McpSettings) -> None:
                 deps=guarded_deps,
             )
 
-        return await _answer_guarded(guarded, "voice tts", text, work, ctx, repeat)
+        return await _answer_guarded(
+            guarded, "voice tts", text, work, ctx, repeat, tool="musectl_voice_tts"
+        )
 
     @server.tool(
         name="musectl_generate_image",
@@ -187,7 +189,9 @@ def register(server: MCPServer, deps: Deps, settings: McpSettings) -> None:
             )
 
         command = f"image {'i2i' if refs else 't2i'}"
-        return await _answer_guarded(guarded, command, prompt, work, ctx, repeat)
+        return await _answer_guarded(
+            guarded, command, prompt, work, ctx, repeat, tool="musectl_generate_image"
+        )
 
     @server.tool(
         name="musectl_generate_video",
@@ -230,16 +234,25 @@ def register(server: MCPServer, deps: Deps, settings: McpSettings) -> None:
             )
 
         command = f"video {mode}"
-        return await _answer_guarded(guarded, command, prompt, work, ctx, repeat)
+        return await _answer_guarded(
+            guarded, command, prompt, work, ctx, repeat, tool="musectl_generate_video"
+        )
 
 
 async def _answer_guarded(
-    guarded: Any, command: str, prompt: str, work: Any, ctx: Context, repeat: bool
+    guarded: Any,
+    command: str,
+    prompt: str,
+    work: Any,
+    ctx: Context,
+    repeat: bool,
+    *,
+    tool: str,
 ) -> CallToolResult:
     async def call() -> Any:
         return await guarded(command, prompt, work, ctx, repeat)
 
-    return await answer(call)
+    return await answer(call, tool=tool)
 
 
 async def _with_progress(work: Any, ctx: Context) -> Any:
