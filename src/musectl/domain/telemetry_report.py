@@ -83,12 +83,16 @@ _EU_EEA_ZONES = frozenset(
         "Azores Standard Time",
         "Central Europe Standard Time",
         "Central European Standard Time",
+        "E. Africa Standard Time",
         "E. Europe Standard Time",
         "FLE Standard Time",
         "GMT Standard Time",
         "Greenwich Standard Time",
         "GTB Standard Time",
+        "Mauritius Standard Time",
         "Romance Standard Time",
+        "SA Eastern Standard Time",
+        "SA Western Standard Time",
         "W. Europe Standard Time",
     }
 )
