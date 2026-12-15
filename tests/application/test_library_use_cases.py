@@ -62,8 +62,9 @@ def test_offset_steps_by_page_size_even_after_a_short_page() -> None:
 @pytest.mark.parametrize("limit", [0, LIST_MAX + 1])
 def test_list_refuses_a_bad_limit_before_the_port(limit: int) -> None:
     port = FakeLibrary(many(3))
+    pending = list_items(port, LibraryView.IMAGES, limit, ALL)
     with pytest.raises(MuseProblem) as exc:
-        go(list_items(port, LibraryView.IMAGES, limit, ALL))
+        go(pending)
     assert exc.value.problem.exit_code == 2
     assert port.calls == []
 
@@ -77,8 +78,9 @@ def test_resolve_returns_items_in_requested_order() -> None:
 
 def test_resolve_unknown_id_is_not_found_within_max_pages() -> None:
     port = FakeLibrary(many(PAGE_SIZE * 3))
+    pending = resolve_items(port, LibraryView.IMAGES, ["nope\x1b[31m"], max_pages=2)
     with pytest.raises(MuseProblem) as exc:
-        go(resolve_items(port, LibraryView.IMAGES, ["nope\x1b[31m"], max_pages=2))
+        go(pending)
     assert exc.value.problem.type.endswith("#not-found")
     assert "\x1b" not in exc.value.problem.detail
     assert len(port.calls) == 2
@@ -88,8 +90,9 @@ def test_unwritable_folder_fails_before_the_port(tmp_path: Path) -> None:
     blocker = tmp_path / "file"
     blocker.write_text("x")
     port = FakeLibrary(many(1))
+    pending = save_items(port, port.items, FolderOutput(blocker, overwrite=False))
     with pytest.raises(MuseProblem) as exc:
-        go(save_items(port, port.items, FolderOutput(blocker, overwrite=False)))
+        go(pending)
     assert exc.value.problem.exit_code == 2
     assert port.calls == []
     assert port.sessions == 0
@@ -104,9 +107,12 @@ def test_save_runs_in_one_session_and_skips_identical(tmp_path: Path) -> None:
     assert first.skipped == ()
     assert port.sessions == 1
     assert all(c[2] for c in port.calls)
+    port.calls.clear()
     second = go(save_items(port, items, out))
     assert second.saved == ()
     assert len(second.skipped) == 3
+    assert port.calls == []
+    assert port.sessions == 1
 
 
 def test_same_title_items_both_saved(tmp_path: Path) -> None:
@@ -128,8 +134,9 @@ def test_existing_different_file_refused_before_any_download(tmp_path: Path) -> 
     taken = tmp_path / out.name_for(items[1].title, items[1].id, "png")
     taken.write_bytes(b"different size")
     port = FakeLibrary(items)
+    pending = save_items(port, items, out)
     with pytest.raises(MuseProblem) as exc:
-        go(save_items(port, items, out))
+        go(pending)
     assert exc.value.problem.exit_code == 2
     assert port.calls == []
     assert taken.read_bytes() == b"different size"
@@ -148,8 +155,9 @@ def test_overwrite_replaces_a_different_file(tmp_path: Path) -> None:
 def test_failure_mid_download_keeps_saved_files(tmp_path: Path) -> None:
     items = many(3)
     port = FakeLibrary(items, fail_on=items[1].id)
+    pending = save_items(port, items, FolderOutput(tmp_path, overwrite=False))
     with pytest.raises(OSError, match="transport"):
-        go(save_items(port, items, FolderOutput(tmp_path, overwrite=False)))
+        go(pending)
     files = sorted(p.name for p in tmp_path.iterdir())
     assert len(files) == 1
     assert not any(n.endswith(".part") for n in files)
@@ -160,8 +168,9 @@ def test_item_without_a_file_is_refused_before_the_port(tmp_path: Path) -> None:
 
     items = [replace(many(1)[0], ref=None)]
     port = FakeLibrary(items)
+    pending = save_items(port, items, FolderOutput(tmp_path, overwrite=False))
     with pytest.raises(MuseProblem):
-        go(save_items(port, items, FolderOutput(tmp_path, overwrite=False)))
+        go(pending)
     assert port.sessions == 0
 
 
@@ -170,19 +179,23 @@ def test_item_over_the_download_limit_is_refused_before_the_port(
 ) -> None:
     items = [item("workspace/m/big.mp4", size=MAX_DOWNLOAD_BYTES + 1)]
     port = FakeLibrary(items)
+    pending = save_items(port, items, FolderOutput(tmp_path, overwrite=False))
     with pytest.raises(MuseProblem) as exc:
-        go(save_items(port, items, FolderOutput(tmp_path, overwrite=False)))
+        go(pending)
     assert exc.value.problem.exit_code == 2
     assert port.calls == []
 
 
-def test_same_size_different_file_is_refused_after_download(tmp_path: Path) -> None:
+def test_same_name_and_size_counts_as_saved_without_a_request(tmp_path: Path) -> None:
     items = many(1)
     out = FolderOutput(tmp_path, overwrite=False)
     taken = tmp_path / out.name_for(items[0].title, items[0].id, "png")
     taken.write_bytes(b"xyz")
-    with pytest.raises(MuseProblem):
-        go(save_items(FakeLibrary(items), items, out))
+    port = FakeLibrary(items)
+    report = go(save_items(port, items, out))
+    assert report.skipped == (taken.name,)
+    assert port.calls == []
+    assert port.sessions == 0
     assert taken.read_bytes() == b"xyz"
 
 
@@ -205,6 +218,7 @@ def test_unknown_size_compares_bytes_after_download(tmp_path: Path) -> None:
     assert report.skipped == (same.name,)
     other = tmp_path / out.name_for("b.png", items[1].id, "png")
     other.write_bytes(b"other content")
+    pending = save_items(FakeLibrary(items[1:]), items[1:], out)
     with pytest.raises(MuseProblem):
-        go(save_items(FakeLibrary(items[1:]), items[1:], out))
+        go(pending)
     assert other.read_bytes() == b"other content"

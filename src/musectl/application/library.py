@@ -78,13 +78,14 @@ async def save_items(
 ) -> SaveReport:
     """Download ``items`` one after another into ``out`` over one connection.
 
-    Every item and name is checked before anything is sent. A file already
-    holding the same bytes is reported as skipped once its bytes are compared.
+    Every item and name is checked before anything is sent. Without
+    ``--overwrite``, a file of the same name and size counts as already saved
+    and costs no request; ``--overwrite`` downloads it again. When the size is
+    unknown, the bytes are compared after the download.
     """
     out.check()
-    todo = _plan(items, out)
+    todo, skipped = _plan(items, out)
     saved: list[Path] = []
-    skipped: list[str] = []
     if todo:
         async with port.session():
             for name, ref in todo.items():
@@ -98,8 +99,11 @@ async def save_items(
     return SaveReport(tuple(saved), tuple(skipped))
 
 
-def _plan(items: Sequence[LibraryItem], out: FolderPort) -> dict[str, MediaRef]:
+def _plan(
+    items: Sequence[LibraryItem], out: FolderPort
+) -> tuple[dict[str, MediaRef], list[str]]:
     todo: dict[str, MediaRef] = {}
+    skipped: list[str] = []
     for item in items:
         if item.ref is None:
             raise invalid_input(f"{item.view.value} item {item.id!r} has no file")
@@ -109,9 +113,11 @@ def _plan(items: Sequence[LibraryItem], out: FolderPort) -> dict[str, MediaRef]:
                 f"{MAX_DOWNLOAD_BYTES} bytes"
             )
         name = out.name_for(item.title, item.id, extension_of(_name(item)))
-        out.check_name(name, item.size)
-        todo[name] = item.ref
-    return todo
+        if out.check_name(name, item.size):
+            skipped.append(name)
+        else:
+            todo[name] = item.ref
+    return todo, skipped
 
 
 def _name(item: LibraryItem) -> str:

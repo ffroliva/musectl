@@ -95,16 +95,20 @@ def test_write_named_refuses_a_name_that_is_not_one_segment(
         out.write_named(name, b"x")
 
 
-def test_check_name_refuses_only_a_known_different_size(tmp_path: Path) -> None:
+def test_check_name_skips_same_size_and_refuses_a_known_different_size(
+    tmp_path: Path,
+) -> None:
     (tmp_path / "a.png").write_bytes(b"abcd")
     out = FolderOutput(tmp_path, overwrite=False)
-    out.check_name("b.png", 3)
-    out.check_name("a.png", 4)
-    out.check_name("a.png", None)
+    assert out.check_name("b.png", 3) is False
+    assert out.check_name("a.png", 4) is True
+    assert out.check_name("a.png", None) is False
     with pytest.raises(MuseProblem) as exc:
         out.check_name("a.png", 3)
     assert "--overwrite" in exc.value.problem.detail
-    FolderOutput(tmp_path, overwrite=True).check_name("a.png", 3)
+    overwrite = FolderOutput(tmp_path, overwrite=True)
+    assert overwrite.check_name("a.png", 3) is False
+    assert overwrite.check_name("a.png", 4) is False
 
 
 def test_identical_bytes_are_skipped_without_overwrite(tmp_path: Path) -> None:
@@ -114,8 +118,9 @@ def test_identical_bytes_are_skipped_without_overwrite(tmp_path: Path) -> None:
 
 def test_same_size_different_content_refused_without_overwrite(tmp_path: Path) -> None:
     (tmp_path / "a.png").write_bytes(b"abc")
+    output = FolderOutput(tmp_path, overwrite=False)
     with pytest.raises(MuseProblem) as exc:
-        FolderOutput(tmp_path, overwrite=False).write_named("a.png", b"xyz")
+        output.write_named("a.png", b"xyz")
     assert "--overwrite" in exc.value.problem.detail
     assert (tmp_path / "a.png").read_bytes() == b"abc"
 
@@ -146,8 +151,9 @@ def test_target_created_meanwhile_is_not_replaced(
         real_link(src, dst)  # type: ignore[arg-type]
 
     monkeypatch.setattr(output_module.os, "link", racing_link)
+    output = FolderOutput(tmp_path, overwrite=False)
     with pytest.raises(MuseProblem) as exc:
-        FolderOutput(tmp_path, overwrite=False).write_named("a.png", b"mine")
+        output.write_named("a.png", b"mine")
     assert exc.value.problem.exit_code == 2
     assert (tmp_path / "a.png").read_bytes() == b"theirs"
     assert [p.name for p in tmp_path.iterdir()] == ["a.png"]
@@ -174,8 +180,9 @@ def test_unreadable_existing_file_is_a_problem(
         raise PermissionError("denied")
 
     monkeypatch.setattr(Path, "read_bytes", unreadable)
+    output = FolderOutput(tmp_path, overwrite=False)
     with pytest.raises(MuseProblem) as exc:
-        FolderOutput(tmp_path, overwrite=False).write_named("a.png", b"xyz")
+        output.write_named("a.png", b"xyz")
     assert exc.value.problem.type.endswith(CAPTURE_FAILED)
 
 
@@ -191,8 +198,9 @@ def test_unstattable_existing_file_is_a_problem(
         return real_stat(self, **kwargs)  # type: ignore[arg-type]
 
     monkeypatch.setattr(Path, "stat", broken_stat)
+    output = FolderOutput(tmp_path, overwrite=False)
     with pytest.raises(MuseProblem):
-        FolderOutput(tmp_path, overwrite=False).check_name("a.png", 3)
+        output.check_name("a.png", 3)
 
 
 def test_failed_write_leaves_no_part_file(
@@ -216,8 +224,9 @@ def test_interrupted_write_leaves_no_part_file(
         raise KeyboardInterrupt
 
     monkeypatch.setattr(output_module.os, "replace", interrupted)
+    output = FolderOutput(tmp_path, overwrite=True)
     with pytest.raises(KeyboardInterrupt):
-        FolderOutput(tmp_path, overwrite=True).write_named("a.png", b"abc")
+        output.write_named("a.png", b"abc")
     assert list(tmp_path.iterdir()) == []
 
 
@@ -260,8 +269,9 @@ def test_symlinked_folder_is_refused(tmp_path: Path) -> None:
     real.mkdir()
     link = tmp_path / "link"
     symlink_or_skip(link, real, directory=True)
+    output = FolderOutput(link, overwrite=False)
     with pytest.raises(MuseProblem):
-        FolderOutput(link, overwrite=False).check()
+        output.check()
 
 
 def test_check_creates_the_folder_and_leaves_no_probe(tmp_path: Path) -> None:
@@ -274,8 +284,9 @@ def test_check_creates_the_folder_and_leaves_no_probe(tmp_path: Path) -> None:
 def test_check_refuses_a_file(tmp_path: Path) -> None:
     blocker = tmp_path / "f"
     blocker.write_text("x")
+    output = FolderOutput(blocker, overwrite=False)
     with pytest.raises(MuseProblem):
-        FolderOutput(blocker, overwrite=False).check()
+        output.check()
 
 
 def test_without_hard_links_a_name_taken_meanwhile_is_refused(
@@ -286,6 +297,7 @@ def test_without_hard_links_a_name_taken_meanwhile_is_refused(
         raise OSError("hard links are not supported here")
 
     monkeypatch.setattr(output_module.os, "link", no_link)
+    output = FolderOutput(tmp_path, overwrite=False)
     with pytest.raises(MuseProblem):
-        FolderOutput(tmp_path, overwrite=False).write_named("a.png", b"mine")
+        output.write_named("a.png", b"mine")
     assert (tmp_path / "a.png").read_bytes() == b"theirs"

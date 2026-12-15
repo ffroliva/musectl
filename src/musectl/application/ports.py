@@ -179,8 +179,9 @@ class FolderPort(Protocol):
 
     def name_for(self, title: str | None, item_id: str, ext: str) -> str: ...
 
-    def check_name(self, name: str, size: int | None) -> None:
-        """Raise before any download if ``name`` may not receive a file of ``size``."""
+    def check_name(self, name: str, size: int | None) -> bool:
+        """True if ``name`` already holds the item, so no download is needed;
+        raises before any download if ``name`` may not receive it."""
         ...
 
     def write_named(self, name: str, data: bytes) -> Path | None:

@@ -201,16 +201,23 @@ class FolderOutput:
         digest = hashlib.sha256(item_id.encode(errors="surrogatepass")).hexdigest()
         return f"{stem}-{digest[:8]}.{ext}"
 
-    def check_name(self, name: str, size: int | None) -> None:
-        """Refuse, before any download, a name taken by a non-file or by a file
-        whose known size differs while ``overwrite`` is off."""
+    def check_name(self, name: str, size: int | None) -> bool:
+        """Whether ``name`` already holds the item, checked before any download.
+
+        Without ``overwrite``, a file of the same name and known size counts as
+        already saved, and a known different size is refused; ``overwrite``
+        downloads it again. A name taken by a non-file is always refused.
+        """
         target = self._target(name)
         try:
             if not os.path.lexists(target):
-                return
+                return False
             _require_file(target)
-            if size is not None and size != target.stat().st_size:
-                self._refuse_other_content(target)
+            if size is None or self.overwrite:
+                return False
+            if size == target.stat().st_size:
+                return True
+            raise self._taken(target)
         except OSError:
             raise invalid_input(f"cannot read the existing file {target}") from None
 
