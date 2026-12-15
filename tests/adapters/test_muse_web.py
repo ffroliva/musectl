@@ -61,7 +61,8 @@ def _pooled_class(cls: type[Fast]) -> type[Fast]:
 
             @asynccontextmanager
             async def _page(self) -> AsyncGenerator[Page]:
-                assert _POOL is not None and _POOL.browser is not None
+                assert _POOL is not None
+                assert _POOL.browser is not None
                 ctx: BrowserContext | None = None
                 try:
                     try:

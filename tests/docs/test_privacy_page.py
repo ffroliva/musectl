@@ -310,8 +310,9 @@ def test_privacy_history_policy_table_matches_code_behaviour(
     monkeypatch.setenv("MUSECTL_HISTORY", "")
     assert history_policy() == "store"
     monkeypatch.setenv("MUSECTL_HISTORY", "bogus")
+    history = SqliteHistory(tmp_path / "bogus.db", history_policy())
     with pytest.raises(MuseProblem) as bad_exc:
-        SqliteHistory(tmp_path / "bogus.db", history_policy()).check()
+        history.check()
     assert bad_exc.value.problem.exit_code == 2
 
     # Each documented policy behaves as the table claims.
@@ -653,7 +654,8 @@ def test_built_site_loads_no_other_third_party_resources(
     page.on("requestfailed", lambda req: failed.append(req.url))
     try:
         resp = page.goto(f"{site_origin}/", wait_until="networkidle")
-        assert resp is not None and resp.status == 200
+        assert resp is not None
+        assert resp.status == 200
         # Check storage on initial page load before toggling the theme.
         assert context.cookies() == []
         assert page.evaluate("() => Object.keys(sessionStorage)") == []
@@ -665,7 +667,8 @@ def test_built_site_loads_no_other_third_party_resources(
 
         for path in ("/privacy/", "/usage/", "/voices/", "/security/"):
             resp = page.goto(f"{site_origin}{path}", wait_until="networkidle")
-            assert resp is not None and resp.status == 200, path
+            assert resp is not None, path
+            assert resp.status == 200, path
         page.goto(f"{site_origin}/", wait_until="networkidle")
         # Confirm home page section links to the privacy page and does not overclaim.
         section = page.locator("#your-data")

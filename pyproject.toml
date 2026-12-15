@@ -69,7 +69,7 @@ markers = [
 ]
 
 [tool.ruff.lint]
-extend-select = ["B", "I", "S", "SIM", "UP"]  # S: the bandit security rules
+extend-select = ["B", "I", "PT012", "PT018", "S", "SIM", "UP"]  # S: the bandit security rules
 
 [tool.ruff.lint.per-file-ignores]
 # Tests assert, and they run git and the command line itself.

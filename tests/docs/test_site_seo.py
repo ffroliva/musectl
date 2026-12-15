@@ -293,7 +293,8 @@ def test_one_h1_alt_text_and_no_noindex_on_every_page(built_site: Path) -> None:
 def test_sitemap_lists_every_navigation_page(built_site: Path) -> None:
     nav = MKDOCS_YML.read_text(encoding="utf-8").split("\nnav:\n")[1]
     pages = re.findall(r":\s+(\S+\.md)$", nav.split("\nplugins:")[0], re.MULTILINE)
-    assert "INDEX.md" in pages and "MCP.md" in pages
+    assert "INDEX.md" in pages
+    assert "MCP.md" in pages
     normalize = runpy.run_path(str(WEBSITE / "hooks.py"))["_normalize_dest_uri"]
     locs = _sitemap_locs(built_site)
     for src in pages:
@@ -421,7 +422,8 @@ def test_home_page_json_ld_software_application_and_faq_page(built_site: Path) -
     assert "https://github.com/ffroliva/musectl" in app["sameAs"]
     assert "https://pypi.org/project/musectl/" in app["sameAs"]
     assert "not affiliated with meta" in app["description"].lower()
-    assert isinstance(app["featureList"], list) and len(app["featureList"]) >= 3
+    assert isinstance(app["featureList"], list)
+    assert len(app["featureList"]) >= 3
     assert "mcp server" in app["description"].lower()
     assert any("musectl mcp run" in feature for feature in app["featureList"])
 
@@ -481,7 +483,8 @@ def test_llms_txt_served_at_site_root_with_key_facts(built_site: Path) -> None:
     site_links = re.findall(rf"{re.escape(SITE_URL)}([^\s)\]]*)", text)
     assert site_links, "llms.txt should link to site documentation pages"
     for rel in site_links:
-        assert rel == rel.lower() and "_" not in rel, f"non-normalized URL: {rel}"
+        assert rel == rel.lower(), f"non-normalized URL: {rel}"
+        assert "_" not in rel, f"non-normalized URL: {rel}"
         if not rel:
             assert (built_site / "index.html").is_file()
         elif rel.endswith("/"):

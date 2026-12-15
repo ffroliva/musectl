@@ -489,7 +489,8 @@ def test_image_t2i(
     assert saved.parent == out_dir
     assert re.fullmatch(r"muse-t2i-[0-9a-f]{8}\.webp", saved.name)
     data = saved.read_bytes()
-    assert data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    assert data[:4] == b"RIFF"
+    assert data[8:12] == b"WEBP"
     assert data == DEFAULT_WEBP
     assert body["bytes"] == len(data)
     assert (muse.submissions, muse.files) == (1, 0)
@@ -530,7 +531,8 @@ def test_image_i2i(
     assert body["height"] == 648
     assert body["path"] == str(target)
     data = target.read_bytes()
-    assert data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    assert data[:4] == b"RIFF"
+    assert data[8:12] == b"WEBP"
     assert body["bytes"] == len(data)
     assert (muse.submissions, muse.files) == (1, 1)
     assert "add falling snow" in muse.prompts[0]

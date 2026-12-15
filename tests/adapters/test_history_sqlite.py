@@ -113,8 +113,9 @@ def test_clear_raises_when_damaged_database_files_cannot_be_removed(
 
     monkeypatch.setattr(Path, "unlink", fail_unlink)
 
+    history = SqliteHistory(path, "store")
     with pytest.raises(MuseProblem) as exc:
-        SqliteHistory(path, "store").clear()
+        history.clear()
 
     assert exc.value.problem.type.endswith("#invalid-input")
     assert exc.value.problem.exit_code == 2
@@ -139,10 +140,11 @@ def test_storage_errors_reach_the_caller_so_it_can_warn(tmp_path, monkeypatch):
         raise OSError("private filesystem detail")
 
     monkeypatch.setattr("pathlib.Path.mkdir", fail)
+    run, outcome = _run(), _outcome()
     with pytest.raises(OSError):
-        store.start(_run())
+        store.start(run)
     with pytest.raises(OSError):
-        store.finish(1, _outcome())
+        store.finish(1, outcome)
     with pytest.raises(MuseProblem) as exc:
         store.runs(10, False)
     assert "private filesystem detail" not in exc.value.problem.detail
