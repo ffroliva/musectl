@@ -45,6 +45,7 @@ FILE_INPUT = 'input[type="file"]'
 _REMOVE = 'button[aria-label="Remove attachment"]'
 _SEND = 'button[aria-label="Send"]'
 _HUNG = "the page stopped responding; nothing was sent"
+_NO_SESSION = "no saved Muse session"
 # Send stays disabled (either form) until every attachment has uploaded.
 _SEND_READY_JS = """() => {
   const b = document.querySelector('button[aria-label="Send"]');
@@ -352,14 +353,14 @@ class PlaywrightGateway:
 
     async def check_session(self) -> bool:
         if not self.store.exists():
-            raise not_logged_in("no saved Muse session")
+            raise not_logged_in(_NO_SESSION)
         async with self._page() as page:
             await self._goto(page)
             return await self._has_composer(page)
 
     async def generate(self, turn: Turn) -> bytes:
         if not self.store.exists():
-            raise not_logged_in("no saved Muse session")
+            raise not_logged_in(_NO_SESSION)
         async with self._page() as page:
             await self._open_chat(page)
             try:
@@ -409,7 +410,7 @@ class PlaywrightGateway:
 
     async def read_usage(self) -> Usage:
         if not self.store.exists():
-            raise not_logged_in("no saved Muse session")
+            raise not_logged_in(_NO_SESSION)
         async with self._page() as page:
             await self._open_chat(page)
             return parse_usage(await self._settings_payload(page))

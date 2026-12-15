@@ -22,6 +22,7 @@ from musectl.domain.problem import MuseProblem, busy, invalid_input, not_logged_
 SESSION_DOMAINS: tuple[str, ...] = ("muse.ai",)
 
 _PROFILE_PREFIX = "musectl-profile-"
+_UNREADABLE = "the saved session cannot be read"
 # 0.2.0rc1 used "profile-" and the eight characters ``mkdtemp`` adds.
 _OLD_PROFILE = re.compile(r"profile-[a-z0-9_]{8}")
 
@@ -82,16 +83,16 @@ class SessionStore:
         except FileNotFoundError:
             raise not_logged_in.not_sent("no saved Muse session") from None
         except OSError:
-            raise not_logged_in.not_sent("the saved session cannot be read") from None
+            raise not_logged_in.not_sent(_UNREADABLE) from None
         try:
             state = json.loads(raw)
         except ValueError:
-            raise not_logged_in.not_sent("the saved session cannot be read") from None
+            raise not_logged_in.not_sent(_UNREADABLE) from None
         if not isinstance(state, dict):
-            raise not_logged_in.not_sent("the saved session cannot be read")
+            raise not_logged_in.not_sent(_UNREADABLE)
         cookies = state.get("cookies", [])
         if not isinstance(cookies, list):
-            raise not_logged_in.not_sent("the saved session cannot be read")
+            raise not_logged_in.not_sent(_UNREADABLE)
         target = (domain.lower().lstrip("."),)
         pairs: list[str] = []
         for entry in cookies:

@@ -195,7 +195,7 @@ async def _read_usage(gateway: MuseGateway) -> int | None:
         return (
             await asyncio.wait_for(gateway.read_usage(), timeout=USAGE_TIMEOUT_S)
         ).percent_used
-    except BaseException:  # noqa: BLE001 - Ctrl+C and cancellation cannot lose the file
+    except BaseException:  # noqa: BLE001 - Ctrl+C and cancellation cannot lose the file # NOSONAR
         return None
 
 
