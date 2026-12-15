@@ -113,8 +113,9 @@ def test_clear_raises_when_damaged_database_files_cannot_be_removed(
 
     monkeypatch.setattr(Path, "unlink", fail_unlink)
 
+    history = SqliteHistory(path, "store")
     with pytest.raises(MuseProblem) as exc:
-        SqliteHistory(path, "store").clear()
+        history.clear()
 
     assert exc.value.problem.type.endswith("#invalid-input")
     assert exc.value.problem.exit_code == 2
@@ -139,10 +140,11 @@ def test_storage_errors_reach_the_caller_so_it_can_warn(tmp_path, monkeypatch):
         raise OSError("private filesystem detail")
 
     monkeypatch.setattr("pathlib.Path.mkdir", fail)
+    run, outcome = _run(), _outcome()
     with pytest.raises(OSError):
-        store.start(_run())
+        store.start(run)
     with pytest.raises(OSError):
-        store.finish(1, _outcome())
+        store.finish(1, outcome)
     with pytest.raises(MuseProblem) as exc:
         store.runs(10, False)
     assert "private filesystem detail" not in exc.value.problem.detail
@@ -229,3 +231,22 @@ def test_memory_history_uses_the_same_protocol():
     run_id = store.start(_run())
     store.finish(run_id, _outcome())
     assert store.runs(1, False)[0].prompt is None
+
+
+def test_clear_truncates_wal(tmp_path):
+    path = tmp_path / "history.db"
+    store = SqliteHistory(path, "store")
+    store.start(_run("secret prompt"))
+    store.clear()
+    wal = Path(str(path) + "-wal")
+    assert not wal.exists() or wal.stat().st_size == 0
+
+
+def test_history_policy_falls_back_to_the_config_file(monkeypatch):
+    from musectl.adapters.dotenv_file import write
+
+    monkeypatch.delenv("MUSECTL_HISTORY", raising=False)
+    write(Path(os.environ["MUSECTL_HOME"]) / ".env", "MUSECTL_HISTORY", "redacted")
+    assert history_policy() == "redacted"
+    monkeypatch.setenv("MUSECTL_HISTORY", "off")
+    assert history_policy() == "off"

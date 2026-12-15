@@ -28,9 +28,16 @@ READ_TOOLS = {
     "musectl_list_voices",
     "musectl_docs",
     "musectl_history",
+    "musectl_list_conversations",
+    "musectl_show_transcript",
+    "musectl_search",
+    "musectl_show_feed",
     "musectl_voice_tts",
     "musectl_generate_image",
     "musectl_generate_video",
+    "musectl_list_library",
+    "musectl_list_files",
+    "musectl_list_chat_media",
 }
 
 
@@ -94,6 +101,9 @@ def test_tools_list_shows_the_read_tools_and_their_parameters(
     assert set(tools) == READ_TOOLS
     assert tools["musectl_docs"] == {"topic", "search"}
     assert tools["musectl_history"] == {"limit", "failed_only"}
+    assert tools["musectl_list_library"] == {"view", "ext", "limit"}
+    assert tools["musectl_list_files"] == {"path"}
+    assert tools["musectl_search"] == {"text", "chat", "limit"}
     assert tools["musectl_voice_tts"] == {
         "text",
         "voice",
@@ -188,6 +198,26 @@ def test_auth_status_failure_when_signed_out(
     assert error["type"].endswith("#not-logged-in")
 
 
+@pytest.mark.parametrize("view", ["files", "Images"])
+def test_library_view_is_validated_before_opening_a_session(
+    view: str, tmp_path: Path, deps: Deps
+) -> None:
+    from dataclasses import replace
+
+    from tests.fake_library import FakeLibrary
+
+    port = FakeLibrary()
+    result = _call(
+        _server(tmp_path, replace(deps, library=port)),
+        "musectl_list_library",
+        {"view": view},
+    )
+    error = _failure(result)
+    assert error["type"].endswith("#invalid-input")
+    assert "images, videos, audio, documents, spaces, podcasts" in error["detail"]
+    assert port.sessions == 0
+
+
 @pytest.mark.parametrize(
     "arguments",
     [{"topic": "usage", "search": "aspect"}, {"limit": -1}],
@@ -213,3 +243,121 @@ def test_unexpected_error_names_class_only(
     wire = result.model_dump_json()
     assert "secret" not in wire
     assert ".musectl" not in wire
+
+
+def test_mcp_tool_call_resets_budget(tmp_path: Path, deps: Deps) -> None:
+    from dataclasses import replace
+
+    from musectl.domain.problem import MuseProblem
+    from tests.pacing import quiet_pacer
+
+    pacer = quiet_pacer(budget=2)
+
+    async def one_request() -> None:
+        await pacer.wait_turn()
+        pacer.mark_done()
+
+    for _ in range(2):  # the process-wide budget is used up
+        asyncio.run(one_request())
+    server = _server(tmp_path, replace(deps, pacer=pacer))
+
+    @server.tool(name="probe")
+    async def probe() -> str:
+        await one_request()
+        return "sent"
+
+    async def two_calls() -> list[bool]:
+        async with Client(server) as client:
+            return [(await client.call_tool("probe", {})).is_error for _ in range(2)]
+
+    assert asyncio.run(two_calls()) == [False, False]
+    pending = one_request()
+    with pytest.raises(MuseProblem):  # no call refilled the process-wide budget
+        asyncio.run(pending)
+
+
+def test_chat_media_tool_lists_cached_unknown_and_truncation_fields(
+    tmp_path: Path, deps: Deps
+) -> None:
+    from dataclasses import replace
+
+    from musectl.domain.conversation import MediaLink
+    from tests.fake_conversations import FakeConversations, message
+
+    port = FakeConversations(
+        messages=(
+            message(
+                "m1",
+                1,
+                media=(
+                    MediaLink("image", "https://cdn.example/a.png"),
+                    MediaLink("image", "workspace/a.png"),
+                ),
+            ),
+        ),
+        more=True,
+    )
+    result = _call(
+        _server(tmp_path, replace(deps, conversations=port, library=None)),
+        "musectl_list_chat_media",
+        {},
+    )
+    assert not result.is_error
+    assert result.structured_content == {
+        "media": [
+            {
+                "message_id": "m1",
+                "kind": "image",
+                "name": "a.png",
+                "created_at": "2026-12-01T09:30:00+00:00",
+            }
+        ],
+        "saved": [],
+        "skipped": [],
+        "conflicts": [],
+        "failed": [],
+        "unknown": 1,
+        "truncated": True,
+        "stopped": False,
+        "remaining": [],
+    }
+
+
+@pytest.mark.parametrize(("since", "listed"), [("2026-12-01", 1), ("2026-12-02", 0)])
+def test_list_chat_media_accepts_a_plain_date(
+    tmp_path: Path, deps: Deps, since: str, listed: int
+) -> None:
+    from dataclasses import replace
+
+    from musectl.domain.conversation import MediaLink
+    from tests.fake_conversations import FakeConversations, message
+
+    # The message is dated 2026-12-01 09:30 UTC.
+    port = FakeConversations(
+        messages=(message("m1", 1, media=(MediaLink("image", "workspace/a.png"),)),)
+    )
+    result = _call(
+        _server(tmp_path, replace(deps, conversations=port, library=None)),
+        "musectl_list_chat_media",
+        {"since": since},
+    )
+    assert not result.is_error
+    assert result.structured_content is not None
+    assert len(result.structured_content["media"]) == listed
+
+
+def test_show_transcript_reads_main_as_the_main_chat(
+    tmp_path: Path, deps: Deps
+) -> None:
+    from dataclasses import replace
+
+    from tests.fake_conversations import FakeConversations, message
+
+    port = FakeConversations(messages=(message("m1", 1),))
+    result = _call(
+        _server(tmp_path, replace(deps, conversations=port)),
+        "musectl_show_transcript",
+        {"conversation": "main"},
+    )
+    assert not result.is_error
+    assert all(call[1] is None for call in port.calls if call[0] == "transcript")

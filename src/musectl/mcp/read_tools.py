@@ -7,7 +7,19 @@ from argparse import Namespace
 from mcp.server import MCPServer
 from mcp.types import CallToolResult
 
-from musectl.cli import Deps, Result, auth, credits, docs, history
+from musectl.cli import (
+    Deps,
+    Result,
+    auth,
+    conversations,
+    credits,
+    docs,
+    feed,
+    files,
+    history,
+    library,
+    search,
+)
 from musectl.domain.problem import invalid_input
 from musectl.mcp.result import answer
 
@@ -23,7 +35,9 @@ def register(server: MCPServer, deps: Deps) -> None:
         ),
     )
     async def musectl_get_credits() -> CallToolResult:
-        return await answer(lambda: credits._credits(Namespace(), deps))
+        return await answer(
+            lambda: credits._credits(Namespace(), deps), tool="musectl_get_credits"
+        )
 
     @server.tool(
         name="musectl_auth_status",
@@ -34,7 +48,9 @@ def register(server: MCPServer, deps: Deps) -> None:
         ),
     )
     async def musectl_auth_status() -> CallToolResult:
-        return await answer(lambda: auth._status(Namespace(), deps))
+        return await answer(
+            lambda: auth._status(Namespace(), deps), tool="musectl_auth_status"
+        )
 
     @server.tool(
         name="musectl_list_voices",
@@ -45,7 +61,8 @@ def register(server: MCPServer, deps: Deps) -> None:
     )
     async def musectl_list_voices() -> CallToolResult:
         return await answer(
-            lambda: docs._docs(Namespace(topic="voice-list", search=None))
+            lambda: docs._docs(Namespace(topic="voice-list", search=None)),
+            tool="musectl_list_voices",
         )
 
     @server.tool(
@@ -64,7 +81,7 @@ def register(server: MCPServer, deps: Deps) -> None:
                 raise invalid_input("give topic or search, not both")
             return docs._docs(Namespace(topic=topic, search=search))
 
-        return await answer(work)
+        return await answer(work, tool="musectl_docs")
 
     @server.tool(
         name="musectl_history",
@@ -77,4 +94,136 @@ def register(server: MCPServer, deps: Deps) -> None:
     async def musectl_history(
         limit: int = 20, failed_only: bool = False
     ) -> CallToolResult:
-        return await answer(lambda: history.list_runs(deps.history, limit, failed_only))
+        return await answer(
+            lambda: history.list_runs(deps.history, limit, failed_only),
+            tool="musectl_history",
+        )
+
+    @server.tool(
+        name="musectl_list_conversations",
+        description=(
+            "The account's Muse conversations, main chat first. Spends no quota. With "
+            "`cached` reads only the local copy, with no network. Same object as "
+            "`musectl chat list [--limit N] [--cached] --json`."
+        ),
+    )
+    async def musectl_list_conversations(
+        limit: int = 20, cached: bool = False
+    ) -> CallToolResult:
+        return await answer(
+            lambda: conversations._list(Namespace(limit=limit, cached=cached), deps),
+            tool="musectl_list_conversations",
+        )
+
+    @server.tool(
+        name="musectl_show_transcript",
+        description=(
+            "The latest messages of a Muse conversation (the main chat when "
+            "`conversation` is omitted) and how far they are read. Spends no quota. "
+            "Same object as `musectl chat show [ID] [--limit N] [--cached] --json`."
+        ),
+    )
+    async def musectl_show_transcript(
+        conversation: str | None = None, limit: int = 20, cached: bool = False
+    ) -> CallToolResult:
+        return await answer(
+            lambda: conversations._show(
+                Namespace(id=conversation, limit=limit, cached=cached), deps
+            ),
+            tool="musectl_show_transcript",
+        )
+
+    _register_search(server, deps)
+    _register_feed_tool(server)
+    _register_library_tools(server, deps)
+    _register_chat_media_tool(server, deps)
+
+
+def _register_chat_media_tool(server: MCPServer, deps: Deps) -> None:
+    @server.tool(
+        name="musectl_list_chat_media",
+        description="List media references in a conversation without downloading. Same JSON as `musectl chat media --list --json`.",
+    )
+    async def musectl_list_chat_media(
+        chat: str | None = None,
+        since: str | None = None,
+        type: list[str] | None = None,
+        ext: list[str] | None = None,
+    ) -> CallToolResult:
+        return await answer(
+            lambda: conversations._media(
+                Namespace(
+                    id=chat,
+                    since=since,
+                    type=type or [],
+                    ext=ext or [],
+                    out=None,
+                    list=True,
+                    cached=False,
+                    overwrite=False,
+                ),
+                deps,
+            ),
+            tool="musectl_list_chat_media",
+        )
+
+
+def _register_library_tools(server: MCPServer, deps: Deps) -> None:
+    @server.tool(
+        name="musectl_list_library",
+        description="List Muse library items by view and extension. Read-only; same JSON as `musectl library list --json`.",
+    )
+    async def musectl_list_library(
+        view: str = "images", ext: list[str] | None = None, limit: int = 20
+    ) -> CallToolResult:
+        return await answer(
+            lambda: library._list(
+                Namespace(view=view, ext=ext or [], limit=limit), deps
+            ),
+            tool="musectl_list_library",
+        )
+
+    @server.tool(
+        name="musectl_list_files",
+        description="List files in a Muse workspace folder. Read-only; same JSON as `musectl files ls --json`.",
+    )
+    async def musectl_list_files(path: str = "") -> CallToolResult:
+        return await answer(
+            lambda: files._list(Namespace(path=path), deps),
+            tool="musectl_list_files",
+        )
+
+
+def _register_search(server: MCPServer, deps: Deps) -> None:
+    @server.tool(
+        name="musectl_search",
+        description=(
+            "Cached messages holding every word of `text`, best match first, with the "
+            "matched words in [brackets]; `chat` is a conversation id or main. Offline: "
+            "reads only the local cache filled by `musectl chat sync`. Same object as "
+            "`musectl search TEXT [--chat ID|main] [--limit N] --json`."
+        ),
+    )
+    async def musectl_search(
+        text: str, chat: str | None = None, limit: int = 20
+    ) -> CallToolResult:
+        return await answer(
+            lambda: search._search(Namespace(text=text, chat=chat, limit=limit), deps),
+            tool="musectl_search",
+        )
+
+
+def _register_feed_tool(server: MCPServer) -> None:
+    @server.tool(
+        name="musectl_show_feed",
+        description="Cached Muse Feed items, newest first. Offline. Same objects as `musectl feed show --json`.",
+    )
+    async def musectl_show_feed(
+        since: str | None = None, limit: int = 20
+    ) -> CallToolResult:
+        return await answer(
+            lambda: feed._show(
+                Namespace(since=since, limit=limit, json=True, out_file=None)
+            ),
+            tool="musectl_show_feed",
+        )

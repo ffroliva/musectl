@@ -26,7 +26,7 @@ No upload approval and no public link are created, and `--output` is no longer
 needed. Chunked base64 also avoids the `Maximum call stack size exceeded` error
 that a single `String.fromCharCode` call raises on large clips.
 
-**Implementation:** `tests/spike/headless_tts_test.py` (`CAPTURE_AUDIO_JS`).
+**Implementation:** `tools/inspect/headless_tts_test.py` (`CAPTURE_AUDIO_JS`).
 
 ## 2. Pre-flight script checks
 

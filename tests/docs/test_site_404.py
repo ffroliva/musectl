@@ -154,7 +154,8 @@ def test_suggests_recipes_for_typo_and_uppercase_paths(
     try:
         for req_path in ("/musectl/recipies/", "/musectl/RECIPES/"):
             resp = page.goto(f"{site_origin}{req_path}", wait_until="networkidle")
-            assert resp is not None and resp.status == 404
+            assert resp is not None
+            assert resp.status == 404
             assert page.locator("[data-nb-404-path]").text_content() == req_path
             guess = page.locator("[data-nb-404-guess]")
             assert guess.is_visible(), f"expected suggestion for {req_path}"
@@ -166,7 +167,8 @@ def test_suggests_recipes_for_typo_and_uppercase_paths(
             f"{site_origin}/musectl/LIVE_VERIFICATION_v0.2.0/",
             wait_until="networkidle",
         )
-        assert resp is not None and resp.status == 404
+        assert resp is not None
+        assert resp.status == 404
         guess = page.locator("[data-nb-404-guess]")
         assert guess.is_visible()
         assert "Live verification v0.2.0" in (guess.text_content() or "")
@@ -177,7 +179,8 @@ def test_suggests_recipes_for_typo_and_uppercase_paths(
             f"{site_origin}/musectl/totally-unknown-xyzzy-999/",
             wait_until="networkidle",
         )
-        assert resp is not None and resp.status == 404
+        assert resp is not None
+        assert resp.status == 404
         assert not page.locator("[data-nb-404-guess-wrap]").is_visible()
     finally:
         context.close()
@@ -194,7 +197,8 @@ def test_xss_path_renders_as_plain_text_and_runs_nothing(
             f"{site_origin}/musectl/{payload}",
             wait_until="networkidle",
         )
-        assert resp is not None and resp.status == 404
+        assert resp is not None
+        assert resp.status == 404
         assert page.evaluate("() => window.__xss === undefined")
         assert page.locator("[data-nb-404-path] img").count() == 0
         shown = page.locator("[data-nb-404-path]").text_content() or ""
@@ -216,7 +220,8 @@ def test_deep_path_loads_all_assets_without_errors_or_external_requests(
     deep_url = f"{site_origin}/musectl/deep/nested/missing/page/"
     try:
         resp = page.goto(deep_url, wait_until="networkidle")
-        assert resp is not None and resp.status == 404
+        assert resp is not None
+        assert resp.status == 404
         assert not page_errors
 
         asset_responses = [r for r in responses if r.url != deep_url]
@@ -333,7 +338,8 @@ def test_mobile_390px_reduced_motion_and_no_js_fallback(
     page = no_js.new_page()
     try:
         resp = page.goto(f"{site_origin}/musectl/missing/", wait_until="load")
-        assert resp is not None and resp.status == 404
+        assert resp is not None
+        assert resp.status == 404
         assert "404" in (page.locator("h1").text_content() or "")
         home = page.locator("[data-nb-404-home]")
         assert home.is_visible()

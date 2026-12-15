@@ -28,16 +28,19 @@ src/musectl/
 |   |-- speech.py         speech requests and their prompt wording
 |   |-- script.py         speech script checks
 |   |-- problem.py        RFC 9457 problem types
+|   |-- library.py        workspace paths, library views, items and pages
+|   |-- media_filter.py   selection of media by type and extension
 |   |-- history.py        run records and prompt hashing
 |   `-- usage.py          plan usage parsing
 |-- application/
-|   |-- ports.py          MuseGateway, Output, Lock, History
-|   `-- generate.py       one validated generation
+|   |-- ports.py          MuseGateway, Output, Lock, History, LibraryPort, FolderPort
+|   |-- generate.py       one validated generation
+|   `-- library.py        listing, resolving and saving library items
 |-- adapters/
 |   |-- muse_web.py       PlaywrightGateway
 |   |-- session_store.py  the home folder
 |   |-- lock.py           FileLock
-|   |-- output.py         FileOutput
+|   |-- output.py         FileOutput, and FolderOutput for downloads into a folder
 |   |-- history_sqlite.py SqliteHistory, the run history database
 |   `-- docs_pages.py     the pages `docs` reads
 |-- cli/                  one module per command group
@@ -117,4 +120,4 @@ the lock.
 | `tests/cli/` | command line, output and exit codes | nothing |
 | `tests/adapters/` | lock, output, session store; the gateway against local HTML pages | Chromium for the gateway |
 | `tests/docs/` | documentation against the code | git |
-| `tests/spike/` | manual probes of the live site; excluded from the test run | a signed-in session |
+| `tools/inspect/` | manual probes of the live site; excluded from the test run | a signed-in session |

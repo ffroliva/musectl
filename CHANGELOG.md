@@ -7,6 +7,89 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-15
+
+### Added
+
+- The plugin skill also describes the terminal path: installation, the generation commands
+  with `--json`, the RFC 9457 problem object and the typed exit codes.
+- `musectl chat media [ID|main]` lists or downloads a conversation's generated media, filtered by
+  `--type`, `--ext` and `--since` (a date, read as midnight UTC, or a date and time with a
+  timezone). A download reports what was saved, skipped, left untouched (`conflicts`) and could
+  not be read (`failed`) and continues past a failed item; a rate limit stops it with the untried
+  items in `remaining`; a source that is not a workspace path is counted as `unknown`. The MCP
+  tool `musectl_list_chat_media` lists only.
+- `musectl library list|get` and `musectl files ls|get` list and download library items and
+  workspace files. Listings report whether they were truncated; downloads list the files they
+  left untouched under `conflicts` and exit 0. The MCP tools `musectl_list_library` and
+  `musectl_list_files` list only.
+- `musectl chat sync --all [--max-chats N]` lists every conversation and syncs, over one
+  connection, up to `--max-chats` of those that are new or changed since their last sync:
+  never-synced ones first, failed ones last. It stores each one's title and time. A conversation
+  whose read fails on its own is counted as failed without stopping the run; a lost connection,
+  an expired session, a 503 that outlasts the retries or three network failures in a row stop it
+  with the counts so far and that problem's exit code, and those three conversations are not
+  counted as failed. When Muse limits the requests or the request budget runs out, it keeps what
+  it saved, reports the conversations left and exits 0; running it again continues with them. A
+  run that stops before the conversation list is read reports `remaining` as `null`.
+- Noise requests are paced: one at a time, 0.4 s plus a random 0 to 0.6 s apart, at most 500 per
+  command or MCP tool call. A read answered with HTTP status 429 or 503 is retried after 2, 5 and
+  15 s over the same connection, and every other request waits as well; a 429 at sign-in or
+  when the connection opens holds requests back too. The new
+  [`rate-limited`](docs/problems.md#rate-limited) problem (exit 42) reports a 429 that persists or
+  a used-up budget; a 503 that persists stays `network`.
+- `musectl search TEXT [--chat ID|main] [--limit N] [--json]` and the `musectl_search` MCP tool
+  find words in the cached conversations with no network. The cache moves to schema version 2
+  with a full-text index, built once the first time an older `cache.db` is opened; where
+  Python's SQLite lacks FTS5, only `search` is unavailable.
+- `musectl feed sync` stores the recent Muse Feed in `cache.db`; `musectl feed show` reads it
+  offline as Markdown or JSON, and `musectl_show_feed` exposes the same JSON through MCP.
+
+- A weekly upload of the local usage counters to `musectl-telemetry.ffroliva.workers.dev`: a
+  one-time notice on stderr first, consent through `musectl telemetry on` in the EU/EEA, completed
+  weeks only, at most one attempt a day, sent from a detached process. `musectl telemetry show`
+  prints the exact JSON of the next report and `musectl telemetry status` says whether the upload
+  is on and why. `MUSECTL_TELEMETRY=0`, `DO_NOT_TRACK=1` and `musectl telemetry off` stop it.
+
+- `--debug-wire` (accepted before or after the command) prints one stderr line per Noise request and
+  response with the route, status and the JSON body reduced to key names and value types; it never
+  prints a value, token, query value, cookie or text.
+- The disclaimer and the privacy and security pages describe both transports, the applicable Meta terms, prohibited uses and a takedown policy.
+- `--transport auto|noise|browser` (and `MUSECTL_TRANSPORT`), and `musectl chat list`, `show` and
+  `sync` to read conversations and keep a local copy in `cache.db` (`--cached` reads it with no
+  network; `main` names the main chat). `auth status` reports its `transport`; `auth logout` also
+  empties the cache. The `musectl_list_conversations` and `musectl_show_transcript` MCP tools
+  return the same objects.
+- Weekly usage and failure counters stored in `telemetry.db` (53-week
+  retention, fail-open on storage errors), with `musectl telemetry status`, `show`, `on` and
+  `off [--delete]`, and opt-out via `MUSECTL_TELEMETRY=0`, `DO_NOT_TRACK=1` or `telemetry.off`.
+- `musectl config list`, `get`, `set`, `unset` and `path` read and change `MUSECTL_TRANSPORT` and
+  `MUSECTL_HISTORY` in `<home>/.env` and `./.env`, as `gflow config` does for gflow-cli. A flag
+  overrides an environment variable, then `./.env`, then `<home>/.env`. A stored invalid value stops
+  every command except `config` and `docs` with a problem that names the repair.
+- `--env-file PATH` (and `MUSECTL_ENV_FILE`) names a `.env` file that takes the place of `./.env`.
+  `--transport` and `--env-file` are accepted before or after the command.
+- Library listing, resolution and download core: pages a library view inside one session with
+  deduplicated identifiers and view-aware media filtering, skips existing media files by size while
+  comparing document files byte for byte, reports conflicts per item without stopping remaining
+  downloads, publishes only complete files, and saves active document extensions as `.bin`.
+
+### Fixed
+
+- `musectl auth status` over the Noise transport no longer reports a missing chat box when the
+  session is missing, unreadable or refused; it reports `the saved Muse session is missing, cannot
+  be read, or is no longer accepted`.
+- `MUSECTL_HOME` expands a leading `~` whether it comes from the environment or a `.env` file.
+- `chat sync --from-beginning` no longer marks cached messages as removed when the history read
+  reports earlier messages it did not return.
+- Clearing run history truncates its SQLite write-ahead log.
+- `--transport noise` now exits 2 with nothing sent for `voice`, `image`, `video`, `credits` and
+  `auth login`, which only the browser transport can run; it was ignored before.
+
+### Changed
+
+- `musectl chat show` omits media references whose sources are not workspace paths.
+
 ## [0.2.0] - 2026-12-14
 
 ### Added
@@ -47,6 +130,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Library downloads keep known media and document extensions, use returned page counts for offsets,
+  and reject invalid folder names before downloading.
 - Chat matching uses a shortened message row only for prompts longer than 766 characters.
 - A file name collision after generation retries under a short name.
 - Image files are named from their detected format, and `.jpeg` and uppercase suffixes are accepted.
@@ -117,4 +202,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`docs/okf/`).
 - A manual PyPI publish workflow that uploads the wheel through Trusted Publishing.
 
-[Unreleased]: https://github.com/ffroliva/musectl/commits/develop
+[Unreleased]: https://github.com/ffroliva/musectl/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/ffroliva/musectl/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/ffroliva/musectl/releases/tag/v0.2.0

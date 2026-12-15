@@ -25,10 +25,13 @@ from playwright.sync_api import Browser, Request
 from musectl.adapters.history_sqlite import SqliteHistory, history_policy
 from musectl.adapters.lock import FileLock
 from musectl.adapters.session_store import SessionStore
+from musectl.adapters.telemetry_sqlite import SqliteTelemetry
 from musectl.cli import build_parser
 from musectl.domain.history import PromptPolicy, RunOutcome, RunStart, prompt_hash
 from musectl.domain.media import MediaKind
 from musectl.domain.problem import MuseProblem
+from musectl.domain.settings import SETTINGS
+from musectl.domain.telemetry import TelemetryEvent
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src" / "musectl"
@@ -96,7 +99,8 @@ def _code_env_vars() -> set[str]:
                 and isinstance(node.slice.value, str)
             ):
                 found.add(node.slice.value)
-    return found
+    # The settings table names its variables, so no literal read shows them.
+    return found | set(SETTINGS)
 
 
 def _walk_parser(
@@ -228,19 +232,50 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
     assert markdown.startswith("# Privacy\n")
     assert markdown.isascii()
     assert _code_env_vars() == {
+        "MUSECTL_ENV_FILE",
         "MUSECTL_HOME",
         "MUSECTL_HISTORY",
         "MUSECTL_MCP_SPEND",
+        "MUSECTL_TELEMETRY",
+        "MUSECTL_TRANSPORT",
+        "DO_NOT_TRACK",
+        "CI",  # with TZ, decides whether the weekly upload may run and needs consent
+        "TZ",
         "APPDATA",  # these three locate the client configuration of ``mcp setup``
         "XDG_CONFIG_HOME",
         "CODEX_HOME",
     }
-    for name in ("MUSECTL_MCP_SPEND", "APPDATA", "XDG_CONFIG_HOME", "CODEX_HOME"):
+    for name in (
+        "MUSECTL_MCP_SPEND",
+        "MUSECTL_TELEMETRY",
+        "DO_NOT_TRACK",
+        "APPDATA",
+        "XDG_CONFIG_HOME",
+        "CODEX_HOME",
+    ):
         assert name in markdown
     assert ".musectl-backup" in markdown
     assert "MUSECTL_HOME" in markdown
     assert "MUSECTL_HISTORY" in markdown
+    assert "telemetry.db" in markdown
+    assert "telemetry.off" in markdown
+    assert "telemetry.consent" in markdown
+    assert "musectl-telemetry.ffroliva.workers.dev" in markdown
     assert _find_unknown_references(markdown) == []
+
+    # The endpoint's retention is stated, and the page never claims nothing reaches the maintainers.
+    assert "country" in markdown
+    assert "63 days" in markdown
+    assert "\n`musectl` sends nothing to the `musectl` maintainers" not in markdown
+    offline = markdown.split("make no network requests:\n\n", 1)[1].split("\n\n", 1)[0]
+    assert "- `musectl auth logout`" in offline.splitlines()
+    # Only CLI commands upload (tests/cli/test_telemetry_recording.py covers the MCP side).
+    flat = " ".join(markdown.split())
+    assert "Only CLI commands show the notice and start an upload" in flat
+    assert (
+        "MCP tool calls are counted but never show the notice or start an upload"
+        in flat
+    )
 
     # Check mkdocs setting referenced by the page matches website/mkdocs.yml.
     mkdocs_yml = MKDOCS_YML.read_text(encoding="utf-8")
@@ -250,12 +285,12 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
 
 def test_privacy_reference_checker_rejects_invented_items() -> None:
     fake_doc = (
-        "Set `MUSECTL_TELEMETRY=0` or `MUSECTL_HISTORY=encrypt`.\n"
+        "Set `MUSECTL_CLOUD_SYNC=0` or `MUSECTL_HISTORY=encrypt`.\n"
         "Run `musectl history export` or pass `--no-history`.\n"
         "```sh\nmusectl auth revoke\n```\n"
     )
     found = _find_unknown_references(fake_doc)
-    assert any("MUSECTL_TELEMETRY" in err for err in found)
+    assert any("MUSECTL_CLOUD_SYNC" in err for err in found)
     assert any("encrypt" in err for err in found)
     assert any("musectl history export" in err for err in found)
     assert any("--no-history" in err for err in found)
@@ -293,8 +328,9 @@ def test_privacy_history_policy_table_matches_code_behaviour(
     monkeypatch.setenv("MUSECTL_HISTORY", "")
     assert history_policy() == "store"
     monkeypatch.setenv("MUSECTL_HISTORY", "bogus")
+    history = SqliteHistory(tmp_path / "bogus.db", history_policy())
     with pytest.raises(MuseProblem) as bad_exc:
-        SqliteHistory(tmp_path / "bogus.db", history_policy()).check()
+        history.check()
     assert bad_exc.value.problem.exit_code == 2
 
     # Each documented policy behaves as the table claims.
@@ -427,6 +463,7 @@ def test_privacy_permission_modes_and_output_options_match_code(
     assert "`0700`" in rows["`musectl-profile-*/`"]
     assert "`0600`" in rows["`session.json`"]
     assert "`0600`" in rows["`history.db`"]
+    assert "`0600`" in rows["`telemetry.db`"]
 
     # Pin actual directory and file creation modes in code.
     mkdir_modes: dict[Path, int] = {}
@@ -482,6 +519,13 @@ def test_privacy_permission_modes_and_output_options_match_code(
     assert mkdir_modes[db_path.parent] == 0o700
     assert open_modes[db_path] == 0o600
 
+    monkeypatch.delenv("MUSECTL_TELEMETRY", raising=False)
+    monkeypatch.delenv("DO_NOT_TRACK", raising=False)
+    telemetry_home = tmp_path / "perm-tel"
+    SqliteTelemetry(telemetry_home).record(TelemetryEvent(command="credits"))
+    assert mkdir_modes[telemetry_home] == 0o700
+    assert open_modes[telemetry_home / "telemetry.db"] == 0o600
+
     lock_path = tmp_path / "perm-lock" / "generate.lock"
     with FileLock(lock_path):
         pass
@@ -506,6 +550,10 @@ def test_privacy_permission_modes_and_output_options_match_code(
         ("video", "t2v"): {"--out-file", "--out-dir"},
         ("video", "i2v"): {"--out-file", "--out-dir"},
         ("video", "r2v"): {"--out-file", "--out-dir"},
+        ("feed", "show"): {"--out-file"},
+        ("chat", "media"): {"--out"},
+        ("library", "get"): {"--out"},
+        ("files", "get"): {"--out"},
     }
     assert (
         "`musectl image t2i` and `musectl image i2i` accept `--out-dir` (or its alias `--out`)"
@@ -628,7 +676,8 @@ def test_built_site_loads_no_other_third_party_resources(
     page.on("requestfailed", lambda req: failed.append(req.url))
     try:
         resp = page.goto(f"{site_origin}/", wait_until="networkidle")
-        assert resp is not None and resp.status == 200
+        assert resp is not None
+        assert resp.status == 200
         # Check storage on initial page load before toggling the theme.
         assert context.cookies() == []
         assert page.evaluate("() => Object.keys(sessionStorage)") == []
@@ -640,7 +689,8 @@ def test_built_site_loads_no_other_third_party_resources(
 
         for path in ("/privacy/", "/usage/", "/voices/", "/security/"):
             resp = page.goto(f"{site_origin}{path}", wait_until="networkidle")
-            assert resp is not None and resp.status == 200, path
+            assert resp is not None, path
+            assert resp.status == 200, path
         page.goto(f"{site_origin}/", wait_until="networkidle")
         # Confirm home page section links to the privacy page and does not overclaim.
         section = page.locator("#your-data")
@@ -674,3 +724,30 @@ def test_built_site_loads_no_other_third_party_resources(
         and urlsplit(url).hostname not in _BEACON_HOSTS
     ]
     assert not third_party, f"third-party requests made by site: {third_party}"
+
+
+def test_no_page_claims_that_telemetry_is_never_uploaded() -> None:
+    pages = [*ROOT.glob("*.md"), *DOCS.rglob("*.md"), *ROOT.glob("website/**/*.html")]
+    claim = re.compile(
+        r"never uploads?|not uploaded|no telemetry\b(?! other than)", re.IGNORECASE
+    )
+    stale = [
+        f"{page.relative_to(ROOT)}: {line.strip()}"
+        for page in pages
+        for line in page.read_text(encoding="utf-8").splitlines()
+        if claim.search(line)
+    ]
+    assert stale == []
+
+
+def test_privacy_page_documents_feed_sync_request():
+    markdown = PRIVACY_MD.read_text(encoding="utf-8")
+    noise = markdown.split("### Noise transport", 1)[1].split(
+        "### Browser transport", 1
+    )[0]
+    assert "musectl feed sync" in noise
+    assert "GET /api/feed" in noise
+    assert "timezone" in noise
+    assert "--timezone" in noise
+    assert "UTC" in noise
+    assert "unless `--timezone` is given" in noise

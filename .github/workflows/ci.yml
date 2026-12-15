@@ -16,8 +16,8 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
-# The pipeline ends within three minutes: the longest chain is a two-minute job and
-# the one-minute required check. tests/test_ci_shards.py holds the workflow to it.
+# The pipeline ends within five minutes: the longest chain is a two-minute job and
+# the three-minute required check. tests/test_ci_shards.py holds the workflow to it.
 jobs:
   static:
     name: Lint and types
@@ -110,7 +110,7 @@ jobs:
     needs: [static, tests]
     if: ${{ always() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 1
+    timeout-minutes: 3
     env:
       HAS_SONAR_TOKEN: ${{ secrets.SONAR_TOKEN != '' }}
     steps:

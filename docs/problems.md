@@ -38,6 +38,7 @@ musectl never resends a prompt by itself, and no failure that follows sending is
 | [`busy`](#busy) | 11 | 409 | true | No |
 | [`login-timeout`](#login-timeout) | 12 | 408 | true | No |
 | [`network`](#network) | 42 | 503 | true | No |
+| [`rate-limited`](#rate-limited) | 42 | 429 | true | No |
 | [`page-changed`](#page-changed) | 43 | 502 | false | No |
 | [`usage-unavailable`](#usage-unavailable) | 43 | 502 | true | No |
 | [`submit-unconfirmed`](#submit-unconfirmed) | 44 | 504 | false | Perhaps |
@@ -50,6 +51,9 @@ musectl never resends a prompt by itself, and no failure that follows sending is
 | [`unexpected`](#unexpected) | 1 | 500 | false | Unknown |
 | [`duplicate-prompt`](#duplicate-prompt) | 2 | 409 | false | Perhaps |
 | [`spend-limit`](#spend-limit) | 2 | 429 | false | No |
+| [`protocol-changed`](#protocol-changed) | 43 | 502 | false | Unknown |
+| [`not-found`](#not-found) | 2 | 404 | false | Unknown |
+| [`write-unconfirmed`](#write-unconfirmed) | 44 | 504 | false | Perhaps |
 
 ## Exit codes
 
@@ -62,8 +66,8 @@ musectl never resends a prompt by itself, and no failure that follows sending is
 | 11 | Something else is using musectl or the chat |
 | 12 | Sign-in not completed in time |
 | 24 | The browser could not be started |
-| 42 | Muse could not be reached, or an upload did not finish |
-| 43 | Muse's page, reply or result was not as expected |
+| 42 | Muse could not be reached, limited the requests, or an upload did not finish |
+| 43 | Muse's page, service reply or result was not as expected |
 | 44 | Timed out, or the prompt may have been sent unconfirmed; check the chat |
 | 130 | Interrupted (`Ctrl+C`); if generating, check the chat before retrying |
 
@@ -77,6 +81,8 @@ unchanged.
 
 ## not-logged-in
 **Exit:** 3. There is no saved session, it cannot be read, or the chat box did not appear.
+Over the Noise transport, which opens no page, `auth status` reports `the saved Muse session is
+missing, cannot be read, or is no longer accepted`.
 `auth login` also reports it when sign-in left no cookie and no origin storage of muse.ai; it
 then saves nothing and keeps an earlier saved session as it was. A
 missing chat box usually means an expired session, and can also mean that the page loaded too
@@ -86,14 +92,27 @@ the muse.ai page.
 ## busy
 **Exit:** 11. Another `musectl` generation holds the lock, or the muse.ai chat is still
 working on an earlier request. Nothing was sent. `auth logout` also reports it when the session or
-login profile cannot be removed, for example while its browser is still open.
+login profile cannot be removed, for example while its browser is still open. `telemetry on`
+reports it when another `musectl` process holds `telemetry.db`; it then changes nothing.
 
 ## login-timeout
 **Exit:** 12. The chat did not appear in time, or the sign-in window was closed first.
 
 ## network
 **Exit:** 42. muse.ai could not be opened, or the upload of the attached files did not finish
-(too slow, or the browser failed while it ran). Nothing was sent.
+(too slow, or the browser failed while it ran); nothing was sent. Over the Noise transport, a read
+that Muse still answered with HTTP status 503 after the retries also ends with this problem.
+
+## rate-limited
+**Exit:** 42. Muse answered sign-in or the opening of the connection with HTTP status 429
+(every request then waits 2 seconds), kept answering a read with
+429 after three retries spaced 2, 5 and 15 seconds apart, or the command used up its budget of
+500 requests (each MCP tool call has its own budget). A read still answered with 503 after the
+retries is [`network`](#network) instead. With `--transport auto`, `auth status` then uses the
+browser. When this happens during `chat sync --all`, the command stops, keeps the conversations
+already saved, reports how many are left and exits 0. During a `chat media` download it stops the
+same way, keeps the files already saved, lists the files not yet tried in `remaining` and exits 0.
+Wait a few minutes, then run the command again.
 
 ## page-changed
 **Exit:** 43. An element musectl needs was not on the page, or the page stopped responding,
@@ -111,7 +130,7 @@ browser failed afterwards. Check the chat before running the command again.
 
 ## generation-timeout
 **Exit:** 44. The prompt was accepted and no result arrived before the deadline. Muse may
-still produce it in the chat.
+still produce it in the chat. Check the muse.ai chat before running again; list or recover the result with `musectl chat media --list --since 2026-01-01T00:00:00+00:00`.
 
 ## no-media
 **Exit:** 43. Muse answered without the requested media; `detail` carries the start of the
@@ -119,7 +138,7 @@ reply, with links replaced by `[link]`. It may be a refusal or an exhausted quot
 
 ## capture-failed
 **Exit:** 43. Muse produced the result, but it could not be read from the page or written to
-disk (a partial file may remain). Save it from the chat.
+disk (a partial file may remain). Check the muse.ai chat before running again; save it with `musectl chat media --since 2026-01-01T00:00:00+00:00`.
 
 ## output-mismatch
 **Exit:** 43. The result was saved, but it is not what was asked for: another file type or
@@ -134,7 +153,7 @@ also ends here.
 
 ## interrupted
 **Exit:** 130. The command was interrupted (`Ctrl+C`) before it finished. If the command was a
-generation, the prompt may have been sent; check the muse.ai chat before running again.
+generation, the prompt may have been sent; check the muse.ai chat, or list the result with `musectl chat media --list --since 2026-01-01T00:00:00+00:00`, before running again.
 
 ## unexpected
 **Exit:** 1. A failure musectl does not classify. `detail` names the error class only, so
@@ -149,3 +168,12 @@ tool's `repeat` argument explicitly permits another submission.
 ## spend-limit
 **Exit:** 2. The MCP server has reached its per-process generation limit. Start a new server
 process to reset the limit.
+
+## protocol-changed
+**Exit:** 43. Muse's service replied in an unexpected form. Report this with the detail; `auth status` still runs with `--transport browser`, while the reads that only the Noise transport offers exit 2 under it.
+
+## not-found
+**Exit:** 2. The conversation, file or item does not exist. If the command named a conversation, check its id with `musectl chat list`; otherwise Muse may have moved a route, so report this with the detail.
+
+## write-unconfirmed
+**Exit:** 44. Muse did not confirm the change. The change may have been applied. Check the muse.ai Library before running again.

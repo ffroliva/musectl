@@ -2,13 +2,32 @@
 
 from __future__ import annotations
 
-from contextlib import AbstractContextManager
+from collections.abc import Sequence
+from contextlib import AbstractAsyncContextManager, AbstractContextManager
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
+from musectl.domain.conversation import (
+    ConversationId,
+    ConversationRow,
+    ConversationSummary,
+    Cursor,
+    SyncMark,
+    Transcript,
+)
+from musectl.domain.feed import FeedItem
 from musectl.domain.history import RunOutcome, RunRecord, RunStart
+from musectl.domain.library import (
+    LibraryPage,
+    LibraryView,
+    MediaRef,
+    WorkspaceEntry,
+    WorkspacePath,
+)
 from musectl.domain.media import Turn
+from musectl.domain.problem import MuseProblem
+from musectl.domain.search import ChatScope, SearchHit, SearchQuery
 from musectl.domain.usage import Usage
 
 
@@ -76,3 +95,172 @@ class History(Protocol):
         ...
 
     def clear(self) -> int: ...
+
+
+class SessionPort(Protocol):
+    """Whether the saved Muse session is still accepted."""
+
+    async def check_session(self) -> bool: ...
+
+
+class ConversationPort(Protocol):
+    """Reads of the logged-in account's conversations. Every failure is a MuseProblem."""
+
+    async def account_key(self) -> str:
+        """The key the local cache files this account under."""
+        ...
+
+    def session(self) -> AbstractAsyncContextManager[object]:
+        """One connection for the reads made inside; nothing but reads may be sent."""
+        ...
+
+    async def list_conversations(self, limit: int) -> list[ConversationRow]: ...
+
+    async def transcript(
+        self, conversation: ConversationId | None, limit: int
+    ) -> Transcript:
+        """The latest ``limit`` messages; ``None`` is the main chat."""
+        ...
+
+
+class FeedPort(Protocol):
+    async def account_key(self) -> str: ...
+
+    async def read_feed(self, timezone: str) -> list[FeedItem]: ...
+
+
+class FeedCachePort(Protocol):
+    def last_account_key(self) -> str | None: ...
+
+    def save_feed(self, account_key: str, items: list[FeedItem]) -> tuple[int, int]: ...
+
+    def remember_account_key(self, account_key: str) -> None: ...
+
+    def feed(
+        self, account_key: str, since: datetime | None, limit: int
+    ) -> list[FeedItem]: ...
+
+
+class CachePort(Protocol):
+    """The local copy of conversations, keyed by account."""
+
+    def save_conversations(
+        self, account_key: str, items: Sequence[ConversationSummary]
+    ) -> None: ...
+
+    def conversations(
+        self, account_key: str, limit: int
+    ) -> list[ConversationSummary]: ...
+
+    def transcript(
+        self, account_key: str, conversation: ConversationId | None, limit: int
+    ) -> Transcript: ...
+
+    def mark_synced(
+        self,
+        account_key: str,
+        conversation: ConversationId | None,
+        updated_at: datetime | None,
+    ) -> None:
+        """Record the listed time ``conversation`` had when ``chat sync --all`` synced it."""
+        ...
+
+    def mark_failed(
+        self, account_key: str, conversation: ConversationId | None
+    ) -> None:
+        """Record that ``chat sync --all`` could not sync ``conversation``."""
+        ...
+
+    def sync_marks(self, account_key: str) -> dict[ConversationId | None, SyncMark]:
+        """What ``mark_synced`` and ``mark_failed`` recorded, per conversation."""
+        ...
+
+    def apply_transcript(
+        self,
+        account_key: str,
+        transcript: Transcript,
+        *,
+        full: bool = False,
+        since: int | None = None,
+    ) -> Cursor: ...
+
+    def compact_search_index(self) -> None:
+        """Merge dropped words out of the search index and flush the cache log if text was cleared."""
+        ...
+
+    def last_account_key(self) -> str | None:
+        """The account of the latest successful read; ``None`` before any."""
+        ...
+
+    def remember_account_key(self, account_key: str) -> None: ...
+
+    def save_feed(self, account_key: str, items: list[FeedItem]) -> tuple[int, int]: ...
+
+    def feed(
+        self, account_key: str, since: datetime | None, limit: int
+    ) -> list[FeedItem]: ...
+
+    def purge(self, account_key: str | None = None) -> None:
+        """Delete everything cached, or only ``account_key``'s."""
+        ...
+
+    def search(
+        self, account_key: str, query: SearchQuery, limit: int, conversation: ChatScope
+    ) -> list[SearchHit]:
+        """Cached messages of ``account_key`` holding every word, best match first."""
+        ...
+
+    def cached_chats(self, account_key: str) -> int:
+        """How many conversations have messages cached for ``account_key``."""
+        ...
+
+
+class LibraryPort(Protocol):
+    """Reads of the account's library and workspace. Every failure is a MuseProblem."""
+
+    async def list_library(
+        self, view: LibraryView, limit: int, offset: int
+    ) -> LibraryPage: ...
+
+    async def list_folder(self, path: WorkspacePath) -> tuple[WorkspaceEntry, ...]: ...
+
+    async def stat(self, path: WorkspacePath) -> WorkspaceEntry: ...
+
+    async def read_bytes(self, ref: MediaRef, max_bytes: int) -> bytes:
+        """The whole file; refused above ``max_bytes``."""
+        ...
+
+    def session(self) -> AbstractAsyncContextManager[object]:
+        """Keep one connection open for every call made inside it.
+
+        Re-entrant: a ``session()`` entered while one is open reuses that
+        connection, so a caller can wrap several use cases in one session.
+        """
+        ...
+
+
+class FileConflict(MuseProblem):
+    """An existing file holds other content and ``overwrite`` is off."""
+
+
+class FolderPort(Protocol):
+    """A folder that receives downloaded files under safe names."""
+
+    def check(self) -> None:
+        """Raise before anything is sent if the folder cannot be written."""
+        ...
+
+    def name_for(self, title: str | None, item_id: str, ext: str) -> str: ...
+
+    def check_name(
+        self, name: str, size: int | None, *, skip_by_size: bool = True
+    ) -> bool:
+        """True if ``name`` already holds the item, so no download is needed;
+        raises ``FileConflict`` if ``name`` holds other content when
+        ``skip_by_size`` is true, or ``MuseProblem`` if ``name`` cannot be used."""
+        ...
+
+    def write_named(self, name: str, data: bytes) -> Path | None:
+        """The path written, or ``None`` when ``name`` already holds ``data``;
+        raises ``FileConflict`` if ``name`` holds other content without overwrite."""
+        ...

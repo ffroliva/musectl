@@ -9,11 +9,12 @@ from pathlib import Path
 from typing import Literal
 
 from musectl.application.generate import generate
-from musectl.cli import Deps, Result, report_usage_failure
+from musectl.cli import Deps, Result, report_usage_failure, require_transport
 from musectl.domain.history import RunStart
 from musectl.domain.media import MediaKind
 from musectl.domain.problem import invalid_input
 from musectl.domain.speech import Speaker, SpeechRequest, parse_speaker
+from musectl.domain.transport import Capability
 from musectl.domain.usage import percent
 
 
@@ -78,6 +79,7 @@ async def speak(
 ) -> Result:
     from musectl.adapters.output import FileOutput
 
+    require_transport(deps, Capability.GENERATE_AUDIO)
     if out_file is not None and out_dir is not None:
         raise invalid_input("--out-file and --out-dir cannot be used together")
     request = SpeechRequest(text, voice=voice, speakers=speakers)

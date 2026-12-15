@@ -75,7 +75,9 @@ def _converse(
         cwd=tmp_path,
         env=env,
     )
-    assert child.stdin and child.stdout and child.stderr
+    assert child.stdin
+    assert child.stdout
+    assert child.stderr
     lines: list[str] = []
     errors: list[str] = []
     readers = [

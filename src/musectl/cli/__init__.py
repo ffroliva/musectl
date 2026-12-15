@@ -2,24 +2,37 @@
 
 A group module has ``register(subparsers)``; its own subparsers are
 ``required=True``, and each leaf parser sets ``handler`` to
-``async (args, deps) -> Result`` and takes ``--json``. A leaf that needs no
-gateway sets ``offline`` to ``(args) -> Result`` instead.
+``(args, deps) -> Result`` (synchronous or ``async``) and takes ``--json``. A
+leaf that needs no gateway sets ``offline`` to ``(args) -> Result`` instead.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import inspect
 import io
 import json
 import sys
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from importlib.metadata import version
-from typing import NoReturn
+from pathlib import Path
+from typing import TYPE_CHECKING, Literal, NoReturn
 
-from musectl.application.ports import History, Lock, MuseGateway
-from musectl.cli.advice import EXAMPLES, advise
+from musectl.application.ports import (
+    CachePort,
+    ConversationPort,
+    FeedPort,
+    FolderPort,
+    History,
+    LibraryPort,
+    Lock,
+    MuseGateway,
+    SessionPort,
+)
+from musectl.cli.advice import EXAMPLES, TRANSPORTS, advise
 from musectl.domain.problem import (
     MuseProblem,
     ProblemDetails,
@@ -27,6 +40,10 @@ from musectl.domain.problem import (
     invalid_input,
     unexpected,
 )
+from musectl.domain.transport import Capability, Transport, engines_for
+
+if TYPE_CHECKING:
+    from musectl.adapters.noise.pacer import Pacer
 
 
 @dataclass(frozen=True)
@@ -34,6 +51,31 @@ class Deps:
     gateway: MuseGateway
     lock: Callable[[], Lock]
     history: History
+    # The Noise-transport ports; ``None`` where that transport is not wired in.
+    conversations: ConversationPort | None = None
+    session: SessionPort | None = None
+    cache: Callable[[], CachePort] | None = None
+    transport: str = "auto"
+    transport_flag: str | None = (
+        None  # only what --transport carried on the command line
+    )
+    feed: FeedPort | None = None
+    library: LibraryPort | None = None
+    folder: Callable[[Path, bool], FolderPort] | None = None
+    # Paces every Noise request; the MCP server gives each tool call a new budget.
+    pacer: Pacer | None = None
+
+
+def require_transport(deps: Deps, capability: Capability) -> None:
+    """Refuse (exit 2) before anything is sent when ``--transport`` cannot run it."""
+    engines_for(capability, Transport(deps.transport), source=transport_source(deps))
+
+
+def transport_source(deps: Deps) -> str:
+    """Where the transport came from: the flag, else the stored setting."""
+    if deps.transport_flag is not None:
+        return f"--transport {deps.transport}"
+    return f"MUSECTL_TRANSPORT={deps.transport}"
 
 
 @dataclass(frozen=True)
@@ -41,6 +83,11 @@ class Result:
     data: dict[str, object]  # printed with --json
     text: str  # printed without it
     exit_code: int = 0
+    transport: Literal["noise", "browser", "cache"] | None = None
+    fallback: bool = False
+
+
+_NO_TELEMETRY_COMMANDS: frozenset[str] = frozenset({"docs", "telemetry"})
 
 
 def report_usage_failure(after: int | None) -> None:
@@ -65,7 +112,23 @@ class _Parser(argparse.ArgumentParser):
 
 def build_parser() -> argparse.ArgumentParser:
     """The whole command tree; imports no adapter."""
-    from musectl.cli import auth, credits, docs, history, image, mcp, video, voice
+    from musectl.cli import (
+        auth,
+        config,
+        conversations,
+        credits,
+        docs,
+        feed,
+        files,
+        history,
+        image,
+        library,
+        mcp,
+        search,
+        telemetry,
+        video,
+        voice,
+    )
 
     parser = _Parser(
         prog="musectl",
@@ -78,10 +141,59 @@ def build_parser() -> argparse.ArgumentParser:
         help="print the version and exit",
     )
     sub = parser.add_subparsers(dest="command", required=True)
-    for group in (auth, credits, voice, image, video, docs, history, mcp):
+    for group in (
+        auth,
+        config,
+        conversations,
+        search,
+        credits,
+        voice,
+        image,
+        video,
+        docs,
+        feed,
+        files,
+        library,
+        history,
+        mcp,
+        telemetry,
+    ):
         group.register(sub)
     _add_examples(parser, "")
+    _add_global_options(parser)
     return parser
+
+
+def _add_global_options(parser: argparse.ArgumentParser) -> None:
+    """The options that apply to every command, on ``parser`` and every command below it.
+
+    The default is ``SUPPRESS`` so that a subparser never overwrites the value given before
+    the subcommand: when an option is given in both places, the later one wins.
+    """
+    parser.add_argument(
+        "--transport",
+        choices=TRANSPORTS,
+        default=argparse.SUPPRESS,
+        help="how to reach Muse: auto (default), noise or browser; env MUSECTL_TRANSPORT",
+    )
+    parser.add_argument(
+        "--env-file",
+        metavar="PATH",
+        default=argparse.SUPPRESS,
+        help="read this .env file in place of ./.env; env MUSECTL_ENV_FILE",
+    )
+    parser.add_argument(
+        "--debug-wire",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="print the shape of every Noise request and response to stderr "
+        "(routes, key names, value types; never values)",
+    )
+    for group in (
+        a for a in parser._actions if isinstance(a, argparse._SubParsersAction)
+    ):
+        for child in group.choices.values():
+            _add_global_options(child)
 
 
 def _add_examples(parser: argparse.ArgumentParser, path: str) -> None:
@@ -90,9 +202,110 @@ def _add_examples(parser: argparse.ArgumentParser, path: str) -> None:
         parser.epilog = f"example: {EXAMPLES[path]}"
         # Argparse would otherwise wrap the command across lines.
         parser.formatter_class = argparse.RawDescriptionHelpFormatter
+        parser.set_defaults(_command_path=path, _leaf_parser=parser)
     for group in groups:
         for name, child in group.choices.items():
             _add_examples(child, f"{path} {name}".strip())
+
+
+def _match_option(
+    options: dict[str, argparse.Action], name: str
+) -> argparse.Action | None:
+    """The action for ``name``, exact or by an unambiguous prefix."""
+    action = options.get(name)
+    if action is None:
+        matches = [a for opt, a in options.items() if opt.startswith(name)]
+        if len(matches) == 1:
+            action = matches[0]
+    return action
+
+
+def _value_count(action: argparse.Action) -> int:
+    if action.nargs is None:
+        return 1
+    return action.nargs if isinstance(action.nargs, int) and action.nargs > 0 else 0
+
+
+def _flag_in(token: str, options: dict[str, argparse.Action]) -> tuple[str | None, int]:
+    """The ``--long`` name a token gives (``None`` if unknown) and the tokens it consumes."""
+    name, has_eq, _ = token.partition("=")
+    action = _match_option(options, name)
+    if action is None:
+        return None, 0
+    long_name = next(
+        (opt for opt in action.option_strings if opt.startswith("--")), None
+    )
+    return long_name, 0 if has_eq else _value_count(action)
+
+
+def _extract_flags(
+    leaf: argparse.ArgumentParser, argv: Sequence[str], command_path: str
+) -> tuple[str, ...]:
+    """Return sorted canonical ``--long`` option names given in ``argv``."""
+    options = leaf._option_string_actions
+    tokens = list(argv[len(command_path.split()) :])
+    found: set[str] = set()
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if token == "--":  # noqa: S105 - POSIX end-of-options delimiter
+            break
+        if token.startswith("--"):
+            long_name, skip = _flag_in(token, options)
+            if long_name is not None:
+                found.add(long_name)
+            index += skip
+        index += 1
+    return tuple(sorted(found))
+
+
+def _record_cli_telemetry(
+    args: argparse.Namespace,
+    argv: Sequence[str],
+    *,
+    exit_code: int,
+    problem_slug: str | None,
+    duration_seconds: float,
+    transport: Literal["noise", "browser", "cache"] | None = None,
+    fallback: bool = False,
+    exc: BaseException | None = None,
+) -> None:
+    if getattr(args, "command", None) in _NO_TELEMETRY_COMMANDS:
+        return
+    command_path = getattr(args, "_command_path", None)
+    leaf = getattr(args, "_leaf_parser", None)
+    if not isinstance(command_path, str) or not isinstance(
+        leaf, argparse.ArgumentParser
+    ):
+        return
+    try:
+        from musectl.adapters.telemetry_sqlite import record_telemetry
+        from musectl.domain.telemetry import TelemetryEvent, crash_key
+
+        event = TelemetryEvent(
+            command=command_path,
+            flags=_extract_flags(leaf, argv, command_path),
+            exit_code=exit_code,
+            problem_slug=problem_slug,
+            duration_seconds=duration_seconds,
+            surface="cli",
+            transport=transport,
+            fallback=fallback,
+            crash=crash_key(exc) if exc is not None else None,
+        )
+        record_telemetry(event)
+        from musectl.adapters import telemetry_upload
+
+        telemetry_upload.after_command()
+    except Exception:  # noqa: BLE001 - telemetry is strictly fail-open
+        return
+
+
+def _chosen_transport(args: argparse.Namespace) -> str | None:
+    """The flag, else ``MUSECTL_TRANSPORT`` (environment or ``.env``); ``None`` if unset."""
+    from musectl.adapters.config_store import resolve
+
+    return getattr(args, "transport", None) or resolve("MUSECTL_TRANSPORT")
 
 
 def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
@@ -111,26 +324,86 @@ def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
         return _usage_failure(parser, argv, exc)
     as_json = getattr(args, "json", False)
 
+    started = time.monotonic()
     try:
-        offline = getattr(args, "offline", None)
-        if offline is not None:
-            result: Result = offline(args)
-        else:
-            if not isinstance(deps, Deps):
-                deps = deps()
-            result = asyncio.run(args.handler(args, deps))
+        _load_config(args)
+        result = _execute(args, deps)
     except MuseProblem as exc:
-        return _fail(exc.problem, as_json)
+        return _fail_run(args, argv, exc.problem, as_json, started)
     except KeyboardInterrupt:
-        return _fail(
-            interrupted("interrupted before the command finished").problem, as_json
-        )
+        problem = interrupted("interrupted before the command finished").problem
+        return _fail_run(args, argv, problem, as_json, started)
     except Exception as exc:  # noqa: BLE001 - last line of defence
         # Only the class name: a browser error message can carry session URLs.
-        return _fail(unexpected(type(exc).__name__).problem, as_json)
+        problem = unexpected(type(exc).__name__).problem
+        return _fail_run(args, argv, problem, as_json, started, exc=exc)
 
-    print(json.dumps(result.data) if as_json else result.text)
+    if output := json.dumps(result.data) if as_json else result.text:
+        print(output)
+    _record_cli_telemetry(
+        args,
+        argv,
+        exit_code=result.exit_code,
+        problem_slug=None,
+        duration_seconds=time.monotonic() - started,
+        transport=result.transport,
+        fallback=result.fallback,
+    )
     return result.exit_code
+
+
+def _load_config(args: argparse.Namespace) -> None:
+    if args.command == "docs":  # `docs` loads no adapter beyond its own pages
+        return
+    from musectl.adapters import dotenv_file
+
+    dotenv_file.use(getattr(args, "env_file", None))
+    if args.command != "config":
+        from musectl.adapters.config_store import check_stored
+
+        check_stored()
+
+
+def _execute(args: argparse.Namespace, deps: Deps | Callable[[], Deps]) -> Result:
+    offline = getattr(args, "offline", None)
+    if offline is not None:
+        return offline(args)
+    if not isinstance(deps, Deps):
+        deps = deps()
+    chosen = _chosen_transport(args)
+    if chosen is not None:
+        deps = replace(
+            deps, transport=chosen, transport_flag=getattr(args, "transport", None)
+        )
+    from musectl.adapters.noise import wire_trace
+
+    if getattr(args, "debug_wire", False):
+        wire_trace.use(lambda line: print(line, file=sys.stderr))
+    try:
+        outcome = args.handler(args, deps)
+        return asyncio.run(outcome) if inspect.iscoroutine(outcome) else outcome
+    finally:
+        wire_trace.use(None)
+
+
+def _fail_run(
+    args: argparse.Namespace,
+    argv: Sequence[str],
+    problem: ProblemDetails,
+    as_json: bool,
+    started: float,
+    exc: BaseException | None = None,
+) -> int:
+    code = _fail(problem, as_json)
+    _record_cli_telemetry(
+        args,
+        argv,
+        exit_code=code,
+        problem_slug=problem.type.rsplit("#", 1)[-1],
+        duration_seconds=time.monotonic() - started,
+        exc=exc,
+    )
+    return code
 
 
 def _usage_failure(
@@ -163,10 +436,24 @@ def _default_deps() -> Deps:
     from musectl.adapters.session_store import SessionStore, default_home
 
     store = SessionStore(default_home())
+    from musectl.adapters.noise.gateway import NoiseGateway
+    from musectl.adapters.noise.pacer import Pacer
+    from musectl.adapters.output import FolderOutput
+    from musectl.adapters.sqlite.conversations import CacheStore
+
+    pacer = Pacer()
+    noise = NoiseGateway(store.cookie_header, pacer=pacer)
     return Deps(
         PlaywrightGateway(store),
         lambda: FileLock(store.lock_path),
         SqliteHistory(store.home / "history.db", history_policy()),
+        conversations=noise,
+        feed=noise,
+        library=noise,
+        folder=lambda path, overwrite: FolderOutput(path, overwrite),
+        session=noise,
+        cache=lambda: CacheStore(store.home / "cache.db", history_policy()),
+        pacer=pacer,
     )
 
 

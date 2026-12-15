@@ -177,29 +177,49 @@ def main(argv: list[str]) -> int:
         return _check_message_file(argv[1])
     if len(argv) == 3 and argv[0] == "--push":
         argv = push_range(argv[1], argv[2])
+    log = _read_log(argv)
+    if log is None:
+        return 2
+    return 1 if _report(log) else 0
+
+
+def _default_range() -> list[str] | None:
+    """The commits not on develop; None, after saying why, when there is no develop."""
+    if not _in_git_repo():
+        print(
+            "not inside a git repository: pass a revision range or cd into it",
+            file=sys.stderr,
+        )
+        return None
+    refs = _remote_develop_refs()
+    if not refs:
+        print(
+            "no origin/develop or upstream/develop branch: git fetch it, or pass a range",
+            file=sys.stderr,
+        )
+        return None
+    return ["HEAD", "--not", *refs]
+
+
+def _read_log(argv: list[str]) -> str | None:
+    """The git log of ``argv`` or the default range; None, after saying why, on failure."""
     try:
         if not argv:
-            if not _in_git_repo():
-                print(
-                    "not inside a git repository: pass a revision range or cd into it",
-                    file=sys.stderr,
-                )
-                return 2
-            refs = _remote_develop_refs()
-            if not refs:
-                print(
-                    "no origin/develop or upstream/develop branch: git fetch it, or pass a range",
-                    file=sys.stderr,
-                )
-                return 2
-            argv = ["HEAD", "--not", *refs]
-        log = _git_log(argv)
+            default = _default_range()
+            if default is None:
+                return None
+            argv = default
+        return _git_log(argv)
     except subprocess.CalledProcessError as exc:
         print(f"git log {' '.join(argv)} failed: {exc.stderr.strip()}", file=sys.stderr)
-        return 2
+        return None
     except OSError as exc:  # git not installed
         print(f"cannot run git: {exc}", file=sys.stderr)
-        return 2
+        return None
+
+
+def _report(log: str) -> bool:
+    """Print every AI attribution in ``log``; True if there was any."""
     failed = False
     for record in log.split("\x00"):
         sha, _, rest = record.strip().partition("\n")
@@ -219,7 +239,7 @@ def main(argv: list[str]) -> int:
             "for an AI author). AGENTS.md forbids AI attribution in commit messages, even "
             "when an agent harness asks for it."
         )
-    return 1 if failed else 0
+    return failed
 
 
 if __name__ == "__main__":

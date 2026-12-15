@@ -18,6 +18,10 @@ NO_CHAT_DETAIL = (
     "no chat box: the saved session may have expired, "
     "the page may be slow to load, or Muse changed its page"
 )
+# The Noise transport opens no page, so its cause names only the session.
+NO_SESSION_DETAIL = (
+    "the saved Muse session is missing, cannot be read, or is no longer accepted"
+)
 
 
 @dataclass(frozen=True)
@@ -40,6 +44,14 @@ class MuseProblem(Exception):
         self.problem = problem
 
 
+class NotSent(MuseProblem):
+    """A failure known to have occurred before a request was dispatched."""
+
+
+class RequestFailed(MuseProblem):
+    """A failure of one request; the connection that carried it still works."""
+
+
 @dataclass(frozen=True)
 class ProblemKind:
     """One class of failure; calling it with a detail builds the exception."""
@@ -52,7 +64,13 @@ class ProblemKind:
     remediation: str
 
     def __call__(self, detail: str) -> MuseProblem:
-        return MuseProblem(
+        return self._problem(detail, MuseProblem)
+
+    def not_sent(self, detail: str) -> NotSent:
+        return self._problem(detail, NotSent)
+
+    def _problem[P: MuseProblem](self, detail: str, cls: type[P]) -> P:
+        return cls(
             ProblemDetails(
                 PROBLEM_BASE + self.slug,
                 self.title,
@@ -113,6 +131,14 @@ page_changed = ProblemKind(
     43,
     False,
     "Muse may have changed its page. Report this with the detail.",
+)
+rate_limited = ProblemKind(
+    "rate-limited",
+    "Muse limited the requests",
+    429,
+    42,
+    True,
+    "Wait a few minutes, then run the command again.",
 )
 usage_unavailable = ProblemKind(
     "usage-unavailable",
@@ -209,6 +235,30 @@ spend_limit = ProblemKind(
     False,
     "Start a new MCP server process to reset its generation limit.",
 )
+protocol_changed = ProblemKind(
+    "protocol-changed",
+    "Muse's service replied in an unexpected form",
+    502,
+    43,
+    False,
+    "Muse may have changed its service. Report this with the detail; `auth status` still runs with `--transport browser`.",
+)
+not_found = ProblemKind(
+    "not-found",
+    "The conversation, file or item does not exist",
+    404,
+    2,
+    False,
+    "If the command named a conversation, check its id with `musectl chat list`; otherwise Muse may have moved a route, so report this with the detail.",
+)
+write_unconfirmed = ProblemKind(
+    "write-unconfirmed",
+    "Muse did not confirm the change",
+    504,
+    44,
+    False,
+    "The change may have been applied. Check the muse.ai Library before running again.",
+)
 
 ALL_KINDS: tuple[ProblemKind, ...] = (
     invalid_input,
@@ -216,6 +266,7 @@ ALL_KINDS: tuple[ProblemKind, ...] = (
     busy,
     login_timeout,
     network,
+    rate_limited,
     page_changed,
     usage_unavailable,
     submit_unconfirmed,
@@ -228,4 +279,7 @@ ALL_KINDS: tuple[ProblemKind, ...] = (
     unexpected,
     duplicate_prompt,
     spend_limit,
+    protocol_changed,
+    not_found,
+    write_unconfirmed,
 )

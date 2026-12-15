@@ -6,11 +6,27 @@ setup are in [Configuration](CONFIGURATION.md#install).
 ## Synopsis
 
 ```text
-musectl [--help] [--version]
+musectl [--help] [--version] [--transport auto|noise|browser] [--env-file PATH] [--debug-wire]
 |-- auth
 |   |-- login   [--json]
 |   |-- status  [--json]
 |   `-- logout  [--json]
+|-- chat
+|   |-- list    [--limit N] [--cached] [--json]
+|   |-- show    [ID] [--limit N] [--cached] [--json]
+|   |-- sync    [ID [--from-beginning] | --all [--max-chats N]] [--json]
+|   `-- media   [ID] [--list [--cached]] [--type TYPE]... [--ext EXT]... [--since DATETIME]
+|               [-o DIR] [--overwrite] [--json]
+|-- feed
+|   |-- sync    [--timezone ZONE] [--json]
+|   `-- show    [--since DATE] [--limit N] [--out-file FILE] [--json]
+|-- library
+|   |-- list    [--view images|videos|audio|documents|spaces|podcasts] [--ext EXT]... [--limit N] [--json]
+|   `-- get     ID... [--view VIEW] [-o DIR] [--overwrite] [--json]
+|-- files
+|   |-- ls      [PATH] [--json]
+|   `-- get     PATH... [-o DIR] [--overwrite] [--json]
+|-- search      TEXT [--chat ID|main] [--limit N] [--json]
 |-- credits     [--json]
 |-- voice
 |   `-- tts     (TEXT | --text-file FILE) [--voice NAME | --speaker Name=Voice ...]
@@ -29,12 +45,69 @@ musectl [--help] [--version]
 |   |-- list    [--limit N] [--failed] [--json]
 |   `-- clear   --yes [--json]
 |-- docs        [TOPIC | --search TERM] [--json]
-`-- mcp
-    `-- run     [--no-spend] [--root DIR] [--max-generations N] [--json]
+|-- config
+|   |-- list    [--show-origin] [--all] [--json]
+|   |-- get     KEY [--show-origin] [--json]
+|   |-- set     KEY [VALUE] [--local] [--stdin] [--json]
+|   |-- unset   KEY [--local] [--json]
+|   `-- path    [--local] [--json]
+|-- mcp
+|   |-- run     [--no-spend] [--root DIR] [--max-generations N] [--json]
+|   `-- setup   --target claude-desktop|codex [--json]
+`-- telemetry
+    |-- status  [--json]
+    |-- show    [--weeks N] [--json]
+    |-- on      [--json]
+    `-- off     [--delete] [--json]
 ```
 
 Every command accepts `--help`; that of a subcommand shows an example. `musectl --version` prints the
 version.
+
+## Library list
+
+`musectl library list` lists image items by default. `--view` selects images, videos, audio,
+documents, or spaces; `--ext` may be repeated to limit extensions, and `--limit` accepts 1 to 200.
+Podcast listing is refused because its item shape is unverified. JSON returns `items` with `id`,
+`view`, `title`, `created_at`, `size`, `mime_type`, `conversation_id`, and workspace `path`.
+Signed URLs are not included. The JSON object also contains `truncated`, which is true when the
+search limit stops the listing before all matching entries are searched; text output then reports
+that more entries were not searched.
+
+```sh
+musectl library list --view audio --ext mp3 --json
+```
+
+## Library get
+
+`musectl library get ID...` downloads matching library items into `musectl-output` by default.
+`-o` chooses another folder and `--overwrite` replaces different existing files. JSON has exactly
+the `saved`, `skipped`, and `conflicts` fields. A conflicting file is left untouched and the command
+still exits 0, so a script checks `conflicts`; text output names the conflicting files.
+
+```sh
+musectl library get workspace/imagine_media/image.webp --view images --json
+```
+
+## Files ls
+
+`musectl files ls [PATH]` lists a workspace folder; the default path is the workspace root.
+Spaces are also listed through `library list --view spaces`; populated item details are not verified.
+
+```sh
+musectl files ls workspace --json
+```
+
+## Files get
+
+`musectl files get PATH...` downloads workspace files into `musectl-output` by default.
+`-o` chooses another folder and `--overwrite` replaces different existing files. JSON has exactly
+the `saved`, `skipped`, and `conflicts` fields. A conflicting file is left untouched and the command
+still exits 0, so a script checks `conflicts`; text output names the conflicting files.
+
+```sh
+musectl files get workspace/notes/readme.txt --json
+```
 
 ## Common behaviour
 
@@ -70,6 +143,36 @@ before anything is sent.
 the corrected command line: for `musectl vidoe t2v "x"` the suggestion is
 `musectl video t2v x`. With `--json` the suggestion is in `error.remediation`.
 
+**Global options.** `--transport` and `--env-file` are accepted before the command and after it,
+for every command: `musectl --transport noise chat list` and `musectl chat list --transport noise`
+are the same. When an option is given in both places, the one after the command wins.
+`--env-file PATH` (or `MUSECTL_ENV_FILE`) names a `.env` file that takes the place of `./.env`; it
+must exist, otherwise the command exits 2 naming it. See
+[Configuration](CONFIGURATION.md#env-files).
+`--debug-wire` is also accepted in both positions. It prints one line to stderr for every Noise request
+and response: the direction (`->` or `<-`), the verb or status, the route without its query, and the
+JSON body reduced to key names and value types. No value, token, query value, cookie or text is printed.
+It is off by default and leaves stdout and `--json` output unchanged.
+
+**Transport.** `--transport` or `MUSECTL_TRANSPORT` chooses how Muse is
+reached: `auto` (the default), `noise` or `browser`; the flag wins over the variable. With `auto`,
+`auth status` uses the Noise transport when it is available and the browser otherwise; when the
+Noise transport fails before anything is sent with a `network`, `protocol-changed` or
+`rate-limited` problem, it prints `noise transport unavailable (<slug>); using the browser` on
+standard error and uses the browser. An explicit `--transport` never falls back. Generation commands and `credits` use the
+browser. A command that the chosen transport cannot run exits 2. `search` and `chat show
+--cached` read only the local cache and refuse an explicit `--transport`; `feed show`, `history`,
+`config`, `telemetry` and `docs` read only local files and ignore it.
+
+**Pacing.** The Noise transport sends one request at a time, each at least 0.4 s plus a random
+0 to 0.6 s after the previous one ended. A read that Muse answers with HTTP status 429 or 503 is
+retried after 2, 5 and 15 s over the same connection, and no other request starts during that
+wait; a 429 at sign-in or when the connection opens also holds every request back for 2 s. A
+command, or one MCP
+tool call, makes at most 500 requests, retries included. A 429 that outlasts the retries, and a
+used-up request budget, are [`rate-limited`](problems.md#rate-limited); a 503 that outlasts them
+is [`network`](problems.md#network).
+
 **Exit codes.** 0 on success, 2 for a wrong command line, 130 when interrupted with
 `Ctrl+C`; the rest are listed in [Error envelope reference](problems.md#exit-codes).
 
@@ -80,8 +183,8 @@ Manages the saved Muse session. See [Authentication](AUTHENTICATION.md).
 | Command | Does | Text output | `--json` fields |
 |---|---|---|---|
 | `musectl auth login` | Opens a visible browser and waits up to 300 s for sign-in | `Logged in to Muse.` and the cookie domains kept and dropped | `status`, `logged_in`, `cookie_domains_kept`, `cookie_domains_dropped` |
-| `musectl auth status` | Checks that the saved session opens the chat | `Logged in to Muse.` | `status`, `logged_in` |
-| `musectl auth logout` | Deletes the local session | says whether one was removed | `status`, `removed` |
+| `musectl auth status` | Checks that the saved session is accepted | `Logged in to Muse.` | `status`, `logged_in`, `transport` (`noise` or `browser`) |
+| `musectl auth logout` | Deletes the local session and the conversation cache (`cache.db`) | says whether one was removed | `status`, `removed` |
 
 The only flag is `--json`.
 
@@ -93,6 +196,127 @@ musectl auth logout
 
 Exit codes: 0; 3 (`status` without a working session); 11 (`logout` could not remove the
 files); 12 (`login` not completed); 24; 42.
+
+## `musectl chat`
+
+Reads the account's conversations over the Noise transport and keeps a local copy in `cache.db`.
+These commands refuse `--transport browser`, and exit 2 with `chat commands need the Noise
+transport` where that transport is not available. They take no lock and spend no quota.
+
+| Command | Does | Text output | `--json` fields |
+|---|---|---|---|
+| `musectl chat list` | Lists conversations, the main chat first, then pinned, then the most recent | one line per conversation: id (`main` when the main chat has no id), time, flags (`primary` marks the main chat, then `pinned` and the unread count), title | `conversations`: `id`, `title`, `updated_at`, `primary`, `pinned`, `unread` |
+| `musectl chat show [ID]` | Shows the latest messages of a conversation; the main chat without `ID` | one line per message: id, role, time, text, media kinds | `conversation`, `messages` (`id`, `role`, `text`, `created_at`, `complete`, `media`), `cursor` (`chat_event_seq`, `last_message_id`) |
+| `musectl chat sync [ID]` | Re-reads the latest 500 messages and stores them; running it again changes nothing | counts and the position read up to | `conversation`, `messages_saved`, `removed`, `cursor` |
+| `musectl chat sync --all` | Lists every conversation and syncs, over one connection, up to `--max-chats` of those that are new or changed since their last sync | counts of conversations synced, unchanged, failed and left, and messages saved | `synced`, `unchanged`, `failed`, `remaining`, `messages_saved`, `stopped` |
+| `musectl chat media [ID]` | Lists matching generated media with `--list`, or saves it from the conversation; `main` is the default | message id, media type and safe file name | `media`, `saved`, `skipped`, `conflicts`, `failed`, `unknown`, `truncated`, `stopped`, `remaining` |
+
+`chat media` searches the latest 500 messages and accepts repeatable `--type` and `--ext EXT`
+filters, an ISO `--since DATETIME`, and `-o DIR`. `--since` takes a date (`YYYY-MM-DD`), read as
+midnight UTC, or a date and time with a timezone; any other form exits 2. `--type` takes `image`,
+`video`, `audio` or `document`; `document` selects PDF, Markdown, text, Word, OpenDocument, RTF,
+CSV and HTML files, so another file, such as JSON, is selected only by `--ext` or by no filter.
+`--cached` reads only a previously synced transcript and is available only with `--list`. The
+matching MCP tool, `musectl_list_chat_media`, lists references without downloading. Generated
+references are read from the workspace; user uploads are excluded. A download reports unreadable
+items in `failed`, with each item's name and problem type, and continues with the other items. A
+rate limit ends the download with exit 0, `stopped` set to true and the untried names in
+`remaining`; running the command again continues. Three network failures in a row, an expired
+session or a file that cannot be written end it with that problem's exit code. Unknown media forms
+are counted in `unknown` rather than treated as command failures; cached reads report `unknown` as
+`null` because that count is not stored in the cache. `truncated` is true when the transcript
+reports more messages or the 500-message search window is full.
+
+`--limit` is 1 to 200 for `list` and 1 to 500 for `show` (default 20); anything else, and an `ID`
+that is not 1 to 128 ASCII letters, digits, `_`, `.`, `:` or `-`, is refused before any
+connection. `main` names the main chat, the conversation that `chat list` marks `primary`, and is
+never sent as an id. `list` and `show` store what they read in the cache. `--cached` reads only
+the cache and never touches the network; it cannot be combined with the `--transport` flag, and
+exits 2 with `nothing cached yet; run musectl chat sync` before any read. `sync --from-beginning`
+also marks cached messages that Muse no longer returns as removed; the stored position never moves
+back, and stops before a message that is still being written. `sync --all` takes `--max-chats`
+from 1 to 400 (default 100) and cannot be combined with an `ID` or `--from-beginning`; the
+conversations beyond it are counted in `remaining`. It stores each conversation's title and time
+as it syncs it, and skips a conversation whose listed time equals the time it had when `sync
+--all` last synced it under the same `MUSECTL_HISTORY` setting; a `chat show` or `chat sync ID`
+under another setting clears that mark, and a conversation listed without a time is synced on
+every run. Conversations it never synced come first, then changed ones, then those whose last
+attempt failed. A conversation whose read fails on its own (it no longer exists, its reply cannot
+be read, Muse answers with an HTTP error, or the reply times out) while the connection still works
+is counted in `failed` and the others still sync. A broken or closed connection, an expired
+session, a 503 that outlasts the retries, or three network failures in a row stops the command: it
+prints the counts so far with the problem (with `--json`, the counts and an `error` object) and
+exits with that problem's code; the three conversations of such a streak are not counted in
+`failed`. When Muse limits the requests, or the request budget runs out, part way, it keeps what
+it saved, sets `stopped`, reports the conversations left in `remaining`, prints `Stopped early to
+stay within the request limit; run the command again to continue.` and exits 0; running it again
+starts with the conversations left. When the command stops before the conversation list is read,
+`remaining` is `null` and it prints `Stopped before the chat list was read; run the command
+again.`, followed by the problem unless Muse limited the requests. With `MUSECTL_HISTORY=off`
+nothing is stored and `--cached` and `sync` are refused. Text from Muse is printed without
+terminal control sequences.
+
+
+```sh
+musectl chat list --limit 10 --json
+musectl chat show --limit 10
+musectl chat sync --from-beginning
+musectl chat sync --all --max-chats 50 --json
+```
+
+Exit codes: 0; 2 (a wrong command line, or the transport is not available); the codes of a
+failed Muse connection are listed in [Error envelope reference](problems.md#exit-codes).
+
+## `musectl search`
+
+Finds cached messages that hold every word of `TEXT`, best match first, and prints each with the
+matched words in square brackets. It reads only `cache.db`, which `musectl chat show` and
+`musectl chat sync` fill; it never touches the network and spends no quota. Every character of
+`TEXT` is literal: quotes, `*`, `-`, `AND`, `NEAR` and `column:` act as plain words. A query made
+only of punctuation matches nothing; punctuation-only words are ignored. Matching ignores case and
+accents.
+
+| Option | Does |
+|---|---|
+| `--chat ID\|main` | searches only one conversation; `main` is the main chat |
+| `--limit N` | maximum matches, 1 to 200 (default 20) |
+| `--json` | prints `hits` (`conversation_id`, `conversation_title`, `message_id`, `role`, `created_at`, `snippet`, `media_kinds`, `removed`) and `cached_chats` |
+
+Text output is one line per match: conversation (`main` for the main chat), message id, role, time,
+`(removed)` for a message Muse no longer returns, the snippet and the media kinds. No match prints
+`No matches.` and exits 0; an empty cache prints `nothing cached yet; run musectl chat sync --all`.
+`TEXT` of 1 to 200 characters after trimming, with no control characters other than tabs and line
+breaks, a valid `--chat` and `--limit` are checked before the cache is opened. The first time a
+cache from an earlier version is opened, any command builds the search index once. Where Python's
+SQLite has no usable FTS5 module, `search` fails with
+[`unexpected`](problems.md#unexpected) and every other command keeps working. With
+`MUSECTL_HISTORY=redacted` no message text is stored, and syncing or showing a cached conversation
+clears every stored message text of that conversation; with `MUSECTL_HISTORY=off`, `search` is
+refused.
+
+```sh
+musectl search "red fox" --chat main --limit 5
+musectl search invoice --json
+```
+
+## `musectl feed`
+
+`feed sync` makes one read request and stores Muse's recent Feed window in `cache.db`.
+`feed show` reads the local copy without connecting and prints Markdown by default; `--json`
+prints items with `id`, `kind`, `title`, `text`, `created_at`, `updated_at` and media `kind`
+and basename. `--since DATE` filters by date in UTC; a value without a zone is treated as UTC,
+and an aware value is converted to UTC. `--limit` accepts 1 to 200 (default 20), and
+`--out-file FILE` writes output to a new file without replacing an existing file. With `--json`,
+the file holds the `{"items": [...]}` object and standard output reports the file written. Feed media is not downloaded.
+`feed sync --timezone ZONE` sends an IANA-shaped timezone name for server validation. The accepted
+syntax is `UTC` or one to three slash-separated segments containing ASCII letters, digits, `_`, `+`
+or `-`, with each segment no longer than 30 characters. The request carries `UTC` unless
+`--timezone` is given.
+
+```sh
+musectl feed sync
+musectl feed show --since 2026-01-01 --limit 20
+```
 
 ## `musectl credits`
 
@@ -338,6 +562,63 @@ musectl mcp setup --target codex --json
 
 **Exit codes:** 0 when the entry is added or already present; 2 for a configuration file that
 cannot be read, parsed or written.
+
+## `musectl telemetry`
+
+Manages the weekly usage counters stored in `telemetry.db` in the home folder and their weekly
+upload; see [Privacy](PRIVACY.md#weekly-upload). All four subcommands run offline,
+take no lock and are not counted themselves.
+
+| Command | Does | Flags |
+|---|---|---|
+| `musectl telemetry status` | Show whether local telemetry is enabled, why, the database path, weeks stored, and whether the weekly upload is on and why | `--json` |
+| `musectl telemetry show` | Print counters grouped by ISO week and metric (default: latest 4 weeks), then the exact JSON of the next report to upload, or why none will be sent | `--weeks N`, `--json` |
+| `musectl telemetry on` | Remove the `telemetry.off` sentinel file (does not override `MUSECTL_TELEMETRY` or `DO_NOT_TRACK`); in the EU/EEA, also record consent to the weekly upload | `--json` |
+| `musectl telemetry off` | Create `telemetry.off` to disable local counting and the upload, and delete any upload consent; `--delete` also removes `telemetry.db` and its `-wal`/`-shm` files | `--delete`, `--json` |
+
+```sh
+musectl telemetry status
+musectl telemetry status --json
+musectl telemetry show --weeks 4
+musectl telemetry off --delete
+musectl telemetry on
+```
+
+**Exit codes:** 0 on success; 2 for `--weeks` below 1 or an unreadable database or opt-out file.
+
+## `musectl config`
+
+Reads and changes the settings kept in the `.env` files that musectl loads; see
+[Configuration](CONFIGURATION.md#env-files) for the keys, the files and the precedence (flag, then
+environment variable, then `./.env`, then `<home>/.env`, then the built-in default). All
+subcommands run offline and take no lock. Keys are the environment variable names and are matched
+without regard to case. The origins are `env`, `./.env` (`env-file` when `--env-file` or `MUSECTL_ENV_FILE` names the file), `<home>/.env` and `default`.
+
+| Command | Does | Flags |
+|---|---|---|
+| `musectl config list` | Print the settings that are set, then unknown `MUSECTL_*` keys by file, then a count line | `--show-origin`, `--all` (also keys at their default), `--json` |
+| `musectl config get KEY` | Print the value in use alone on standard output; exit 1, printing nothing, when no value applies | `--show-origin`, `--json` (always exit 0, `effective` is `null` when none applies) |
+| `musectl config set KEY [VALUE]` | Validate and store a setting in `<home>/.env`; without `VALUE`, read it from a terminal prompt | `--local` (write `./.env`, or the `--env-file` file), `--stdin`, `--json` |
+| `musectl config unset KEY` | Remove a key from `<home>/.env` | `--local`, `--json` |
+| `musectl config path` | Print the file `config set` writes | `--local` (the `./.env` or `--env-file` file), `--json` |
+
+`config set` refuses an unknown key (with a "did you mean" hint), a value that is not allowed,
+a value containing CR, LF or NUL or a `${NAME}` reference, `MUSECTL_TELEMETRY` (use
+`musectl telemetry on` or `off`), `MUSECTL_MCP_SPEND` (environment only) and `MUSECTL_HOME`
+without `--local`. A value that starts with `-` is given after `--`. When a higher-precedence
+source still overrides the written value, it prints `warning: ...` on standard error.
+
+```sh
+musectl config set MUSECTL_TRANSPORT noise
+musectl config get MUSECTL_TRANSPORT --show-origin
+musectl config list --all
+musectl config set MUSECTL_HISTORY off --local
+musectl config unset MUSECTL_HISTORY --local
+musectl config path
+```
+
+**Exit codes:** 0 on success; 1 for `get` when no value applies; 2 for a refusal or an unreadable
+`.env` file.
 
 ## Timeouts
 

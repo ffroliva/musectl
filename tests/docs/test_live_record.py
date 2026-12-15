@@ -162,7 +162,8 @@ def test_pending_rows_do_not_count_as_results(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     failures = check_live_record("0.2.0", tmp_path, {"voice tts"})
-    assert failures and "voice tts" in failures[0]
+    assert failures
+    assert "voice tts" in failures[0]
 
 
 def test_final_version_gate_uses_supplied_record_fixture(tmp_path: Path) -> None:

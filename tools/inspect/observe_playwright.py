@@ -1,6 +1,6 @@
 """One observed multi-voice TTS turn in headless Playwright. Spends Muse quota.
 
-    uv run python tests/spike/observe_playwright.py OUT.mp3
+    uv run python tools/inspect/observe_playwright.py OUT.mp3
 
 Prints how the chat history loads and what the page shows until the audio card
 arrives, then captures the card. Reads .auth/muse_state.json, never writes it.

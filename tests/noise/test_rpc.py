@@ -1,0 +1,285 @@
+import asyncio
+from typing import cast
+
+from musectl.adapters.noise.mapping import Effect, Flow
+from musectl.adapters.noise.rpc import ROUTES, Route, RpcResult, call, follow
+from musectl.adapters.noise.wire import AppRequest, BodyChunk
+from musectl.domain.problem import MuseProblem, protocol_changed
+from tests.noise.fake_hatch import ndjson
+
+
+def test_routes_classify_spend_and_mutations() -> None:
+    assert ROUTES["stream"].effect == Effect.SPEND
+    assert all(
+        ROUTES[name].effect == Effect.MUTATE
+        for name in ("fs_write", "fs_mkdir", "fs_rename", "fs_delete")
+    )
+    assert all(
+        route.effect == Effect.READ
+        for route in ROUTES.values()
+        if route.effect not in (Effect.SPEND, Effect.MUTATE)
+    )
+
+
+def test_get_params_are_query_encoded(fake_hatch) -> None:
+    async def run() -> None:
+        from musectl.adapters.noise.connection import HatchConnection
+
+        async with await HatchConnection.open(
+            {}, flow=Flow(), endpoint=fake_hatch.endpoint
+        ) as conn:
+            result = await call(
+                conn, Route("GET", "/model", Effect.READ), {"name": "two words"}
+            )
+            assert result.status == 200
+            assert fake_hatch.received[0].path == "/model?name=two+words"
+
+    asyncio.run(run())
+
+
+def test_post_params_are_compact_json(fake_hatch) -> None:
+    async def run() -> None:
+        from musectl.adapters.noise.connection import HatchConnection
+
+        async with await HatchConnection.open(
+            {}, flow=Flow(), endpoint=fake_hatch.endpoint
+        ) as conn:
+            await call(
+                conn, Route("POST", "/api/ping", Effect.READ), {"a": 1, "b": "é"}
+            )
+            assert fake_hatch.received[0].body == '{"a":1,"b":"é"}'.encode()
+
+    asyncio.run(run())
+
+
+def test_body_limit_is_enforced(fake_hatch) -> None:
+    async def run() -> None:
+        from musectl.adapters.noise.connection import HatchConnection
+
+        async with await HatchConnection.open(
+            {}, flow=Flow(), endpoint=fake_hatch.endpoint
+        ) as conn:
+            try:
+                await call(conn, Route("GET", "/model", Effect.READ), max_bytes=1)
+            except MuseProblem as error:
+                assert error.problem.type.endswith("protocol-changed")
+            else:
+                raise AssertionError("body limit was not enforced")
+
+    asyncio.run(run())
+
+
+def test_follow_yields_ndjson_with_unterminated_final_line(fake_hatch) -> None:
+    async def run() -> None:
+        from musectl.adapters.noise.connection import HatchConnection
+
+        fake_hatch.routes[("POST", "/chat/subscribe")] = lambda _: [
+            b'{"a":1}\n',
+            b'{"b":2}',
+        ]
+        async with await HatchConnection.open(
+            {}, flow=Flow(), endpoint=fake_hatch.endpoint
+        ) as conn:
+            result = [item async for item in follow(conn, ROUTES["subscribe"])]
+            assert result == [{"a": 1}, {"b": 2}]
+
+    asyncio.run(run())
+
+
+def test_follow_bad_json_is_protocol_changed(fake_hatch) -> None:
+    async def run() -> None:
+        from musectl.adapters.noise.connection import HatchConnection
+
+        fake_hatch.routes[("POST", "/chat/subscribe")] = lambda _: [b"not json"]
+        async with await HatchConnection.open(
+            {}, flow=Flow(), endpoint=fake_hatch.endpoint
+        ) as conn:
+            try:
+                _ = [item async for item in follow(conn, ROUTES["subscribe"])]
+            except MuseProblem as error:
+                assert error.problem.type.endswith("protocol-changed")
+            else:
+                raise AssertionError("invalid JSON was accepted")
+
+    asyncio.run(run())
+
+
+def test_rpc_result_json_and_ok_validate_response() -> None:
+    result = RpcResult(200, (), b'{"ok":true}')
+    assert result.json() == {"ok": True}
+    assert result.ok(Flow(), Route("GET", "/model", Effect.READ)) is result
+    try:
+        RpcResult(200, (), b"bad").json()
+    except MuseProblem as error:
+        assert error.problem.type.endswith(protocol_changed.slug)
+    else:
+        raise AssertionError("invalid JSON was accepted")
+    try:
+        RpcResult(404, (), b"").ok(Flow(), Route("GET", "/model", Effect.READ))
+    except MuseProblem as error:
+        assert error.problem.type.endswith("not-found")
+    else:
+        raise AssertionError("error status was accepted")
+
+
+def test_call_concatenates_body_chunks(fake_hatch) -> None:
+    async def run() -> None:
+        from musectl.adapters.noise.connection import HatchConnection
+
+        fake_hatch.routes[("GET", "/model")] = lambda _: [b"a", b"b"]
+        async with await HatchConnection.open(
+            {}, flow=Flow(), endpoint=fake_hatch.endpoint
+        ) as conn:
+            result = await call(conn, Route("GET", "/model", Effect.READ))
+            assert result.body == b"ab"
+
+    asyncio.run(run())
+
+
+def test_follow_ignores_empty_lines_and_maps_http_errors(fake_hatch) -> None:
+    async def run() -> None:
+        from musectl.adapters.noise.connection import HatchConnection
+
+        fake_hatch.routes[("POST", "/chat/subscribe")] = lambda _: [b'\n{"a":1}\n']
+        async with await HatchConnection.open(
+            {}, flow=Flow(), endpoint=fake_hatch.endpoint
+        ) as conn:
+            assert [item async for item in follow(conn, ROUTES["subscribe"])] == [
+                {"a": 1}
+            ]
+
+        fake_hatch.routes[("POST", "/chat/subscribe")] = lambda _: (404, b"missing")
+        async with await HatchConnection.open(
+            {}, flow=Flow(), endpoint=fake_hatch.endpoint
+        ) as conn:
+            try:
+                _ = [item async for item in follow(conn, ROUTES["subscribe"])]
+            except MuseProblem as error:
+                assert error.problem.type.endswith("not-found")
+            else:
+                raise AssertionError("HTTP error was accepted")
+
+    asyncio.run(run())
+
+
+def test_route_effects_cover_every_route() -> None:
+    expected = {"fs_write", "fs_mkdir", "fs_rename", "fs_delete"}
+    assert {
+        name for name, route in ROUTES.items() if route.effect == Effect.MUTATE
+    } == expected
+    assert {name for name, route in ROUTES.items() if route.effect == Effect.SPEND} == {
+        "stream"
+    }
+    assert all(
+        route.effect == Effect.READ
+        for name, route in ROUTES.items()
+        if name not in expected | {"stream"}
+    )
+
+
+def test_fake_ndjson_helper_handles_terminated_and_open_final_line() -> None:
+    assert ndjson([{"a": 1}]) == [b'{"a":1}\n']
+    assert ndjson([{"a": 1}], end=False) == [b'{"a":1}']
+
+
+def test_invalid_post_params_are_rejected_before_dispatch(fake_hatch) -> None:
+    async def run() -> None:
+        from musectl.adapters.noise.connection import HatchConnection
+        from musectl.domain.problem import NotSent
+
+        async with await HatchConnection.open(
+            {}, flow=Flow(), endpoint=fake_hatch.endpoint
+        ) as conn:
+            try:
+                await call(
+                    conn, Route("POST", "/write", Effect.MUTATE), {"v": object()}
+                )
+            except NotSent as error:
+                assert error.problem.type.endswith("invalid-input")
+            else:
+                raise AssertionError("non-JSON input was sent")
+
+    asyncio.run(run())
+
+
+def test_invalid_follow_params_are_rejected_before_dispatch(fake_hatch) -> None:
+    async def run() -> None:
+        from musectl.adapters.noise.connection import HatchConnection
+        from musectl.domain.problem import NotSent
+
+        async with await HatchConnection.open(
+            {}, flow=Flow(), endpoint=fake_hatch.endpoint
+        ) as conn:
+            try:
+                _ = [
+                    item
+                    async for item in follow(conn, ROUTES["subscribe"], {"v": object()})
+                ]
+            except NotSent as error:
+                assert error.problem.type.endswith("invalid-input")
+            else:
+                raise AssertionError("non-JSON input was sent")
+            assert fake_hatch.received == []
+
+    asyncio.run(run())
+
+
+def test_negative_response_limit_is_rejected_before_dispatch(fake_hatch) -> None:
+    async def run() -> None:
+        from musectl.adapters.noise.connection import HatchConnection
+        from musectl.domain.problem import NotSent
+
+        async with await HatchConnection.open(
+            {}, flow=Flow(), endpoint=fake_hatch.endpoint
+        ) as conn:
+            try:
+                await call(conn, ROUTES["model"], max_bytes=-1)
+            except NotSent as error:
+                assert error.problem.type.endswith("invalid-input")
+            else:
+                raise AssertionError("negative body limit was accepted")
+
+    asyncio.run(run())
+
+
+def test_follow_rejects_non_object_json(fake_hatch) -> None:
+    async def run() -> None:
+        from musectl.adapters.noise.connection import HatchConnection
+
+        fake_hatch.routes[("POST", "/chat/subscribe")] = lambda _: [b"[]"]
+        async with await HatchConnection.open(
+            {}, flow=Flow(), endpoint=fake_hatch.endpoint
+        ) as conn:
+            try:
+                _ = [item async for item in follow(conn, ROUTES["subscribe"])]
+            except MuseProblem as error:
+                assert error.problem.type.endswith("protocol-changed")
+            else:
+                raise AssertionError("non-object JSON was accepted")
+
+    asyncio.run(run())
+
+
+def test_follow_line_buffer_limit() -> None:
+    class Handle:
+        async def next_event(self, _timeout):
+            return BodyChunk(b"x" * (16 * 1024 * 1024 + 1), True)
+
+    class FakeConnection:
+        _flow = Flow()
+
+        async def send(self, _request: AppRequest, _effect: Effect):
+            return Handle()
+
+    async def run() -> None:
+        from musectl.adapters.noise.connection import HatchConnection
+
+        fake = cast(HatchConnection, FakeConnection())
+        try:
+            _ = [item async for item in follow(fake, ROUTES["subscribe"])]
+        except MuseProblem as error:
+            assert error.problem.type.endswith("protocol-changed")
+        else:
+            raise AssertionError("oversize NDJSON line was accepted")
+
+    asyncio.run(run())

@@ -1,0 +1,123 @@
+{
+  "ok": true,
+  "result": {
+    "channel": "fake-channel",
+    "has_more": false,
+    "transcript_revision": 1,
+    "chat_events": [
+      {
+        "message_id": "fake-message-1",
+        "seq": 1,
+        "role": "user",
+        "event_name": "message.user",
+        "display_text": "fake text",
+        "display_text_ready": true,
+        "occurred_at_ms": 1700000000000,
+        "resources": [],
+        "payload": {
+          "chat_event_seq": 1,
+          "content": "fake text",
+          "metadata": {
+            "attachments": [
+              {
+                "filename": "fake-upload.png",
+                "mime_type": "image/png",
+                "path": "workspace/user/fake/fake/fake-upload.png",
+                "bytes_len": 8,
+                "sha256": "fake-sha",
+                "width": 1,
+                "height": 1,
+                "kind": null,
+                "caption": null,
+                "transcription": null
+              }
+            ],
+            "parts": [
+              {
+                "type": "file",
+                "filename": "fake-upload.png",
+                "mime_type": "image/png",
+                "path": "workspace/user/fake/fake/fake-upload.png",
+                "bytes_len": 8,
+                "sha256": "fake-sha"
+              },
+              {
+                "type": "text",
+                "text": "fake text"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "message_id": "fake-message-2",
+        "seq": 2,
+        "role": "assistant",
+        "event_name": "delta.presentation",
+        "display_text": "fake text",
+        "display_text_ready": true,
+        "occurred_at_ms": 1700000000001,
+        "resources": [],
+        "payload": {
+          "chat_event_seq": 2,
+          "kind": "fake-kind",
+          "image_path": "workspace/imagine_media/fake-image.webp",
+          "data": {
+            "fallback_text": "fake text",
+            "images": [
+              {
+                "path": "sandbox:/workspace/imagine_media/fake-image.webp",
+                "mime": "image/webp",
+                "label": "fake",
+                "byte_len": 8,
+                "width": 1,
+                "height": 1,
+                "missing": false,
+                "publication_id": "fake-publication",
+                "variants": {
+                  "original": "https://vm.example.invalid/fake/fake/fake/fake-image.webp"
+                }
+              }
+            ],
+            "audio": {
+              "path": "sandbox:/workspace/fake-folder/fake-speech.mp3",
+              "variants": {
+                "original": "https://vm.example.invalid/fake/fake/fake/fake-speech.mp3"
+              }
+            },
+            "videos": [
+              {
+                "path": "sandbox:/workspace/imagine_media/fake-generated.mp4"
+              }
+            ],
+            "file": {
+              "path": "sandbox:/workspace/fake-folder/fake-doc.pdf"
+            }
+          }
+        }
+      },
+      {
+        "message_id": "fake-message-3",
+        "seq": 3,
+        "role": "assistant",
+        "event_name": "message.assistant",
+        "display_text": "fake text",
+        "display_text_ready": true,
+        "occurred_at_ms": 1700000000002,
+        "resources": [
+          {
+            "kind": "video",
+            "label": "fake",
+            "mime_type": "video/mp4",
+            "uri": "sandbox:/workspace/imagine_media/fake-video.mp4",
+            "metadata": "fake"
+          }
+        ],
+        "payload": {
+          "chat_event_seq": 3,
+          "content": "fake text"
+        }
+      }
+    ]
+  }
+}

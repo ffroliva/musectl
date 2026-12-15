@@ -1,14 +1,21 @@
+import re
+import shlex
 from dataclasses import FrozenInstanceError
 from pathlib import Path
 
 import pytest
 
+from musectl.cli import _UsageError, build_parser
 from musectl.domain.problem import (
     ALL_KINDS,
     NO_CHAT_DETAIL,
     PROBLEM_BASE,
+    NotSent,
     browser_unavailable,
     interrupted,
+    not_found,
+    protocol_changed,
+    write_unconfirmed,
 )
 
 DOC = Path(__file__).parents[2] / "docs" / "problems.md"
@@ -47,6 +54,26 @@ def test_a_kind_builds_a_problem_with_its_fixed_members():
     assert problem.to_dict()["detail"] == "why"
 
 
+def test_new_kinds_and_not_sent():
+    assert [
+        (k.slug, k.title, k.status, k.exit_code, k.retryable)
+        for k in (protocol_changed, not_found, write_unconfirmed)
+    ] == [
+        (
+            "protocol-changed",
+            "Muse's service replied in an unexpected form",
+            502,
+            43,
+            False,
+        ),
+        ("not-found", "The conversation, file or item does not exist", 404, 2, False),
+        ("write-unconfirmed", "Muse did not confirm the change", 504, 44, False),
+    ]
+    exc = protocol_changed.not_sent("detail")
+    assert isinstance(exc, NotSent)
+    assert exc.problem.type == protocol_changed("detail").problem.type
+
+
 def test_a_missing_browser_has_its_own_exit_code():
     assert browser_unavailable.exit_code == 24
     assert "close other browser windows" in browser_unavailable.remediation
@@ -75,6 +102,14 @@ def test_interrupted_remediation_is_conditional_on_generation():
     assert "if " in section
     assert "generation" in section
     assert "chat" in section
+
+
+def test_generation_failure_docs_keep_chat_check_before_retry():
+    text = DOC.read_text(encoding="utf-8")
+    for slug in ("generation-timeout", "capture-failed", "interrupted"):
+        section = text.split(f"\n## {slug}\n")[1].split("\n## ")[0].lower()
+        assert "check the muse.ai chat" in section
+        assert "before running again" in section
 
 
 def test_problem_kinds_contract_and_frozen_objects():
@@ -205,6 +240,34 @@ def test_problem_kinds_contract_and_frozen_objects():
             False,
             "Start a new MCP server process to reset its generation limit.",
         ),
+        "protocol-changed": (
+            "Muse's service replied in an unexpected form",
+            502,
+            43,
+            False,
+            "Muse may have changed its service. Report this with the detail; `auth status` still runs with `--transport browser`.",
+        ),
+        "not-found": (
+            "The conversation, file or item does not exist",
+            404,
+            2,
+            False,
+            "If the command named a conversation, check its id with `musectl chat list`; otherwise Muse may have moved a route, so report this with the detail.",
+        ),
+        "write-unconfirmed": (
+            "Muse did not confirm the change",
+            504,
+            44,
+            False,
+            "The change may have been applied. Check the muse.ai Library before running again.",
+        ),
+        "rate-limited": (
+            "Muse limited the requests",
+            429,
+            42,
+            True,
+            "Wait a few minutes, then run the command again.",
+        ),
     }
     assert {
         k.slug: (k.title, k.status, k.exit_code, k.retryable, k.remediation)
@@ -217,3 +280,27 @@ def test_problem_kinds_contract_and_frozen_objects():
     for obj, field in ((ALL_KINDS[0], "slug"), (ALL_KINDS[0]("why").problem, "detail")):
         with pytest.raises(FrozenInstanceError):
             setattr(obj, field, "other")
+
+
+def _named_commands(text: str) -> set[str]:
+    return set(re.findall(r"`(musectl [^`]+)`", text))
+
+
+def test_every_repair_names_a_command_that_exists(capsys):
+    # A repair text that names a missing command sends the reader to a dead end.
+    texts = [kind.remediation for kind in ALL_KINDS] + [DOC.read_text(encoding="utf-8")]
+    commands = set().union(*(_named_commands(text) for text in texts))
+    parser = build_parser()
+    unknown = []
+    for command in sorted(commands):
+        try:
+            parser.parse_args([*shlex.split(command)[1:], "--help"])
+        except SystemExit as stop:
+            if stop.code == 0:
+                continue
+        except _UsageError:
+            pass
+        unknown.append(command)
+    capsys.readouterr()
+
+    assert unknown == []
