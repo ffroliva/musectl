@@ -127,11 +127,11 @@ These commands open no browser and make no network requests:
 - `musectl history list` and `musectl history clear --yes`
 - `musectl telemetry status`, `musectl telemetry show`, `musectl telemetry on` and
   `musectl telemetry off`
+- `musectl auth logout`
 
 Except for `--help`, `--version`, `musectl docs` and the `musectl telemetry` commands, each CLI
 command, including those above, can start the detached process that sends the weekly report, at
 most once a day; the command itself does not wait for it.
-- `musectl auth logout`
 
 Online commands reach Muse in one of two ways, chosen by `--transport` or `MUSECTL_TRANSPORT`
 (see [Configuration](CONFIGURATION.md)): the browser transport, which launches Chromium, and the
@@ -185,7 +185,8 @@ stores, logs, retains or does with account data, prompts, uploaded images or gen
 is unknown to `musectl`. Prompts, uploaded attachments and generated results also remain in the
 account's `muse.ai` chat history.
 
-`musectl` sends nothing to the `musectl` maintainers, GitHub or PyPI when commands run.
+Apart from the weekly report described in [Weekly upload](#weekly-upload), `musectl` sends
+nothing to the `musectl` maintainers, GitHub or PyPI when commands run.
 
 ## Controlling run history
 
@@ -329,6 +330,11 @@ When a report is sent:
 - A reply of 204, 400 or 413 closes the week. A reply of 410 stops all uploads from that
   `telemetry.db` for good. Any other reply, or a network error, leaves the week to be tried
   again on a later day.
+
+The endpoint adds each accepted report to weekly totals and keeps only those totals, together
+with the two-letter country code that Cloudflare derives from the connection. It remembers each
+`report_id` for 63 days, so that a retried report is counted once, and keeps no IP address or
+other request detail.
 
 `musectl telemetry show` prints the exact JSON body of the next report that would be sent, or
 says that no report is due; it does this before consent too, so that the report can be read before

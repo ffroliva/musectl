@@ -263,6 +263,13 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
     assert "musectl-telemetry.ffroliva.workers.dev" in markdown
     assert _find_unknown_references(markdown) == []
 
+    # The endpoint's retention is stated, and the page never claims nothing reaches the maintainers.
+    assert "country" in markdown
+    assert "63 days" in markdown
+    assert "\n`musectl` sends nothing to the `musectl` maintainers" not in markdown
+    offline = markdown.split("make no network requests:\n\n", 1)[1].split("\n\n", 1)[0]
+    assert "- `musectl auth logout`" in offline.splitlines()
+
     # Check mkdocs setting referenced by the page matches website/mkdocs.yml.
     mkdocs_yml = MKDOCS_YML.read_text(encoding="utf-8")
     assert "font: false" in mkdocs_yml
