@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Literal
 
 from musectl.application import conversations as use_cases
+from musectl.application.library import SaveReport
 from musectl.application.ports import CachePort, ConversationPort
 from musectl.cli import Deps, Result, transport_source
 from musectl.domain.conversation import (
@@ -272,6 +273,11 @@ async def _media(args: argparse.Namespace, deps: Deps) -> Result:
         "stopped": report.stopped,
         "remaining": list(report.remaining),
     }
+    text = _media_text(report, listed=args.list)
+    return Result(data, text, transport="cache" if args.cached else "noise")
+
+
+def _media_text(report: SaveReport, *, listed: bool) -> str:
     text = (
         "\n".join(
             f"{_safe(str(item['message_id']), 200)} {_safe(str(item['kind']), 20)} {terminal_safe(str(item['name']), 300, True)}"
@@ -281,16 +287,17 @@ async def _media(args: argparse.Namespace, deps: Deps) -> Result:
     )
     if report.truncated:
         text += "\nOnly the latest 500 messages were searched; earlier media may be omitted."
-    if not args.list:
-        failed = ", ".join(item["name"] for item in report.failed) or "none"
-        conflicts = ", ".join(report.conflicts) or "none"
-        text += (
-            f"\n{len(report.saved)} saved, {len(report.skipped)} skipped; "
-            f"conflicts: {conflicts}; failed: {failed}."
-        )
-        if report.stopped:
-            text += f" {_STOPPED}"
-    return Result(data, text, transport="cache" if args.cached else "noise")
+    if listed:
+        return text
+    failed = ", ".join(item["name"] for item in report.failed) or "none"
+    conflicts = ", ".join(report.conflicts) or "none"
+    text += (
+        f"\n{len(report.saved)} saved, {len(report.skipped)} skipped; "
+        f"conflicts: {conflicts}; failed: {failed}."
+    )
+    if report.stopped:
+        text += f" {_STOPPED}"
+    return text
 
 
 def _cursor_data(cursor: Cursor) -> dict[str, object]:
