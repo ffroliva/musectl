@@ -415,3 +415,85 @@ def test_redacted_partial_sync_clears_text_outside_the_window(tmp_path):
         ).fetchone()
     assert row == (None,)
     assert b"secret" not in _bytes(path)
+
+
+def _trace_statements(monkeypatch):
+    real_connect = sqlite3.connect
+    statements: list[str] = []
+
+    def traced(*args, **kwargs):
+        db = real_connect(*args, **kwargs)
+        db.set_trace_callback(statements.append)
+        return db
+
+    monkeypatch.setattr(cache_db.sqlite3, "connect", traced)
+    return statements
+
+
+def test_pending_compaction_survives_interruption_across_stores(tmp_path, monkeypatch):
+    path = tmp_path / "cache.db"
+    CacheStore(path, "store").apply_transcript(
+        ONE, Transcript(CHAT, (msg("m1", "zanzibarword", 1),))
+    )
+    CacheStore(path, "redacted").apply_transcript(
+        ONE, Transcript(CHAT, (msg("m1", "zanzibarword", 1),))
+    )
+    # Simulate an interrupted process: a new CacheStore opens the same file later.
+    statements = _trace_statements(monkeypatch)
+    fresh = CacheStore(path, "redacted")
+    fresh.compact_search_index()
+    optimizes = [s for s in statements if s == cache_db.OPTIMIZE_SEARCH_INDEX]
+    assert len(optimizes) == 1
+    assert b"zanzibarword" not in _bytes(path)
+    with closing(sqlite3.connect(path)) as db:
+        marker = db.execute(
+            "SELECT value FROM meta WHERE key='search_compaction_pending'"
+        ).fetchone()
+    assert marker is None
+    statements.clear()
+    CacheStore(path, "redacted").compact_search_index()
+    assert not [s for s in statements if s == cache_db.OPTIMIZE_SEARCH_INDEX]
+
+
+def test_compact_without_marker_or_clear_does_not_optimize(tmp_path, monkeypatch):
+    path = tmp_path / "cache.db"
+    CacheStore(path, "store").apply_transcript(
+        ONE, Transcript(CHAT, (msg("m1", "a fox", 1),))
+    )
+    statements = _trace_statements(monkeypatch)
+    CacheStore(path, "redacted").compact_search_index()
+    assert not [s for s in statements if s == cache_db.OPTIMIZE_SEARCH_INDEX]
+    missing = tmp_path / "missing.db"
+    CacheStore(missing, "redacted").compact_search_index()
+    assert not missing.exists()
+
+
+def test_pending_compaction_survives_busy_optimize_connection(tmp_path, monkeypatch):
+    from musectl.adapters.sqlite import conversations
+    from musectl.domain.problem import busy
+
+    path = tmp_path / "cache.db"
+    CacheStore(path, "store").apply_transcript(
+        ONE, Transcript(CHAT, (msg("m1", "zanzibarword", 1),))
+    )
+    redacted = CacheStore(path, "redacted")
+    redacted.apply_transcript(ONE, Transcript(CHAT, (msg("m1", "zanzibarword", 1),)))
+
+    real_connect = conversations.connect
+    failed = False
+
+    def busy_once(db_path):
+        nonlocal failed
+        if not failed:
+            failed = True
+            raise busy("another musectl process is using the local cache")
+        return real_connect(db_path)
+
+    monkeypatch.setattr(conversations, "connect", busy_once)
+    with pytest.raises(MuseProblem, match="another musectl process"):
+        redacted.compact_search_index()
+    statements = _trace_statements(monkeypatch)
+    CacheStore(path, "redacted").compact_search_index()
+    optimizes = [s for s in statements if s == cache_db.OPTIMIZE_SEARCH_INDEX]
+    assert len(optimizes) == 1
+    assert b"zanzibarword" not in _bytes(path)

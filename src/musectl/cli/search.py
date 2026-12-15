@@ -6,7 +6,7 @@ import argparse
 
 from musectl.application import search as use_cases
 from musectl.cli import Deps, Result
-from musectl.cli.conversations import _cache, _date, _safe
+from musectl.cli.conversations import _date, _offline_cache, _safe
 from musectl.domain.conversation import ConversationId
 from musectl.domain.search import ChatScope, SearchHit
 
@@ -67,8 +67,7 @@ def _hit_text(hit: SearchHit) -> str:
 
 def _search(args: argparse.Namespace, deps: Deps) -> Result:
     scope = _scope(args.chat)
-    cache = _cache(deps, required=True)
-    assert cache is not None  # noqa: S101 - required above
+    cache = _offline_cache(deps, "search")
     found = use_cases.search_messages(cache, args.text, args.limit, scope)
     empty = NOTHING_CACHED if found.cached_chats == 0 else "No matches."
     text = "\n".join(map(_hit_text, found.hits)) or empty

@@ -677,3 +677,83 @@ def test_redacted_sync_all_compacts_when_stopped_early(tmp_path):
         p.read_bytes() for p in (path, path.with_name(path.name + "-wal")) if p.exists()
     )
     assert b"firstsecret" not in raw
+
+
+def _raw_cache(path):
+    return b"".join(
+        p.read_bytes() for p in (path, path.with_name(path.name + "-wal")) if p.exists()
+    )
+
+
+def test_redacted_sync_all_compacts_on_cancellation(tmp_path):
+    class _Cancelling(FakeConversations):
+        async def transcript(self, conversation, limit):
+            if conversation == ConversationId("s-3"):
+                raise asyncio.CancelledError
+            return await super().transcript(conversation, limit)
+
+    path = tmp_path / "cache.db"
+    rows = [row("s-2", "One"), row("s-3", "Two")]
+    go(
+        sync_conversation(
+            FakeConversations(messages=(message("m1", 1, "firstsecret"),)),
+            CacheStore(path, "store"),
+            ConversationId("s-2"),
+            False,
+        )
+    )
+    port = _Cancelling(rows=rows, messages=(message("m1", 1, "firstsecret"),))
+    pending = sync_all(port, CacheStore(path, "redacted"), 100)
+    with pytest.raises(asyncio.CancelledError):
+        go(pending)
+    assert b"firstsecret" not in _raw_cache(path)
+
+
+def test_redacted_sync_conversation_compacts_when_post_apply_fails(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "cache.db"
+    messages = (message("m1", 1, "zanzibarword"),)
+    go(
+        sync_conversation(
+            FakeConversations(messages=messages),
+            CacheStore(path, "store"),
+            CHAT,
+            False,
+        )
+    )
+    redacted = CacheStore(path, "redacted")
+
+    def boom(_account):
+        raise RuntimeError("meta write failed")
+
+    monkeypatch.setattr(redacted, "remember_account_key", boom)
+    pending = sync_conversation(
+        FakeConversations(messages=messages), redacted, CHAT, False
+    )
+    with pytest.raises(RuntimeError, match="meta write failed"):
+        go(pending)
+    assert b"zanzibarword" not in _raw_cache(path)
+
+
+def test_redacted_show_compacts_when_post_apply_fails(tmp_path, monkeypatch):
+    path = tmp_path / "cache.db"
+    messages = (message("m1", 1, "zanzibarword"),)
+    go(
+        sync_conversation(
+            FakeConversations(messages=messages),
+            CacheStore(path, "store"),
+            CHAT,
+            False,
+        )
+    )
+    redacted = CacheStore(path, "redacted")
+
+    def boom(_account):
+        raise RuntimeError("meta write failed")
+
+    monkeypatch.setattr(redacted, "remember_account_key", boom)
+    pending = show_transcript(FakeConversations(messages=messages), redacted, CHAT, 20)
+    with pytest.raises(RuntimeError, match="meta write failed"):
+        go(pending)
+    assert b"zanzibarword" not in _raw_cache(path)

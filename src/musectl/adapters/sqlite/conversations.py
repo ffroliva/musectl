@@ -51,13 +51,15 @@ def _parse_date(value):
     return datetime.fromisoformat(value) if value else None
 
 
+_COMPACTION_PENDING = "search_compaction_pending"
+
+
 class CacheStore:
     def __init__(self, path: Path, policy: str | None = None):
         self.path, self.policy = (
             path,
             policy if policy is not None else history_policy(),
         )
-        self._needs_compaction = False
 
     @classmethod
     def in_home(cls, home: Path):
@@ -172,13 +174,16 @@ class CacheStore:
         now = datetime.now(UTC).isoformat()
         ids = {m.id for m in transcript.messages}
         with connect(self.path) as db:
-            redacting = False
             if self.policy == "redacted":
                 cleared = db.execute(
                     "UPDATE messages SET content=NULL WHERE account_key=? AND conversation_id=? AND content IS NOT NULL",
                     (account_key, cid),
                 )
-                redacting = cleared.rowcount > 0
+                if cleared.rowcount > 0:
+                    db.execute(
+                        "INSERT OR REPLACE INTO meta(key,value) VALUES(?,'1')",
+                        (_COMPACTION_PENDING,),
+                    )
             db.execute(
                 "INSERT INTO conversations(account_key,conversation_id) VALUES(?,?) ON CONFLICT DO NOTHING",
                 (account_key, cid),
@@ -215,18 +220,23 @@ class CacheStore:
                 (account_key, cid, self.policy),
             )
             stored = _read_cursor(db, account_key, cid)
-        self._needs_compaction |= redacting
         return stored
 
     def compact_search_index(self) -> None:
         """Merge dropped words out of the search index and flush the cache log."""
-        if not self._needs_compaction:
+        self._check()
+        if self.policy == "off" or not self.path.exists():
             return
         with connect(self.path) as db:
+            pending = db.execute(
+                "SELECT 1 FROM meta WHERE key=?", (_COMPACTION_PENDING,)
+            ).fetchone()
+            if pending is None:
+                return
             if has_search_index(db):
                 db.execute(OPTIMIZE_SEARCH_INDEX)
+            db.execute("DELETE FROM meta WHERE key=?", (_COMPACTION_PENDING,))
         checkpoint(self.path)
-        self._needs_compaction = False
 
     def transcript(self, account_key, conversation, limit: int):
         self._check(True)
@@ -342,7 +352,6 @@ class CacheStore:
                 raise
             for suffix in ("", "-wal", "-shm"):
                 Path(f"{self.path}{suffix}").unlink(missing_ok=True)
-        self._needs_compaction = False
 
     def _purge(self, account_key: str | None):
         with connect(self.path) as db:
@@ -373,6 +382,7 @@ class CacheStore:
                 )
             if indexed:
                 db.execute(OPTIMIZE_SEARCH_INDEX)
+            db.execute("DELETE FROM meta WHERE key=?", (_COMPACTION_PENDING,))
         with suppress(
             sqlite3.Error
         ):  # the rows are already gone; shrinking the file is best effort

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 
 from musectl.application.ports import CachePort, ConversationPort
@@ -96,6 +98,20 @@ def cached_conversations(cache: CachePort, limit: int) -> list[ConversationRow]:
     return [ConversationRow(item) for item in items]
 
 
+@contextmanager
+def _compacting(cache: CachePort) -> Iterator[None]:
+    failed = True
+    try:
+        yield
+        failed = False
+    finally:
+        if failed:
+            with suppress(MuseProblem):
+                cache.compact_search_index()
+        else:
+            cache.compact_search_index()
+
+
 async def show_transcript(
     port: ConversationPort,
     cache: CachePort | None,
@@ -106,9 +122,9 @@ async def show_transcript(
     transcript = await port.transcript(conversation, limit)
     if cache is not None:
         account = await port.account_key()
-        cache.apply_transcript(account, transcript)
-        cache.remember_account_key(account)
-        cache.compact_search_index()
+        with _compacting(cache):
+            cache.apply_transcript(account, transcript)
+            cache.remember_account_key(account)
     return Shown(transcript, transcript_cursor(transcript))
 
 
@@ -151,9 +167,8 @@ async def sync_conversation(
 ) -> SyncOutcome:
     """Re-read the latest window and upsert it. Re-running changes nothing."""
     cache.last_account_key()  # refuses a cache that is off before anything is sent
-    outcome = await _sync_one(port, cache, conversation, from_beginning)
-    cache.compact_search_index()
-    return outcome
+    with _compacting(cache):
+        return await _sync_one(port, cache, conversation, from_beginning)
 
 
 def _is(error: MuseProblem, *kinds: ProblemKind) -> bool:
@@ -203,13 +218,15 @@ async def sync_all(
     cache.last_account_key()  # refuses a cache that is off before anything is sent
     outcome = SyncAllOutcome()
     try:
-        async with conversations.session():
-            await _sync_listed(conversations, cache, max_chats, outcome)
-    except MuseProblem as error:
-        outcome.stopped = True
-        if not _is(error, rate_limited):
-            outcome.problem = error.problem
-    _finish_compaction(cache, outcome)
+        try:
+            async with conversations.session():
+                await _sync_listed(conversations, cache, max_chats, outcome)
+        except MuseProblem as error:
+            outcome.stopped = True
+            if not _is(error, rate_limited):
+                outcome.problem = error.problem
+    finally:
+        _finish_compaction(cache, outcome)
     return outcome
 
 

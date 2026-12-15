@@ -118,9 +118,9 @@ def _cache(deps: Deps, *, required: bool) -> CachePort | None:
     return deps.cache()
 
 
-def _offline_cache(deps: Deps) -> CachePort:
+def _offline_cache(deps: Deps, what: str = "--cached") -> CachePort:
     if deps.transport_flag not in (None, Transport.AUTO):
-        raise invalid_input("--cached cannot be combined with --transport")
+        raise invalid_input(f"{what} cannot be combined with --transport")
     cache = _cache(deps, required=True)
     assert cache is not None  # noqa: S101 - required above
     return cache

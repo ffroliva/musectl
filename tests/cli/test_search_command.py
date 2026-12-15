@@ -128,3 +128,13 @@ def test_control_characters_are_refused_offline(deps, store, port):
     assert run(["search", "fox\x00"], deps) == 2
     assert port.calls == []
     assert not store.path.exists()
+
+
+@pytest.mark.parametrize("flag", ["noise", "browser"])
+def test_search_with_explicit_transport_is_refused(deps, store, port, flag):
+    expected = run(["chat", "list", "--cached", "--transport", flag], deps)
+    actual = run(["--transport", flag, "search", "x"], deps)
+    assert expected == 2
+    assert actual == expected
+    assert port.calls == []
+    assert not store.path.exists()
