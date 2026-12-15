@@ -138,6 +138,12 @@ def test_unset_removes_a_known_unknown_key_only_from_the_chosen_file(
         store.unset_unknown("MUSECTL_COLOUR", local=True)
 
 
+def test_unset_unknown_treats_a_env_directory_as_absent(where: Path) -> None:
+    (where / "work" / ".env").mkdir()
+    with pytest.raises(MuseProblem, match="unknown key"):
+        store.unset_unknown("MUSECTL_COLOUR", local=True)
+
+
 def test_paths(where: Path) -> None:
     assert store.paths() == (where / "home" / ".env", where / "work" / ".env")
 

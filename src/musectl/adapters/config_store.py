@@ -201,16 +201,21 @@ def unset_value(name: str, *, local: bool) -> tuple[bool, list[str]]:
     return removed, _shadows(setting, _target(local), removed=True)
 
 
+def _settings(local: bool) -> dict[str, str]:
+    return read_local() if local else read(_target(False))
+
+
 def unset_unknown(name: str, *, local: bool) -> tuple[str, Path]:
     """Remove an unknown ``MUSECTL_*`` key from the chosen file: ``(key, path)``."""
     key = name.upper()
     target = _target(local)
-    present = [k for k in read(target) if k.startswith(_PREFIX) and k not in SETTINGS]
+    present = [
+        k for k in _settings(local) if k.startswith(_PREFIX) and k not in SETTINGS
+    ]
     if key in present:
         write(target, key, None)
         return key, target
-    other = _target(not local)
-    if key in read(other):
+    if key in _settings(not local):
         fix, where = ("drop --local", _HOME) if local else ("add --local", _LOCAL)
         raise invalid_input(f"{key} is in {where}, not in {target}: {fix}")
     hint = suggest(name)

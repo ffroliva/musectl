@@ -223,3 +223,48 @@ def test_cached_listing_of_a_damaged_cache_is_a_usage_error(gateway, tmp_path, c
     deps = Deps(gateway, nullcontext, MemoryHistory(), cache=lambda: store)
     assert run(["chat", "list", "--cached"], deps) == 2
     assert "cache database could not be used" in capsys.readouterr().err
+
+
+def test_auth_logout_never_deletes_a_cache_another_process_holds(
+    gateway, tmp_path, monkeypatch, capsys
+):
+    import sqlite3
+
+    path = tmp_path / "cache.db"
+    store = CacheStore(path, "store")
+    store.save_conversations(ACCOUNT, [row("s-1").summary])
+    holder = sqlite3.connect(path, isolation_level=None)
+    holder.execute("BEGIN IMMEDIATE")
+    real_connect = sqlite3.connect
+    monkeypatch.setattr(
+        sqlite3, "connect", lambda *a, **k: real_connect(*a, **{**k, "timeout": 0.05})
+    )
+    deps = Deps(gateway, nullcontext, MemoryHistory(), cache=lambda: store)
+    try:
+        code = run(["auth", "logout"], deps)
+    finally:
+        holder.close()
+    assert path.exists()
+    assert code == 11
+    assert "unexpected" not in capsys.readouterr().err
+
+
+def test_a_refusal_names_the_flag_that_chose_the_transport(deps, capsys):
+    assert run(["--transport", "noise", "auth", "login"], deps) == 2
+    assert "does not support --transport noise" in capsys.readouterr().err
+
+
+def test_a_refusal_names_the_variable_that_chose_the_transport(
+    deps, monkeypatch, capsys
+):
+    monkeypatch.setenv("MUSECTL_TRANSPORT", "noise")
+    assert run(["auth", "login"], deps) == 2
+    assert "does not support MUSECTL_TRANSPORT=noise" in capsys.readouterr().err
+
+
+def test_cached_reads_accept_the_default_transport_spelled_out(gateway, tmp_path):
+    store = CacheStore(tmp_path / "cache.db", "store")
+    store.save_conversations(ACCOUNT, [row("s-1").summary])
+    store.remember_account_key(ACCOUNT)
+    deps = Deps(gateway, nullcontext, MemoryHistory(), cache=lambda: store)
+    assert run(["--transport", "auto", "chat", "list", "--cached"], deps) == 0

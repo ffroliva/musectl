@@ -106,7 +106,7 @@ async def call(
             )
         if ended:
             joined = b"".join(chunks)
-            wire_trace.response(route.path, status or 0, joined)
+            wire_trace.response(route.path, status or 0, joined, binary=route.binary)
             return RpcResult(status or 0, response_headers, joined)
 
 

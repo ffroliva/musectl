@@ -66,7 +66,10 @@ CAPABILITY_TABLE: Mapping[Capability, tuple[Engine, ...]] = MappingProxyType(
 FALLBACK_SLUGS = frozenset({"network", "protocol-changed"})
 
 
-def engines_for(capability: Capability, transport: Transport) -> tuple[Engine, ...]:
+def engines_for(
+    capability: Capability, transport: Transport, *, source: str | None = None
+) -> tuple[Engine, ...]:
+    """The engines that can run ``capability``; ``source`` names where the transport came from."""
     row = CAPABILITY_TABLE[capability]
     if transport == Transport.AUTO:
         if not row:
@@ -75,6 +78,6 @@ def engines_for(capability: Capability, transport: Transport) -> tuple[Engine, .
     engine = Engine(transport.value)
     if engine not in row:
         raise invalid_input(
-            f"this command does not support --transport {transport.value}"
+            f"this command does not support {source or '--transport ' + transport.value}"
         )
     return (engine,)

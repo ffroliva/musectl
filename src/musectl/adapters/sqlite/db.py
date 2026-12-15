@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from pathlib import Path
 
-from musectl.domain.problem import invalid_input, unexpected
+from musectl.domain.problem import busy, invalid_input, unexpected
 
 SCHEMA = (
     """CREATE TABLE conversations(account_key TEXT NOT NULL, conversation_id TEXT NOT NULL, title TEXT, updated_at TEXT, removed_upstream_at TEXT, PRIMARY KEY(account_key, conversation_id));
@@ -17,6 +17,8 @@ CREATE TABLE messages(account_key TEXT NOT NULL, conversation_id TEXT NOT NULL, 
 CREATE TABLE chat_cursors(account_key TEXT NOT NULL, conversation_id TEXT NOT NULL, last_event_seq INTEGER NOT NULL DEFAULT 0, last_message_id TEXT, updated_at TEXT, PRIMARY KEY(account_key, conversation_id));
 CREATE TABLE run_links(run_id TEXT PRIMARY KEY, account_key TEXT NOT NULL, conversation_id TEXT NOT NULL, baseline_message_id TEXT, message_id TEXT, engine TEXT NOT NULL);""",
 )
+
+_UNUSABLE = "the cache database could not be used; delete it to start afresh"
 
 
 def _create_file(path: Path) -> None:
@@ -89,14 +91,18 @@ def _open(path: Path) -> Iterator[sqlite3.Connection]:
 
 @contextmanager
 def connect(path: Path) -> Iterator[sqlite3.Connection]:
-    """``_open``, with a damaged or locked database reported as an input problem."""
+    """``_open``, with a damaged database reported as an input problem and a held one as ``busy``."""
     try:
         with _open(path) as db:
             yield db
+    except sqlite3.OperationalError as error:
+        text = str(error).lower()
+        if "locked" in text or "busy" in text:
+            # Another process holds the cache: neither damaged nor ours to delete.
+            raise busy("another musectl process is using the local cache") from None
+        raise invalid_input(_UNUSABLE) from None
     except sqlite3.Error:
-        raise invalid_input(
-            "the cache database could not be used; delete it to start afresh"
-        ) from None
+        raise invalid_input(_UNUSABLE) from None
 
 
 def checkpoint_vacuum(path: Path) -> None:
