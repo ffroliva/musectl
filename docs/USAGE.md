@@ -152,7 +152,7 @@ cached messages that Muse no longer returns as removed; the stored position neve
 stops before a message that is still being written. `sync --all` takes `--max-chats` from 1 to
 400 (default 100) and cannot be combined with an `ID` or `--from-beginning`. It stores each
 conversation's title and time as it syncs it, and skips a conversation whose listed time equals
-the stored one and that has been synced before; conversations never synced come first. A
+the time it had when `sync --all` last synced it; conversations it never synced come first. A
 conversation that no longer exists or cannot be read is counted in `failed` and the others still
 sync. When Muse limits the requests, or the request budget runs out, part way, it keeps what it
 saved, sets `stopped`, reports the conversations left in `remaining`, prints `Stopped early to stay

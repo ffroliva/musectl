@@ -127,8 +127,19 @@ class CachePort(Protocol):
         self, account_key: str, conversation: ConversationId | None, limit: int
     ) -> Transcript: ...
 
-    def cursor(self, account_key: str, conversation: ConversationId | None) -> Cursor:
-        """How far ``conversation`` was read; ``Cursor()`` when it never was."""
+    def mark_synced(
+        self,
+        account_key: str,
+        conversation: ConversationId | None,
+        updated_at: datetime | None,
+    ) -> None:
+        """Record the listed time ``conversation`` had when ``chat sync --all`` synced it."""
+        ...
+
+    def synced_updates(
+        self, account_key: str
+    ) -> dict[ConversationId | None, datetime | None]:
+        """The time recorded by ``mark_synced`` for each conversation that has one."""
         ...
 
     def apply_transcript(

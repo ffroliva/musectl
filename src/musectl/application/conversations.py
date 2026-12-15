@@ -26,7 +26,6 @@ LIST_MAX = 200
 SHOW_MAX = 500
 # Leaves room in the 500-request budget for the session, the list and some retries.
 SYNC_ALL_MAX = 400
-_NEVER = object()
 NOTHING_CACHED = "nothing cached yet; run musectl chat sync"
 
 
@@ -152,16 +151,14 @@ def _target(row: ConversationRow) -> ConversationId | None:
 def _plan(
     rows: list[ConversationRow], cache: CachePort, account: str
 ) -> list[ConversationRow]:
-    """The rows to sync: never-synced ones first, then those changed since their sync."""
-    known = {c.id: c.updated_at for c in cache.conversations(account, 10**6)}
+    """The rows to sync: never-synced ones first, then those listed newer than at their sync."""
+    marks = cache.synced_updates(account)
 
     def synced(row: ConversationRow) -> bool:
-        return cache.cursor(account, _target(row)) != Cursor()
+        return _target(row) in marks
 
     todo = [
-        r
-        for r in rows
-        if not (synced(r) and known.get(r.summary.id, _NEVER) == r.summary.updated_at)
+        r for r in rows if not (synced(r) and marks[_target(r)] == r.summary.updated_at)
     ]
     return sorted(todo, key=synced)
 
@@ -211,5 +208,6 @@ async def _sync_listed(
             tally.failed += 1
             continue
         cache.save_conversations(account, [row.summary])
+        cache.mark_synced(account, _target(row), row.summary.updated_at)
         tally.synced += 1
         tally.saved += done.messages_saved

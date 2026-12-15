@@ -71,6 +71,10 @@ def _migrate(db: sqlite3.Connection) -> None:
     db.execute(
         "CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)"
     )
+    # The conversation's listed time at its last `chat sync --all`; added on demand too.
+    columns = {row[1] for row in db.execute("PRAGMA table_info(chat_cursors)")}
+    if "synced_updated_at" not in columns:
+        db.execute("ALTER TABLE chat_cursors ADD COLUMN synced_updated_at TEXT")
 
 
 @contextmanager

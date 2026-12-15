@@ -93,6 +93,39 @@ class CacheStore:
                 )
             ]
 
+    def mark_synced(
+        self,
+        account_key: str,
+        conversation: ConversationId | None,
+        updated_at: datetime | None,
+    ) -> None:
+        """Record the listed time ``conversation`` had when it was synced."""
+        self._check()
+        if self.policy == "off":
+            return
+        with connect(self.path) as db:
+            db.execute(
+                "INSERT INTO chat_cursors(account_key,conversation_id,synced_updated_at) VALUES(?,?,?) ON CONFLICT(account_key,conversation_id) DO UPDATE SET synced_updated_at=excluded.synced_updated_at",
+                (account_key, _cid(conversation), _date(updated_at) or ""),
+            )
+
+    def synced_updates(
+        self, account_key: str
+    ) -> dict[ConversationId | None, datetime | None]:
+        """Each marked conversation's listed time at its last sync."""
+        self._check(True)
+        with connect(self.path) as db:
+            rows = db.execute(
+                "SELECT conversation_id,synced_updated_at FROM chat_cursors WHERE account_key=? AND synced_updated_at IS NOT NULL",
+                (account_key,),
+            ).fetchall()
+        return {
+            (None if cid == MAIN_CHAT_KEY else ConversationId.parse(cid)): _parse_date(
+                when
+            )
+            for cid, when in rows
+        }
+
     def cursor(self, account_key, conversation):
         self._check(True)
         return self._cursor(account_key, conversation)

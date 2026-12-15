@@ -314,6 +314,34 @@ def test_a_changed_chat_is_synced_again_after_never_synced_ones(cache):
     assert (done.synced, done.unchanged) == (2, 1)
 
 
+def _later(base: ConversationRow) -> ConversationRow:
+    summary = base.summary
+    newer = ConversationSummary(summary.id, summary.title, STAMP + timedelta(hours=1))
+    return ConversationRow(newer, base.primary)
+
+
+def test_a_chat_listed_newer_after_its_sync_is_synced_again(cache):
+    go(sync_all(FakeConversations(list(_ROWS), _MESSAGES), cache, 100))
+    rows = [_ROWS[0], _later(_ROWS[1]), _ROWS[2], _ROWS[3]]
+    go(list_conversations(FakeConversations(rows), cache, 10))  # chat list
+    port = FakeConversations(rows, _MESSAGES)
+    done = go(sync_all(port, cache, 100))
+    assert _read(port) == [ConversationId("s-2")]
+    assert (done.synced, done.unchanged) == (1, 3)
+
+
+def test_the_main_chat_is_skipped_until_it_changes(cache):
+    main = row("s-main", "Main", primary=True)
+    go(sync_all(FakeConversations([main], _MESSAGES), cache, 100))
+    unchanged = FakeConversations([main], _MESSAGES)
+    assert go(sync_all(unchanged, cache, 100)).unchanged == 1
+    assert _read(unchanged) == []
+    changed = FakeConversations([_later(main)], _MESSAGES)
+    go(list_conversations(changed, cache, 10))
+    go(sync_all(changed, cache, 100))
+    assert _read(changed) == [None]
+
+
 @pytest.mark.parametrize("bad", [not_found("gone"), protocol_changed("odd reply")])
 def test_one_bad_chat_is_counted_and_the_run_goes_on(cache, bad):
     port = _Refusing({ConversationId("s-2"): bad}, rows=list(_ROWS), messages=_MESSAGES)
