@@ -497,3 +497,34 @@ def test_pending_compaction_survives_busy_optimize_connection(tmp_path, monkeypa
     optimizes = [s for s in statements if s == cache_db.OPTIMIZE_SEARCH_INDEX]
     assert len(optimizes) == 1
     assert b"zanzibarword" not in _bytes(path)
+
+
+def test_pending_compaction_survives_busy_checkpoint(tmp_path, monkeypatch):
+    path = tmp_path / "cache.db"
+    CacheStore(path, "store").apply_transcript(
+        ONE, Transcript(CHAT, (msg("m1", "zanzibarword", 1),))
+    )
+    redacted = CacheStore(path, "redacted")
+    redacted.apply_transcript(ONE, Transcript(CHAT, (msg("m1", "zanzibarword", 1),)))
+
+    with monkeypatch.context() as patch:
+        patch.setattr(cache_db, "_truncate_wal", lambda _db: False)
+        with pytest.raises(MuseProblem, match="run the command again"):
+            redacted.compact_search_index()
+
+    with closing(sqlite3.connect(path)) as db:
+        marker = db.execute(
+            "SELECT value FROM meta WHERE key='search_compaction_pending'"
+        ).fetchone()
+    assert marker == ("1",)
+
+    statements = _trace_statements(monkeypatch)
+    CacheStore(path, "redacted").compact_search_index()
+    optimizes = [s for s in statements if s == cache_db.OPTIMIZE_SEARCH_INDEX]
+    assert len(optimizes) == 1
+    assert b"zanzibarword" not in _bytes(path)
+    with closing(sqlite3.connect(path)) as db:
+        cleared = db.execute(
+            "SELECT value FROM meta WHERE key='search_compaction_pending'"
+        ).fetchone()
+    assert cleared is None

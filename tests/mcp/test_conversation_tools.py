@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 from contextlib import nullcontext
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -152,3 +153,28 @@ def test_search_tool_refuses_a_nul_in_the_text(tmp_path: Path, chat_deps: Deps) 
     result = _call(tmp_path, chat_deps, "musectl_search", {"text": "fox\x00"})
     assert result.is_error
     assert "control characters" in json.dumps(result.structured_content)
+
+
+def test_offline_tools_run_when_server_has_a_set_transport(
+    tmp_path: Path, chat_deps: Deps, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(["chat", "list"], chat_deps) == 0
+    assert run(["chat", "show"], chat_deps) == 0
+    capsys.readouterr()
+    flagged = replace(chat_deps, transport="noise", transport_flag="noise")
+
+    search_result = _call(
+        tmp_path, flagged, "musectl_search", {"text": "hello", "chat": "main"}
+    )
+    assert not search_result.is_error
+    assert [
+        hit["message_id"] for hit in (search_result.structured_content or {})["hits"]
+    ] == ["m1", "m2"]
+
+    list_result = _call(
+        tmp_path, flagged, "musectl_list_conversations", {"cached": True}
+    )
+    assert not list_result.is_error
+
+    show_result = _call(tmp_path, flagged, "musectl_show_transcript", {"cached": True})
+    assert not show_result.is_error

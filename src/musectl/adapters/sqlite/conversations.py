@@ -235,8 +235,9 @@ class CacheStore:
                 return
             if has_search_index(db):
                 db.execute(OPTIMIZE_SEARCH_INDEX)
-            db.execute("DELETE FROM meta WHERE key=?", (_COMPACTION_PENDING,))
         checkpoint(self.path)
+        with connect(self.path) as db:
+            db.execute("DELETE FROM meta WHERE key=?", (_COMPACTION_PENDING,))
 
     def transcript(self, account_key, conversation, limit: int):
         self._check(True)

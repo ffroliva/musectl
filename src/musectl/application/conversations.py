@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 from musectl.application.ports import CachePort, ConversationPort
@@ -100,16 +100,15 @@ def cached_conversations(cache: CachePort, limit: int) -> list[ConversationRow]:
 
 @contextmanager
 def _compacting(cache: CachePort) -> Iterator[None]:
-    failed = True
     try:
         yield
-        failed = False
-    finally:
-        if failed:
-            with suppress(MuseProblem):
-                cache.compact_search_index()
-        else:
+    except BaseException as exc:
+        try:
             cache.compact_search_index()
+        except MuseProblem as compaction:
+            exc.add_note(compaction.problem.detail)
+        raise
+    cache.compact_search_index()
 
 
 async def show_transcript(
@@ -218,25 +217,19 @@ async def sync_all(
     cache.last_account_key()  # refuses a cache that is off before anything is sent
     outcome = SyncAllOutcome()
     try:
-        try:
-            async with conversations.session():
-                await _sync_listed(conversations, cache, max_chats, outcome)
-        except MuseProblem as error:
-            outcome.stopped = True
-            if not _is(error, rate_limited):
-                outcome.problem = error.problem
-    finally:
-        _finish_compaction(cache, outcome)
-    return outcome
-
-
-def _finish_compaction(cache: CachePort, outcome: SyncAllOutcome) -> None:
-    try:
-        cache.compact_search_index()
+        with _compacting(cache):
+            try:
+                async with conversations.session():
+                    await _sync_listed(conversations, cache, max_chats, outcome)
+            except MuseProblem as error:
+                outcome.stopped = True
+                if not _is(error, rate_limited):
+                    outcome.problem = error.problem
     except MuseProblem as error:
         outcome.stopped = True
         if outcome.problem is None:
             outcome.problem = error.problem
+    return outcome
 
 
 async def _sync_listed(
