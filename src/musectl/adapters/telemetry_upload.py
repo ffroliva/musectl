@@ -73,6 +73,8 @@ _TABLES = (
     ),
 )
 _SET_META = "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)"
+_READ_META = "SELECT key, value FROM meta"
+_DB_NAME = "telemetry.db"
 
 Post = Callable[[bytes], int]
 
@@ -156,7 +158,7 @@ def give_consent(home: Path, *, now: datetime | None = None) -> bool:
 
 def restart_upload_window(home: Path, *, now: datetime | None = None) -> None:
     """Send only weeks that start after ``now``, so no week from before an opt-out is sent."""
-    if not (home / "telemetry.db").is_file():
+    if not (home / _DB_NAME).is_file():
         return
     moment = now if now is not None else datetime.now(UTC)
     with closing(_open(home)) as connection:
@@ -181,11 +183,11 @@ def _open(home: Path) -> sqlite3.Connection:
 
 
 def _read_meta(home: Path) -> dict[str, str]:
-    if not (home / "telemetry.db").is_file():
+    if not (home / _DB_NAME).is_file():
         return {}
     with closing(SqliteTelemetry(home).connect(create=False)) as connection:
         try:
-            rows = connection.execute("SELECT key, value FROM meta").fetchall()
+            rows = connection.execute(_READ_META).fetchall()
         except sqlite3.OperationalError:
             return {}
     return {str(key): str(value) for key, value in rows}
@@ -223,7 +225,7 @@ def maybe_show_notice(
     try:
         if not out.isatty() or not telemetry_status(home).enabled or _in_ci():
             return False
-        if not (home / "telemetry.db").is_file():
+        if not (home / _DB_NAME).is_file():
             return False
         if _read_meta(home).get("notice_seen_version") == str(NOTICE_VERSION):
             return False
@@ -312,7 +314,7 @@ def _attempted_today(meta: dict[str, str], now: datetime) -> bool:
 def claim_due_week(home: Path, now: datetime) -> str | None:
     """Claim today's single attempt for the next due week; ``None`` if nothing is due."""
     with closing(_open(home)) as connection:
-        meta = dict(connection.execute("SELECT key, value FROM meta").fetchall())
+        meta = dict(connection.execute(_READ_META).fetchall())
         cutoff = _cutoff(home, meta)
         due = None
         if cutoff is not None and not _attempted_today(meta, now):
@@ -361,7 +363,7 @@ def next_report(home: Path, now: datetime) -> dict[str, object] | None:
     ``REPORT_ID_PLACEHOLDER`` as its ``report_id``. Raises ``sqlite3.Error`` or
     ``ValueError`` when the local state cannot be read.
     """
-    db = home / "telemetry.db"
+    db = home / _DB_NAME
     if not telemetry_status(home).enabled or not db.is_file():
         return None
     uri = f"{db.resolve().as_uri()}?mode=ro"
@@ -371,7 +373,7 @@ def next_report(home: Path, now: datetime) -> dict[str, object] | None:
         )
         if "meta" not in {str(name) for (name,) in tables}:
             return None  # the notice has never been shown
-        meta = dict(connection.execute("SELECT key, value FROM meta").fetchall())
+        meta = dict(connection.execute(_READ_META).fetchall())
         cutoff = _cutoff(home, meta)
         if cutoff is None or meta.get("stopped") == "1":
             return None
