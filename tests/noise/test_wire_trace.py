@@ -88,3 +88,7 @@ def test_odd_key_names_are_not_printed() -> None:
 
 def test_a_deeply_nested_body_does_not_fail_the_request() -> None:
     assert _trace(b"[" * 100_000) == ["<- 200 /x (not JSON, 100000 bytes)"]
+
+
+def test_key_names_outside_ascii_are_not_printed() -> None:
+    assert list(shape({"café_name": 1, "ok_key": 2})) == ["<key>", "ok_key"]

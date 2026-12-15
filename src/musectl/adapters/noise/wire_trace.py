@@ -11,7 +11,7 @@ import re
 from collections.abc import Callable, Mapping
 
 _MAX_DEPTH = 8
-_SCHEMA_KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,39}")
+_SCHEMA_KEY = re.compile(r"[A-Za-z_]\w{0,39}", re.ASCII)
 _sink: Callable[[str], None] | None = None
 
 
