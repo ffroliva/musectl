@@ -28,6 +28,7 @@ from urllib.parse import urlsplit
 
 from musectl.adapters.noise.gateway import NoiseGateway
 from musectl.adapters.noise.mapping import Effect
+from musectl.adapters.noise.pacer import Pacer
 from musectl.adapters.noise.rpc import ROUTES, Route, RpcResult, call
 from musectl.adapters.noise.wire import Header
 from musectl.adapters.noise.wire_trace import shape
@@ -433,8 +434,8 @@ async def run(out: dict[str, Any], only_hosts: bool = False) -> None:
     store = SessionStore(default_home())
     if not store.exists():
         raise Stop("no saved session")
-    gateway = NoiseGateway(store.cookie_header)
-    _, connection = await gateway._open()  # one connection for every call
+    gateway = NoiseGateway(store.cookie_header, pacer=Pacer())
+    connection = await gateway._open()  # one connection for every call
     probe = Probe(connection)
     try:
         async with connection:

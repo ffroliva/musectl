@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from contextlib import AbstractContextManager
+from contextlib import AbstractAsyncContextManager, AbstractContextManager
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
@@ -13,6 +13,7 @@ from musectl.domain.conversation import (
     ConversationRow,
     ConversationSummary,
     Cursor,
+    SyncMark,
     Transcript,
 )
 from musectl.domain.feed import FeedItem
@@ -100,6 +101,10 @@ class ConversationPort(Protocol):
         """The key the local cache files this account under."""
         ...
 
+    def session(self) -> AbstractAsyncContextManager[object]:
+        """One connection for the reads made inside; nothing but reads may be sent."""
+        ...
+
     async def list_conversations(self, limit: int) -> list[ConversationRow]: ...
 
     async def transcript(
@@ -141,6 +146,25 @@ class CachePort(Protocol):
     def transcript(
         self, account_key: str, conversation: ConversationId | None, limit: int
     ) -> Transcript: ...
+
+    def mark_synced(
+        self,
+        account_key: str,
+        conversation: ConversationId | None,
+        updated_at: datetime | None,
+    ) -> None:
+        """Record the listed time ``conversation`` had when ``chat sync --all`` synced it."""
+        ...
+
+    def mark_failed(
+        self, account_key: str, conversation: ConversationId | None
+    ) -> None:
+        """Record that ``chat sync --all`` could not sync ``conversation``."""
+        ...
+
+    def sync_marks(self, account_key: str) -> dict[ConversationId | None, SyncMark]:
+        """What ``mark_synced`` and ``mark_failed`` recorded, per conversation."""
+        ...
 
     def apply_transcript(
         self,

@@ -18,6 +18,16 @@ CREATE TABLE chat_cursors(account_key TEXT NOT NULL, conversation_id TEXT NOT NU
 CREATE TABLE run_links(run_id TEXT PRIMARY KEY, account_key TEXT NOT NULL, conversation_id TEXT NOT NULL, baseline_message_id TEXT, message_id TEXT, engine TEXT NOT NULL);""",
 )
 
+_SYNC_MARK_COLUMNS = (
+    (
+        "synced_updated_at",
+        "ALTER TABLE chat_cursors ADD COLUMN synced_updated_at TEXT",
+    ),
+    (
+        "sync_failed",
+        "ALTER TABLE chat_cursors ADD COLUMN sync_failed INTEGER NOT NULL DEFAULT 0",
+    ),
+)
 _UNUSABLE = "the cache database could not be used; delete it to start afresh"
 
 
@@ -74,6 +84,11 @@ def _migrate(db: sqlite3.Connection) -> None:
     db.execute(
         "CREATE TABLE IF NOT EXISTS feed_items(account_key TEXT NOT NULL,item_id TEXT NOT NULL,kind TEXT NOT NULL,title TEXT,text TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT,media_json TEXT NOT NULL,PRIMARY KEY(account_key,item_id))"
     )
+    # What `chat sync --all` recorded per conversation; added on demand too.
+    columns = {row[1] for row in db.execute("PRAGMA table_info(chat_cursors)")}
+    for column, statement in _SYNC_MARK_COLUMNS:
+        if column not in columns:
+            db.execute(statement)
 
 
 @contextmanager

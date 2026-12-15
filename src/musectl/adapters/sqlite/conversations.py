@@ -22,6 +22,7 @@ from musectl.domain.conversation import (
     MediaLink,
     Message,
     MessageRole,
+    SyncMark,
     Transcript,
     transcript_cursor,
 )
@@ -93,6 +94,49 @@ class CacheStore:
                     (account_key, max(0, limit)),
                 )
             ]
+
+    def mark_synced(
+        self,
+        account_key: str,
+        conversation: ConversationId | None,
+        updated_at: datetime | None,
+    ) -> None:
+        """Record the listed time ``conversation`` had when it was synced."""
+        self._mark(
+            "INSERT INTO chat_cursors(account_key,conversation_id,synced_updated_at,sync_failed) VALUES(?,?,?,0) ON CONFLICT(account_key,conversation_id) DO UPDATE SET synced_updated_at=excluded.synced_updated_at,sync_failed=0",
+            (account_key, _cid(conversation), _date(updated_at) or ""),
+        )
+
+    def mark_failed(
+        self, account_key: str, conversation: ConversationId | None
+    ) -> None:
+        """Record that syncing ``conversation`` failed; its last sync time stays."""
+        self._mark(
+            "INSERT INTO chat_cursors(account_key,conversation_id,sync_failed) VALUES(?,?,1) ON CONFLICT(account_key,conversation_id) DO UPDATE SET sync_failed=1",
+            (account_key, _cid(conversation)),
+        )
+
+    def _mark(self, statement: str, values: tuple[str, ...]) -> None:
+        self._check()
+        if self.policy == "off":
+            return
+        with connect(self.path) as db:
+            db.execute(statement, values)
+
+    def sync_marks(self, account_key: str) -> dict[ConversationId | None, SyncMark]:
+        """What ``chat sync --all`` recorded for each conversation it tried."""
+        self._check(True)
+        with connect(self.path) as db:
+            rows = db.execute(
+                "SELECT conversation_id,synced_updated_at,sync_failed FROM chat_cursors WHERE account_key=? AND (synced_updated_at IS NOT NULL OR sync_failed=1)",
+                (account_key,),
+            ).fetchall()
+        return {
+            (None if cid == MAIN_CHAT_KEY else ConversationId.parse(cid)): SyncMark(
+                _parse_date(when), bool(failed)
+            )
+            for cid, when, failed in rows
+        }
 
     def cursor(self, account_key, conversation):
         self._check(True)

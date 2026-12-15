@@ -8,9 +8,12 @@ from dataclasses import dataclass
 from urllib.parse import urlencode
 
 from musectl.adapters.noise import wire_trace
-from musectl.adapters.noise.connection import HatchConnection
+from musectl.adapters.noise.connection import HatchConnection, StreamHandle
 from musectl.adapters.noise.mapping import Effect, FailureKind, Flow, Stage
 from musectl.adapters.noise.wire import AppRequest, AppResponse, BodyChunk, Header
+
+# The largest reply body musectl reads.
+REPLY_MAX = 16 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -72,7 +75,7 @@ async def call(
     suffix: str = "",
     headers: tuple[Header, ...] = (),
     timeout_s: float = 60.0,
-    max_bytes: int = 16 * 1024 * 1024,
+    max_bytes: int = REPLY_MAX,
 ) -> RpcResult:
     if max_bytes < 0:
         raise conn._flow.problem(
@@ -86,6 +89,20 @@ async def call(
         path += "?" + urlencode(params, doseq=True)
     wire_trace.request(route.verb, route.path, params)
     handle = await conn.send(AppRequest(route.verb, path, headers, body), route.effect)
+    try:
+        return await _collect(handle, conn, route, timeout_s, max_bytes)
+    finally:
+        # Late frames of an abandoned reply must not fill the connection's queues.
+        handle.discard()
+
+
+async def _collect(
+    handle: StreamHandle,
+    conn: HatchConnection,
+    route: Route,
+    timeout_s: float,
+    max_bytes: int,
+) -> RpcResult:
     status: int | None = None
     response_headers: tuple[Header, ...] = ()
     chunks: list[bytes] = []
@@ -125,7 +142,7 @@ async def follow(
     while True:
         event = await handle.next_event(idle_timeout_s)
         data, ended = _stream_part(event, conn, route)
-        if len(buffer) + len(data) > 16 * 1024 * 1024:
+        if len(buffer) + len(data) > REPLY_MAX:
             raise conn._flow.problem(
                 FailureKind.MALFORMED, Stage.AWAITING_RESULT, route.effect, route.path
             )
