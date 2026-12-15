@@ -1,0 +1,7 @@
+{
+  "path": "",
+  "entries": [
+    {"name": "fake-file.txt", "type": "file", "size": 16, "modifiedAt": "2023-11-14T22:13:20.000Z", "read_only": false},
+    {"name": "fake-folder", "type": "directory", "modifiedAt": "2023-11-14T22:13:20.000Z", "read_only": false}
+  ]
+}

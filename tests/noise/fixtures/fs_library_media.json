@@ -1,0 +1,44 @@
+{
+  "ok": true,
+  "result": {
+    "entries": [
+      {
+        "name": "fake-image.webp",
+        "path": "workspace/imagine_media/fake-image.webp",
+        "size": 1024,
+        "modified_ms": 1700000000000,
+        "media": {
+          "kind": "image",
+          "mime_type": "image/webp",
+          "resource_id": "fake-resource-1",
+          "publication_id": "00000000-0000-4000-8000-000000000001",
+          "version": "fake-version",
+          "variants": {"original": "https://vm.example.invalid/fake/fake/fake/fake-image.webp"}
+        },
+        "source_chat": {"session_id": "00000000-0000-4000-8000-0000000000c1"}
+      },
+      {
+        "name": "fake-video.mp4",
+        "path": "workspace/imagine_media/fake-video.mp4",
+        "size": 2048,
+        "modified_ms": 1700000000001,
+        "media": {
+          "kind": "video",
+          "mime_type": "video/mp4",
+          "resource_id": "fake-resource-2",
+          "publication_id": "00000000-0000-4000-8000-000000000002",
+          "version": "fake-version",
+          "variants": {"original": "https://vm.example.invalid/fake/fake/fake/fake-video.mp4"}
+        }
+      },
+      {
+        "name": "fake-speech.mp3",
+        "path": "workspace/fake-folder/fake-speech.mp3",
+        "size": 512,
+        "modified_ms": 1700000000002
+      }
+    ],
+    "has_more": true,
+    "total": 3
+  }
+}

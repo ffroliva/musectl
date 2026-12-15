@@ -1,0 +1,73 @@
+{
+  "ok": true,
+  "result": {
+    "days": [
+      {
+        "local_date": "2023-11-14",
+        "editions": [
+          {
+            "kind": "fake-kind",
+            "run_id": "00000000-0000-4000-8000-0000000000e1",
+            "title": "fake title",
+            "generated_at_ms": 1700000000000,
+            "units": [
+              {
+                "unit_id": "00000000-0000-4000-8000-0000000000f1",
+                "run_id": "00000000-0000-4000-8000-0000000000e1",
+                "prompt_id": "00000000-0000-4000-8000-0000000000a1",
+                "created_at_ms": 1700000000000,
+                "updated_at_ms": 1700000000000,
+                "edition_generated_at_ms": 1700000000000,
+                "edition_kind": "fake-kind",
+                "edition_local_date": "2023-11-14",
+                "position": 0,
+                "title": "fake title",
+                "kicker": "fake",
+                "body_md": "fake text",
+                "category": "fake",
+                "emoji": "x",
+                "icon_url": "/fake/fake/fake/fake",
+                "origin": "fake",
+                "why_did_i_see_this": "fake",
+                "discuss_count": 0,
+                "share_count": 0,
+                "stats": [{"label": "fake", "value": "fake"}],
+                "attachment": {"kind": "hero_image", "hero_image_url": "/fake/fake/fake/fake/fake/fake", "social_thumbnail_aspect_ratio": 1.0}
+              },
+              {
+                "unit_id": "00000000-0000-4000-8000-0000000000f2",
+                "run_id": "00000000-0000-4000-8000-0000000000e1",
+                "prompt_id": "00000000-0000-4000-8000-0000000000a1",
+                "created_at_ms": 1700000000001,
+                "updated_at_ms": 1700000000001,
+                "edition_generated_at_ms": 1700000000000,
+                "edition_kind": "fake-kind",
+                "edition_local_date": "2023-11-14",
+                "position": 1,
+                "seen_at_ms": 1700000000002,
+                "title": "fake title",
+                "kicker": "fake",
+                "body_md": "fake text",
+                "category": "fake",
+                "emoji": "x",
+                "icon_url": "/fake/fake/fake/fake",
+                "origin": "fake",
+                "why_did_i_see_this": "fake",
+                "discuss_count": 0,
+                "share_count": 0,
+                "action": {"kind": "fake", "label": "fake", "state": "fake"},
+                "idea_action": {"idea_id": "fake-idea", "label": "fake", "state": "fake"},
+                "attachment": {
+                  "kind": "carousel",
+                  "image_urls": ["/fake/fake/fake/fake/fake/fake"],
+                  "media_items": [{"kind": "image", "url": "/fake/fake/fake/fake/fake/fake"}],
+                  "social_thumbnail_aspect_ratio": 1.0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
