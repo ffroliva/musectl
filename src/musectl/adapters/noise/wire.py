@@ -358,19 +358,10 @@ class Reassembler:
     def _accept(
         self, chunk_id: int, index: int, total: int, payload: bytes
     ) -> bytes | None:
-        if not 1 <= total <= MAX_CHUNKS:
-            raise WireError(f"chunk total {total} is out of range")
-        if index >= total:
-            raise WireError(f"chunk index {index} is not below the total {total}")
-        if len(payload) > MAX_CHUNK_PAYLOAD:
-            raise WireError("chunk payload is too large")
-        entry = self._pending.get(chunk_id)
-        if total == 1 and entry is None:
+        _check_chunk(index, total, payload)
+        if total == 1 and chunk_id not in self._pending:
             return payload
-        if entry is None:
-            if len(self._pending) >= MAX_PENDING_MESSAGES:
-                raise WireError("too many incomplete messages")
-            entry = self._pending[chunk_id] = _Pending(total, {})
+        entry = self._entry(chunk_id, total)
         if entry.total != total:
             raise WireError("chunk total changed within a message")
         if index in entry.parts:
@@ -384,7 +375,26 @@ class Reassembler:
         self._drop(chunk_id)
         return b"".join(entry.parts[i] for i in range(total))
 
+    def _entry(self, chunk_id: int, total: int) -> _Pending:
+        """The incomplete message ``chunk_id`` belongs to, opened if new."""
+        entry = self._pending.get(chunk_id)
+        if entry is None:
+            if len(self._pending) >= MAX_PENDING_MESSAGES:
+                raise WireError("too many incomplete messages")
+            entry = self._pending[chunk_id] = _Pending(total, {})
+        return entry
+
     def _drop(self, chunk_id: int) -> None:
         entry = self._pending.pop(chunk_id, None)
         if entry is not None:
             self._pending_bytes -= sum(map(len, entry.parts.values()))
+
+
+def _check_chunk(index: int, total: int, payload: bytes) -> None:
+    """Refuse a chunk whose own fields break the chunking limits."""
+    if not 1 <= total <= MAX_CHUNKS:
+        raise WireError(f"chunk total {total} is out of range")
+    if index >= total:
+        raise WireError(f"chunk index {index} is not below the total {total}")
+    if len(payload) > MAX_CHUNK_PAYLOAD:
+        raise WireError("chunk payload is too large")
