@@ -105,8 +105,9 @@ def test_overlong_folder_is_reported_as_invalid_input(
         "is_symlink",
         lambda _path: (_ for _ in ()).throw(OSError(36, "name too long")),
     )
+    out = FolderOutput(tmp_path / ("a" * 300), overwrite=False)
     with pytest.raises(MuseProblem):
-        FolderOutput(tmp_path / ("a" * 300), overwrite=False).check()
+        out.check()
 
 
 def test_every_domain_media_extension_keeps_its_extension_when_saved(
