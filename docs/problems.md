@@ -81,8 +81,8 @@ unchanged.
 
 ## not-logged-in
 **Exit:** 3. There is no saved session, it cannot be read, or the chat box did not appear.
-Over the Noise transport, which opens no page, `auth status` reports `no saved Muse session, or
-Muse no longer accepts it`.
+Over the Noise transport, which opens no page, `auth status` reports `the saved Muse session is
+missing, cannot be read, or is no longer accepted`.
 `auth login` also reports it when sign-in left no cookie and no origin storage of muse.ai; it
 then saves nothing and keeps an earlier saved session as it was. A
 missing chat box usually means an expired session, and can also mean that the page loaded too
