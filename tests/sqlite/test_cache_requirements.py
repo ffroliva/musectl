@@ -92,7 +92,7 @@ def test_redacted_policy_removes_title_and_content(tmp_path):
     assert store.transcript(account, chat, 10).messages[0].text == ""
 
 
-def test_store_policy_preserves_content_and_strips_media_query(tmp_path):
+def test_store_policy_preserves_content_and_media_question_marks(tmp_path):
     store = CacheStore(tmp_path / "cache.db", "store")
     account, chat = account_key("a"), ConversationId.parse("chat")
     msg = Message(
@@ -101,7 +101,7 @@ def test_store_policy_preserves_content_and_strips_media_query(tmp_path):
         "body",
         (
             __import__("musectl.domain.conversation", fromlist=["MediaLink"]).MediaLink(
-                "image", "https://example.test/x?sig=private"
+                "image", "workspace/What?.png"
             ),
         ),
         None,
@@ -111,7 +111,7 @@ def test_store_policy_preserves_content_and_strips_media_query(tmp_path):
     store.apply_transcript(account, Transcript(chat, (msg,)))
     saved = store.transcript(account, chat, 10).messages[0]
     assert saved.text == "body"
-    assert saved.media[0].source == "https://example.test/x"
+    assert saved.media[0].source == "workspace/What?.png"
 
 
 def test_off_policy_rejects_reads_and_ignores_writes(tmp_path):

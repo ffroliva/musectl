@@ -70,6 +70,24 @@ def test_cached_transcript_returns_the_latest_messages_in_order(tmp_path):
     assert [m.id for m in shown] == ["m7", "m8", "m9"]
 
 
+def test_cached_transcript_preserves_question_marks_in_media_sources(tmp_path):
+    from musectl.domain.conversation import MediaLink
+
+    store = CacheStore(tmp_path / "cache.db", "store")
+    message = Message(
+        "media",
+        MessageRole.ASSISTANT,
+        "",
+        (MediaLink("image", "workspace/What?.png"),),
+        datetime.now(UTC),
+    )
+    store.apply_transcript(account_key("one"), Transcript(None, (message,)))
+
+    cached = store.transcript(account_key("one"), None, 10)
+
+    assert cached.messages[0].media[0].source == "workspace/What?.png"
+
+
 def test_purge_removes_cached_text_whatever_the_policy(tmp_path):
     path = tmp_path / "cache.db"
     account = account_key("one")

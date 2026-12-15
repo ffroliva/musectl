@@ -124,6 +124,14 @@ def test_chat_history_with_media_parses() -> None:
     assert [link.source for link in second.media].count(
         "workspace/imagine_media/fake-image.webp"
     ) == 1
+    assert (
+        next(
+            link
+            for link in second.media
+            if link.source == "workspace/imagine_media/fake-image.webp"
+        ).missing
+        is True
+    )
 
 
 def test_feed_units_carry_unique_ids_and_timestamps() -> None:

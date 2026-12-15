@@ -169,6 +169,146 @@ def test_session_expiry_stops_remaining_media_and_returns_problem_code(
     assert "not logged in" in capsys.readouterr().err.lower()
 
 
+def test_network_request_failure_marks_one_file_failed_and_continues(tmp_path, capsys):
+    from dataclasses import replace
+
+    from musectl.domain.problem import RequestFailed, network
+
+    class OneFileFails(Library):
+        async def read_bytes(self, ref, max_bytes):
+            self.reads += 1
+            if ref.path.name == "b.png":
+                raise RequestFailed(network("one file returned HTTP 500").problem)
+            return b"media"
+
+    deps, chat, _ = _deps(tmp_path)
+    chat.messages = (
+        Message(
+            "m1",
+            MessageRole.ASSISTANT,
+            "",
+            tuple(MediaLink("image", f"workspace/{name}.png") for name in "abcde"),
+            datetime(2026, 12, 1, tzinfo=UTC),
+        ),
+    )
+    library = OneFileFails()
+    deps = replace(deps, library=cast(LibraryPort, library))
+
+    assert run(["chat", "media", "--json", "-o", str(tmp_path)], deps) == 0
+    body = json.loads(capsys.readouterr().out)
+    assert len(body["saved"]) == 4
+    assert len(body["failed"]) == 1
+    assert library.reads == 5
+
+
+def test_three_consecutive_network_request_failures_stop_the_run(tmp_path):
+    from dataclasses import replace
+
+    from musectl.domain.problem import RequestFailed, network
+
+    class FailingLibrary(Library):
+        async def read_bytes(self, ref, max_bytes):
+            self.reads += 1
+            raise RequestFailed(network("request failed").problem)
+
+    deps, chat, _ = _deps(tmp_path)
+    chat.messages = (
+        Message(
+            "m1",
+            MessageRole.ASSISTANT,
+            "",
+            tuple(MediaLink("image", f"workspace/{name}.png") for name in "abcde"),
+            datetime(2026, 12, 1, tzinfo=UTC),
+        ),
+    )
+    library = FailingLibrary()
+    deps = replace(deps, library=cast(LibraryPort, library))
+
+    assert run(["chat", "media", "-o", str(tmp_path)], deps) == 42
+    assert library.reads == 3
+
+
+def test_write_failure_stops_before_reading_the_next_file(tmp_path):
+    from dataclasses import replace
+
+    from musectl.domain.problem import capture_failed
+
+    class FailingOutput(FolderOutput):
+        def write_named(self, name, data):
+            raise capture_failed("disk is full")
+
+    deps, chat, library = _deps(tmp_path)
+    chat.messages = (
+        Message(
+            "m1",
+            MessageRole.ASSISTANT,
+            "",
+            tuple(MediaLink("image", f"workspace/{name}.png") for name in "ab"),
+            datetime(2026, 12, 1, tzinfo=UTC),
+        ),
+    )
+    deps = replace(deps, folder=lambda path, overwrite: FailingOutput(path, overwrite))
+
+    assert run(["chat", "media", "-o", str(tmp_path)], deps) == 43
+    assert library.reads == 1
+
+
+def test_missing_media_link_is_failed_without_a_library_request(tmp_path, capsys):
+    from dataclasses import replace
+
+    deps, chat, library = _deps(tmp_path)
+    stamp = datetime(2026, 12, 1, tzinfo=UTC)
+    chat.messages = (
+        Message(
+            "m1",
+            MessageRole.ASSISTANT,
+            "",
+            (MediaLink("image", "workspace/missing.png", True),),
+            stamp,
+        ),
+    )
+    assert (
+        run(
+            ["chat", "media", "--json", "-o", str(tmp_path)],
+            replace(deps, library=cast(LibraryPort, library)),
+        )
+        == 0
+    )
+    body = json.loads(capsys.readouterr().out)
+    assert body["failed"][0]["type"].endswith("#not-found")
+    assert library.reads == 0
+
+
+def test_sync_then_cached_media_list_keeps_question_mark_in_source(tmp_path, capsys):
+    from dataclasses import replace
+
+    from musectl.adapters.sqlite import CacheStore
+    from tests.fake_conversations import ACCOUNT
+
+    deps, chat, _ = _deps(tmp_path)
+    chat.messages = (
+        Message(
+            "m1",
+            MessageRole.ASSISTANT,
+            "",
+            (MediaLink("image", "workspace/What?.png"),),
+            datetime(2026, 12, 1, tzinfo=UTC),
+        ),
+    )
+    cache = CacheStore(tmp_path / "cache.db", "store")
+    deps = replace(deps, cache=lambda: cache)
+
+    assert run(["chat", "sync"], deps) == 0
+    assert run(["chat", "media", "--cached", "--list", "--json"], deps) == 0
+    body = json.loads(capsys.readouterr().out.splitlines()[-1])
+
+    assert (
+        cache.transcript(ACCOUNT, None, 10).messages[0].media[0].source
+        == "workspace/What?.png"
+    )
+    assert body["media"][0]["name"] == "What?.png"
+
+
 def test_media_list_escapes_terminal_controls_in_message_id(tmp_path, capsys):
     deps, chat, _ = _deps(tmp_path)
     stamp = datetime(2026, 12, 1, tzinfo=UTC)

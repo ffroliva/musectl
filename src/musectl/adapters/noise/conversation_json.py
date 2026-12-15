@@ -241,6 +241,13 @@ def _media(event: Mapping[str, Any]) -> tuple[tuple[MediaLink, ...], int]:
             unknown += 1
             continue
         if source in seen:
+            if missing:
+                links = [
+                    MediaLink(link.kind, link.source, True)
+                    if link.source == source
+                    else link
+                    for link in links
+                ]
             continue
         seen.add(source)
         try:
