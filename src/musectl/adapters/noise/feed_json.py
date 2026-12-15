@@ -21,8 +21,15 @@ def parse_feed(payload: object) -> list[FeedItem]:
     days = payload["result"].get("days")
     if not isinstance(days, list):
         raise protocol_changed("Feed reply has an unexpected shape")
+    day_editions = [
+        day["editions"]
+        for day in days
+        if isinstance(day, dict) and isinstance(day.get("editions"), list)
+    ]
+    if days and not day_editions:
+        raise protocol_changed("Feed reply has an unexpected shape")
     editions = _valid_editions(days)
-    if days and not editions:
+    if any(day_editions) and not editions:
         raise protocol_changed("Feed reply has an unexpected shape")
     pairs = [(unit, edition) for edition in editions for unit in edition["units"]]
     items = [item for unit, edition in pairs if (item := _unit_item(unit, edition))]

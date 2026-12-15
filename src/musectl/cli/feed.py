@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 from datetime import datetime
 from pathlib import Path
@@ -100,9 +99,6 @@ def _show(args: argparse.Namespace) -> Result:
     return Result(data, body, transport="cache")
 
 
-_IANA_DIGIT_ZONES = frozenset({"EST5EDT", "CST6CDT", "MST7MDT", "PST8PDT"})
-
-
 def _timezone(value: str) -> str:
     segment = r"[A-Za-z0-9_+-]{1,30}"
     if not re.fullmatch(rf"(?:UTC|{segment}(?:/{segment}){{0,2}})", value, re.ASCII):
@@ -111,15 +107,4 @@ def _timezone(value: str) -> str:
 
 
 def _default_timezone() -> str:
-    value = os.environ.get("TZ", "UTC")
-    try:
-        checked = _timezone(value)
-    except argparse.ArgumentTypeError:
-        return "UTC"
-    if (
-        "/" not in checked
-        and checked not in _IANA_DIGIT_ZONES
-        and re.search(r"[0-9+-]", checked)
-    ):
-        return "UTC"
-    return checked
+    return "UTC"

@@ -746,4 +746,5 @@ def test_privacy_page_documents_feed_sync_request():
     assert "GET /api/feed" in noise
     assert "timezone" in noise
     assert "--timezone" in noise
-    assert "TZ" in noise
+    assert "UTC" in noise
+    assert "unless `--timezone` is given" in noise

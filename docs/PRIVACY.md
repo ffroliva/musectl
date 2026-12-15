@@ -155,7 +155,7 @@ and `musectl credits` use the browser. The Noise transport sends, in order:
 3. Inside that channel, requests to the routes `POST /api/ping`, `GET /api/session/list`,
    `GET /chat/history` and `GET /api/feed`. The first two read account metadata;
    `/chat/history` reads conversations and `/api/feed` reads Feed items. The Feed request sends
-   the `timezone` parameter from `--timezone` or the `TZ` environment variable (default `UTC`).
+   `UTC` as the `timezone` parameter unless `--timezone` is given.
    Nothing is uploaded from the machine except request parameters, including a conversation
    identifier and limit for history and the timezone for Feed.
 

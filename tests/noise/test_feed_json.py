@@ -193,6 +193,15 @@ def test_empty_days_are_a_valid_empty_feed():
     assert parse_feed({"result": {"days": []}}) == []
 
 
+def test_day_without_editions_is_a_protocol_change():
+    with pytest.raises(MuseProblem, match="Feed reply has an unexpected shape"):
+        parse_feed({"result": {"days": [{"local_date": "x"}]}})
+
+
+def test_day_with_empty_editions_is_a_valid_empty_feed():
+    assert parse_feed({"result": {"days": [{"editions": []}]}}) == []
+
+
 @pytest.mark.parametrize("bad_edition", ["unexpected", {}, {"units": None}])
 def test_invalid_edition_is_skipped_when_another_edition_has_units(bad_edition):
     payload = {
@@ -213,5 +222,11 @@ def test_invalid_edition_is_skipped_when_another_edition_has_units(bad_edition):
 
 def test_all_editions_without_units_is_a_protocol_change():
     payload = {"result": {"days": [{"editions": [{"units": None}, "unexpected"]}]}}
+    with pytest.raises(MuseProblem, match="Feed reply has an unexpected shape"):
+        parse_feed(payload)
+
+
+def test_editions_without_units_are_invalid_when_no_edition_has_units():
+    payload = {"result": {"days": [{"editions": ["unexpected", {}]}]}}
     with pytest.raises(MuseProblem, match="Feed reply has an unexpected shape"):
         parse_feed(payload)
