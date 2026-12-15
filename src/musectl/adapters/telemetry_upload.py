@@ -151,6 +151,16 @@ def give_consent(home: Path, *, now: datetime | None = None) -> bool:
     return True
 
 
+def restart_upload_window(home: Path, *, now: datetime | None = None) -> None:
+    """Send only weeks that start after ``now``, so no week from before an opt-out is sent."""
+    if not (home / "telemetry.db").is_file():
+        return
+    moment = now if now is not None else datetime.now(UTC)
+    with closing(_open(home)) as connection:
+        connection.execute(_SET_META, ("notice_seen_at", moment.isoformat()))
+        connection.execute("COMMIT")
+
+
 def withdraw_consent(home: Path) -> None:
     """Remove recorded upload consent, if any."""
     (home / CONSENT_FILE).unlink(missing_ok=True)

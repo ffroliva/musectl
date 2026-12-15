@@ -18,6 +18,14 @@ def _no_deps() -> object:
     pytest.fail("offline telemetry command must not request deps")
 
 
+class _Tty:
+    def isatty(self) -> bool:
+        return True
+
+    def write(self, _: str) -> int:
+        return 0
+
+
 def _clean_env(monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.delenv("MUSECTL_TELEMETRY", raising=False)
     monkeypatch.delenv("DO_NOT_TRACK", raising=False)
@@ -281,13 +289,6 @@ def test_upload_status_show_and_consent_in_a_consent_region(
     noticed = datetime.now(UTC) - timedelta(weeks=3)
     store.record(TelemetryEvent(command="credits"), now=noticed)
 
-    class _Tty:
-        def isatty(self) -> bool:
-            return True
-
-        def write(self, _: str) -> int:
-            return 0
-
     assert telemetry_upload.maybe_show_notice(home, stream=_Tty(), now=noticed)  # type: ignore[arg-type]
     due = datetime.now(UTC) - timedelta(weeks=1)
     store.record(TelemetryEvent(command="credits", flags=("--json",)), now=due)
@@ -320,3 +321,28 @@ def test_upload_status_show_and_consent_in_a_consent_region(
     assert run(["telemetry", "off"], _no_deps) == 0  # type: ignore[arg-type]
     capsys.readouterr()
     assert not (home / telemetry_upload.CONSENT_FILE).exists()
+
+
+def test_telemetry_on_never_sends_weeks_recorded_before_an_opt_out(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from musectl.adapters import telemetry_upload
+
+    home = _clean_env(monkeypatch)
+    store = SqliteTelemetry(home)
+    noticed = datetime.now(UTC) - timedelta(weeks=5)
+    store.record(TelemetryEvent(command="credits"), now=noticed)
+    assert telemetry_upload.maybe_show_notice(home, stream=_Tty(), now=noticed)  # type: ignore[arg-type]
+    opted_out = datetime.now(UTC) - timedelta(weeks=3)
+    store.record(TelemetryEvent(command="credits"), now=opted_out)
+    assert telemetry_upload.claim_due_week(home, datetime.now(UTC)) == iso_week(
+        opted_out
+    )
+
+    assert run(["telemetry", "off"], _no_deps) == 0  # type: ignore[arg-type]
+    assert run(["telemetry", "on"], _no_deps) == 0  # type: ignore[arg-type]
+    capsys.readouterr()
+
+    tomorrow = datetime.now(UTC) + timedelta(days=1)
+    assert telemetry_upload.claim_due_week(home, tomorrow) is None
+    assert telemetry_upload.next_report(home, tomorrow) is None

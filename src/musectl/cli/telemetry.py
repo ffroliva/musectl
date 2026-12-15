@@ -114,10 +114,11 @@ def _show(args: argparse.Namespace) -> Result:
 
 
 def _on(args: argparse.Namespace) -> Result:
-    from musectl.adapters.telemetry_upload import give_consent
+    from musectl.adapters.telemetry_upload import give_consent, restart_upload_window
 
     store = _store()
     removed, status = store.enable()
+    restart_upload_window(store.home)
     consent = give_consent(store.home)
     if status.enabled:
         text = "Local telemetry enabled."
