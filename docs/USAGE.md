@@ -199,7 +199,8 @@ transport` where that transport is not available. They take no lock and spend no
 | `musectl chat media [ID]` | Lists matching generated media with `--list`, or saves it from the conversation; `main` is the default | message id, media type and safe file name | `media`, `saved`, `skipped`, `conflicts`, `failed`, `unknown`, `truncated`, `stopped`, `remaining` |
 
 `chat media` searches the latest 500 messages and accepts repeatable `--type` and `--ext EXT` filters, an ISO
-`--since DATETIME`, and `-o DIR`. `--cached` reads only a previously synced transcript and is
+`--since DATETIME`, and `-o DIR`. `--since` takes a date, read as midnight UTC, or a date and
+time with a timezone; a time without a timezone exits 2. `--cached` reads only a previously synced transcript and is
 available only with `--list`. The matching MCP tool, `musectl_list_chat_media`, lists references
 without downloading. Generated references are read from the workspace; user uploads are excluded. A
 download reports unreadable items in `failed`, with each item's name and problem type, and

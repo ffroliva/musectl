@@ -12,10 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The plugin skill also describes the terminal path: installation, the generation commands
   with `--json`, the RFC 9457 problem object and the typed exit codes.
 - `musectl chat media [ID|main]` lists or downloads a conversation's generated media, filtered by
-  `--type`, `--ext` and `--since`. A download reports what was saved, skipped, left untouched
-  (`conflicts`) and could not be read (`failed`) and continues past a failed item; a rate limit
-  stops it with the untried items in `remaining`; a source that is not a workspace path is counted
-  as `unknown`. The MCP tool `musectl_list_chat_media` lists only.
+  `--type`, `--ext` and `--since` (a date, read as midnight UTC, or a date and time with a
+  timezone). A download reports what was saved, skipped, left untouched (`conflicts`) and could
+  not be read (`failed`) and continues past a failed item; a rate limit stops it with the untried
+  items in `remaining`; a source that is not a workspace path is counted as `unknown`. The MCP
+  tool `musectl_list_chat_media` lists only.
 - `musectl library list|get` and `musectl files ls|get` list and download library items and
   workspace files. Listings report whether they were truncated; downloads list the files they
   left untouched under `conflicts` and exit 0. The MCP tools `musectl_list_library` and

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Literal
 
@@ -66,7 +66,8 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         help="include only this extension; repeatable",
     )
     media.add_argument(
-        "--since", help="include messages at or after this ISO date and time"
+        "--since",
+        help="include messages at or after this ISO date (midnight UTC) or date and time",
     )
     media.add_argument(
         "-o", "--out", type=Path, default=Path("musectl-output"), help="download folder"
@@ -227,6 +228,13 @@ async def _list(args: argparse.Namespace, deps: Deps) -> Result:
 def _media_since(value: str | None) -> datetime | None:
     if value is None:
         return None
+    try:
+        # A plain date has no time to carry a timezone, so it means midnight UTC.
+        day = date.fromisoformat(value)
+    except ValueError:
+        pass
+    else:
+        return datetime(day.year, day.month, day.day, tzinfo=UTC)
     try:
         parsed = datetime.fromisoformat(value)
     except ValueError:

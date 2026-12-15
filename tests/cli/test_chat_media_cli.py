@@ -6,6 +6,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
 
+import pytest
+
 from musectl.adapters.output import FolderOutput
 from musectl.application.ports import LibraryPort
 from musectl.cli import Deps, run
@@ -71,6 +73,23 @@ def test_media_json_has_frozen_keys_and_lists_without_reading(tmp_path, capsys) 
     assert body["media"][0]["message_id"] == "m1"
     assert ("transcript", None, 500) in chat.calls
     assert library.reads == 0
+
+
+@pytest.mark.parametrize(
+    ("since", "listed"),
+    [("2026-12-01", 1), ("2026-12-02", 0), ("2026-12-01T00:00:00+00:00", 1)],
+)
+def test_since_accepts_a_plain_date_as_midnight_utc(tmp_path, capsys, since, listed):
+    deps, _, _ = _deps(tmp_path)  # the one message is at 2026-12-01 00:00 UTC
+    assert run(["chat", "media", "--list", "--since", since, "--json"], deps) == 0
+    assert len(json.loads(capsys.readouterr().out)["media"]) == listed
+
+
+def test_since_without_a_timezone_on_a_time_is_refused(tmp_path, capsys):
+    deps, chat, _ = _deps(tmp_path)
+    assert run(["chat", "media", "--list", "--since", "2026-12-01T10:00"], deps) == 2
+    assert "timezone" in capsys.readouterr().err
+    assert chat.calls == []
 
 
 def test_media_json_download_collects_per_item_failure_and_continues(tmp_path, capsys):
