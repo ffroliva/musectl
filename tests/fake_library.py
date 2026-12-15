@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import datetime
 
 from musectl.domain.library import (
     LibraryItem,
@@ -16,12 +17,17 @@ from musectl.domain.library import (
 )
 
 
-def item(path: str, title: str | None = None, size: int | None = 3) -> LibraryItem:
+def item(
+    path: str,
+    title: str | None = None,
+    size: int | None = 3,
+    created_at: datetime | None = None,
+) -> LibraryItem:
     return LibraryItem(
         id=path,
         view=LibraryView.IMAGES,
         title=title if title is not None else path.rsplit("/", 1)[-1],
-        created_at=None,
+        created_at=created_at,
         size=size,
         mime_type=None,
         ref=WorkspaceFile(WorkspacePath.parse(path)),

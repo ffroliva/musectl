@@ -1,4 +1,5 @@
 import asyncio
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -15,7 +16,7 @@ from musectl.application.library import (
     resolve_items,
     save_items,
 )
-from musectl.domain.library import LibraryView
+from musectl.domain.library import LibraryPage, LibraryView
 from musectl.domain.media_filter import MediaFilter
 from musectl.domain.problem import MuseProblem
 from tests.fake_library import FakeLibrary, item
@@ -276,3 +277,81 @@ def test_overwrite_reports_an_identical_download_as_skipped(tmp_path: Path) -> N
     report = go(save_items(port, items, out))
     assert report == SaveReport(saved=(), skipped=(same.name,))
     assert len(port.calls) == 1
+
+
+def test_list_drops_repeated_ids_across_pages() -> None:
+    page1_items = [
+        item("workspace/m/f0.png"),
+        item("workspace/m/f1.png"),
+        item("workspace/m/f2.png", title="first-f2.png"),
+    ]
+    page2_items = [
+        item("workspace/m/f2.png", title="later-f2.png"),
+        item("workspace/m/f3.png"),
+        item("workspace/m/f4.png"),
+    ]
+
+    class OverlappingLibrary(FakeLibrary):
+        async def list_library(
+            self, view: LibraryView, limit: int, offset: int
+        ) -> LibraryPage:
+            self.calls.append(("list_library", view, limit, offset))
+            if offset == 0:
+                return LibraryPage(
+                    items=tuple(page1_items), has_more=True, total=6, raw_count=3
+                )
+            return LibraryPage(
+                items=tuple(page2_items), has_more=False, total=6, raw_count=3
+            )
+
+    port = OverlappingLibrary()
+    found = go(list_items(port, LibraryView.IMAGES, 4, ALL))
+    assert [i.id for i in found.items] == [
+        "workspace/m/f0.png",
+        "workspace/m/f1.png",
+        "workspace/m/f2.png",
+        "workspace/m/f3.png",
+    ]
+    assert found.items[2].title == "first-f2.png"
+    assert not found.truncated
+
+
+def test_same_size_and_same_mtime_skips_without_a_request(tmp_path: Path) -> None:
+    mtime = datetime(2026, 6, 1, 12, 0, 0, 123000, tzinfo=UTC)
+    items = [item("workspace/m/doc.md", size=3, created_at=mtime)]
+    out = FolderOutput(tmp_path, overwrite=False)
+    first = go(
+        save_items(FakeLibrary(items, {"workspace/m/doc.md": b"abc"}), items, out)
+    )
+    assert len(first.saved) == 1
+    assert abs(first.saved[0].stat().st_mtime - mtime.timestamp()) < 0.001
+    port = FakeLibrary(items, {"workspace/m/doc.md": b"abc"})
+    second = go(save_items(port, items, out))
+    assert second == SaveReport(saved=(), skipped=(first.saved[0].name,))
+    assert port.calls == []
+    assert port.sessions == 0
+
+
+def test_same_size_and_different_mtime_downloads_again(tmp_path: Path) -> None:
+    t1 = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
+    t2 = datetime(2026, 6, 1, 12, 5, 0, tzinfo=UTC)
+    initial = [item("workspace/m/doc.md", size=3, created_at=t1)]
+    out = FolderOutput(tmp_path, overwrite=False)
+    first = go(
+        save_items(FakeLibrary(initial, {"workspace/m/doc.md": b"abc"}), initial, out)
+    )
+    assert len(first.saved) == 1
+
+    touched = [item("workspace/m/doc.md", size=3, created_at=t2)]
+    same_bytes_port = FakeLibrary(touched, {"workspace/m/doc.md": b"abc"})
+    report = go(save_items(same_bytes_port, touched, out))
+    assert report == SaveReport(saved=(), skipped=(first.saved[0].name,))
+    assert len(same_bytes_port.calls) == 1
+
+    edited_port = FakeLibrary(touched, {"workspace/m/doc.md": b"xyz"})
+    pending = save_items(edited_port, touched, out)
+    with pytest.raises(MuseProblem) as exc:
+        go(pending)
+    assert "--overwrite" in exc.value.problem.detail
+    assert len(edited_port.calls) == 1
+    assert first.saved[0].read_bytes() == b"abc"

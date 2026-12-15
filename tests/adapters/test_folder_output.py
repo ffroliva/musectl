@@ -1,4 +1,5 @@
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -418,3 +419,41 @@ def test_a_name_that_was_taken_and_freed_again_is_refused(
     with pytest.raises(MuseProblem):
         output.write_named("a.png", b"mine")
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "report.html",
+        "page.htm",
+        "memo.doc",
+        "note.rtf",
+        "spec.docx",
+        "draft.odt",
+    ],
+)
+def test_active_document_extensions_save_as_bin(tmp_path: Path, filename: str) -> None:
+    out = FolderOutput(tmp_path, overwrite=False)
+    ext = filename.rsplit(".", 1)[-1]
+    name = out.name_for(filename, ID, ext)
+    assert name.endswith(".bin")
+    path = written(out.write_named(name, b"data"))
+    assert path.suffix == ".bin"
+
+
+@pytest.mark.parametrize("ext", ["csv", "md", "txt", "json", "pdf"])
+def test_plain_document_extensions_are_kept(tmp_path: Path, ext: str) -> None:
+    out = FolderOutput(tmp_path, overwrite=False)
+    assert out.name_for(f"notes.{ext}", ID, ext).endswith(f".{ext}")
+
+
+def test_check_name_requires_matching_mtime_when_known(tmp_path: Path) -> None:
+    t1 = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
+    t2 = datetime(2026, 6, 1, 12, 1, 0, tzinfo=UTC)
+    out = FolderOutput(tmp_path, overwrite=False)
+    path = written(out.write_named("a.md", b"abcd", t1))
+    assert abs(path.stat().st_mtime - t1.timestamp()) < 0.001
+    assert out.check_name("a.md", 4, t1) is True
+    assert out.check_name("a.md", 4, t2) is False
+    assert out.check_name("a.md", None, t1) is True
+    assert out.check_name("a.md", None, t2) is False

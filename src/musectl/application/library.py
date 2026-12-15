@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 from musectl.application.ports import FolderPort, LibraryPort
@@ -28,7 +29,15 @@ class ListResult:
 
 @dataclass(frozen=True)
 class SaveReport:
-    """Files written, and names skipped because an identical file was there."""
+    """Files written, and names skipped without replacing an existing file.
+
+    Without ``--overwrite``, a name is skipped before any request when an
+    existing file matches the item's size (or the item has no size) and its
+    server modification time (or the item has none). A name that is downloaded
+    -- because ``--overwrite`` is set, the modification time differs, or a file
+    appeared meanwhile -- is also skipped when the existing file holds the
+    exact downloaded bytes.
+    """
 
     saved: tuple[Path, ...]
     skipped: tuple[str, ...]
@@ -58,17 +67,21 @@ async def list_items(
     """
     if not 1 <= limit <= LIST_MAX:
         raise invalid_input(f"--limit must be between 1 and {LIST_MAX}")
-    found: list[LibraryItem] = []
+    found: dict[str, LibraryItem] = {}
     more = False
     async with port.session():
         async for page in _pages(port, view, MAX_PAGES):
-            found += [
-                i for i in page.items if ext_filter.matches(_name(i), None, i.mime_type)
-            ]
+            for item in page.items:
+                if item.id not in found and ext_filter.matches(
+                    _name(item), None, item.mime_type
+                ):
+                    found[item.id] = item
             more = page.has_more
             if len(found) >= limit:
                 break
-    return ListResult(tuple(found[:limit]), truncated=more and len(found) < limit)
+    return ListResult(
+        tuple(found.values())[:limit], truncated=more and len(found) < limit
+    )
 
 
 async def resolve_items(
@@ -97,18 +110,22 @@ async def save_items(
     """Download ``items`` one after another into ``out`` over one connection.
 
     Every item and name is checked before anything is sent. Without
-    ``--overwrite``, a file of the same name and size counts as already saved
-    and costs no request, and so does one of unknown size, because the name
-    carries a digest of the item id; ``--overwrite`` downloads it again.
+    ``--overwrite``, an existing file skips the download when its size matches
+    (or the item's size is unknown) and its modification time matches the
+    item's server modification time (or the item carries none). When the
+    modification time differs, the item is downloaded and compared by bytes;
+    ``--overwrite`` always downloads it again.
     """
     out.check()
     todo, skipped = _plan(items, out)
     saved: list[Path] = []
     if todo:
         async with port.session():
-            for name, ref in todo.items():
+            for name, (ref, modified_at) in todo.items():
                 path = out.write_named(
-                    name, await port.read_bytes(ref, MAX_DOWNLOAD_BYTES)
+                    name,
+                    await port.read_bytes(ref, MAX_DOWNLOAD_BYTES),
+                    modified_at,
                 )
                 if path is None:
                     skipped.append(name)
@@ -119,8 +136,8 @@ async def save_items(
 
 def _plan(
     items: Sequence[LibraryItem], out: FolderPort
-) -> tuple[dict[str, MediaRef], list[str]]:
-    todo: dict[str, MediaRef] = {}
+) -> tuple[dict[str, tuple[MediaRef, datetime | None]], list[str]]:
+    todo: dict[str, tuple[MediaRef, datetime | None]] = {}
     skipped: list[str] = []
     for item in items:
         if item.ref is None:
@@ -131,10 +148,10 @@ def _plan(
                 f"{MAX_DOWNLOAD_BYTES} bytes"
             )
         name = out.name_for(item.title, item.id, extension_of(_name(item)))
-        if out.check_name(name, item.size):
+        if out.check_name(name, item.size, item.created_at):
             skipped.append(name)
         else:
-            todo[name] = item.ref
+            todo[name] = (item.ref, item.created_at)
     return todo, skipped
 
 

@@ -8,6 +8,7 @@ import re
 import secrets
 import uuid
 from contextlib import suppress
+from datetime import UTC, datetime
 from pathlib import Path
 
 from musectl.adapters.noise.terminal import terminal_safe
@@ -185,15 +186,12 @@ _SAFE_EXTENSIONS = frozenset(
         "pdf",
         "md",
         "txt",
-        "docx",
-        "doc",
-        "odt",
-        "rtf",
         "csv",
-        "html",
         "json",
     }
 )
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+_MTIME_TOLERANCE_NS = 500_000
 # 100, not more: a deep folder on Windows still has to stay under 260 characters.
 _MAX_STEM_BYTES = 100
 # The longest name write_named creates: stem, digest, extension, part suffix.
@@ -224,7 +222,8 @@ class FolderOutput:
     def name_for(self, title: str | None, item_id: str, ext: str) -> str:
         """``<safe-stem>-<id digest>.<ext>``: distinct per item, safe on every OS.
 
-        An extension outside the known media and document types becomes ``bin``.
+        An extension outside the allowed media and plain document types becomes
+        ``bin``.
         """
         base = re.split(r"[\\/]", _no_surrogates(title or ""))[-1]
         stem = base.rpartition(".")[0] if "." in base.lstrip(".") else base
@@ -243,13 +242,18 @@ class FolderOutput:
         digest = hashlib.sha256(item_id.encode(errors="surrogatepass")).hexdigest()
         return f"{stem}-{digest[:8]}.{ext}"
 
-    def check_name(self, name: str, size: int | None) -> bool:
+    def check_name(
+        self, name: str, size: int | None, modified_at: datetime | None = None
+    ) -> bool:
         """Whether ``name`` already holds the item, checked before any download.
 
         The name carries a digest of the item id, so without ``overwrite`` a
-        file of that name counts as already saved when its size matches or the
-        item's size is unknown; a known different size is refused. ``overwrite``
-        downloads it again. A name taken by a non-file is always refused.
+        file of that name counts as already saved when its size matches (or the
+        item's size is unknown) and its modification time matches
+        ``modified_at`` (or ``modified_at`` is ``None``). A known different size
+        is refused; a differing modification time downloads the item again for a
+        byte comparison. ``overwrite`` downloads it again. A name taken by a
+        non-file is always refused.
         """
         target = self._target(name)
         try:
@@ -258,17 +262,22 @@ class FolderOutput:
             _require_file(target)
             if self.overwrite:
                 return False
-            if size is None or size == target.stat().st_size:
-                return True
-            raise self._taken(target)
+            stat = target.stat()
+            if size is not None and size != stat.st_size:
+                raise self._taken(target)
+            return modified_at is None or _same_mtime(stat, modified_at)
         except OSError:
             raise invalid_input(f"cannot read the existing file {target}") from None
 
-    def write_named(self, name: str, data: bytes) -> Path | None:
+    def write_named(
+        self, name: str, data: bytes, modified_at: datetime | None = None
+    ) -> Path | None:
         """Write ``data`` as ``name``; ``None`` when that file already holds it.
 
         A file with other content is replaced only with ``overwrite``; without
-        it, a file created meanwhile by someone else is never replaced.
+        it, a file created meanwhile by someone else is never replaced. When
+        ``modified_at`` is given, the published file's modification time is set
+        to it.
         """
         target = self._target(name)
         try:
@@ -281,6 +290,7 @@ class FolderOutput:
                     stream.write(data)
                 if not self._publish(part, target, data):
                     return None
+                _set_mtime(target, modified_at)
             finally:
                 with suppress(OSError):
                     part.unlink()
@@ -341,3 +351,27 @@ def _require_file(target: Path) -> None:
 
 def _no_surrogates(text: str) -> str:
     return text.encode(errors="replace").decode()
+
+
+def _timestamp_ns(instant: datetime) -> int:
+    utc = (
+        instant.astimezone(UTC)
+        if instant.tzinfo is not None
+        else instant.replace(tzinfo=UTC)
+    )
+    delta = utc - _EPOCH
+    return (
+        delta.days * 86_400 + delta.seconds
+    ) * 1_000_000_000 + delta.microseconds * 1_000
+
+
+def _same_mtime(stat: os.stat_result, modified_at: datetime) -> bool:
+    return abs(stat.st_mtime_ns - _timestamp_ns(modified_at)) < _MTIME_TOLERANCE_NS
+
+
+def _set_mtime(target: Path, modified_at: datetime | None) -> None:
+    if modified_at is None:
+        return
+    ns = _timestamp_ns(modified_at)
+    with suppress(OSError):
+        os.utime(target, ns=(ns, ns))
