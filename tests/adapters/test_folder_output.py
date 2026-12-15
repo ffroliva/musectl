@@ -72,9 +72,18 @@ def test_empty_title_becomes_item_and_bad_ext_becomes_bin(tmp_path: Path) -> Non
 
 @pytest.mark.parametrize(
     ("ext", "kept"),
-    [("url", "bin"), ("lnk", "bin"), ("", "bin"), ("PNG", "png"), ("md", "md")],
+    [
+        ("url", "bin"),
+        ("exe", "bin"),
+        ("lnk", "bin"),
+        ("", "bin"),
+        ("toolongext", "bin"),
+        ("PNG", "png"),
+        ("xlsx", "xlsx"),
+        ("json", "json"),
+    ],
 )
-def test_only_known_extensions_are_kept(tmp_path: Path, ext: str, kept: str) -> None:
+def test_only_harmless_extensions_are_kept(tmp_path: Path, ext: str, kept: str) -> None:
     name = FolderOutput(tmp_path, overwrite=False).name_for("notes", ID, ext)
     assert name.endswith(f".{kept}")
 
@@ -102,13 +111,14 @@ def test_check_name_skips_same_size_and_refuses_a_known_different_size(
     out = FolderOutput(tmp_path, overwrite=False)
     assert out.check_name("b.png", 3) is False
     assert out.check_name("a.png", 4) is True
-    assert out.check_name("a.png", None) is False
+    assert out.check_name("a.png", None) is True
     with pytest.raises(MuseProblem) as exc:
         out.check_name("a.png", 3)
     assert "--overwrite" in exc.value.problem.detail
     overwrite = FolderOutput(tmp_path, overwrite=True)
     assert overwrite.check_name("a.png", 3) is False
     assert overwrite.check_name("a.png", 4) is False
+    assert overwrite.check_name("a.png", None) is False
 
 
 def test_identical_bytes_are_skipped_without_overwrite(tmp_path: Path) -> None:
@@ -301,3 +311,74 @@ def test_without_hard_links_a_name_taken_meanwhile_is_refused(
     with pytest.raises(MuseProblem):
         output.write_named("a.png", b"mine")
     assert (tmp_path / "a.png").read_bytes() == b"theirs"
+
+
+@pytest.mark.parametrize(
+    "title", ["NUL .a", "con .a", "COM\u00b9.a", "CONIN$", "lpt\u00b3", "aux.tar.gz"]
+)
+def test_reserved_windows_names_are_prefixed(tmp_path: Path, title: str) -> None:
+    assert (
+        FolderOutput(tmp_path, overwrite=False).name_for(title, ID, "a").startswith("_")
+    )
+
+
+def test_probe_is_as_long_as_the_longest_part_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    probes: list[Path] = []
+    monkeypatch.setattr(output_module, "_probe", probes.append)
+    out = FolderOutput(tmp_path, overwrite=False)
+    out.check()
+    longest = out.name_for("x" * 300, ID, "abcdefgh") + ".12345678.part"
+    assert len(probes[0].name) >= len(longest)
+
+
+def test_identical_file_written_meanwhile_counts_as_saved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_link = os.link
+
+    def racing_link(src: object, dst: object) -> None:
+        Path(str(dst)).write_bytes(b"mine")
+        real_link(src, dst)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(output_module.os, "link", racing_link)
+    out = FolderOutput(tmp_path, overwrite=False)
+    assert out.write_named("a.png", b"mine") is None
+    assert [p.name for p in tmp_path.iterdir()] == ["a.png"]
+
+
+def test_without_hard_links_an_identical_file_meanwhile_counts_as_saved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_link(_src: object, dst: object) -> None:
+        Path(str(dst)).write_bytes(b"mine")
+        raise OSError("hard links are not supported here")
+
+    monkeypatch.setattr(output_module.os, "link", no_link)
+    out = FolderOutput(tmp_path, overwrite=False)
+    assert out.write_named("a.png", b"mine") is None
+
+
+def test_junction_folder_is_refused(tmp_path: Path) -> None:
+    winapi = pytest.importorskip("_winapi")
+    real = tmp_path / "real"
+    real.mkdir()
+    link = tmp_path / "junction"
+    winapi.CreateJunction(str(real), str(link))
+    output = FolderOutput(link, overwrite=False)
+    with pytest.raises(MuseProblem):
+        output.check()
+
+
+def test_a_name_that_was_taken_and_freed_again_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def taken_then_freed(_src: object, _dst: object) -> None:
+        raise FileExistsError("taken")
+
+    monkeypatch.setattr(output_module.os, "link", taken_then_freed)
+    output = FolderOutput(tmp_path, overwrite=False)
+    with pytest.raises(MuseProblem):
+        output.write_named("a.png", b"mine")
+    assert list(tmp_path.iterdir()) == []

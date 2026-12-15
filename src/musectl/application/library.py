@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from musectl.application.ports import FolderPort, LibraryPort
-from musectl.domain.library import LibraryItem, LibraryView, MediaRef
+from musectl.domain.library import LibraryItem, LibraryPage, LibraryView, MediaRef
 from musectl.domain.media_filter import MediaFilter, extension_of
 from musectl.domain.problem import invalid_input, not_found
 
@@ -16,6 +16,14 @@ PAGE_SIZE = 100
 MAX_PAGES = 10
 # shortcut: whole file in memory; upgrade to ranged reads when a real file exceeds it.
 MAX_DOWNLOAD_BYTES = 256 * 1024 * 1024
+
+
+@dataclass(frozen=True)
+class ListResult:
+    """Matching items; ``truncated`` when the page cap stopped the search early."""
+
+    items: tuple[LibraryItem, ...]
+    truncated: bool
 
 
 @dataclass(frozen=True)
@@ -28,13 +36,11 @@ class SaveReport:
 
 async def _pages(
     port: LibraryPort, view: LibraryView, max_pages: int
-) -> AsyncIterator[tuple[LibraryItem, ...]]:
+) -> AsyncIterator[LibraryPage]:
     offset = 0
-    pages = 0
-    while pages < max_pages:
+    for _ in range(max_pages):
         page = await port.list_library(view, PAGE_SIZE, offset)
-        pages += 1
-        yield page.items
+        yield page
         offset += PAGE_SIZE
         if not page.has_more or offset >= page.total:
             return
@@ -42,16 +48,25 @@ async def _pages(
 
 async def list_items(
     port: LibraryPort, view: LibraryView, limit: int, ext_filter: MediaFilter
-) -> list[LibraryItem]:
-    """The first ``limit`` items of ``view`` that pass ``ext_filter``."""
+) -> ListResult:
+    """The first ``limit`` items of ``view`` that pass ``ext_filter``.
+
+    At most ``MAX_PAGES`` pages are read, inside one session; ``truncated``
+    says that fewer than ``limit`` matched and more entries remain unread.
+    """
     if not 1 <= limit <= LIST_MAX:
         raise invalid_input(f"--limit must be between 1 and {LIST_MAX}")
     found: list[LibraryItem] = []
-    async for items in _pages(port, view, MAX_PAGES):
-        found += [i for i in items if ext_filter.matches(_name(i), None, i.mime_type)]
-        if len(found) >= limit:
-            break
-    return found[:limit]
+    more = False
+    async with port.session():
+        async for page in _pages(port, view, MAX_PAGES):
+            found += [
+                i for i in page.items if ext_filter.matches(_name(i), None, i.mime_type)
+            ]
+            more = page.has_more
+            if len(found) >= limit:
+                break
+    return ListResult(tuple(found[:limit]), truncated=more and len(found) < limit)
 
 
 async def resolve_items(
@@ -60,10 +75,11 @@ async def resolve_items(
     """The items of ``view`` with ``ids``, in that order, duplicates once."""
     wanted = dict.fromkeys(ids)
     found: dict[str, LibraryItem] = {}
-    async for items in _pages(port, view, max_pages):
-        found.update((i.id, i) for i in items if i.id in wanted)
-        if len(found) == len(wanted):
-            break
+    async with port.session():
+        async for page in _pages(port, view, max_pages):
+            found.update((i.id, i) for i in page.items if i.id in wanted)
+            if len(found) == len(wanted):
+                break
     missing = [i for i in wanted if i not in found]
     if missing:
         raise not_found(
@@ -80,8 +96,8 @@ async def save_items(
 
     Every item and name is checked before anything is sent. Without
     ``--overwrite``, a file of the same name and size counts as already saved
-    and costs no request; ``--overwrite`` downloads it again. When the size is
-    unknown, the bytes are compared after the download.
+    and costs no request, and so does one of unknown size, because the name
+    carries a digest of the item id; ``--overwrite`` downloads it again.
     """
     out.check()
     todo, skipped = _plan(items, out)

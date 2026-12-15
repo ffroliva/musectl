@@ -166,7 +166,11 @@ class LibraryPort(Protocol):
         ...
 
     def session(self) -> AbstractAsyncContextManager[None]:
-        """Keep one connection open for every call made inside it."""
+        """Keep one connection open for every call made inside it.
+
+        Re-entrant: a ``session()`` entered while one is open reuses that
+        connection, so a caller can wrap several use cases in one session.
+        """
         ...
 
 

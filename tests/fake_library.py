@@ -45,8 +45,8 @@ class FakeLibrary:
             short  # serve only this many items per page, as a filtered page does
         )
         self.calls: list[tuple[object, ...]] = []
-        self.sessions = 0
-        self.in_session = False
+        self.sessions = 0  # connections opened: nested sessions reuse the open one
+        self.depth = 0
 
     async def list_library(
         self, view: LibraryView, limit: int, offset: int
@@ -68,16 +68,16 @@ class FakeLibrary:
 
     async def read_bytes(self, ref: MediaRef, max_bytes: int) -> bytes:
         assert isinstance(ref, WorkspaceFile)
-        self.calls.append(("read_bytes", ref.path.text, self.in_session))
+        self.calls.append(("read_bytes", ref.path.text, self.depth > 0))
         if ref.path.text == self.fail_on:
             raise OSError("transport failed")
         return self.data.get(ref.path.text, b"abc")
 
     @asynccontextmanager
     async def session(self) -> AsyncIterator[None]:
-        self.sessions += 1
-        self.in_session = True
+        self.sessions += self.depth == 0
+        self.depth += 1
         try:
             yield
         finally:
-            self.in_session = False
+            self.depth -= 1

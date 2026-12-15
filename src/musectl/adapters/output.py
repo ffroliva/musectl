@@ -11,7 +11,6 @@ from contextlib import suppress
 from pathlib import Path
 
 from musectl.adapters.noise.terminal import terminal_safe
-from musectl.domain.media_filter import KNOWN_EXTENSIONS
 from musectl.domain.problem import MuseProblem, capture_failed, invalid_input
 
 _WEBP = ".webp"
@@ -160,10 +159,49 @@ def _probe(probe: Path) -> None:
 
 _UNSAFE_CHARS = re.compile(r'[\x00-\x1f<>:"/\\|?*]')
 _RESERVED_STEM = re.compile(
-    r"(con|prn|aux|nul|com\d|lpt\d)(\..*)?", re.IGNORECASE | re.ASCII
+    r"con|prn|aux|nul|conin\$|conout\$|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3]",
+    re.IGNORECASE,
+)
+_EXTENSION = re.compile(r"[a-z0-9]{1,8}", re.ASCII)
+# Extensions a desktop opens as code or a shortcut are saved as ``bin``.
+_RISKY_EXTENSIONS = frozenset(
+    [
+        "lnk",
+        "url",
+        "exe",
+        "com",
+        "bat",
+        "cmd",
+        "ps1",
+        "psm1",
+        "vbs",
+        "vbe",
+        "js",
+        "jse",
+        "wsf",
+        "wsh",
+        "msi",
+        "msp",
+        "scr",
+        "hta",
+        "cpl",
+        "jar",
+        "desktop",
+        "scf",
+        "reg",
+        "inf",
+        "pif",
+        "application",
+        "appref-ms",
+        "gadget",
+        "library-ms",
+        "settingcontent-ms",
+    ]
 )
 # 100, not more: a deep folder on Windows still has to stay under 260 characters.
 _MAX_STEM_BYTES = 100
+# The longest name write_named creates: stem, digest, extension, part suffix.
+_LONGEST_PART_NAME = _MAX_STEM_BYTES + len("-12345678.abcdefgh.12345678.part")
 
 
 class FolderOutput:
@@ -178,15 +216,20 @@ class FolderOutput:
         self.overwrite = overwrite
 
     def check(self) -> None:
-        if self.folder.is_symlink():
-            raise invalid_input(f"output folder is a symbolic link: {self.folder}")
+        if self.folder.is_symlink() or self.folder.is_junction():
+            raise invalid_input(f"output folder is a link: {self.folder}")
         _make_directory(self.folder)
-        _probe(self.folder / f"musectl-{uuid.uuid4().hex}.probe")
+        # As long as the longest part name, so a too-long folder path fails now.
+        _probe(
+            self.folder
+            / f"musectl-{uuid.uuid4().hex}.probe".rjust(_LONGEST_PART_NAME, "p")
+        )
 
     def name_for(self, title: str | None, item_id: str, ext: str) -> str:
         """``<safe-stem>-<id digest>.<ext>``: distinct per item, safe on every OS.
 
-        An extension outside the known media and document types becomes ``bin``.
+        An extension that is not 1 to 8 letters or digits, or that a desktop
+        would run or follow, becomes ``bin``.
         """
         base = re.split(r"[\\/]", _no_surrogates(title or ""))[-1]
         stem = base.rpartition(".")[0] if "." in base.lstrip(".") else base
@@ -194,18 +237,21 @@ class FolderOutput:
             "_", terminal_safe(stem, max_len=1000, single_line=True)
         )
         stem = stem.strip(" .")
-        if _RESERVED_STEM.fullmatch(stem):
+        if _RESERVED_STEM.fullmatch(stem.split(".")[0].rstrip(" ")):
             stem = "_" + stem
         stem = stem.encode()[:_MAX_STEM_BYTES].decode(errors="ignore") or "item"
-        ext = ext.lower() if ext.lower() in KNOWN_EXTENSIONS else "bin"
+        ext = ext.lower()
+        if not _EXTENSION.fullmatch(ext) or ext in _RISKY_EXTENSIONS:
+            ext = "bin"
         digest = hashlib.sha256(item_id.encode(errors="surrogatepass")).hexdigest()
         return f"{stem}-{digest[:8]}.{ext}"
 
     def check_name(self, name: str, size: int | None) -> bool:
         """Whether ``name`` already holds the item, checked before any download.
 
-        Without ``overwrite``, a file of the same name and known size counts as
-        already saved, and a known different size is refused; ``overwrite``
+        The name carries a digest of the item id, so without ``overwrite`` a
+        file of that name counts as already saved when its size matches or the
+        item's size is unknown; a known different size is refused. ``overwrite``
         downloads it again. A name taken by a non-file is always refused.
         """
         target = self._target(name)
@@ -213,9 +259,9 @@ class FolderOutput:
             if not os.path.lexists(target):
                 return False
             _require_file(target)
-            if size is None or self.overwrite:
+            if self.overwrite:
                 return False
-            if size == target.stat().st_size:
+            if size is None or size == target.stat().st_size:
                 return True
             raise self._taken(target)
         except OSError:
@@ -236,7 +282,8 @@ class FolderOutput:
             try:
                 with stream:
                     stream.write(data)
-                self._publish(part, target, data)
+                if not self._publish(part, target, data):
+                    return None
             finally:
                 with suppress(OSError):
                     part.unlink()
@@ -250,25 +297,30 @@ class FolderOutput:
         _require_file(target)
         if target.stat().st_size == len(data) and target.read_bytes() == data:
             return True
-        self._refuse_other_content(target)
+        if not self.overwrite:
+            raise self._taken(target)
         return False
 
-    def _publish(self, part: Path, target: Path, data: bytes) -> None:
+    def _publish(self, part: Path, target: Path, data: bytes) -> bool:
+        """False when the same bytes reached ``target`` meanwhile."""
         if self.overwrite:
             os.replace(part, target)
-            return
+            return True
         try:
             os.link(part, target)  # fails, never replaces, when the name is taken
         except FileExistsError:
-            raise self._taken(target) from None
-        except OSError:
-            self._create_exclusive(target, data)  # no hard links on this file system
+            return self._written_meanwhile(target, data)
+        except OSError:  # no hard links on this file system: an exclusive create
+            try:
+                _create(target, data)
+            except FileExistsError:
+                return self._written_meanwhile(target, data)
+        return True
 
-    def _create_exclusive(self, target: Path, data: bytes) -> None:
-        try:
-            _create(target, data)
-        except FileExistsError:
-            raise self._taken(target) from None
+    def _written_meanwhile(self, target: Path, data: bytes) -> bool:
+        if self._holds(target, data):
+            return False
+        raise self._taken(target)
 
     def _target(self, name: str) -> Path:
         if name in ("", ".", "..") or any(c in name for c in "/\\:"):
@@ -277,10 +329,6 @@ class FolderOutput:
         if target.is_symlink() or target.resolve().parent != self.folder.resolve():
             raise invalid_input(f"refusing to write through a symbolic link: {target}")
         return target
-
-    def _refuse_other_content(self, target: Path) -> None:
-        if not self.overwrite:
-            raise self._taken(target)
 
     @staticmethod
     def _taken(target: Path) -> MuseProblem:

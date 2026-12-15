@@ -9,6 +9,8 @@ from musectl.application.library import (
     MAX_DOWNLOAD_BYTES,
     MAX_PAGES,
     PAGE_SIZE,
+    ListResult,
+    SaveReport,
     list_items,
     resolve_items,
     save_items,
@@ -33,24 +35,25 @@ def test_list_pages_until_limit_matches() -> None:
     port = FakeLibrary(many(PAGE_SIZE) + many(5, "mp4") + many(3, "jpg"))
     port.items[-3:] = [item(f"workspace/n/g{i}.mp4") for i in range(3)]
     found = go(list_items(port, LibraryView.IMAGES, 4, MediaFilter.parse([], ["mp4"])))
-    assert [i.title for i in found] == ["f0.mp4", "f1.mp4", "f2.mp4", "f3.mp4"]
+    assert [i.title for i in found.items] == ["f0.mp4", "f1.mp4", "f2.mp4", "f3.mp4"]
+    assert not found.truncated
     assert [c[3] for c in port.calls] == [0, PAGE_SIZE]
+    assert port.sessions == 1
 
 
 def test_list_stops_when_nothing_more() -> None:
     port = FakeLibrary(many(3))
-    assert (
-        go(list_items(port, LibraryView.IMAGES, 20, MediaFilter.parse([], ["mp4"])))
-        == []
-    )
+    found = go(list_items(port, LibraryView.IMAGES, 20, MediaFilter.parse([], ["mp4"])))
+    assert found == ListResult(items=(), truncated=False)
     assert len(port.calls) == 1
 
 
 def test_list_without_a_match_stops_after_max_pages() -> None:
     port = FakeLibrary(many(PAGE_SIZE * 12))
     found = go(list_items(port, LibraryView.IMAGES, 5, MediaFilter.parse([], ["mp4"])))
-    assert found == []
+    assert found == ListResult(items=(), truncated=True)
     assert len(port.calls) == MAX_PAGES
+    assert port.sessions == 1
 
 
 def test_offset_steps_by_page_size_even_after_a_short_page() -> None:
@@ -209,16 +212,60 @@ def test_overwrite_never_skips_a_same_size_different_file(tmp_path: Path) -> Non
     assert taken.read_bytes() == b"abc"
 
 
-def test_unknown_size_compares_bytes_after_download(tmp_path: Path) -> None:
-    items = [item("workspace/m/a.png", size=None), item("workspace/m/b.png", size=None)]
+def test_rerun_of_items_without_size_makes_no_request(tmp_path: Path) -> None:
+    items = [item(f"workspace/m/{n}.png", size=None) for n in "abc"]
     out = FolderOutput(tmp_path, overwrite=False)
-    same = tmp_path / out.name_for("a.png", items[0].id, "png")
+    first_port = FakeLibrary(items)
+    assert len(go(save_items(first_port, items, out)).saved) == 3
+    port = FakeLibrary(items)
+    report = go(save_items(port, items, out))
+    assert len(report.skipped) == 3
+    assert port.calls == []
+    assert port.sessions == 0
+
+
+def test_overwrite_downloads_items_without_size_again(tmp_path: Path) -> None:
+    items = [item("workspace/m/a.png", size=None)]
+    out = FolderOutput(tmp_path, overwrite=True)
+    taken = tmp_path / out.name_for("a.png", items[0].id, "png")
+    taken.write_bytes(b"old")
+    report = go(
+        save_items(FakeLibrary(items, {"workspace/m/a.png": b"new"}), items, out)
+    )
+    assert report.saved == (taken,)
+    assert taken.read_bytes() == b"new"
+
+
+def test_list_resolve_and_save_share_the_callers_session(tmp_path: Path) -> None:
+    port = FakeLibrary(many(PAGE_SIZE * 2 + 3))
+    ids = ["workspace/m/f0.png", "workspace/m/f150.png", "workspace/m/f202.png"]
+
+    async def run() -> None:
+        async with port.session():
+            await list_items(
+                port, LibraryView.IMAGES, 5, MediaFilter.parse([], ["mp4"])
+            )
+            found = await resolve_items(port, LibraryView.IMAGES, ids)
+            await save_items(port, found, FolderOutput(tmp_path, overwrite=False))
+
+    go(run())
+    assert port.sessions == 1
+    assert sum(c[0] == "read_bytes" for c in port.calls) == 3
+
+
+def test_resolve_pages_inside_one_session() -> None:
+    port = FakeLibrary(many(PAGE_SIZE * 3))
+    go(resolve_items(port, LibraryView.IMAGES, ["workspace/m/f250.png"]))
+    assert len(port.calls) == 3
+    assert port.sessions == 1
+
+
+def test_overwrite_reports_an_identical_download_as_skipped(tmp_path: Path) -> None:
+    items = many(1)
+    out = FolderOutput(tmp_path, overwrite=True)
+    same = tmp_path / out.name_for(items[0].title, items[0].id, "png")
     same.write_bytes(b"abc")
-    report = go(save_items(FakeLibrary(items[:1]), items[:1], out))
-    assert report.skipped == (same.name,)
-    other = tmp_path / out.name_for("b.png", items[1].id, "png")
-    other.write_bytes(b"other content")
-    pending = save_items(FakeLibrary(items[1:]), items[1:], out)
-    with pytest.raises(MuseProblem):
-        go(pending)
-    assert other.read_bytes() == b"other content"
+    port = FakeLibrary(items)
+    report = go(save_items(port, items, out))
+    assert report == SaveReport(saved=(), skipped=(same.name,))
+    assert len(port.calls) == 1

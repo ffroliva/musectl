@@ -26,7 +26,6 @@ _EXT_TYPES = {
     **dict.fromkeys(("mp3", "wav", "m4a", "ogg", "aac", "flac", "opus"), AUDIO),
     **dict.fromkeys(_DOCUMENT_EXTS, DOCUMENT),
 }
-KNOWN_EXTENSIONS = frozenset(_EXT_TYPES)
 _MIME_MAJORS = frozenset({IMAGE, VIDEO, AUDIO})
 
 
