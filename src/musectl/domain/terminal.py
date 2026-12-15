@@ -2,11 +2,13 @@
 
 import re
 
-_ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\].*?(?:\x07|\x1b\\)|\x1b", re.DOTALL)
+_ANSI = re.compile(
+    r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]{0,4096}(?:\x07|\x1b\\)?|\x1b"
+)
 
 
 def terminal_safe(text: str, max_len: int = 500, single_line: bool = False) -> str:
-    text = _ANSI.sub("", text)
+    text = _ANSI.sub("", text[: max_len + 8192])
     chars = []
     for char in text:
         code = ord(char)

@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from time import perf_counter
 
 import pytest
 
@@ -106,3 +107,12 @@ def test_reply_with_only_unparseable_units_is_a_protocol_change():
     }
     with pytest.raises(MuseProblem, match="Feed reply contains no valid items"):
         parse_feed(payload)
+
+
+def test_repeated_unterminated_osc_sequences_are_bounded():
+    from musectl.domain.terminal import terminal_safe
+
+    value = "\x1b]" * 100_000
+    started = perf_counter()
+    terminal_safe(value, 100_000)
+    assert perf_counter() - started < 1

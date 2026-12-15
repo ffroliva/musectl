@@ -5,14 +5,15 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from datetime import UTC, datetime
+import re
+from datetime import datetime
 from pathlib import Path
 from typing import cast
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from musectl.application import feed as use_cases
 from musectl.application.ports import FeedCachePort
 from musectl.cli import Deps, Result, transport_source
+from musectl.domain.feed import render_markdown
 from musectl.domain.problem import invalid_input
 from musectl.domain.transport import Capability, Transport, engines_for
 
@@ -64,8 +65,6 @@ def _show(args: argparse.Namespace) -> Result:
         since = datetime.fromisoformat(args.since) if args.since else None
     except ValueError:
         raise invalid_input("since must be an ISO date or datetime") from None
-    if since is not None:
-        since = since.astimezone(UTC) if since.tzinfo else since.replace(tzinfo=UTC)
     from musectl.adapters.history_sqlite import history_policy
     from musectl.adapters.session_store import default_home
     from musectl.adapters.sqlite.conversations import CacheStore
@@ -85,8 +84,6 @@ def _show(args: argparse.Namespace) -> Result:
         }
         for i in items
     ]
-    from musectl.domain.feed import render_markdown
-
     body = (
         json.dumps({"items": objects}, ensure_ascii=False)
         if args.json
@@ -108,10 +105,9 @@ def _show(args: argparse.Namespace) -> Result:
 
 
 def _timezone(value: str) -> str:
-    try:
-        ZoneInfo(value)
-    except (ZoneInfoNotFoundError, ValueError):
-        raise argparse.ArgumentTypeError("timezone must be a valid IANA name") from None
+    segment = r"[A-Za-z0-9_+-]{1,30}"
+    if not re.fullmatch(rf"(?:UTC|{segment}(?:/{segment}){{1,2}})", value, re.ASCII):
+        raise argparse.ArgumentTypeError("timezone must be an IANA name")
     return value
 
 
