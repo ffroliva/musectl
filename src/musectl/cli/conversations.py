@@ -14,10 +14,12 @@ from musectl.domain.conversation import (
     ConversationId,
     ConversationRow,
     Cursor,
+    MediaLink,
     Message,
 )
+from musectl.domain.library import WorkspacePath
 from musectl.domain.media_filter import MediaFilter
-from musectl.domain.problem import invalid_input
+from musectl.domain.problem import MuseProblem, invalid_input
 from musectl.domain.terminal import terminal_safe
 from musectl.domain.transport import Capability, Transport, engines_for
 
@@ -240,7 +242,7 @@ async def _media(args: argparse.Namespace, deps: Deps) -> Result:
     folder = (
         deps.folder(args.out, args.overwrite) if deps.folder and not args.list else None
     )
-    if library is None or (not args.list and folder is None):
+    if not args.list and (library is None or folder is None):
         raise invalid_input(
             "chat media needs the Noise library adapter and a download folder"
         )
@@ -261,6 +263,7 @@ async def _media(args: argparse.Namespace, deps: Deps) -> Result:
         "skipped": list(report.skipped),
         "conflicts": list(report.conflicts),
         "unknown": report.unknown,
+        "truncated": report.truncated,
     }
     text = (
         "\n".join(
@@ -269,6 +272,8 @@ async def _media(args: argparse.Namespace, deps: Deps) -> Result:
         )
         or "No media."
     )
+    if report.truncated:
+        text += "\nOnly the latest 500 messages were searched; earlier media may be omitted."
     return Result(data, text, transport="cache" if args.cached else "noise")
 
 
@@ -286,7 +291,10 @@ def _message_data(message: Message) -> dict[str, object]:
         "text": message.text,
         "created_at": _date(message.created_at),
         "complete": message.complete,
-        "media": [{"kind": m.kind, "source": m.source} for m in message.media],
+        "media": [
+            {"kind": media.kind, "source": media.source}
+            for media in _workspace_media(message)
+        ],
     }
 
 
@@ -299,8 +307,20 @@ def _message_text(message: Message) -> str:
     if not message.complete:
         parts.append("(incomplete)")
     parts.append(_safe(message.text))
-    parts += [f"[{_safe(m.kind, 20)}]" for m in message.media]
+    parts += [f"[{_safe(m.kind, 20)}]" for m in _workspace_media(message)]
     return " ".join(parts)
+
+
+def _workspace_media(message: Message) -> list[MediaLink]:
+    visible: list[MediaLink] = []
+    for media in message.media:
+        try:
+            WorkspacePath.parse(media.source)
+        except MuseProblem:
+            continue
+        if media.source.startswith("workspace/"):
+            visible.append(media)
+    return visible
 
 
 def _shown(shown: use_cases.Shown, transport: _Via) -> Result:

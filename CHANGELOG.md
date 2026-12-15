@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `musectl chat show` omits media references whose sources are not workspace paths.
 - Library listings report whether the result is truncated, and library and workspace downloads
   list the files they left untouched under `conflicts`.
 

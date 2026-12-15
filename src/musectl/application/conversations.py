@@ -5,8 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import cast
 
-from musectl.application.library import MAX_DOWNLOAD_BYTES, SaveReport
+from musectl.application.library import SaveReport, save_named_items
 from musectl.application.ports import (
     CachePort,
     ConversationPort,
@@ -24,7 +25,7 @@ from musectl.domain.conversation import (
     Transcript,
     transcript_cursor,
 )
-from musectl.domain.library import WorkspaceFile, WorkspacePath
+from musectl.domain.library import MediaRef, WorkspaceFile, WorkspacePath
 from musectl.domain.media_filter import MediaFilter, extension_of
 from musectl.domain.problem import (
     PROBLEM_BASE,
@@ -90,25 +91,28 @@ def media_refs(
 ) -> MediaSelection:
     selected = []
     unknown = 0
-    seen: set[tuple[str, str, str]] = set()
     for message in transcript.messages:
         if since and (message.created_at is None or message.created_at < since):
             continue
         unknown += message.unknown_media
         for link in message.media:
             name = link.source.rsplit("/", 1)[-1]
-            key = (message.id, link.kind, link.source)
-            if key not in seen and filters.matches(name, link.kind, None):
-                selected.append(
-                    (message, link, WorkspaceFile(WorkspacePath.parse(link.source)))
-                )
-                seen.add(key)
+            if not link.source.startswith("workspace/"):
+                unknown += 1
+                continue
+            try:
+                ref = WorkspaceFile(WorkspacePath.parse(link.source))
+            except MuseProblem:
+                unknown += 1
+                continue
+            if filters.matches(name, link.kind, None):
+                selected.append((message, link, ref))
     return MediaSelection(selected, unknown)
 
 
 async def save_chat_media(
     conversations: ConversationPort | None,
-    library: LibraryPort,
+    library: LibraryPort | None,
     cache: CachePort | None,
     chat: str | None,
     filters: MediaFilter,
@@ -119,13 +123,13 @@ async def save_chat_media(
 ) -> SaveReport:
     conversation = None if chat in (None, "main") else ConversationId.parse(chat)
     if cached:
-        if cache is None:
-            raise invalid_input("the local cache is not available")
-        transcript = cached_transcript(cache, conversation, SHOW_MAX).transcript
+        transcript = cached_transcript(
+            cast(CachePort, cache), conversation, SHOW_MAX
+        ).transcript
     else:
-        if conversations is None:
-            raise invalid_input("the Noise conversation adapter is not available")
-        shown = await show_transcript(conversations, cache, conversation, SHOW_MAX)
+        shown = await show_transcript(
+            cast(ConversationPort, conversations), cache, conversation, SHOW_MAX
+        )
         transcript = shown.transcript
     selection = media_refs(transcript, filters, since)
     details = tuple(
@@ -140,44 +144,52 @@ async def save_chat_media(
         for message, link, ref in selection.items
     )
     if list_only:
-        return SaveReport((), (), (), details, selection.unknown)
-    if out is None:
-        raise invalid_input("the download folder adapter is not available")
-    saved, skipped, conflicts = await _save_media(selection, library, out)
-    return SaveReport(saved, skipped, conflicts, details, selection.unknown)
+        return SaveReport(
+            (),
+            (),
+            (),
+            details,
+            None if cached else selection.unknown,
+            _transcript_truncated(transcript),
+        )
+    saved, skipped, conflicts = await _save_media(
+        selection, cast(LibraryPort, library), cast(FolderPort, out)
+    )
+    return SaveReport(
+        saved,
+        skipped,
+        conflicts,
+        details,
+        selection.unknown,
+        _transcript_truncated(transcript),
+    )
 
 
 async def _save_media(
     selection: MediaSelection, library: LibraryPort, out: FolderPort
 ) -> tuple[tuple[Path, ...], tuple[str, ...], tuple[str, ...]]:
     out.check()
-    if not selection.items:
-        return (), (), ()
-    saved: list[Path] = []
+    todo: dict[str, MediaRef] = {}
     skipped: list[str] = []
     conflicts: list[str] = []
-    async with library.session():
-        for message, _link, ref in selection.items:
-            name = out.name_for(ref.path.name, message.id, extension_of(ref.path.name))
-            try:
-                if out.check_name(name, None):
-                    skipped.append(name)
-                    continue
-            except FileConflict:
-                conflicts.append(name)
-                continue
-            try:
-                path = out.write_named(
-                    name, await library.read_bytes(ref, MAX_DOWNLOAD_BYTES)
-                )
-            except FileConflict:
-                conflicts.append(name)
-                continue
-            if path is None:
+    for message, link, ref in selection.items:
+        name = out.name_for(
+            ref.path.name, f"{message.id}/{link.source}", extension_of(ref.path.name)
+        )
+        try:
+            if out.check_name(name, None):
                 skipped.append(name)
-            else:
-                saved.append(path)
-    return tuple(saved), tuple(skipped), tuple(conflicts)
+                continue
+        except FileConflict:
+            conflicts.append(name)
+            continue
+        todo[name] = ref
+    report = await save_named_items(library, todo, out, skipped, conflicts)
+    return report.saved, report.skipped, report.conflicts
+
+
+def _transcript_truncated(transcript: Transcript) -> bool:
+    return transcript.more or len(transcript.messages) >= SHOW_MAX
 
 
 def _limit(value: int, highest: int, what: str) -> None:

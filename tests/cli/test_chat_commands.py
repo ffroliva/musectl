@@ -105,7 +105,7 @@ def test_show_json_shape(chat_deps, capsys):
                 "text": "hi",
                 "created_at": "2026-12-01T09:30:00+00:00",
                 "complete": True,
-                "media": [{"kind": "image", "source": "https://x.test/a.png"}],
+                "media": [],
             },
             {
                 "id": "m2",
@@ -126,12 +126,33 @@ def test_show_without_an_id_reads_the_main_chat(chat_deps, port, capsys):
     assert ("transcript", None, 20) in port.calls
 
 
+def test_show_json_omits_legacy_non_workspace_media_sources(chat_deps, port, capsys):
+    from dataclasses import replace
+
+    from musectl.domain.conversation import MediaLink
+
+    port.messages = (
+        message(
+            "m1",
+            1,
+            media=(
+                MediaLink("image", "https://cdn.example/a.png"),
+                MediaLink("image", "workspace/a.png"),
+            ),
+        ),
+    )
+    assert run(["chat", "show", "--json"], replace(chat_deps, conversations=port)) == 0
+    assert [item["source"] for item in out(capsys)["messages"][0]["media"]] == [
+        "workspace/a.png"
+    ]
+
+
 def test_show_text_is_one_line_per_message(chat_deps, capsys):
     assert run(["chat", "show", "s-1"], chat_deps) == 0
     lines = capsys.readouterr().out.splitlines()
     assert lines[0].startswith("m1 user ")
     assert "hi" in lines[0]
-    assert "[image]" in lines[0]
+    assert "[image]" not in lines[0]
     assert len(lines) == 2
 
 

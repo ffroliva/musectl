@@ -57,7 +57,14 @@ def test_media_json_has_frozen_keys_and_lists_without_reading(tmp_path, capsys) 
     deps, chat, library = _deps(tmp_path)
     assert run(["chat", "media", "--list", "--json"], deps) == 0
     body = json.loads(capsys.readouterr().out)
-    assert set(body) == {"media", "saved", "skipped", "conflicts", "unknown"}
+    assert set(body) == {
+        "media",
+        "saved",
+        "skipped",
+        "conflicts",
+        "unknown",
+        "truncated",
+    }
     assert body["media"][0]["message_id"] == "m1"
     assert ("transcript", None, 500) in chat.calls
     assert library.reads == 0
@@ -79,3 +86,62 @@ def test_cached_requires_list(tmp_path) -> None:
     deps, chat, _ = _deps(tmp_path)
     assert run(["chat", "media", "--cached"], deps) == 2
     assert chat.calls == []
+
+
+def test_list_does_not_require_library_adapter(tmp_path, capsys) -> None:
+    from dataclasses import replace
+
+    deps, _, _ = _deps(tmp_path)
+    assert run(["chat", "media", "--list", "--json"], replace(deps, library=None)) == 0
+    assert json.loads(capsys.readouterr().out)["media"]
+
+
+def test_media_json_reports_unknown_when_cached_and_truncation_when_live(
+    tmp_path, capsys
+) -> None:
+    from dataclasses import replace
+
+    from musectl.adapters.sqlite import CacheStore
+    from musectl.domain.conversation import MediaLink, Message, MessageRole, Transcript
+    from tests.fake_conversations import ACCOUNT, message
+
+    deps, chat, _ = _deps(tmp_path)
+    cache = CacheStore(tmp_path / "cache.db", "store")
+    cached_message = message(
+        "cached",
+        1,
+        media=(
+            MediaLink("image", "https://cdn.example/a.png"),
+            MediaLink("image", "workspace/b.png"),
+        ),
+    )
+    cache.apply_transcript(ACCOUNT, Transcript(None, (cached_message,)))
+    cache.remember_account_key(ACCOUNT)
+    cache_deps = replace(deps, cache=lambda: cache)
+    assert run(["chat", "media", "--cached", "--list", "--json"], cache_deps) == 0
+    cached_body = json.loads(capsys.readouterr().out)
+    assert cached_body["unknown"] is None
+    assert [entry["name"] for entry in cached_body["media"]] == ["b.png"]
+    assert (
+        run(
+            ["chat", "media", "--cached", "--list", "--json"],
+            replace(cache_deps, library=None),
+        )
+        == 0
+    )
+    capsys.readouterr()
+
+    from dataclasses import replace as dc_replace
+
+    stamp = datetime(2026, 12, 1, tzinfo=UTC)
+    chat.messages = tuple(
+        Message(f"m{i}", MessageRole.ASSISTANT, "", (), stamp, unknown_media=3)
+        for i in range(501)
+    )
+    chat.more = True
+    assert (
+        run(["chat", "media", "--list", "--json"], dc_replace(deps, library=None)) == 0
+    )
+    live_body = json.loads(capsys.readouterr().out)
+    assert live_body["truncated"] is True
+    assert live_body["unknown"] == 1500

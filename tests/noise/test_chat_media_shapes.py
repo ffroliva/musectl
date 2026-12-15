@@ -17,7 +17,6 @@ def test_history_extracts_every_generated_media_form() -> None:
     links = [link for message in page.transcript.messages for link in message.media]
     assert [(link.kind, link.source) for link in links] == [
         ("image", "workspace/imagine_media/fake-image.webp"),
-        ("image", "workspace/imagine_media/fake-image.webp"),
         ("video", "workspace/imagine_media/fake-generated.mp4"),
         ("audio", "workspace/fake-folder/fake-speech.mp3"),
         ("file", "workspace/fake-folder/fake-doc.pdf"),

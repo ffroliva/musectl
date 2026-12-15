@@ -272,3 +272,47 @@ def test_mcp_tool_call_resets_budget(tmp_path: Path, deps: Deps) -> None:
     pending = one_request()
     with pytest.raises(MuseProblem):  # no call refilled the process-wide budget
         asyncio.run(pending)
+
+
+def test_chat_media_tool_lists_cached_unknown_and_truncation_fields(
+    tmp_path: Path, deps: Deps
+) -> None:
+    from dataclasses import replace
+
+    from musectl.domain.conversation import MediaLink
+    from tests.fake_conversations import FakeConversations, message
+
+    port = FakeConversations(
+        messages=(
+            message(
+                "m1",
+                1,
+                media=(
+                    MediaLink("image", "https://cdn.example/a.png"),
+                    MediaLink("image", "workspace/a.png"),
+                ),
+            ),
+        ),
+        more=True,
+    )
+    result = _call(
+        _server(tmp_path, replace(deps, conversations=port, library=None)),
+        "musectl_list_chat_media",
+        {},
+    )
+    assert not result.is_error
+    assert result.structured_content == {
+        "media": [
+            {
+                "message_id": "m1",
+                "kind": "image",
+                "name": "a.png",
+                "created_at": "2026-12-01T09:30:00+00:00",
+            }
+        ],
+        "saved": [],
+        "skipped": [],
+        "conflicts": [],
+        "unknown": 1,
+        "truncated": True,
+    }

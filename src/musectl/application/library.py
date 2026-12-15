@@ -54,7 +54,8 @@ class SaveReport:
     skipped: tuple[str, ...]
     conflicts: tuple[str, ...] = ()
     media: tuple[dict[str, object], ...] = ()
-    unknown: int = 0
+    unknown: int | None = 0
+    truncated: bool = False
 
 
 async def _pages(
@@ -133,7 +134,20 @@ async def save_items(
     """
     out.check()
     todo, skipped, conflicts = _plan(items, out)
+    return await save_named_items(port, todo, out, skipped, conflicts)
+
+
+async def save_named_items(
+    port: LibraryPort,
+    todo: dict[str, MediaRef],
+    out: FolderPort,
+    skipped: list[str] | None = None,
+    conflicts: list[str] | None = None,
+) -> SaveReport:
+    """Write a preflighted name-to-reference plan over one library session."""
     saved: list[Path] = []
+    skipped = [] if skipped is None else skipped
+    conflicts = [] if conflicts is None else conflicts
     if todo:
         async with port.session():
             for name, ref in todo.items():

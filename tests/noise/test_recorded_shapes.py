@@ -120,6 +120,10 @@ def test_chat_history_with_media_parses() -> None:
         "fake-message-2",
         "fake-message-3",
     ]
+    second = next(m for m in page.transcript.messages if m.id == "fake-message-2")
+    assert [link.source for link in second.media].count(
+        "workspace/imagine_media/fake-image.webp"
+    ) == 1
 
 
 def test_feed_units_carry_unique_ids_and_timestamps() -> None:

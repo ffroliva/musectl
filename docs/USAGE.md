@@ -195,13 +195,15 @@ transport` where that transport is not available. They take no lock and spend no
 | `musectl chat show [ID]` | Shows the latest messages of a conversation; the main chat without `ID` | one line per message: id, role, time, text, media kinds | `conversation`, `messages` (`id`, `role`, `text`, `created_at`, `complete`, `media`), `cursor` (`chat_event_seq`, `last_message_id`) |
 | `musectl chat sync [ID]` | Re-reads the latest 500 messages and stores them; running it again changes nothing | counts and the position read up to | `conversation`, `messages_saved`, `removed`, `cursor` |
 | `musectl chat sync --all` | Lists every conversation and syncs, over one connection, up to `--max-chats` of those that are new or changed since their last sync | counts of conversations synced, unchanged, failed and left, and messages saved | `synced`, `unchanged`, `failed`, `remaining`, `messages_saved`, `stopped` |
-| `musectl chat media [ID]` | Lists matching generated media with `--list`, or saves it from the conversation; `main` is the default | message id, media type and safe file name | `media`, `saved`, `skipped`, `conflicts`, `unknown` |
+| `musectl chat media [ID]` | Lists matching generated media with `--list`, or saves it from the conversation; `main` is the default | message id, media type and safe file name | `media`, `saved`, `skipped`, `conflicts`, `unknown`, `truncated` |
 
 `chat media` searches the latest 500 messages and accepts repeatable `--type` and `--ext EXT` filters, an ISO
 `--since DATETIME`, and `-o DIR`. `--cached` reads only a previously synced transcript and is
 available only with `--list`. The matching MCP tool, `musectl_list_chat_media`, lists references
 without downloading. Generated references are read from the workspace; user uploads are excluded.
-Unknown media forms are counted in `unknown` rather than treated as command failures.
+Unknown media forms are counted in `unknown` rather than treated as command failures; cached reads
+report `unknown` as `null` because that count is not stored in the cache. `truncated` is true when
+the transcript reports more messages or the 500-message search window is full.
 
 `--limit` is 1 to 200 for `list` and 1 to 500 for `show` (default 20); anything else, and an `ID`
 that is not 1 to 128 ASCII letters, digits, `_`, `.`, `:` or `-`, is refused before any

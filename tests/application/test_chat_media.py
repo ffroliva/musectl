@@ -3,7 +3,7 @@ from typing import cast
 
 import pytest
 
-from musectl.application.conversations import media_refs
+from musectl.application.conversations import media_refs, save_chat_media
 from musectl.domain.conversation import MediaLink, Message, MessageRole, Transcript
 from musectl.domain.media_filter import MediaFilter
 
@@ -41,11 +41,113 @@ def test_since_keeps_newer_messages() -> None:
     assert [message.id for message, _, _ in result.items] == ["m2"]
 
 
+def test_legacy_url_source_counts_unknown_and_workspace_source_remains_listed() -> None:
+    stamp = datetime(2026, 12, 1, tzinfo=UTC)
+    transcript = Transcript(
+        None,
+        (
+            Message(
+                "m1",
+                MessageRole.ASSISTANT,
+                "",
+                (
+                    MediaLink("image", "https://cdn.example/a.png"),
+                    MediaLink("image", "workspace/b.png"),
+                ),
+                stamp,
+            ),
+        ),
+    )
+    result = media_refs(transcript, MediaFilter.parse([], []), None)
+    assert result.unknown == 1
+    assert [ref.path.name for _, _, ref in result.items] == ["b.png"]
+
+
+def test_same_basename_from_two_sources_is_saved_under_distinct_names(tmp_path) -> None:
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    from musectl.adapters.output import FolderOutput
+    from tests.fake_conversations import FakeConversations
+
+    class Library:
+        @asynccontextmanager
+        async def session(self):
+            yield self
+
+        async def read_bytes(self, ref, max_bytes):
+            return ref.path.text.encode()
+
+    message = Message(
+        "m1",
+        MessageRole.ASSISTANT,
+        "",
+        (
+            MediaLink("image", "workspace/a/out.png"),
+            MediaLink("image", "workspace/b/out.png"),
+        ),
+        None,
+    )
+    report = asyncio.run(
+        save_chat_media(
+            FakeConversations(messages=(message,)),
+            cast(LibraryPort, Library()),
+            None,
+            None,
+            MediaFilter.parse([], []),
+            None,
+            FolderOutput(tmp_path, False),
+            False,
+            False,
+        )
+    )
+    assert len(report.saved) == 2
+    assert len({path.name for path in report.saved}) == 2
+
+
+def test_existing_media_does_not_open_library_session(tmp_path) -> None:
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    from musectl.adapters.output import FolderOutput
+    from tests.fake_conversations import FakeConversations
+
+    class Library:
+        sessions = 0
+
+        @asynccontextmanager
+        async def session(self):
+            self.sessions += 1
+            yield self
+
+        async def read_bytes(self, ref, max_bytes):
+            return b"bytes"
+
+    library = Library()
+    out = FolderOutput(tmp_path, False)
+    out.check()
+    existing_name = out.name_for("a.png", "m0/workspace/a.png", "png")
+    out.write_named(existing_name, b"bytes")
+    asyncio.run(
+        save_chat_media(
+            FakeConversations(messages=_transcript().messages[:1]),
+            cast(LibraryPort, library),
+            None,
+            None,
+            MediaFilter.parse([], []),
+            None,
+            out,
+            False,
+            False,
+        )
+    )
+    assert library.sessions == 0
+
+
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from musectl.adapters.output import FolderOutput
-from musectl.application.conversations import save_chat_media
 from musectl.application.ports import LibraryPort
 from musectl.domain.problem import rate_limited
 

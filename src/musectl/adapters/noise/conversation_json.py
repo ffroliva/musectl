@@ -219,6 +219,7 @@ def _media(event: Mapping[str, Any]) -> tuple[tuple[MediaLink, ...], int]:
         return (), 1
     links: list[MediaLink] = []
     unknown = 0
+    seen: set[str] = set()
     for kind, raw, source_kind in candidates:
         if source_kind == "unknown":
             unknown += 1
@@ -235,6 +236,9 @@ def _media(event: Mapping[str, Any]) -> tuple[tuple[MediaLink, ...], int]:
         if not source.startswith("workspace/"):
             unknown += 1
             continue
+        if source in seen:
+            continue
+        seen.add(source)
         links.append(MediaLink(kind.split("/")[0], source))
     return tuple(links), unknown
 
