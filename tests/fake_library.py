@@ -70,10 +70,31 @@ class FakeLibrary:
 
     async def list_folder(self, path: WorkspacePath) -> tuple[WorkspaceEntry, ...]:
         self.calls.append(("list_folder", path))
-        return ()
+        from musectl.domain.library import EntryKind
+
+        prefix = f"{path.text}/" if path.text else ""
+        children: dict[str, WorkspaceEntry] = {}
+        for item in self.items:
+            if not item.id.startswith(prefix):
+                continue
+            tail = item.id.removeprefix(prefix)
+            name, separator, _ = tail.partition("/")
+            child_path = path.child(name)
+            children[name] = WorkspaceEntry(
+                child_path,
+                EntryKind.FOLDER if separator else EntryKind.FILE,
+                None if separator else item.size,
+                item.created_at,
+            )
+        return tuple(children.values())
 
     async def stat(self, path: WorkspacePath) -> WorkspaceEntry:
-        raise NotImplementedError
+        from musectl.domain.library import EntryKind
+
+        item = next((item for item in self.items if item.id == path.text), None)
+        if item is None:
+            raise FileNotFoundError(path.text)
+        return WorkspaceEntry(path, EntryKind.FILE, item.size, item.created_at)
 
     async def read_bytes(self, ref: MediaRef, max_bytes: int) -> bytes:
         assert isinstance(ref, WorkspaceFile)

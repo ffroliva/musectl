@@ -29,6 +29,8 @@ TOOL_FOR_LEAF = {
     "chat list": "musectl_list_conversations",
     "chat show": "musectl_show_transcript",
     "feed show": "musectl_show_feed",
+    "library list": "musectl_list_library",
+    "files ls": "musectl_list_files",
 }
 EXEMPT = {
     "auth login": "needs a person and a visible window",
@@ -36,6 +38,8 @@ EXEMPT = {
     "history clear": "destructive, operator only",
     "chat sync": "writes the local cache; an operator command, not a Muse capability",
     "feed sync": "writes the local cache; an operator command, not a Muse capability",
+    "library get": "downloads files; MCP exposes listing only",
+    "files get": "downloads files; MCP exposes listing only",
     "mcp run": "the server itself",
     "mcp setup": "configures a client, not a tool for one",
     "telemetry status": "local telemetry settings; not a Muse capability",

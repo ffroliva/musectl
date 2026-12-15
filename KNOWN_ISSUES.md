@@ -14,6 +14,12 @@ Living list of behaviour that is broken, surprising or limited by design, with w
 
 ## Open
 
+### Spaces and podcasts have limited library coverage
+
+- **Status:** Open · **Affected:** `library list --view spaces|podcasts`
+- **Cause:** the measured Spaces route returned no items, so populated item details are unknown. No podcast read route with verified item data is available.
+- **Workaround:** Spaces can be listed; podcast listing is refused.
+
 ### Refusals and exhausted quota have not been observed
 
 - **Status:** Open · **Affected:** every generation command

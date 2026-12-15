@@ -15,6 +15,13 @@ from musectl.adapters.noise.conversation_json import (
     primary_session,
 )
 from musectl.adapters.noise.feed_json import parse_feed
+from musectl.adapters.noise.library_json import (
+    library_request,
+    parse_library,
+    parse_listing,
+    parse_spaces,
+    parse_stat,
+)
 from musectl.adapters.noise.mapping import Effect, Flow
 from musectl.adapters.noise.pacer import Pacer
 from musectl.adapters.noise.rpc import REPLY_MAX, ROUTES, RpcResult, call
@@ -26,11 +33,22 @@ from musectl.domain.conversation import (
     Message,
     Transcript,
 )
+from musectl.domain.library import (
+    LibraryPage,
+    LibraryView,
+    MediaRef,
+    SignedUrl,
+    WorkspaceEntry,
+    WorkspaceFile,
+    WorkspacePath,
+)
 from musectl.domain.problem import (
     PROBLEM_BASE,
     MuseProblem,
     NotSent,
     RequestFailed,
+    capture_failed,
+    invalid_input,
     protocol_changed,
     rate_limited,
     unexpected,
@@ -54,11 +72,13 @@ async def _call(
     name: str,
     params: Mapping[str, object] | None,
     max_bytes: int,
+    suffix: str = "",
 ) -> RpcResult:
     result = await call(
         connection,
         ROUTES[name],
         params,
+        suffix=suffix,
         headers=(Header("Accept-Encoding", "identity"),),
         max_bytes=max_bytes,
     )
@@ -136,10 +156,17 @@ class NoiseGateway:
                 raise RequestFailed(error.problem) from error
 
     async def _request_bytes(
-        self, name: str, params: Mapping[str, object] | None, max_bytes: int
+        self,
+        name: str,
+        params: Mapping[str, object] | None,
+        max_bytes: int,
+        *,
+        suffix: str = "",
     ) -> bytes:
         with self._fallback_allowed():
-            return (await self._with_retries(name, params, max_bytes)).body
+            return (
+                await self._with_retries(name, params, max_bytes, suffix=suffix)
+            ).body
 
     @contextmanager
     def _fallback_allowed(self) -> Iterator[None]:
@@ -157,7 +184,12 @@ class NoiseGateway:
             raise
 
     async def _with_retries(
-        self, name: str, params: Mapping[str, object] | None, max_bytes: int
+        self,
+        name: str,
+        params: Mapping[str, object] | None,
+        max_bytes: int,
+        *,
+        suffix: str = "",
     ) -> RpcResult:
         """Send, retrying a read Muse throttles; every attempt uses one connection.
 
@@ -177,7 +209,9 @@ class NoiseGateway:
                     if connection is None:
                         connection = await owned.enter_async_context(await self._open())
                     with _one_request(connection):
-                        result = await _call(connection, name, params, max_bytes)
+                        result = await _call(
+                            connection, name, params, max_bytes, suffix
+                        )
                 finally:
                     self._pacer.mark_done()
                 delay = next(delays, None)
@@ -199,6 +233,10 @@ class NoiseGateway:
         The connection belongs to the calling task (and the tasks it starts inside), so
         other tasks sharing this gateway keep their own.
         """
+        existing = self._session.get()
+        if existing is not None:
+            yield self
+            return
         await self._pacer.wait_turn()
         try:
             connection = await self._open()
@@ -271,3 +309,39 @@ class NoiseGateway:
 
     async def read_feed(self, timezone: str):
         return parse_feed(await self._request("feed", {"timezone": timezone}))
+
+    async def list_library(
+        self, view: LibraryView, limit: int, offset: int
+    ) -> LibraryPage:
+        if view is LibraryView.SPACES:
+            payload = await self._with_retries(
+                "spaces", None, REPLY_MAX, suffix="?include_constructing"
+            )
+            items = parse_spaces(payload.json())
+            return LibraryPage(items, False, len(items), len(items))
+        payload = await self._request(
+            "fs_library", library_request(view, limit, offset)
+        )
+        return parse_library(payload, view)
+
+    async def list_folder(self, path: WorkspacePath) -> tuple[WorkspaceEntry, ...]:
+        return parse_listing(await self._request("fs_list", {"path": path.text}), path)
+
+    async def stat(self, path: WorkspacePath) -> WorkspaceEntry:
+        return parse_stat(await self._request("fs_stat", {"path": path.text}))
+
+    async def read_bytes(self, ref: MediaRef, max_bytes: int) -> bytes:
+        if isinstance(ref, SignedUrl):
+            SignedUrl.parse(ref.url, frozenset())
+            raise invalid_input("signed URL host is not allowed")
+        if not isinstance(ref, WorkspaceFile):
+            raise invalid_input("file reference is not supported")
+        info = await self.stat(ref.path)
+        if info.size is None or info.size > max_bytes:
+            raise invalid_input("file exceeds the allowed download size")
+        data = await self._request_bytes(
+            "fs_raw", None, max_bytes, suffix="/" + ref.path.url_path()
+        )
+        if len(data) != info.size:
+            raise capture_failed("the downloaded file size did not match its listing")
+        return data

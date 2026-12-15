@@ -34,6 +34,8 @@ READ_TOOLS = {
     "musectl_voice_tts",
     "musectl_generate_image",
     "musectl_generate_video",
+    "musectl_list_library",
+    "musectl_list_files",
 }
 
 
@@ -97,6 +99,8 @@ def test_tools_list_shows_the_read_tools_and_their_parameters(
     assert set(tools) == READ_TOOLS
     assert tools["musectl_docs"] == {"topic", "search"}
     assert tools["musectl_history"] == {"limit", "failed_only"}
+    assert tools["musectl_list_library"] == {"view", "ext", "limit"}
+    assert tools["musectl_list_files"] == {"path"}
     assert tools["musectl_voice_tts"] == {
         "text",
         "voice",

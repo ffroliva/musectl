@@ -31,6 +31,8 @@ _REQUIRED: dict[tuple[str, ...], list[str]] = {
     ("video", "r2v"): ["p", "--ref", "r.png"],
     ("chat", "show"): ["id"],
     ("mcp", "setup"): ["--target", "claude-desktop"],
+    ("library", "get"): ["workspace/a.png"],
+    ("files", "get"): ["workspace/a.txt"],
 }
 LEAVES = list(_leaves(build_parser()))
 

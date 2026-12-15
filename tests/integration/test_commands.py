@@ -1134,3 +1134,78 @@ def test_debug_wire_prints_only_the_shape_of_the_traffic(
         loop.call_soon_threadsafe(loop.stop)
         thread.join(timeout=5)
         loop.close()
+
+
+@covers("library list", "library get", "files ls", "files get")
+def test_library_and_files_commands_use_local_ports(tmp_path: Path, capsys) -> None:
+    from musectl.adapters.output import FolderOutput
+    from musectl.domain.library import LibraryView
+    from tests.conftest import FakeGateway
+    from tests.fake_library import FakeLibrary, item
+    from tests.memory_history import MemoryHistory
+
+    workspace_item = item("workspace/a.png", view=LibraryView.IMAGES)
+    port = FakeLibrary([workspace_item], {"workspace/a.png": b"png"})
+    deps = Deps(
+        FakeGateway(),
+        lambda: FileLock(tmp_path / "lock"),
+        MemoryHistory(),
+        library=port,
+        folder=lambda path, overwrite: FolderOutput(path, overwrite),
+    )
+    assert run(["library", "list", "--json"], deps) == 0
+    listed = json.loads(capsys.readouterr().out)
+    assert set(listed["items"][0]) == {
+        "id",
+        "view",
+        "title",
+        "created_at",
+        "size",
+        "mime_type",
+        "conversation_id",
+        "path",
+    }
+    assert listed["items"][0]["path"] == "workspace/a.png"
+    assert port.sessions == 1
+    assert (
+        run(
+            [
+                "library",
+                "get",
+                "workspace/a.png",
+                "-o",
+                str(tmp_path / "library"),
+                "--json",
+            ],
+            deps,
+        )
+        == 0
+    )
+    assert json.loads(capsys.readouterr().out)["saved"]
+    assert port.sessions == 2
+    assert run(["files", "ls", "workspace", "--json"], deps) == 0
+    files_listing = json.loads(capsys.readouterr().out)
+    assert set(files_listing["files"][0]) == {
+        "path",
+        "kind",
+        "size",
+        "modified_at",
+        "read_only",
+    }
+    assert files_listing["files"][0]["path"] == "workspace/a.png"
+    assert (
+        run(
+            [
+                "files",
+                "get",
+                "workspace/a.png",
+                "-o",
+                str(tmp_path / "files"),
+                "--json",
+            ],
+            deps,
+        )
+        == 0
+    )
+    assert json.loads(capsys.readouterr().out)["saved"]
+    assert port.sessions == 3

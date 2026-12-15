@@ -15,6 +15,12 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--env-file PATH] 
 |   |-- list    [--limit N] [--cached] [--json]
 |   |-- show    [ID] [--limit N] [--cached] [--json]
 |   `-- sync    [ID [--from-beginning] | --all [--max-chats N]] [--json]
+|-- library
+|   |-- list    [--view images|videos|audio|documents|spaces|podcasts] [--ext EXT]... [--limit N] [--json]
+|   `-- get     ID... [--view VIEW] [-o DIR] [--overwrite] [--json]
+|-- files
+|   |-- ls      [PATH] [--json]
+|   `-- get     PATH... [-o DIR] [--overwrite] [--json]
 |-- credits     [--json]
 |-- voice
 |   `-- tts     (TEXT | --text-file FILE) [--voice NAME | --speaker Name=Voice ...]
@@ -45,6 +51,47 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--env-file PATH] 
 
 Every command accepts `--help`; that of a subcommand shows an example. `musectl --version` prints the
 version.
+
+## Library list
+
+`musectl library list` lists image items by default. `--view` selects images, videos, audio,
+documents, or spaces; `--ext` may be repeated to limit extensions, and `--limit` accepts 1 to 200.
+Podcast listing is refused because its item shape is unverified. JSON returns `items` with `id`,
+`view`, `title`, `created_at`, `size`, `mime_type`, `conversation_id`, and workspace `path`.
+Signed URLs are not included.
+
+```sh
+musectl library list --view audio --ext mp3 --json
+```
+
+## Library get
+
+`musectl library get ID...` downloads matching library items into `musectl-output` by default.
+`-o` chooses another folder and `--overwrite` replaces different existing files. JSON reports
+`saved`, `skipped`, and `conflicts`.
+
+```sh
+musectl library get workspace/imagine_media/image.webp --view images --json
+```
+
+## Files ls
+
+`musectl files ls [PATH]` lists a workspace folder; the default path is the workspace root.
+Spaces are also listed through `library list --view spaces`; populated item details are not verified.
+
+```sh
+musectl files ls workspace --json
+```
+
+## Files get
+
+`musectl files get PATH...` downloads workspace files into `musectl-output` by default.
+`-o` chooses another folder and `--overwrite` replaces different existing files. JSON reports
+`saved`, `skipped`, and `conflicts`.
+
+```sh
+musectl files get workspace/notes/readme.txt --json
+```
 
 ## Common behaviour
 

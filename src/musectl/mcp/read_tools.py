@@ -7,7 +7,18 @@ from argparse import Namespace
 from mcp.server import MCPServer
 from mcp.types import CallToolResult
 
-from musectl.cli import Deps, Result, auth, conversations, credits, docs, feed, history
+from musectl.cli import (
+    Deps,
+    Result,
+    auth,
+    conversations,
+    credits,
+    docs,
+    feed,
+    files,
+    history,
+    library,
+)
 from musectl.domain.problem import invalid_input
 from musectl.mcp.result import answer
 
@@ -122,6 +133,33 @@ def register(server: MCPServer, deps: Deps) -> None:
         )
 
     _register_feed_tool(server)
+    _register_library_tools(server, deps)
+
+
+def _register_library_tools(server: MCPServer, deps: Deps) -> None:
+    @server.tool(
+        name="musectl_list_library",
+        description="List Muse library items by view and extension. Read-only; same JSON as `musectl library list --json`.",
+    )
+    async def musectl_list_library(
+        view: str = "images", ext: list[str] | None = None, limit: int = 20
+    ) -> CallToolResult:
+        return await answer(
+            lambda: library._list(
+                Namespace(view=view, ext=ext or [], limit=limit), deps
+            ),
+            tool="musectl_list_library",
+        )
+
+    @server.tool(
+        name="musectl_list_files",
+        description="List files in a Muse workspace folder. Read-only; same JSON as `musectl files ls --json`.",
+    )
+    async def musectl_list_files(path: str = "") -> CallToolResult:
+        return await answer(
+            lambda: files._list(Namespace(path=path), deps),
+            tool="musectl_list_files",
+        )
 
 
 def _register_feed_tool(server: MCPServer) -> None:

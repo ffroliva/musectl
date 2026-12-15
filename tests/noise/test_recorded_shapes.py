@@ -55,11 +55,10 @@ def test_media_preset_reply_parses(view: LibraryView, count: int) -> None:
 
 
 def test_media_preset_audio_entry_has_no_media_object() -> None:
-    entries = _load("fs_library_media.json")["result"]["entries"]
+    page = parse_library(_load("fs_library_media.json"), LibraryView.AUDIO)
 
-    audio = [e for e in entries if e["name"].endswith(".mp3")]
-    assert audio
-    assert all("media" not in e for e in audio)
+    assert [item.title for item in page.items] == ["fake-speech.mp3"]
+    assert page.items[0].mime_type is None
 
 
 def test_artifacts_preset_reply_parses_as_documents() -> None:

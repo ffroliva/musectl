@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `musectl library list|get` and `musectl files ls|get` list and download library items and workspace files; the list tools are available through MCP.
+
 - `musectl chat sync --all [--max-chats N]` lists every conversation and syncs, over one
   connection, up to `--max-chats` of those that are new or changed since their last sync:
   never-synced ones first, failed ones last. It stores each one's title and time. A conversation
