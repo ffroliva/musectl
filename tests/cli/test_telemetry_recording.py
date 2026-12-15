@@ -239,8 +239,13 @@ def test_cli_is_fail_open_when_telemetry_db_is_corrupt_or_locked(
 
 
 def test_mcp_tool_calls_record_surface_mcp_and_tool_name(
-    tmp_path: Path, deps: Deps, gateway: FakeGateway
+    tmp_path: Path, deps: Deps, gateway: FakeGateway, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from musectl.adapters import telemetry_upload
+
+    monkeypatch.setattr(
+        telemetry_upload, "after_command", lambda: pytest.fail("MCP must not upload")
+    )
     home = Path(os.environ["MUSECTL_HOME"])
     server = build_server(McpSettings(tmp_path / "out", no_spend=False), deps)
 
@@ -303,3 +308,19 @@ def test_mcp_and_cli_swallow_unexpected_telemetry_hook_failure(
         assert not direct.is_error
 
     asyncio.run(call())
+
+
+def test_a_recorded_cli_command_hands_over_to_the_weekly_upload(
+    deps: Deps, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from musectl.adapters import telemetry_upload
+
+    calls: list[str] = []
+    monkeypatch.setattr(telemetry_upload, "after_command", lambda: calls.append("x"))
+
+    assert run(["history", "list", "--json"], deps) == 0
+    assert run(["docs"], deps) == 0
+    assert run(["telemetry", "status"], deps) == 0
+    capsys.readouterr()
+
+    assert calls == ["x"]

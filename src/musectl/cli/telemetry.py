@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 from typing import TYPE_CHECKING
 
 from musectl.cli import Result
@@ -57,9 +58,12 @@ def _store() -> SqliteTelemetry:
 
 
 def _status(args: argparse.Namespace) -> Result:
+    from musectl.adapters.telemetry_upload import upload_disabled_reason
+
     store = _store()
     status = store.status()
     weeks = store.weeks_stored()
+    upload_reason = upload_disabled_reason(store.home)
     if status.enabled:
         state = "enabled"
     elif status.reason == "sentinel":
@@ -72,20 +76,28 @@ def _status(args: argparse.Namespace) -> Result:
         "reason": status.reason,
         "database": str(store.db_path),
         "weeks_stored": weeks,
+        "upload": upload_reason is None,
+        "upload_reason": upload_reason or "enabled",
     }
     text = "\n".join(
         [
             f"Telemetry: {state}",
             f"Database:  {store.db_path}",
             f"Weeks:     {weeks}",
+            f"Upload:    {'on' if upload_reason is None else f'off ({upload_reason})'}",
         ]
     )
     return Result(data, text)
 
 
 def _show(args: argparse.Namespace) -> Result:
+    from datetime import UTC, datetime
+
+    from musectl.adapters.telemetry_upload import next_report
+
     store = _store()
     grouped = store.counters(args.weeks)
+    report = next_report(store.home, datetime.now(UTC))
     lines: list[str] = []
     for week, metrics in grouped.items():
         lines.append(week)
@@ -94,12 +106,19 @@ def _show(args: argparse.Namespace) -> Result:
             for key, count in entries.items():
                 lines.append(f"    {key}: {count}")
     text = "\n".join(lines) or "No telemetry recorded."
-    return Result({"status": "ok", "weeks": grouped}, text)
+    if report is None:
+        text += "\nNo report is due for upload."
+    else:
+        text += f"\nNext report:\n{json.dumps(report, indent=2)}"
+    return Result({"status": "ok", "weeks": grouped, "next_report": report}, text)
 
 
 def _on(args: argparse.Namespace) -> Result:
+    from musectl.adapters.telemetry_upload import give_consent
+
     store = _store()
     removed, status = store.enable()
+    consent = give_consent(store.home)
     if status.enabled:
         text = "Local telemetry enabled."
     elif removed:
@@ -116,13 +135,19 @@ def _on(args: argparse.Namespace) -> Result:
         "enabled": status.enabled,
         "reason": status.reason,
         "removed_sentinel": removed,
+        "consent_recorded": consent,
     }
+    if consent:
+        text += " Upload consent recorded."
     return Result(data, text)
 
 
 def _off(args: argparse.Namespace) -> Result:
+    from musectl.adapters.telemetry_upload import withdraw_consent
+
     store = _store()
     deleted, status = store.disable(delete=args.delete)
+    withdraw_consent(store.home)
     if args.delete:
         text = (
             "Local telemetry disabled and database deleted."

@@ -239,6 +239,8 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
         "MUSECTL_TELEMETRY",
         "MUSECTL_TRANSPORT",
         "DO_NOT_TRACK",
+        "CI",  # with TZ, decides whether the weekly upload may run and needs consent
+        "TZ",
         "APPDATA",  # these three locate the client configuration of ``mcp setup``
         "XDG_CONFIG_HOME",
         "CODEX_HOME",
@@ -257,6 +259,8 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
     assert "MUSECTL_HISTORY" in markdown
     assert "telemetry.db" in markdown
     assert "telemetry.off" in markdown
+    assert "telemetry.consent" in markdown
+    assert "musectl-telemetry.ffroliva.workers.dev" in markdown
     assert _find_unknown_references(markdown) == []
 
     # Check mkdocs setting referenced by the page matches website/mkdocs.yml.

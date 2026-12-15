@@ -21,6 +21,8 @@ def _no_deps() -> object:
 def _clean_env(monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.delenv("MUSECTL_TELEMETRY", raising=False)
     monkeypatch.delenv("DO_NOT_TRACK", raising=False)
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.setenv("TZ", "America/New_York")
     return Path(os.environ["MUSECTL_HOME"])
 
 
@@ -37,6 +39,8 @@ def test_telemetry_status_reports_enabled_path_and_weeks_without_creating_db(
         "reason": "enabled",
         "database": str(home / "telemetry.db"),
         "weeks_stored": 0,
+        "upload": False,
+        "upload_reason": "notice not shown yet",
     }
     assert not (home / "telemetry.db").exists()
 
@@ -133,6 +137,7 @@ def test_telemetry_off_on_and_delete_lifecycle(
         "enabled": True,
         "reason": "enabled",
         "removed_sentinel": True,
+        "consent_recorded": False,
     }
     assert not store.sentinel_path.exists()
 
@@ -158,6 +163,7 @@ def test_telemetry_on_does_not_override_env_var_and_says_so(
         "enabled": False,
         "reason": "DO_NOT_TRACK",
         "removed_sentinel": True,
+        "consent_recorded": False,
     }
     assert not (home / "telemetry.off").exists()
 
@@ -184,7 +190,9 @@ def test_telemetry_show_groups_by_week_and_metric_and_respects_weeks(
 
     # Empty state creates no DB.
     assert run(["telemetry", "show"], _no_deps) == 0  # type: ignore[arg-type]
-    assert capsys.readouterr().out.strip() == "No telemetry recorded."
+    assert capsys.readouterr().out.strip() == (
+        "No telemetry recorded.\nNo report is due for upload."
+    )
     assert not (home / "telemetry.db").exists()
 
     # Seed 5 consecutive ISO weeks.
@@ -260,3 +268,55 @@ def test_telemetry_off_delete_text_output_when_db_deleted(
 def test_telemetry_advice_and_typo_repairs(argv: list[str], expected: str) -> None:
     note = advice.advise(build_parser(), argv) or ""
     assert expected in note
+
+
+def test_upload_status_show_and_consent_in_a_consent_region(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from musectl.adapters import telemetry_upload
+
+    home = _clean_env(monkeypatch)
+    monkeypatch.setenv("TZ", "Europe/Berlin")
+    store = SqliteTelemetry(home)
+    noticed = datetime.now(UTC) - timedelta(weeks=3)
+    store.record(TelemetryEvent(command="credits"), now=noticed)
+
+    class _Tty:
+        def isatty(self) -> bool:
+            return True
+
+        def write(self, _: str) -> int:
+            return 0
+
+    assert telemetry_upload.maybe_show_notice(home, stream=_Tty(), now=noticed)  # type: ignore[arg-type]
+    due = datetime.now(UTC) - timedelta(weeks=1)
+    store.record(TelemetryEvent(command="credits", flags=("--json",)), now=due)
+
+    assert run(["telemetry", "status", "--json"], _no_deps) == 0  # type: ignore[arg-type]
+    body = json.loads(capsys.readouterr().out)
+    assert body["upload"] is False
+    assert "consent needed" in body["upload_reason"]
+
+    # Before consent, show already prints the exact report that would be sent.
+    assert run(["telemetry", "show", "--json"], _no_deps) == 0  # type: ignore[arg-type]
+    report = json.loads(capsys.readouterr().out)["next_report"]
+    assert report["week"] == iso_week(due)
+    assert report["commands"] == {"credits": 1}
+    assert report["flags"] == {"--json": 1}
+
+    assert run(["telemetry", "show"], _no_deps) == 0  # type: ignore[arg-type]
+    text = capsys.readouterr().out
+    assert "Next report:" in text
+    assert report["report_id"] in text
+
+    assert run(["telemetry", "on", "--json"], _no_deps) == 0  # type: ignore[arg-type]
+    assert json.loads(capsys.readouterr().out)["consent_recorded"] is True
+    assert run(["telemetry", "on"], _no_deps) == 0  # type: ignore[arg-type]
+    assert "consent recorded" in capsys.readouterr().out.lower()
+
+    assert run(["telemetry", "status"], _no_deps) == 0  # type: ignore[arg-type]
+    assert "Upload:    on" in capsys.readouterr().out
+
+    assert run(["telemetry", "off"], _no_deps) == 0  # type: ignore[arg-type]
+    capsys.readouterr()
+    assert not (home / telemetry_upload.CONSENT_FILE).exists()
