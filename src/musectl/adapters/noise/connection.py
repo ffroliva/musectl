@@ -56,6 +56,22 @@ def _receive_failure(error: Exception) -> FailureKind:
     return FailureKind.MALFORMED if bad or too_big else FailureKind.CLOSED
 
 
+def _open_failure(error: Exception) -> FailureKind:
+    """The failure kind of a connection that could not be opened."""
+    status = getattr(getattr(error, "response", None), "status_code", None)
+    if status in (401, 403):
+        return FailureKind.AUTH_REJECTED
+    if status == 429:
+        return FailureKind.RATE_LIMITED
+    if status is not None:
+        return FailureKind.UNREACHABLE
+    if isinstance(error, (HandshakeError, DecryptError, WireError, ValueError)):
+        return FailureKind.MALFORMED
+    if isinstance(error, TimeoutError):
+        return FailureKind.TIMEOUT
+    return FailureKind.UNREACHABLE
+
+
 @dataclass
 class _Stream:
     effect: Effect
@@ -85,6 +101,10 @@ class StreamHandle:
         if isinstance(item, MuseProblem):
             raise item
         return item
+
+    def discard(self) -> None:
+        """Forget the stream: frames that still arrive for it are dropped."""
+        self._conn._streams.pop(self.stream_id, None)
 
 
 class HatchConnection:
@@ -160,24 +180,7 @@ class HatchConnection:
                 FailureKind.INTERRUPTED, Stage.BEFORE_DISPATCH, Effect.READ, _PATH
             ) from None
         except Exception as error:  # noqa: BLE001 - transport and handshake failures are mapped without their messages
-            if getattr(getattr(error, "response", None), "status_code", None) in (
-                401,
-                403,
-            ):
-                kind = FailureKind.AUTH_REJECTED
-            elif (
-                getattr(getattr(error, "response", None), "status_code", None)
-                is not None
-            ):
-                kind = FailureKind.UNREACHABLE
-            elif isinstance(
-                error, (HandshakeError, DecryptError, WireError, ValueError)
-            ):
-                kind = FailureKind.MALFORMED
-            elif isinstance(error, TimeoutError):
-                kind = FailureKind.TIMEOUT
-            else:
-                kind = FailureKind.UNREACHABLE
+            kind = _open_failure(error)
             raise flow.problem(
                 kind, Stage.BEFORE_DISPATCH, Effect.READ, _PATH
             ) from None

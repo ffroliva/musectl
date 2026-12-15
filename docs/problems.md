@@ -101,7 +101,8 @@ reports it when another `musectl` process holds `telemetry.db`; it then changes 
 (too slow, or the browser failed while it ran). Nothing was sent.
 
 ## rate-limited
-**Exit:** 42. Muse answered the sign-in check with HTTP status 429, kept answering a read with
+**Exit:** 42. Muse answered sign-in or the opening of the connection with HTTP status 429
+(every request then waits 2 seconds), kept answering a read with
 429 after three retries spaced 2, 5 and 15 seconds apart, or the command used up its budget of
 500 requests (each MCP tool call has its own budget). A read still answered with 503 after the
 retries is [`network`](#network) instead. With `--transport auto`, `auth status` then uses the

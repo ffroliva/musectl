@@ -68,6 +68,18 @@ def test_upgrade_503_is_network(fake_hatch) -> None:
     asyncio.run(run())
 
 
+def test_upgrade_429_is_rate_limited_and_not_sent(fake_hatch) -> None:
+    from musectl.domain.problem import NotSent
+
+    async def run() -> None:
+        fake_hatch.upgrade_status = 429
+        with pytest.raises(NotSent) as caught:
+            await HatchConnection.open({}, flow=Flow(), endpoint=fake_hatch.endpoint)
+        assert caught.value.problem.type.endswith("#rate-limited")
+
+    asyncio.run(run())
+
+
 def test_refused_port_is_network_and_not_sent() -> None:
     async def run() -> None:
         from musectl.domain.problem import NotSent

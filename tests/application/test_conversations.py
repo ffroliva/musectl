@@ -23,8 +23,12 @@ from musectl.domain.conversation import (
 )
 from musectl.domain.problem import (
     MuseProblem,
+    ProblemKind,
+    RequestFailed,
+    busy,
     network,
     not_found,
+    not_logged_in,
     protocol_changed,
     rate_limited,
 )
@@ -230,6 +234,9 @@ def test_sync_with_the_cache_off_asks_nothing_of_muse(tmp_path):
     assert port.calls == []
 
 
+_Refusals = dict[ConversationId | None, MuseProblem]
+
+
 class _Refusing(FakeConversations):
     """Refuses the transcript reads of the chats named in ``refusals``."""
 
@@ -269,10 +276,10 @@ def test_sync_all_copies_every_chat_in_one_session(cache):
     done = go(sync_all(port, cache, 100))
     assert _counts(done) == (4, 0, 0, 0, 8, False)
     assert _read(port) == [None, *(ConversationId(i) for i in ("s-2", "s-3", "s-4"))]
-    assert [c for c in port.calls if c[0] in ("session", "list")] == [
-        ("session",),
-        ("list", 100),
-    ]
+    lists = [c for c in port.calls if c[0] == "list"]
+    assert len(lists) == 1  # every conversation, in one request
+    assert isinstance(lists[0][1], int)
+    assert lists[0][1] >= 10_000
     assert port.calls[0] == ("session",)
 
 
@@ -340,6 +347,63 @@ def test_the_main_chat_is_skipped_until_it_changes(cache):
     go(list_conversations(changed, cache, 10))
     go(sync_all(changed, cache, 100))
     assert _read(changed) == [None]
+
+
+def _chats(count: int) -> list[ConversationRow]:
+    return [row(f"c-{i:03}") for i in range(count)]
+
+
+def test_max_chats_caps_the_chats_synced_not_listed(cache):
+    first = FakeConversations(_chats(150), _MESSAGES)
+    done = go(sync_all(first, cache, 100))
+    assert (done.synced, done.unchanged, done.remaining) == (100, 0, 50)
+    second = FakeConversations(_chats(150), _MESSAGES)
+    done = go(sync_all(second, cache, 100))
+    assert (done.synced, done.unchanged, done.remaining) == (50, 100, 0)
+    assert _read(second) == [ConversationId(f"c-{i:03}") for i in range(100, 150)]
+
+
+def test_a_chat_without_a_listed_time_is_synced_every_run(cache):
+    undated = ConversationRow(ConversationSummary(ConversationId("s-9"), "x", None))
+    for _ in range(2):
+        port = FakeConversations([undated], _MESSAGES)
+        go(sync_all(port, cache, 100))
+        assert _read(port) == [ConversationId("s-9")]
+
+
+def _one_read_failed(kind: ProblemKind) -> MuseProblem:
+    return RequestFailed(kind("HTTP status 502 from Muse at /chat/history").problem)
+
+
+@pytest.mark.parametrize("kind", [network, busy])
+def test_one_failed_read_is_counted_and_the_run_goes_on(cache, kind):
+    refusals: _Refusals = {ConversationId("s-2"): _one_read_failed(kind)}
+    port = _Refusing(refusals, rows=list(_ROWS), messages=_MESSAGES)
+    done = go(sync_all(port, cache, 100))
+    assert (done.synced, done.failed) == (3, 1)
+
+
+@pytest.mark.parametrize("kind", [not_logged_in, network])
+def test_a_lost_session_or_connection_still_stops_the_run(cache, kind):
+    error = _one_read_failed(kind) if kind is not_logged_in else network("closed")
+    port = _Refusing(
+        {ConversationId("s-2"): error}, rows=list(_ROWS), messages=_MESSAGES
+    )
+    with pytest.raises(MuseProblem):
+        go(sync_all(port, cache, 100))
+
+
+def test_a_failed_chat_comes_last_on_the_next_run(cache):
+    refusals: _Refusals = {ConversationId("s-2"): _one_read_failed(network)}
+    go(sync_all(_Refusing(refusals, rows=_ROWS[:3], messages=_MESSAGES), cache, 100))
+    rows = [_ROWS[0], _ROWS[1], _later(_ROWS[2]), _ROWS[3]]
+    port = FakeConversations(rows, _MESSAGES)
+    go(sync_all(port, cache, 100))
+    assert _read(port) == [
+        ConversationId("s-4"),  # never synced
+        ConversationId("s-3"),  # changed since its sync
+        ConversationId("s-2"),  # failed last time
+    ]
 
 
 @pytest.mark.parametrize("bad", [not_found("gone"), protocol_changed("odd reply")])

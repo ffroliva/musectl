@@ -101,3 +101,13 @@ def transcript_cursor(transcript: Transcript) -> Cursor:
         if message.event_seq is not None:
             last = message
     return Cursor() if last is None else Cursor(last.event_seq or 0, last.id)
+
+
+@dataclass(frozen=True)
+class SyncMark:
+    """What ``chat sync --all`` recorded for a conversation: its listed time when it
+    last synced it (``None`` before, or when the time was unknown), and whether the
+    latest attempt failed."""
+
+    updated_at: datetime | None
+    failed: bool = False

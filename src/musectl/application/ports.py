@@ -13,6 +13,7 @@ from musectl.domain.conversation import (
     ConversationRow,
     ConversationSummary,
     Cursor,
+    SyncMark,
     Transcript,
 )
 from musectl.domain.history import RunOutcome, RunRecord, RunStart
@@ -136,10 +137,14 @@ class CachePort(Protocol):
         """Record the listed time ``conversation`` had when ``chat sync --all`` synced it."""
         ...
 
-    def synced_updates(
-        self, account_key: str
-    ) -> dict[ConversationId | None, datetime | None]:
-        """The time recorded by ``mark_synced`` for each conversation that has one."""
+    def mark_failed(
+        self, account_key: str, conversation: ConversationId | None
+    ) -> None:
+        """Record that ``chat sync --all`` could not sync ``conversation``."""
+        ...
+
+    def sync_marks(self, account_key: str) -> dict[ConversationId | None, SyncMark]:
+        """What ``mark_synced`` and ``mark_failed`` recorded, per conversation."""
         ...
 
     def apply_transcript(

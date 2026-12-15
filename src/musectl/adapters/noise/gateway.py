@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
 from contextvars import ContextVar
+from functools import partial
 
 from musectl.adapters.noise.bootstrap import HatchBootstrap, UrllibBootstrap, bootstrap
 from musectl.adapters.noise.connection import Endpoint, HatchConnection
@@ -27,8 +28,10 @@ from musectl.domain.conversation import (
     Transcript,
 )
 from musectl.domain.problem import (
+    PROBLEM_BASE,
     MuseProblem,
     NotSent,
+    RequestFailed,
     protocol_changed,
     rate_limited,
     unexpected,
@@ -97,18 +100,22 @@ class NoiseGateway:
         cookies = self._cookies() if callable(self._cookies) else self._cookies
         return await self._bootstrap_factory(cookies)
 
-    async def _open(self) -> tuple[HatchBootstrap, HatchConnection]:
-        boot = await self._bootstrap()
-        self._account_key = boot.account_key
-        # The page's gatewayUrl names a per-VM host that public DNS does not resolve;
-        # the browser connects to the fixed Hatch endpoint and names the VM in vm_id.
-        connection = await self._open_connection(
-            boot.socket_params(),
-            flow=Flow(),
-            locale=boot.locale,
-            endpoint=self._endpoint,
-        )
-        return boot, connection
+    async def _open(self) -> HatchConnection:
+        try:
+            boot = await self._bootstrap()
+            self._account_key = boot.account_key
+            # The page's gatewayUrl names a per-VM host that public DNS does not resolve;
+            # the browser connects to the fixed Hatch endpoint and names the VM in vm_id.
+            return await self._open_connection(
+                boot.socket_params(),
+                flow=Flow(),
+                locale=boot.locale,
+                endpoint=self._endpoint,
+            )
+        except MuseProblem as error:
+            if error.problem.type == PROBLEM_BASE + rate_limited.slug:
+                self._pacer.back_off(self._pacer.backoff_s[0])
+            raise
 
     async def _request(self, name: str, params: Mapping[str, object] | None = None):
         with self._fallback_allowed():
@@ -138,33 +145,46 @@ class NoiseGateway:
     async def _with_retries(
         self, name: str, params: Mapping[str, object] | None, max_bytes: int
     ) -> RpcResult:
+        """Send, retrying a read Muse throttles; every attempt uses one connection."""
         route = ROUTES[name]
+        session = self._session.get()
+        if session is not None and route.effect != Effect.READ:
+            raise unexpected(f"a read-only session cannot send {route.path}")
         retriable = route.effect == Effect.READ
-        result, flow = await self._send_once(name, params, max_bytes)
-        for delay in self._pacer.backoff_s:
-            if not retriable or result.status not in _RETRIED:
-                break
-            self._pacer.back_off(delay)
-            result, flow = await self._send_once(name, params, max_bytes)
+        async with AsyncExitStack() as owned:
+            held = [] if session is None else [session]
+            send = partial(self._send_once, owned, held, name, params, max_bytes)
+            result, flow = await send()
+            for delay in self._pacer.backoff_s:
+                if not retriable or result.status not in _RETRIED:
+                    break
+                self._pacer.back_off(delay)
+                result, flow = await send()
         if retriable and result.status == _TOO_MANY:
             raise rate_limited(f"Muse kept refusing requests at {route.path}")
-        return result.ok(flow, route)
+        try:
+            return result.ok(flow, route)
+        except MuseProblem as error:
+            raise RequestFailed(error.problem) from error
 
     async def _send_once(
-        self, name: str, params: Mapping[str, object] | None, max_bytes: int
+        self,
+        owned: AsyncExitStack,
+        held: list[HatchConnection],
+        name: str,
+        params: Mapping[str, object] | None,
+        max_bytes: int,
     ) -> tuple[RpcResult, Flow]:
-        route = ROUTES[name]
+        """One paced attempt on ``held``'s connection, opened on first use."""
         await self._pacer.wait_turn()
         try:
-            # Read after the wait: the session in force is the one this request uses.
-            session = self._session.get()
-            if session is None:
-                _, connection = await self._open()
-                async with connection:
-                    return await _call(connection, name, params, max_bytes)
-            if route.effect != Effect.READ:
-                raise unexpected(f"a read-only session cannot send {route.path}")
-            return await _call(session, name, params, max_bytes)
+            if not held:
+                held.append(await owned.enter_async_context(await self._open()))
+            return await _call(held[0], name, params, max_bytes)
+        except MuseProblem as error:
+            if held and not held[0]._closed and not isinstance(error, RequestFailed):
+                raise RequestFailed(error.problem) from error
+            raise
         finally:
             self._pacer.mark_done()
 
@@ -177,7 +197,7 @@ class NoiseGateway:
         """
         await self._pacer.wait_turn()
         try:
-            _, connection = await self._open()
+            connection = await self._open()
         finally:
             self._pacer.mark_done()
         async with connection:

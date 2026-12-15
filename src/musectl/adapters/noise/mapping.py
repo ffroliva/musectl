@@ -13,6 +13,7 @@ from musectl.domain.problem import (
     not_found,
     not_logged_in,
     protocol_changed,
+    rate_limited,
     submit_unconfirmed,
     write_unconfirmed,
 )
@@ -42,6 +43,7 @@ class FailureKind(StrEnum):
     BUSY = "busy"
     INVALID = "invalid"
     INTERRUPTED = "interrupted"
+    RATE_LIMITED = "rate-limited"
 
 
 def _unconfirmed(effect: Effect):
@@ -82,6 +84,8 @@ def problem_for_failure(
         chosen = network
     elif kind == FailureKind.BUSY:
         chosen = busy
+    elif kind == FailureKind.RATE_LIMITED:
+        chosen = rate_limited
     else:
         chosen = invalid_input
     detail = _detail(kind.value, route)

@@ -44,6 +44,10 @@ class NotSent(MuseProblem):
     """A failure known to have occurred before a request was dispatched."""
 
 
+class RequestFailed(MuseProblem):
+    """A failure of one request; the connection that carried it still works."""
+
+
 @dataclass(frozen=True)
 class ProblemKind:
     """One class of failure; calling it with a detail builds the exception."""

@@ -262,16 +262,15 @@ def test_commands_report_their_transport(chat_deps, capsys):
 
 
 def test_sync_all_json_shape(chat_deps, port, capsys):
-    assert run(["chat", "sync", "--all", "--max-chats", "5", "--json"], chat_deps) == 0
+    assert run(["chat", "sync", "--all", "--max-chats", "1", "--json"], chat_deps) == 0
     assert out(capsys) == {
-        "synced": 2,
+        "synced": 1,
         "unchanged": 0,
         "failed": 0,
-        "remaining": 0,
-        "messages_saved": 4,
+        "remaining": 1,
+        "messages_saved": 2,
         "stopped": False,
     }
-    assert ("list", 5) in port.calls
 
 
 def test_sync_all_reports_what_is_left_after_a_rate_limit(chat_deps, port, capsys):

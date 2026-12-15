@@ -9,6 +9,7 @@ from musectl.domain.conversation import (
     ConversationId,
     ConversationRow,
     Cursor,
+    SyncMark,
     Transcript,
     transcript_cursor,
 )
@@ -16,7 +17,10 @@ from musectl.domain.problem import (
     PROBLEM_BASE,
     MuseProblem,
     ProblemKind,
+    RequestFailed,
+    busy,
     invalid_input,
+    network,
     not_found,
     protocol_changed,
     rate_limited,
@@ -26,6 +30,8 @@ LIST_MAX = 200
 SHOW_MAX = 500
 # Leaves room in the 500-request budget for the session, the list and some retries.
 SYNC_ALL_MAX = 400
+# `chat sync --all` lists every conversation; --max-chats caps only those it syncs.
+_EVERY_CHAT = 1_000_000
 NOTHING_CACHED = "nothing cached yet; run musectl chat sync"
 
 
@@ -42,23 +48,15 @@ class SyncOutcome:
     cursor: Cursor
 
 
-@dataclass(frozen=True)
-class SyncAllOutcome:
-    synced: int
-    unchanged: int
-    failed: int
-    remaining: int
-    messages_saved: int
-    stopped: bool
-
-
 @dataclass
-class _Tally:
+class SyncAllOutcome:
+    """The counts of one ``chat sync --all`` run, filled in as it goes."""
+
     synced: int = 0
     unchanged: int = 0
     failed: int = 0
-    planned: int = 0
-    saved: int = 0
+    remaining: int = 0
+    messages_saved: int = 0
     stopped: bool = False
 
 
@@ -149,65 +147,72 @@ def _target(row: ConversationRow) -> ConversationId | None:
 
 
 def _plan(
-    rows: list[ConversationRow], cache: CachePort, account: str
+    rows: list[ConversationRow], marks: dict[ConversationId | None, SyncMark]
 ) -> list[ConversationRow]:
-    """The rows to sync: never-synced ones first, then those listed newer than at their sync."""
-    marks = cache.synced_updates(account)
+    """The rows to sync: never synced first, then changed since their sync, then failed."""
 
-    def synced(row: ConversationRow) -> bool:
-        return _target(row) in marks
+    def unchanged(row: ConversationRow) -> bool:
+        mark = marks.get(_target(row))
+        listed = row.summary.updated_at
+        return mark is not None and listed is not None and mark.updated_at == listed
 
-    todo = [
-        r for r in rows if not (synced(r) and marks[_target(r)] == r.summary.updated_at)
-    ]
-    return sorted(todo, key=synced)
+    def order(row: ConversationRow) -> tuple[bool, bool]:
+        mark = marks.get(_target(row))
+        return mark is not None and mark.failed, mark is not None
+
+    return sorted((r for r in rows if not unchanged(r)), key=order)
+
+
+def _one_chat_failed(error: MuseProblem) -> bool:
+    """A failure that concerns one conversation, not the session or the connection."""
+    return _is(error, not_found, protocol_changed) or (
+        isinstance(error, RequestFailed) and _is(error, network, busy)
+    )
 
 
 async def sync_all(
     conversations: ConversationPort, cache: CachePort, max_chats: int
 ) -> SyncAllOutcome:
-    """Sync up to ``max_chats`` chats in one session, skipping the unchanged ones.
+    """Sync up to ``max_chats`` new or changed chats in one session.
 
     A rate limit or a used-up request budget stops it cleanly with the rest counted;
-    a chat that is gone or unreadable is counted as failed and the run goes on.
+    a chat whose read fails on its own is counted as failed and the run goes on.
     """
     if not 1 <= max_chats <= SYNC_ALL_MAX:
         raise invalid_input(f"--max-chats must be between 1 and {SYNC_ALL_MAX}")
     cache.last_account_key()  # refuses a cache that is off before anything is sent
-    tally = _Tally()
+    outcome = SyncAllOutcome()
     try:
         async with conversations.session():
-            await _sync_listed(conversations, cache, max_chats, tally)
+            await _sync_listed(conversations, cache, max_chats, outcome)
     except MuseProblem as error:
         if not _is(error, rate_limited):
             raise
-        tally.stopped = True
-    return SyncAllOutcome(
-        tally.synced,
-        tally.unchanged,
-        tally.failed,
-        tally.planned - tally.synced - tally.failed,
-        tally.saved,
-        tally.stopped,
-    )
+        outcome.stopped = True
+    return outcome
 
 
 async def _sync_listed(
-    conversations: ConversationPort, cache: CachePort, max_chats: int, tally: _Tally
+    conversations: ConversationPort,
+    cache: CachePort,
+    max_chats: int,
+    outcome: SyncAllOutcome,
 ) -> None:
-    rows = await conversations.list_conversations(max_chats)
+    rows = await conversations.list_conversations(_EVERY_CHAT)
     account = await conversations.account_key()
-    todo = _plan(rows, cache, account)
-    tally.unchanged, tally.planned = len(rows) - len(todo), len(todo)
-    for row in todo:
+    todo = _plan(rows, cache.sync_marks(account))
+    outcome.unchanged, outcome.remaining = len(rows) - len(todo), len(todo)
+    for row in todo[:max_chats]:
         try:
             done = await sync_conversation(conversations, cache, _target(row), False)
         except MuseProblem as error:
-            if not _is(error, not_found, protocol_changed):
+            if not _one_chat_failed(error):
                 raise
-            tally.failed += 1
-            continue
-        cache.save_conversations(account, [row.summary])
-        cache.mark_synced(account, _target(row), row.summary.updated_at)
-        tally.synced += 1
-        tally.saved += done.messages_saved
+            cache.mark_failed(account, _target(row))
+            outcome.failed += 1
+        else:
+            cache.save_conversations(account, [row.summary])
+            cache.mark_synced(account, _target(row), row.summary.updated_at)
+            outcome.synced += 1
+            outcome.messages_saved += done.messages_saved
+        outcome.remaining -= 1
