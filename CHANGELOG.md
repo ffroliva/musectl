@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A weekly upload of the local usage counters to `musectl-telemetry.ffroliva.workers.dev`: a
+  one-time notice on stderr first, consent through `musectl telemetry on` in the EU/EEA, completed
+  weeks only, at most one attempt a day, sent from a detached process. `musectl telemetry show`
+  prints the exact JSON of the next report and `musectl telemetry status` says whether the upload
+  is on and why. `MUSECTL_TELEMETRY=0`, `DO_NOT_TRACK=1` and `musectl telemetry off` stop it.
+
 - `--debug-wire` (accepted before or after the command) prints one stderr line per Noise request and
   response with the route, status and the JSON body reduced to key names and value types; it never
   prints a value, token, query value, cookie or text.
@@ -17,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `sync` to read conversations and keep a local copy in `cache.db` (`--cached` reads it with no
   network). `auth status` reports its `transport`; `auth logout` also empties the cache. The
   `musectl_list_conversations` and `musectl_show_transcript` MCP tools return the same objects.
-- Local-only weekly usage and failure counters stored in `telemetry.db` (never uploaded, 53-week
+- Weekly usage and failure counters stored in `telemetry.db` (53-week
   retention, fail-open on storage errors), with `musectl telemetry status`, `show`, `on` and
   `off [--delete]`, and opt-out via `MUSECTL_TELEMETRY=0`, `DO_NOT_TRACK=1` or `telemetry.off`.
 - `musectl config list`, `get`, `set`, `unset` and `path` read and change `MUSECTL_TRANSPORT` and

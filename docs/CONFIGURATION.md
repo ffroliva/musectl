@@ -27,8 +27,8 @@ Windows is the only platform measured. macOS and Linux are unverified.
 | `MUSECTL_HISTORY` | `store` | Prompt retention: `store`, `redacted` (hash only) or `off`; an empty value counts as unset. Any other value makes generation commands refuse before anything is sent |
 | `MUSECTL_TRANSPORT` | `auto` | How Muse is reached: `auto`, `noise` or `browser`; the `--transport` flag wins. Any other value exits 2 |
 | `MUSECTL_MCP_SPEND` | unset | Read by `mcp run`: when set, only `true`, `1` or `yes` keeps the [MCP](MCP.md#start) generation tools |
-| `MUSECTL_TELEMETRY` | unset | Set to `0`, `false`, `off` or `no` to disable local usage counters in `telemetry.db` |
-| `DO_NOT_TRACK` | unset | Any non-empty value other than `0` disables local usage counters in `telemetry.db` |
+| `MUSECTL_TELEMETRY` | unset | Set to `0`, `false`, `off` or `no` to disable local usage counters in `telemetry.db` and the weekly upload |
+| `DO_NOT_TRACK` | unset | Any non-empty value other than `0` disables local usage counters in `telemetry.db` and the weekly upload |
 
 ## `.env` files
 
@@ -73,7 +73,8 @@ be fixed with `musectl config set KEY VALUE` or `musectl config unset KEY` (add 
 | `.env` | home folder, and the working directory with `--local` | `config set`, `config unset` |
 | `history.db` | home folder | generations and `history clear` |
 | `cache.db` | home folder | `chat list`, `chat show`, `chat sync`; removed content by `auth logout` |
-| `telemetry.db` | home folder | local weekly usage counters (never uploaded) |
+| `telemetry.db` | home folder | local weekly usage counters, sent weekly ([Privacy](PRIVACY.md#weekly-upload)) |
+| `telemetry.consent` | home folder | `telemetry on` where consent to the weekly upload is required |
 | `telemetry.off` | home folder | `telemetry off` (keeps local telemetry disabled) |
 | `muse-<command>-<8 hex>.<ext>` | current directory, `--out-dir` or `--out` | generation commands |
 

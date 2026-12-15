@@ -87,7 +87,7 @@ PAGE_METADATA: dict[str, tuple[str, str]] = {
         "Security: threat model, cookies and quota guards - musectl",
         (
             "Security model for musectl: local ~/.musectl session cookies, no password "
-            "storage, no telemetry, pre-flight input checks and prompt-injection guards."
+            "storage, optional telemetry, pre-flight input checks and prompt-injection guards."
         ),
     ),
     "MCP.md": (

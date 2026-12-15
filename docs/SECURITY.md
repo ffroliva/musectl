@@ -19,7 +19,8 @@ folder, and the security of muse.ai itself.
 ## What the tool does not do
 
 - It does not ask for, read or store a password.
-- It does not send telemetry. The browser transport's traffic is that of the browser it drives.
+- It sends no telemetry other than the weekly report of usage counters described in
+  [Privacy](PRIVACY.md#weekly-upload). The browser transport's traffic is that of the browser it drives.
   The Noise transport is a network client of its own: it sends the saved session cookies to
   `muse.ai` over HTTPS, then opens a TLS WebSocket to the Hatch endpoint (`hatch.metaaivm.com`)
   secured with `Noise_XX_25519_AESGCM_SHA256`. See [Privacy](PRIVACY.md#noise-transport).
