@@ -81,6 +81,9 @@ def _migrate(db: sqlite3.Connection) -> None:
     db.execute(
         "CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)"
     )
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS feed_items(account_key TEXT NOT NULL,item_id TEXT NOT NULL,kind TEXT NOT NULL,title TEXT,text TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT,media_json TEXT NOT NULL,PRIMARY KEY(account_key,item_id))"
+    )
     # What `chat sync --all` recorded per conversation; added on demand too.
     columns = {row[1] for row in db.execute("PRAGMA table_info(chat_cursors)")}
     for column, statement in _SYNC_MARK_COLUMNS:

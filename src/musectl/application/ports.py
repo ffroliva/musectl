@@ -16,6 +16,7 @@ from musectl.domain.conversation import (
     SyncMark,
     Transcript,
 )
+from musectl.domain.feed import FeedItem
 from musectl.domain.history import RunOutcome, RunRecord, RunStart
 from musectl.domain.media import Turn
 from musectl.domain.usage import Usage
@@ -113,6 +114,24 @@ class ConversationPort(Protocol):
         ...
 
 
+class FeedPort(Protocol):
+    async def account_key(self) -> str: ...
+
+    async def read_feed(self, timezone: str) -> list[FeedItem]: ...
+
+
+class FeedCachePort(Protocol):
+    def last_account_key(self) -> str | None: ...
+
+    def save_feed(self, account_key: str, items: list[FeedItem]) -> tuple[int, int]: ...
+
+    def remember_account_key(self, account_key: str) -> None: ...
+
+    def feed(
+        self, account_key: str, since: datetime | None, limit: int
+    ) -> list[FeedItem]: ...
+
+
 class CachePort(Protocol):
     """The local copy of conversations, keyed by account."""
 
@@ -161,6 +180,12 @@ class CachePort(Protocol):
         ...
 
     def remember_account_key(self, account_key: str) -> None: ...
+
+    def save_feed(self, account_key: str, items: list[FeedItem]) -> tuple[int, int]: ...
+
+    def feed(
+        self, account_key: str, since: datetime | None, limit: int
+    ) -> list[FeedItem]: ...
 
     def purge(self, account_key: str | None = None) -> None:
         """Delete everything cached, or only ``account_key``'s."""

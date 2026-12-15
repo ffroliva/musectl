@@ -128,7 +128,7 @@ def _offline_cache(deps: Deps) -> CachePort:
 
 def _safe(text: str | None, longest: int = 500) -> str:
     # Server text: the terminal must not act on escape sequences inside it.
-    from musectl.adapters.noise.terminal import terminal_safe
+    from musectl.domain.terminal import terminal_safe
 
     return terminal_safe((text or "").replace("\n", " "), longest, True)
 

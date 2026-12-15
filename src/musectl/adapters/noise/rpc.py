@@ -29,6 +29,7 @@ ROUTES: Mapping[str, Route] = {
     "ping": Route("POST", "/api/ping", Effect.READ),
     "model": Route("GET", "/model", Effect.READ),
     "sessions": Route("GET", "/api/session/list", Effect.READ),
+    "feed": Route("GET", "/api/feed", Effect.READ),
     "history": Route("GET", "/chat/history", Effect.READ),
     "history_window": Route("GET", "/chat/history-window", Effect.READ),
     "subscribe": Route("POST", "/chat/subscribe", Effect.READ, stream=True),

@@ -1,6 +1,6 @@
 import pytest
 
-from musectl.adapters.noise.terminal import terminal_safe
+from musectl.domain.terminal import terminal_safe
 
 
 @pytest.mark.parametrize(
@@ -27,3 +27,7 @@ def test_preserves_tab_newline_and_single_line_removes_newline():
 def test_truncates_with_ellipsis():
     assert terminal_safe("abcdef", max_len=4) == "abc…"
     assert terminal_safe("abcdef", max_len=0) == ""
+
+
+def test_replaces_lone_surrogates():
+    assert terminal_safe("ab\ud83d") == "ab�"

@@ -1,0 +1,11 @@
+{
+  "ok": true,
+  "result": {
+    "entries": [
+      {"name": "fake-note.md", "path": "workspace/fake-folder/fake-note.md", "size": 64, "modified_ms": 1700000000000},
+      {"name": "fake-text.txt", "path": "workspace/fake-folder/fake-text.txt", "size": 32, "modified_ms": 1700000000001}
+    ],
+    "has_more": false,
+    "total": 2
+  }
+}

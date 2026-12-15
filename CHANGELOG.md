@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when the connection opens holds requests back too. The new
   [`rate-limited`](docs/problems.md#rate-limited) problem (exit 42) reports a 429 that persists or
   a used-up budget; a 503 that persists stays `network`.
+- `musectl feed sync` stores the recent Muse Feed in `cache.db`; `musectl feed show` reads it
+  offline as Markdown or JSON, and `musectl_show_feed` exposes the same JSON through MCP.
 
 - A weekly upload of the local usage counters to `musectl-telemetry.ffroliva.workers.dev`: a
   one-time notice on stderr first, consent through `musectl telemetry on` in the EU/EEA, completed

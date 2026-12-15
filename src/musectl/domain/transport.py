@@ -24,6 +24,7 @@ class Capability(StrEnum):
     READ_TRANSCRIPT = "read-transcript"
     SYNC_CONVERSATION = "sync-conversation"
     LIST_LIBRARY = "list-library"
+    READ_FEED = "read-feed"
     FETCH_LIBRARY_ITEM = "fetch-library-item"
     LIST_FOLDER = "list-folder"
     READ_FILE = "read-file"
@@ -45,6 +46,7 @@ CAPABILITY_TABLE: Mapping[Capability, tuple[Engine, ...]] = MappingProxyType(
                 Capability.READ_TRANSCRIPT,
                 Capability.SYNC_CONVERSATION,
                 Capability.LIST_LIBRARY,
+                Capability.READ_FEED,
                 Capability.FETCH_LIBRARY_ITEM,
                 Capability.LIST_FOLDER,
                 Capability.READ_FILE,

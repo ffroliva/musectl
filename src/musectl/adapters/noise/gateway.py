@@ -14,10 +14,10 @@ from musectl.adapters.noise.conversation_json import (
     parse_sessions,
     primary_session,
 )
+from musectl.adapters.noise.feed_json import parse_feed
 from musectl.adapters.noise.mapping import Effect, Flow
 from musectl.adapters.noise.pacer import Pacer
 from musectl.adapters.noise.rpc import REPLY_MAX, ROUTES, RpcResult, call
-from musectl.adapters.noise.terminal import terminal_safe
 from musectl.adapters.noise.wire import Header
 from musectl.domain.conversation import (
     ConversationId,
@@ -35,6 +35,7 @@ from musectl.domain.problem import (
     rate_limited,
     unexpected,
 )
+from musectl.domain.terminal import terminal_safe
 from musectl.domain.transport import FALLBACK_SLUGS
 
 _HATCH = Endpoint()
@@ -267,3 +268,6 @@ class NoiseGateway:
             ),
             page.has_more,
         )
+
+    async def read_feed(self, timezone: str):
+        return parse_feed(await self._request("feed", {"timezone": timezone}))

@@ -1,0 +1,12 @@
+{
+  "range_0_15": {
+    "status": 206,
+    "header_names": ["accept-ranges", "cache-control", "content-length", "content-range", "content-type", "date", "etag", "last-modified"],
+    "body_bytes": 16
+  },
+  "whole": {
+    "status": 200,
+    "header_names": ["accept-ranges", "cache-control", "content-length", "content-type", "date", "etag", "last-modified"],
+    "body_bytes_equal_stat_size": true
+  }
+}
