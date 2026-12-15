@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from musectl.adapters import telemetry_upload
 from musectl.adapters.telemetry_sqlite import SqliteTelemetry
 from musectl.cli import advice, build_parser, run
 from musectl.domain.telemetry import TelemetryEvent, iso_week
@@ -31,6 +32,8 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.delenv("DO_NOT_TRACK", raising=False)
     monkeypatch.delenv("CI", raising=False)
     monkeypatch.setenv("TZ", "America/New_York")
+    zones = frozenset({"America/New_York", "Europe/Berlin"})
+    monkeypatch.setattr(telemetry_upload, "_known_zones", lambda: zones)
     return Path(os.environ["MUSECTL_HOME"])
 
 

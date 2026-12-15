@@ -98,7 +98,9 @@ _EU_EEA_ZONES = frozenset(
 )
 
 # IANA ``Area/City`` names; ``Etc/`` zones, bare abbreviations and POSIX rules are not.
-_AREA_CITY = re.compile(r"(?!Etc/)[A-Za-z_]+(/[A-Za-z0-9_+-]+)+")
+_AREA_CITY = re.compile(r"(?!Etc/)[A-Za-z_]+(/[A-Za-z0-9_+-]+)+", re.IGNORECASE)
+_EU_EEA_FOLDED = frozenset(zone.casefold() for zone in _EU_EEA_ZONES)
+_WINDOWS_SUFFIX = " standard time"
 
 
 @dataclass(frozen=True)
@@ -153,13 +155,33 @@ def arch_name(machine: str) -> str:
     return _ARCHES.get(machine.lower(), "other")
 
 
-def consent_required(zone: str | None) -> bool:
-    """Whether uploads need explicit consent: an EU/EEA zone, or a zone that is unknown."""
+def _zone_key(zone: str) -> str:
+    """``zone`` without a leading ``:``, a path up to ``zoneinfo/``, or ``posix/``/``right/``."""
+    name = zone.strip().removeprefix(":")
+    folded = name.casefold()
+    if "zoneinfo/" in folded:
+        name = name[folded.index("zoneinfo/") + len("zoneinfo/") :]
+    for prefix in ("posix/", "right/"):
+        if name.casefold().startswith(prefix):
+            name = name[len(prefix) :]
+    return name
+
+
+def consent_required(zone: str | None, known_zones: frozenset[str]) -> bool:
+    """Whether uploads need explicit consent: an EU/EEA zone, or a zone that is unknown.
+
+    ``known_zones`` holds the IANA names the system knows (``zoneinfo.available_timezones``);
+    an ``Area/City`` name outside it, compared case-insensitively, is unknown.
+    """
     if zone is None:
         return True
-    zone = zone.removeprefix(":")
-    known = _AREA_CITY.fullmatch(zone) or zone.endswith(" Standard Time")
-    return not known or zone in _EU_EEA_ZONES
+    key = _zone_key(zone).casefold()
+    if key in _EU_EEA_FOLDED:
+        return True
+    if key.endswith(_WINDOWS_SUFFIX):
+        return False
+    known = {name.casefold() for name in known_zones}
+    return not (_AREA_CITY.fullmatch(key) and key in known)
 
 
 def week_start(week: str) -> datetime:

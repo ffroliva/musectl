@@ -16,6 +16,7 @@ import sys
 from collections.abc import Callable
 from contextlib import closing, suppress
 from datetime import UTC, datetime, timedelta
+from functools import cache
 from pathlib import Path
 from typing import Any, TextIO
 from uuid import uuid4
@@ -128,9 +129,17 @@ def timezone_name() -> str | None:
     return _windows_zone() if sys.platform == "win32" else _posix_zone()
 
 
+@cache
+def _known_zones() -> frozenset[str]:
+    """IANA zone names this system knows; empty without a time zone database."""
+    import zoneinfo
+
+    return frozenset(zoneinfo.available_timezones())
+
+
 def consent_region() -> bool:
     """Whether uploads from this machine need explicit consent (EU/EEA or unknown zone)."""
-    return consent_required(timezone_name())
+    return consent_required(timezone_name(), _known_zones())
 
 
 def consent_at(home: Path) -> datetime | None:

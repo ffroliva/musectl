@@ -93,6 +93,25 @@ def test_arch_name(machine: str, expected: str) -> None:
     assert arch_name(machine) == expected
 
 
+# A stand-in for zoneinfo.available_timezones(), which is empty without tzdata.
+KNOWN_ZONES = frozenset(
+    {
+        "America/New_York",
+        "America/Argentina/Buenos_Aires",
+        "Asia/Tokyo",
+        "Atlantic/Jan_Mayen",
+        "CET",
+        "EST5EDT",
+        "Etc/GMT+1",
+        "Etc/UTC",
+        "Europe/Berlin",
+        "Europe/Nicosia",
+        "Europe/Paris",
+        "UTC",
+    }
+)
+
+
 @pytest.mark.parametrize(
     ("zone", "expected"),
     [
@@ -118,12 +137,31 @@ def test_arch_name(machine: str, expected: str) -> None:
         ("CET-1CEST,M3.5.0,M10.5.0/3", True),
         ("EST5EDT", True),
         ("", True),
+        # Spellings that name an EU/EEA zone in another form.
+        ("posix/Europe/Paris", True),
+        ("right/Europe/Berlin", True),
+        (":posix/Europe/Paris", True),
+        ("/usr/share/zoneinfo/right/Europe/Paris", True),
+        ("europe/paris", True),
+        ("EUROPE/BERLIN", True),
+        ("w. europe standard time", True),
+        ("posix/America/New_York", False),
+        ("america/new_york", False),
+        ("etc/utc", True),
+        # Area/City in form only: not a zone the system knows.
+        ("Mars/Olympus_Mons", True),
+        ("America/Nowhere", True),
     ],
 )
 def test_consent_required_for_eu_eea_or_unknown_zones(
     zone: str | None, expected: bool
 ) -> None:
-    assert consent_required(zone) is expected
+    assert consent_required(zone, KNOWN_ZONES) is expected
+
+
+def test_without_a_zone_database_every_iana_name_is_unknown() -> None:
+    assert consent_required("America/New_York", frozenset())
+    assert not consent_required("Tokyo Standard Time", frozenset())
 
 
 def test_week_start_is_monday_midnight_utc() -> None:

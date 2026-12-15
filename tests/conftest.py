@@ -98,3 +98,14 @@ def gateway() -> FakeGateway:
 @pytest.fixture
 def deps(gateway: FakeGateway) -> Deps:
     return Deps(gateway, nullcontext, MemoryHistory())
+
+
+@pytest.fixture
+def known_zones(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pin the IANA zones the system knows, so consent tests do not depend on tzdata."""
+    from musectl.adapters import telemetry_upload
+
+    zones = frozenset(
+        {"America/New_York", "Asia/Tokyo", "Europe/Berlin", "Europe/Paris"}
+    )
+    monkeypatch.setattr(telemetry_upload, "_known_zones", lambda: zones)

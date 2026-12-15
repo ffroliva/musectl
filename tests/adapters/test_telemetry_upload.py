@@ -35,7 +35,7 @@ class _Tty(io.StringIO):
 
 
 @pytest.fixture
-def home(monkeypatch: pytest.MonkeyPatch) -> Path:
+def home(monkeypatch: pytest.MonkeyPatch, known_zones: None) -> Path:
     for name in ("MUSECTL_TELEMETRY", "DO_NOT_TRACK", "CI"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("TZ", "America/New_York")
@@ -405,7 +405,9 @@ def test_main_sends_only_a_well_formed_week(
     assert weeks == ["2026-W45"]
 
 
-def test_timezone_name_prefers_tz(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_timezone_name_prefers_tz(
+    monkeypatch: pytest.MonkeyPatch, known_zones: None
+) -> None:
     monkeypatch.setenv("TZ", "Asia/Tokyo")
     assert upload.timezone_name() == "Asia/Tokyo"
     assert not upload.consent_region()
@@ -540,3 +542,19 @@ def test_post_report_sends_json_and_does_not_follow_redirects(server: str) -> No
     assert paths == ["/v1/report", "/redirect"]
     assert _Handler.received[0][1].startswith("musectl/")
     assert _Handler.received[0][2] == b'{"a": 1}'
+
+
+@pytest.mark.parametrize(
+    "tz", ["posix/Europe/Paris", "right/Europe/Berlin", "europe/paris", "Mars/Olympus"]
+)
+def test_consent_region_sees_through_other_spellings(
+    monkeypatch: pytest.MonkeyPatch, known_zones: None, tz: str
+) -> None:
+    monkeypatch.setenv("TZ", tz)
+    assert upload.consent_region()
+
+
+def test_known_zones_come_from_the_zone_database() -> None:
+    import zoneinfo
+
+    assert upload._known_zones() == frozenset(zoneinfo.available_timezones())
