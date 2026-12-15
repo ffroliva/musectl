@@ -165,8 +165,9 @@ and `musectl credits` use the browser. The Noise transport sends, in order:
 `musectl feed sync` uses the Noise transport and sends the request to `GET /api/feed` with the
 `timezone` parameter described above.
 
-`musectl library list|get` and `musectl files ls|get` use the Noise transport. Listing sends a
-library preset and paging values, a workspace path, or the Spaces list query. Downloads send the
+`musectl library list`, `musectl library get`, `musectl files ls`, and `musectl files get` use the
+Noise transport. Listing sends a library preset and paging values, a workspace path, or the Spaces
+list query. Downloads send the
 selected workspace paths and save returned bytes to the chosen output folder; the URLs embedded
 in library media metadata are not used or printed.
 

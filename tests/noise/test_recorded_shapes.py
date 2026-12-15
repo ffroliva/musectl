@@ -61,6 +61,29 @@ def test_media_preset_audio_entry_has_no_media_object() -> None:
     assert page.items[0].mime_type is None
 
 
+def test_audio_filter_keeps_audio_media_even_with_extension() -> None:
+    page = parse_library(
+        {
+            "ok": True,
+            "result": {
+                "entries": [
+                    {
+                        "name": "x.mp3",
+                        "path": "workspace/x.mp3",
+                        "size": 3,
+                        "modified_ms": 0,
+                        "media": {"kind": "audio", "mime_type": "audio/mpeg"},
+                    }
+                ],
+                "has_more": False,
+                "total": 1,
+            },
+        },
+        LibraryView.AUDIO,
+    )
+    assert [item.title for item in page.items] == ["x.mp3"]
+
+
 def test_artifacts_preset_reply_parses_as_documents() -> None:
     page = parse_library(_load("fs_library_artifacts.json"), LibraryView.DOCUMENTS)
 

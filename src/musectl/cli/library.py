@@ -78,7 +78,12 @@ def _folder(deps: Deps, path: Path, overwrite: bool) -> FolderPort:
 
 
 def _view(value: str) -> LibraryView:
-    view = LibraryView(value)
+    try:
+        view = LibraryView(value)
+    except ValueError:
+        raise invalid_input(f"view must be one of {', '.join(_VIEWS)}") from None
+    if view is LibraryView.FILES:
+        raise invalid_input(f"view must be one of {', '.join(_VIEWS)}")
     if view is LibraryView.PODCASTS:
         raise invalid_input("podcast listing is not available")
     return view
@@ -90,8 +95,12 @@ async def _list(args: argparse.Namespace, deps: Deps) -> Result:
     result = await use_cases.list_items(_port(deps), view, args.limit, filters)
     items = [_item_data(item) for item in result.items]
     return Result(
-        {"items": items},
-        "\n".join(_item_text(item) for item in items) or "No items.",
+        {"items": items, "truncated": result.truncated},
+        "\n".join(_item_text(item) for item in items)
+        + ("\n" if items else "")
+        + ("More entries were not searched." if result.truncated else "")
+        if items or result.truncated
+        else "No items.",
         transport="noise",
     )
 
@@ -134,10 +143,11 @@ def _saved(report: use_cases.SaveReport, label: str) -> Result:
     data: dict[str, object] = {
         "saved": [str(path) for path in report.saved],
         "skipped": list(report.skipped),
+        "conflicts": list(report.conflicts),
     }
     conflicts = ", ".join(report.conflicts) or "none"
     text = (
         f"{len(report.saved)} saved, {len(report.skipped)} skipped; "
         f"conflicts: {conflicts} ({label})."
     )
-    return Result(data, text, transport="noise")
+    return Result(data, text, exit_code=1 if report.conflicts else 0, transport="noise")

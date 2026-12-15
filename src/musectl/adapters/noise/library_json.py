@@ -72,12 +72,13 @@ def parse_library(payload: object, view: LibraryView) -> LibraryPage:
         entry = _as_dict(raw, _LIBRARY)
         media = _optional_dict(entry, "media", _LIBRARY)
         media_kind = _field(media, "kind", str, _LIBRARY) if media else None
-        wanted = _MEDIA_KINDS.get(view)
         name = _field(entry, "name", str, _LIBRARY)
         if view is LibraryView.AUDIO:
-            if media is not None or media_type(name, None, None) != AUDIO:
+            if (media_kind != AUDIO) and (
+                media is not None or media_type(name, None, None) != AUDIO
+            ):
                 continue
-        elif wanted is not None and media_kind != wanted:
+        elif _MEDIA_KINDS.get(view) is not None and media_kind != _MEDIA_KINDS[view]:
             continue
         path = _field(entry, "path", str, _LIBRARY)
         chat = _optional_dict(entry, "source_chat", _LIBRARY)

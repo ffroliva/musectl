@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Library listings report whether the result is truncated, and library and workspace downloads
+  exit with status 1 when files conflict.
+
 ### Added
 
 - `musectl library list|get` and `musectl files ls|get` list and download library items and workspace files; the list tools are available through MCP.

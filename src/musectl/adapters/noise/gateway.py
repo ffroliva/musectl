@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
 from contextvars import ContextVar
+from typing import cast
 
 from musectl.adapters.noise.bootstrap import HatchBootstrap, UrllibBootstrap, bootstrap
 from musectl.adapters.noise.connection import Endpoint, HatchConnection
@@ -34,6 +35,7 @@ from musectl.domain.conversation import (
     Transcript,
 )
 from musectl.domain.library import (
+    EntryKind,
     LibraryPage,
     LibraryView,
     MediaRef,
@@ -57,6 +59,7 @@ from musectl.domain.terminal import terminal_safe
 from musectl.domain.transport import FALLBACK_SLUGS
 
 _HATCH = Endpoint()
+_SPACES_QUERY = "?include_constructing=true"
 _TOO_MANY = 429
 _RETRIED = (_TOO_MANY, 503)
 BootstrapFactory = Callable[[str], Awaitable[HatchBootstrap]]
@@ -147,9 +150,15 @@ class NoiseGateway:
                 self._pacer.back_off(self._pacer.backoff_s[0])
             raise
 
-    async def _request(self, name: str, params: Mapping[str, object] | None = None):
+    async def _request(
+        self,
+        name: str,
+        params: Mapping[str, object] | None = None,
+        *,
+        suffix: str = "",
+    ):
         with self._fallback_allowed():
-            result = await self._with_retries(name, params, REPLY_MAX)
+            result = await self._with_retries(name, params, REPLY_MAX, suffix=suffix)
             try:
                 return result.json()
             except MuseProblem as error:  # an unreadable reply fails that request alone
@@ -314,10 +323,8 @@ class NoiseGateway:
         self, view: LibraryView, limit: int, offset: int
     ) -> LibraryPage:
         if view is LibraryView.SPACES:
-            payload = await self._with_retries(
-                "spaces", None, REPLY_MAX, suffix="?include_constructing"
-            )
-            items = parse_spaces(payload.json())
+            payload = await self._request("spaces", suffix=_SPACES_QUERY)
+            items = parse_spaces(payload)
             return LibraryPage(items, False, len(items), len(items))
         payload = await self._request(
             "fs_library", library_request(view, limit, offset)
@@ -332,12 +339,13 @@ class NoiseGateway:
 
     async def read_bytes(self, ref: MediaRef, max_bytes: int) -> bytes:
         if isinstance(ref, SignedUrl):
-            SignedUrl.parse(ref.url, frozenset())
-            raise invalid_input("signed URL host is not allowed")
+            raise invalid_input("file reference is not supported")
         if not isinstance(ref, WorkspaceFile):
             raise invalid_input("file reference is not supported")
         info = await self.stat(ref.path)
-        if info.size is None or info.size > max_bytes:
+        if info.kind is not EntryKind.FILE:
+            raise invalid_input("workspace path is not a file")
+        if cast(int, info.size) > max_bytes:
             raise invalid_input("file exceeds the allowed download size")
         data = await self._request_bytes(
             "fs_raw", None, max_bytes, suffix="/" + ref.path.url_path()

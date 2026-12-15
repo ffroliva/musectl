@@ -28,16 +28,10 @@ class WorkspacePath:
 
     @classmethod
     def parse(cls, text: str) -> WorkspacePath:
-        """Normalise separators and validate ``text`` as a non-root workspace path."""
-        normalised = (
-            _REPEATED_SLASH.sub("/", text.replace("\\", "/"))
-            .removeprefix("/")
-            .rstrip("/")
-        )
+        """Normalise separators and validate a workspace path, including the root."""
+        normalised = _REPEATED_SLASH.sub("/", text.replace("\\", "/")).strip("/")
         if not normalised:
-            raise invalid_input(
-                "workspace path must not be empty; use WorkspacePath.ROOT for the root"
-            )
+            return cls.ROOT
         if _CONTROL_CHARS.search(normalised):
             raise invalid_input("workspace path must not contain control characters")
         if "?" in normalised or "#" in normalised:

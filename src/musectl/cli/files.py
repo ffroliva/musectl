@@ -10,13 +10,13 @@ from musectl.application.ports import FolderPort, LibraryPort
 from musectl.cli import Deps, Result, transport_source
 from musectl.cli.library import _saved
 from musectl.domain.library import (
-    EntryKind,
     LibraryItem,
     LibraryView,
     WorkspaceFile,
     WorkspacePath,
 )
 from musectl.domain.problem import invalid_input
+from musectl.domain.terminal import terminal_safe
 from musectl.domain.transport import Capability, Transport, engines_for
 
 
@@ -75,7 +75,13 @@ async def _list(args: argparse.Namespace, deps: Deps) -> Result:
         }
         for entry in entries
     ]
-    text = "\n".join(f"{row['kind']} {row['path']}" for row in rows) or "No files."
+    text = (
+        "\n".join(
+            f"{row['kind']} {terminal_safe(str(row['path']), 1024, True)}"
+            for row in rows
+        )
+        or "No files."
+    )
     return Result({"files": rows}, text, transport="noise")
 
 
@@ -86,16 +92,13 @@ async def _get(args: argparse.Namespace, deps: Deps) -> Result:
     items: list[LibraryItem] = []
     async with port.session():
         for path in dict.fromkeys(paths):
-            entry = await port.stat(path)
-            if entry.kind is not EntryKind.FILE:
-                raise invalid_input(f"{path.text!r} is not a file")
             items.append(
                 LibraryItem(
                     path.text,
                     LibraryView.FILES,
                     path.name,
-                    entry.modified_at,
-                    entry.size,
+                    None,
+                    None,
                     None,
                     WorkspaceFile(path),
                 )

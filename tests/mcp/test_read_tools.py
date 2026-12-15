@@ -195,6 +195,26 @@ def test_auth_status_failure_when_signed_out(
     assert error["type"].endswith("#not-logged-in")
 
 
+@pytest.mark.parametrize("view", ["files", "Images"])
+def test_library_view_is_validated_before_opening_a_session(
+    view: str, tmp_path: Path, deps: Deps
+) -> None:
+    from dataclasses import replace
+
+    from tests.fake_library import FakeLibrary
+
+    port = FakeLibrary()
+    result = _call(
+        _server(tmp_path, replace(deps, library=port)),
+        "musectl_list_library",
+        {"view": view},
+    )
+    error = _failure(result)
+    assert error["type"].endswith("#invalid-input")
+    assert "images, videos, audio, documents, spaces, podcasts" in error["detail"]
+    assert port.sessions == 0
+
+
 @pytest.mark.parametrize(
     "arguments",
     [{"topic": "usage", "search": "aspect"}, {"limit": -1}],

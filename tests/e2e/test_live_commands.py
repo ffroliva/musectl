@@ -70,12 +70,15 @@ def test_feed_show_offline(capsys: pytest.CaptureFixture[str]) -> None:
 )
 def test_library_list_live(view: str, capsys: pytest.CaptureFixture[str]) -> None:
     code, body = invoke(["library", "list", "--view", view], capsys)
+    if not has_live_session() and view != "podcasts":
+        assert code in (2, 3)
+        return
     if view == "podcasts":
         assert code == 2
         assert body["error"]["type"].endswith("#invalid-input")
     else:
         assert code == 0
-        assert set(body) == {"items"}
+        assert set(body) == {"items", "truncated"}
 
 
 @pytest.mark.e2e
@@ -83,6 +86,9 @@ def test_library_list_live(view: str, capsys: pytest.CaptureFixture[str]) -> Non
 @covers("files ls")
 def test_files_ls_live(capsys: pytest.CaptureFixture[str]) -> None:
     code, body = invoke(["files", "ls"], capsys)
+    if not has_live_session():
+        assert code in (2, 3)
+        return
     assert code == 0
     assert set(body) == {"files"}
 
@@ -92,6 +98,9 @@ def test_files_ls_live(capsys: pytest.CaptureFixture[str]) -> None:
 @covers("files get")
 def test_files_get_live(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     code, listed = invoke(["files", "ls", "workspace"], capsys)
+    if not has_live_session():
+        assert code in (2, 3)
+        return
     assert code == 0
     files = [entry for entry in listed["files"] if entry["kind"] == "file"]
     if not files:
@@ -110,6 +119,9 @@ def test_library_get_live(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
     code, listed = invoke(
         ["library", "list", "--view", "images", "--limit", "1"], capsys
     )
+    if not has_live_session():
+        assert code in (2, 3)
+        return
     assert code == 0
     if not listed["items"]:
         pytest.skip("the account has no library image")

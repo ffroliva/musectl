@@ -58,7 +58,9 @@ version.
 documents, or spaces; `--ext` may be repeated to limit extensions, and `--limit` accepts 1 to 200.
 Podcast listing is refused because its item shape is unverified. JSON returns `items` with `id`,
 `view`, `title`, `created_at`, `size`, `mime_type`, `conversation_id`, and workspace `path`.
-Signed URLs are not included.
+Signed URLs are not included. The JSON object also contains `truncated`, which is true when the
+search limit stops the listing before all matching entries are searched; text output then reports
+that more entries were not searched.
 
 ```sh
 musectl library list --view audio --ext mp3 --json
@@ -67,8 +69,9 @@ musectl library list --view audio --ext mp3 --json
 ## Library get
 
 `musectl library get ID...` downloads matching library items into `musectl-output` by default.
-`-o` chooses another folder and `--overwrite` replaces different existing files. JSON reports
-`saved`, `skipped`, and `conflicts`.
+`-o` chooses another folder and `--overwrite` replaces different existing files. JSON has exactly
+the `saved`, `skipped`, and `conflicts` fields. A non-empty `conflicts` list returns exit code 1;
+text output names the conflicting files.
 
 ```sh
 musectl library get workspace/imagine_media/image.webp --view images --json
@@ -86,8 +89,9 @@ musectl files ls workspace --json
 ## Files get
 
 `musectl files get PATH...` downloads workspace files into `musectl-output` by default.
-`-o` chooses another folder and `--overwrite` replaces different existing files. JSON reports
-`saved`, `skipped`, and `conflicts`.
+`-o` chooses another folder and `--overwrite` replaces different existing files. JSON has exactly
+the `saved`, `skipped`, and `conflicts` fields. A non-empty `conflicts` list returns exit code 1;
+text output names the conflicting files.
 
 ```sh
 musectl files get workspace/notes/readme.txt --json
