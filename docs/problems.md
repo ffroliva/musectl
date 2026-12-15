@@ -38,6 +38,7 @@ musectl never resends a prompt by itself, and no failure that follows sending is
 | [`busy`](#busy) | 11 | 409 | true | No |
 | [`login-timeout`](#login-timeout) | 12 | 408 | true | No |
 | [`network`](#network) | 42 | 503 | true | No |
+| [`rate-limited`](#rate-limited) | 42 | 429 | true | No |
 | [`page-changed`](#page-changed) | 43 | 502 | false | No |
 | [`usage-unavailable`](#usage-unavailable) | 43 | 502 | true | No |
 | [`submit-unconfirmed`](#submit-unconfirmed) | 44 | 504 | false | Perhaps |
@@ -65,7 +66,7 @@ musectl never resends a prompt by itself, and no failure that follows sending is
 | 11 | Something else is using musectl or the chat |
 | 12 | Sign-in not completed in time |
 | 24 | The browser could not be started |
-| 42 | Muse could not be reached, or an upload did not finish |
+| 42 | Muse could not be reached, limited the requests, or an upload did not finish |
 | 43 | Muse's page, service reply or result was not as expected |
 | 44 | Timed out, or the prompt may have been sent unconfirmed; check the chat |
 | 130 | Interrupted (`Ctrl+C`); if generating, check the chat before retrying |
@@ -98,6 +99,13 @@ reports it when another `musectl` process holds `telemetry.db`; it then changes 
 ## network
 **Exit:** 42. muse.ai could not be opened, or the upload of the attached files did not finish
 (too slow, or the browser failed while it ran). Nothing was sent.
+
+## rate-limited
+**Exit:** 42. Muse kept answering a read with HTTP status 429 or 503 after three retries spaced
+2, 5 and 15 seconds apart, or the command used up its budget of 500 requests (each MCP tool
+call has its own budget). Only read requests are retried. When this happens while
+`chat sync --all` reads a conversation, the command stops, keeps the conversations already
+saved, prints how many are left and exits 0. Wait a few minutes, then run the command again.
 
 ## page-changed
 **Exit:** 43. An element musectl needs was not on the page, or the page stopped responding,

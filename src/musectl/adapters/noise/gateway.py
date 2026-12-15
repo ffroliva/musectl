@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
+from contextlib import asynccontextmanager, contextmanager
 
 from musectl.adapters.noise.bootstrap import HatchBootstrap, UrllibBootstrap, bootstrap
 from musectl.adapters.noise.connection import Endpoint, HatchConnection
@@ -12,8 +13,9 @@ from musectl.adapters.noise.conversation_json import (
     parse_sessions,
     primary_session,
 )
-from musectl.adapters.noise.mapping import Flow
-from musectl.adapters.noise.rpc import ROUTES, call
+from musectl.adapters.noise.mapping import Effect, Flow
+from musectl.adapters.noise.pacer import Pacer
+from musectl.adapters.noise.rpc import ROUTES, RpcResult, call
 from musectl.adapters.noise.terminal import terminal_safe
 from musectl.adapters.noise.wire import Header
 from musectl.domain.conversation import (
@@ -23,9 +25,17 @@ from musectl.domain.conversation import (
     Message,
     Transcript,
 )
-from musectl.domain.problem import MuseProblem, NotSent
+from musectl.domain.problem import (
+    MuseProblem,
+    NotSent,
+    protocol_changed,
+    rate_limited,
+    unexpected,
+)
 
 _HATCH = Endpoint()
+_JSON_MAX = 16 * 1024 * 1024
+_RATE_LIMITED = (429, 503)
 BootstrapFactory = Callable[[str], Awaitable[HatchBootstrap]]
 ConnectionFactory = Callable[..., Awaitable[HatchConnection]]
 
@@ -34,8 +44,32 @@ async def _default_bootstrap(cookies: str) -> HatchBootstrap:
     return await bootstrap(UrllibBootstrap(cookies))
 
 
+async def _call(
+    connection: HatchConnection,
+    name: str,
+    params: Mapping[str, object] | None,
+    max_bytes: int,
+) -> tuple[RpcResult, Flow]:
+    result = await call(
+        connection,
+        ROUTES[name],
+        params,
+        headers=(Header("Accept-Encoding", "identity"),),
+        max_bytes=max_bytes,
+    )
+    if any(
+        header.key.lower() == "content-encoding" and header.value.lower() != "identity"
+        for header in result.headers
+    ):
+        raise protocol_changed("Muse returned an encoded response")
+    return result, connection._flow
+
+
 class NoiseGateway:
-    """One bootstrap and WebSocket connection per read operation."""
+    """One bootstrap and WebSocket connection per read, or one for a whole ``session()``.
+
+    Every request waits its turn on the ``pacer``.
+    """
 
     def __init__(
         self,
@@ -43,12 +77,16 @@ class NoiseGateway:
         bootstrap_factory: BootstrapFactory = _default_bootstrap,
         open_connection: ConnectionFactory = HatchConnection.open,
         endpoint: Endpoint = _HATCH,
+        *,
+        pacer: Pacer,
     ) -> None:
         self._endpoint = endpoint
         self._cookies = cookie_header
         self._bootstrap_factory = bootstrap_factory
         self._open_connection = open_connection
         self._account_key: str | None = None
+        self._pacer = pacer
+        self._session: HatchConnection | None = None
 
     async def _bootstrap(self) -> HatchBootstrap:
         cookies = self._cookies() if callable(self._cookies) else self._cookies
@@ -68,32 +106,72 @@ class NoiseGateway:
         return boot, connection
 
     async def _request(self, name: str, params: Mapping[str, object] | None = None):
-        _, connection = await self._open()
-        try:
-            async with connection:
-                result = await call(
-                    connection,
-                    ROUTES[name],
-                    params,
-                    headers=(Header("Accept-Encoding", "identity"),),
-                )
-                if any(
-                    header.key.lower() == "content-encoding"
-                    and header.value.lower() != "identity"
-                    for header in result.headers
-                ):
-                    from musectl.domain.problem import protocol_changed
+        with self._fallback_allowed():
+            return (await self._with_retries(name, params, _JSON_MAX)).json()
 
-                    raise protocol_changed("Muse returned an encoded response")
-                result.ok(connection._flow, ROUTES[name])
-                return result.json()
+    async def _request_bytes(
+        self, name: str, params: Mapping[str, object] | None, max_bytes: int
+    ) -> bytes:
+        with self._fallback_allowed():
+            return (await self._with_retries(name, params, max_bytes)).body
+
+    @contextmanager
+    def _fallback_allowed(self) -> Iterator[None]:
+        """Outside a session, a transport failure is ``NotSent``: the browser may take over."""
+        try:
+            yield
         except MuseProblem as error:
             slug = error.problem.type.rsplit("#", 1)[-1]
-            if slug in {"network", "protocol-changed"} and not isinstance(
-                error, NotSent
+            if (
+                self._session is None
+                and slug in {"network", "protocol-changed"}
+                and not isinstance(error, NotSent)
             ):
                 raise NotSent(error.problem) from error
             raise
+
+    async def _with_retries(
+        self, name: str, params: Mapping[str, object] | None, max_bytes: int
+    ) -> RpcResult:
+        route = ROUTES[name]
+        for delay in (*self._pacer.backoff_s, None):
+            result, flow = await self._send_once(name, params, max_bytes)
+            if route.effect != Effect.READ or result.status not in _RATE_LIMITED:
+                return result.ok(flow, route)
+            if delay is not None:
+                await self._pacer.sleep(delay)
+        raise rate_limited(f"Muse kept refusing requests at {route.path}")
+
+    async def _send_once(
+        self, name: str, params: Mapping[str, object] | None, max_bytes: int
+    ) -> tuple[RpcResult, Flow]:
+        route = ROUTES[name]
+        if self._session is not None and route.effect != Effect.READ:
+            raise unexpected(f"a read-only session cannot send {route.path}")
+        await self._pacer.wait_turn()
+        try:
+            if self._session is not None:
+                return await _call(self._session, name, params, max_bytes)
+            _, connection = await self._open()
+            async with connection:
+                return await _call(connection, name, params, max_bytes)
+        finally:
+            self._pacer.mark_done()
+
+    @asynccontextmanager
+    async def session(self) -> AsyncIterator[NoiseGateway]:
+        """One bootstrap and connection for every read made inside; nothing else is sent."""
+        await self._pacer.wait_turn()
+        try:
+            _, connection = await self._open()
+        finally:
+            self._pacer.mark_done()
+        async with connection:
+            self._session = connection
+            try:
+                yield self
+            finally:
+                self._session = None
 
     async def check_session(self) -> bool:
         try:

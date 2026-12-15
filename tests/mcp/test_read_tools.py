@@ -215,3 +215,20 @@ def test_unexpected_error_names_class_only(
     wire = result.model_dump_json()
     assert "secret" not in wire
     assert ".musectl" not in wire
+
+
+def test_mcp_tool_call_resets_budget(tmp_path: Path, deps: Deps) -> None:
+    from dataclasses import replace
+
+    from tests.pacing import quiet_pacer
+
+    pacer = quiet_pacer(budget=1)
+
+    async def spend_the_budget() -> None:
+        await pacer.wait_turn()
+        pacer.mark_done()
+
+    asyncio.run(spend_the_budget())
+    server = _server(tmp_path, replace(deps, pacer=pacer))
+    assert not _call(server, "musectl_history", {}).is_error
+    asyncio.run(spend_the_budget())  # the call gave the budget back

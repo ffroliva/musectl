@@ -259,3 +259,42 @@ def test_commands_report_their_transport(chat_deps, capsys):
     capsys.readouterr()
     counters = _latest_counters(Path(os.environ["MUSECTL_HOME"]))
     assert counters["transport"] == {"noise": 1, "cache": 1}
+
+
+def test_sync_all_json_shape(chat_deps, port, capsys):
+    assert run(["chat", "sync", "--all", "--max-chats", "5", "--json"], chat_deps) == 0
+    assert out(capsys) == {"synced": 2, "remaining": 0, "messages_saved": 4}
+    assert ("list", 5) in port.calls
+
+
+def test_sync_all_reports_what_is_left_after_a_rate_limit(chat_deps, port, capsys):
+    from musectl.domain.problem import rate_limited
+
+    real = port.transcript
+
+    async def refuse_the_second(conversation, limit):
+        if sum(c[0] == "transcript" for c in port.calls) == 1:
+            raise rate_limited("request budget of 500 used up")
+        return await real(conversation, limit)
+
+    port.transcript = refuse_the_second
+    assert run(["chat", "sync", "--all"], chat_deps) == 0
+    text = capsys.readouterr().out
+    assert "1 chats synced, 1 left" in text
+    assert "run the command again" in text
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["s-1", "--all"],
+        ["--max-chats", "5"],
+        ["--all", "--from-beginning"],
+        ["--all", "--max-chats", "0"],
+        ["--all", "--max-chats", "501"],
+    ],
+    ids=["id", "max-without-all", "from-beginning", "zero", "too-many"],
+)
+def test_sync_all_with_id_is_usage_error(chat_deps, port, argv):
+    assert run(["chat", "sync", *argv, "--json"], chat_deps) == 2
+    assert port.calls == []

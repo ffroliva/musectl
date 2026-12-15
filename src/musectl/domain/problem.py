@@ -124,6 +124,14 @@ page_changed = ProblemKind(
     False,
     "Muse may have changed its page. Report this with the detail.",
 )
+rate_limited = ProblemKind(
+    "rate-limited",
+    "Muse limited the requests",
+    429,
+    42,
+    True,
+    "Wait a few minutes, then run the command again.",
+)
 usage_unavailable = ProblemKind(
     "usage-unavailable",
     "Muse usage could not be read",
@@ -250,6 +258,7 @@ ALL_KINDS: tuple[ProblemKind, ...] = (
     busy,
     login_timeout,
     network,
+    rate_limited,
     page_changed,
     usage_unavailable,
     submit_unconfirmed,

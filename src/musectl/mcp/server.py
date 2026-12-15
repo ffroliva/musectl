@@ -10,10 +10,14 @@ import sys
 from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from mcp.server import MCPServer
 
 from musectl.cli import Deps
+
+if TYPE_CHECKING:
+    from musectl.adapters.noise.pacer import Pacer
 
 INSTRUCTIONS = """\
 musectl drives the muse.ai chat in a headless browser with the user's saved session.
@@ -50,11 +54,25 @@ class McpSettings:
     max_generations: int = 10
 
 
+class _PacedServer(MCPServer):
+    """Gives every tool call its own request budget, as each CLI command has."""
+
+    def __init__(self, pacer: Pacer | None, **options: Any) -> None:
+        super().__init__(**options)
+        self._pacer = pacer
+
+    async def call_tool(self, *args: Any, **kwargs: Any) -> Any:
+        if self._pacer is not None:
+            self._pacer.new_run()
+        return await super().call_tool(*args, **kwargs)
+
+
 def build_server(settings: McpSettings, deps: Deps) -> MCPServer:
     """The server with its tools registered; ``settings.root`` is not created here."""
     from musectl.mcp import read_tools, spend_tools
 
-    server = MCPServer(
+    server = _PacedServer(
+        deps.pacer,
         name="musectl",
         version=version("musectl"),
         instructions=INSTRUCTIONS

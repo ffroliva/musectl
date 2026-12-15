@@ -549,3 +549,20 @@ def test_chat_show_live(capsys: pytest.CaptureFixture[str]) -> None:
         }
     else:
         assert code in (2, 3)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("chat sync")
+def test_chat_sync_all_live(capsys: pytest.CaptureFixture[str]) -> None:
+    code = run(
+        ["--transport", "noise", "chat", "sync", "--all", "--max-chats", "3", "--json"],
+        _default_deps,
+    )
+    body = json.loads(capsys.readouterr().out)
+    if has_live_session():
+        assert code == 0
+        assert set(body) == {"synced", "remaining", "messages_saved"}
+        assert body["synced"] + body["remaining"] <= 3
+    else:
+        assert code in (2, 3)

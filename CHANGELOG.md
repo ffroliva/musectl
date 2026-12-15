@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `musectl chat sync --all [--max-chats N]` syncs every conversation into `cache.db`. When Muse
+  limits the requests part way, it keeps what it saved, reports the conversations left and exits 0.
+- Noise requests are paced: one at a time, 0.4 s plus a random 0 to 0.6 s apart, at most 500 per
+  command or MCP tool call. A read answered with HTTP status 429 or 503 is retried after 2, 5 and
+  15 s; the new [`rate-limited`](docs/problems.md#rate-limited) problem (exit 42) reports a limit
+  that persists.
 - A weekly upload of the local usage counters to `musectl-telemetry.ffroliva.workers.dev`: a
   one-time notice on stderr first, consent through `musectl telemetry on` in the EU/EEA, completed
   weeks only, at most one attempt a day, sent from a detached process. `musectl telemetry show`

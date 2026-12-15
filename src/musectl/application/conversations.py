@@ -12,10 +12,16 @@ from musectl.domain.conversation import (
     Transcript,
     transcript_cursor,
 )
-from musectl.domain.problem import invalid_input
+from musectl.domain.problem import (
+    PROBLEM_BASE,
+    MuseProblem,
+    invalid_input,
+    rate_limited,
+)
 
 LIST_MAX = 200
 SHOW_MAX = 500
+SYNC_ALL_MAX = 500
 NOTHING_CACHED = "nothing cached yet; run musectl chat sync"
 
 
@@ -30,6 +36,13 @@ class SyncOutcome:
     messages_saved: int
     removed: int
     cursor: Cursor
+
+
+@dataclass(frozen=True)
+class SyncAllOutcome:
+    synced: int
+    remaining: int
+    messages_saved: int
 
 
 def _limit(value: int, highest: int, what: str) -> None:
@@ -108,3 +121,25 @@ async def sync_conversation(
     cache.remember_account_key(account)
     after = {m.id for m in cache.transcript(account, conversation, 10**6).messages}
     return SyncOutcome(len(transcript.messages), len(before - after), cursor)
+
+
+async def sync_all(
+    conversations: ConversationPort, cache: CachePort, max_chats: int
+) -> SyncAllOutcome:
+    """Sync up to ``max_chats`` chats; a rate limit stops it with the rest counted."""
+    if not 1 <= max_chats <= SYNC_ALL_MAX:
+        raise invalid_input(f"--max-chats must be between 1 and {SYNC_ALL_MAX}")
+    cache.last_account_key()  # refuses a cache that is off before anything is sent
+    rows = await conversations.list_conversations(max_chats)
+    synced = saved = 0
+    for row in rows:
+        target = None if row.primary else row.summary.id
+        try:
+            done = await sync_conversation(conversations, cache, target, False)
+        except MuseProblem as error:
+            if error.problem.type != PROBLEM_BASE + rate_limited.slug:
+                raise
+            break
+        synced += 1
+        saved += done.messages_saved
+    return SyncAllOutcome(synced, len(rows) - synced, saved)

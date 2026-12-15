@@ -11,6 +11,7 @@ from musectl.adapters.noise.secret import Secret
 from musectl.adapters.noise.wire import Header
 from musectl.domain.conversation import ConversationId
 from musectl.domain.problem import MuseProblem
+from tests.pacing import quiet_pacer
 
 
 def test_gateway_reads_sessions_and_transcript(fake_hatch) -> None:
@@ -63,7 +64,9 @@ def test_gateway_reads_sessions_and_transcript(fake_hatch) -> None:
             params, flow=flow, locale=locale, endpoint=fake_hatch.endpoint
         )
 
-    gateway = NoiseGateway("cookies", bootstrap_factory, open_connection)
+    gateway = NoiseGateway(
+        "cookies", bootstrap_factory, open_connection, pacer=quiet_pacer()
+    )
     rows = asyncio.run(gateway.list_conversations(20))
     transcript = asyncio.run(gateway.transcript(ConversationId(sid), 5))
     assert rows[0].summary.title == "Main"
@@ -99,6 +102,7 @@ def test_gateway_rejects_encoded_reply(fake_hatch) -> None:
         lambda params, *, flow, locale, endpoint: HatchConnection.open(
             params, flow=flow, locale=locale, endpoint=fake_hatch.endpoint
         ),
+        pacer=quiet_pacer(),
     )
     check_session_arg = gateway.check_session()
     with pytest.raises(MuseProblem) as raised:
@@ -125,6 +129,7 @@ def test_gateway_maps_expired_session_and_preserves_other_failures(fake_hatch) -
         lambda params, *, flow, locale, endpoint: HatchConnection.open(
             params, flow=flow, locale=locale, endpoint=fake_hatch.endpoint
         ),
+        pacer=quiet_pacer(),
     )
     fake_hatch.routes[("POST", "/api/ping")] = lambda _: (401, b"{}")
     assert asyncio.run(gateway.check_session()) is False
@@ -167,7 +172,7 @@ def test_gateway_keeps_long_messages_whole_and_strips_control_codes(fake_hatch) 
             params, flow=flow, locale=locale, endpoint=fake_hatch.endpoint
         )
 
-    gateway = NoiseGateway("cookies", boot, open_connection)
+    gateway = NoiseGateway("cookies", boot, open_connection, pacer=quiet_pacer())
     transcript = asyncio.run(gateway.transcript(None, 5))
     assert transcript.messages[0].text == "a" * 20_000 + "!"
 
@@ -187,7 +192,7 @@ def test_gateway_connects_to_the_fixed_hatch_endpoint() -> None:
         seen.append(endpoint)
         raise RuntimeError("stop before any network")
 
-    gateway = NoiseGateway("cookies", boot, open_connection)
+    gateway = NoiseGateway("cookies", boot, open_connection, pacer=quiet_pacer())
     check_session_arg = gateway.check_session()
     with pytest.raises(RuntimeError):
         asyncio.run(check_session_arg)
@@ -220,9 +225,158 @@ def test_gateway_bootstraps_once_for_a_read_and_its_account_key(fake_hatch) -> N
         )
 
     async def read_then_key() -> str:
-        gateway = NoiseGateway("cookies", bootstrap_factory, open_connection)
+        gateway = NoiseGateway(
+            "cookies", bootstrap_factory, open_connection, pacer=quiet_pacer()
+        )
         await gateway.list_conversations(5)
         return await gateway.account_key()
 
     assert asyncio.run(read_then_key()) == "account-1"
     assert boots == [1]
+
+
+def _counting_gateway(fake_hatch, pacer, opened: list[object] | None = None):
+    """A gateway on the fake Hatch; ``opened`` collects each connection's flow."""
+    from musectl.adapters.noise.connection import HatchConnection
+
+    async def boot(_):
+        return HatchBootstrap(
+            Secret("vm"), Secret(fake_hatch.url), Secret("a"), None, "en-US", "acct"
+        )
+
+    async def open_connection(params, *, flow, locale, endpoint):
+        if opened is not None:
+            opened.append(flow)
+        return await HatchConnection.open(
+            params, flow=flow, locale=locale, endpoint=fake_hatch.endpoint
+        )
+
+    return NoiseGateway("cookies", boot, open_connection, pacer=pacer)
+
+
+_SESSIONS = ("GET", "/api/session/list")
+_EMPTY = b'{"ok":true,"result":{"sessions":[]}}'
+
+
+def _replies(fake_hatch, key, *statuses: int) -> list[int]:
+    """Answer ``key`` with ``statuses`` in turn (the last repeats); returns the send log."""
+    sent: list[int] = []
+
+    def reply(_):
+        status = statuses[min(len(sent), len(statuses) - 1)]
+        sent.append(status)
+        return status, _EMPTY if status == 200 else b"{}"
+
+    fake_hatch.routes[key] = reply
+    return sent
+
+
+@pytest.mark.parametrize("status", [429, 503])
+def test_429_retries_with_backoff_then_rate_limited(fake_hatch, status) -> None:
+    from tests.pacing import FakeClock, clocked_pacer
+
+    clock = FakeClock()
+    sent = _replies(fake_hatch, _SESSIONS, status)
+    gateway = _counting_gateway(fake_hatch, clocked_pacer(clock))
+    with pytest.raises(MuseProblem) as raised:
+        asyncio.run(gateway.list_conversations(5))
+    assert raised.value.problem.type.endswith("#rate-limited")
+    assert len(sent) == 4
+    for delay in (2.0, 5.0, 15.0):
+        assert delay in clock.slept
+
+
+def test_429_then_200_returns_the_body(fake_hatch) -> None:
+    sent = _replies(fake_hatch, _SESSIONS, 429, 200)
+    gateway = _counting_gateway(fake_hatch, quiet_pacer())
+    assert asyncio.run(gateway.list_conversations(5)) == []
+    assert sent == [429, 200]
+
+
+def test_409_is_busy_without_retry(fake_hatch) -> None:
+    sent = _replies(fake_hatch, _SESSIONS, 409)
+    gateway = _counting_gateway(fake_hatch, quiet_pacer())
+    with pytest.raises(MuseProblem) as raised:
+        asyncio.run(gateway.list_conversations(5))
+    assert raised.value.problem.type.endswith("#busy")
+    assert sent == [409]
+
+
+def test_a_rate_limited_write_is_not_retried(fake_hatch) -> None:
+    sent = _replies(fake_hatch, ("POST", "/fs/write"), 429)
+    gateway = _counting_gateway(fake_hatch, quiet_pacer())
+    with pytest.raises(MuseProblem) as raised:
+        asyncio.run(gateway._request("fs_write", {"path": "a"}))
+    assert raised.value.problem.type.endswith("#write-unconfirmed")
+    assert sent == [429]
+
+
+def test_retries_consume_budget_and_obey_gap(fake_hatch) -> None:
+    from tests.pacing import FakeClock, clocked_pacer
+
+    clock = FakeClock()
+    sent = _replies(fake_hatch, _SESSIONS, 429)
+    pacer = clocked_pacer(clock, budget=2, backoff_s=(0.0, 0.0, 0.0))
+    gateway = _counting_gateway(fake_hatch, pacer)
+    with pytest.raises(MuseProblem) as raised:
+        asyncio.run(gateway.list_conversations(5))
+    assert raised.value.problem.detail.startswith("request budget of 2 used up")
+    assert len(sent) == 2
+    assert clock.slept == [0.0, pytest.approx(0.7), 0.0]
+
+
+def test_session_reuses_one_connection_and_flow(fake_hatch) -> None:
+    _replies(fake_hatch, _SESSIONS, 200)
+    opened: list[object] = []
+    gateway = _counting_gateway(fake_hatch, quiet_pacer(), opened)
+
+    async def two_reads() -> None:
+        async with gateway.session():
+            await gateway.list_conversations(5)
+            await gateway.list_conversations(5)
+
+    asyncio.run(two_reads())
+    assert len(opened) == 1
+
+
+def test_session_refuses_a_non_read_route(fake_hatch) -> None:
+    sent = _replies(fake_hatch, ("POST", "/fs/write"), 200)
+    gateway = _counting_gateway(fake_hatch, quiet_pacer())
+
+    async def write() -> None:
+        async with gateway.session():
+            await gateway._request("fs_write", {"path": "a"})
+
+    with pytest.raises(MuseProblem) as raised:
+        asyncio.run(write())
+    assert raised.value.problem.type.endswith("#unexpected")
+    assert sent == []
+
+
+def test_session_failure_is_not_notsent(fake_hatch) -> None:
+    from musectl.domain.problem import NotSent
+
+    _replies(fake_hatch, _SESSIONS, 502)
+    gateway = _counting_gateway(fake_hatch, quiet_pacer())
+
+    async def read_in_session() -> None:
+        async with gateway.session():
+            await gateway.list_conversations(5)
+
+    with pytest.raises(MuseProblem) as inside:
+        asyncio.run(read_in_session())
+    assert inside.value.problem.type.endswith("#network")
+    assert not isinstance(inside.value, NotSent)
+    with pytest.raises(NotSent):  # outside a session the browser may take over
+        asyncio.run(gateway.list_conversations(5))
+
+
+def test_request_bytes_returns_the_body_within_max_bytes(fake_hatch) -> None:
+    fake_hatch.routes[("GET", "/fs/raw?path=a.png")] = lambda _: (200, b"\x89PNG")
+    gateway = _counting_gateway(fake_hatch, quiet_pacer())
+    assert asyncio.run(gateway._request_bytes("fs_raw", {"path": "a.png"}, 10)) == (
+        b"\x89PNG"
+    )
+    too_small = gateway._request_bytes("fs_raw", {"path": "a.png"}, 2)
+    with pytest.raises(MuseProblem):
+        asyncio.run(too_small)

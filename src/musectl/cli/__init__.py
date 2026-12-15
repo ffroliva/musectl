@@ -17,7 +17,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from importlib.metadata import version
-from typing import Literal, NoReturn
+from typing import TYPE_CHECKING, Literal, NoReturn
 
 from musectl.application.ports import (
     CachePort,
@@ -37,6 +37,9 @@ from musectl.domain.problem import (
 )
 from musectl.domain.transport import Capability, Transport, engines_for
 
+if TYPE_CHECKING:
+    from musectl.adapters.noise.pacer import Pacer
+
 
 @dataclass(frozen=True)
 class Deps:
@@ -51,6 +54,8 @@ class Deps:
     transport_flag: str | None = (
         None  # only what --transport carried on the command line
     )
+    # Paces every Noise request; the MCP server gives each tool call a new budget.
+    pacer: Pacer | None = None
 
 
 def require_transport(deps: Deps, capability: Capability) -> None:
@@ -415,9 +420,11 @@ def _default_deps() -> Deps:
 
     store = SessionStore(default_home())
     from musectl.adapters.noise.gateway import NoiseGateway
+    from musectl.adapters.noise.pacer import Pacer
     from musectl.adapters.sqlite.conversations import CacheStore
 
-    noise = NoiseGateway(store.cookie_header)
+    pacer = Pacer()
+    noise = NoiseGateway(store.cookie_header, pacer=pacer)
     return Deps(
         PlaywrightGateway(store),
         lambda: FileLock(store.lock_path),
@@ -425,6 +432,7 @@ def _default_deps() -> Deps:
         conversations=noise,
         session=noise,
         cache=lambda: CacheStore(store.home / "cache.db", history_policy()),
+        pacer=pacer,
     )
 
 
