@@ -41,6 +41,7 @@ CONSENT_FILE = "telemetry.consent"
 NOTICE_VERSION = 1
 TIMEOUT_S = 5.0
 REPORT_ID_PLACEHOLDER = "<assigned when sent>"
+CONSENT_REASON = "consent needed in this region: run musectl telemetry on"
 _DAY = timedelta(days=1)
 _WEEK = timedelta(days=7)
 _WEEK_PATTERN = re.compile(r"\d{4}-W\d{2}")
@@ -211,7 +212,7 @@ def upload_disabled_reason(home: Path) -> str | None:
         if meta.get("notice_seen_version") != str(NOTICE_VERSION):
             return "notice not shown yet"
         if consent_region() and consent_at(home) is None:
-            return "consent needed in this region: run musectl telemetry on"
+            return CONSENT_REASON
         return None
     except Exception:  # noqa: BLE001 - uncertain state keeps uploads off
         return "local telemetry state unreadable"
@@ -248,13 +249,15 @@ def maybe_show_notice(
 # --- due weeks ------------------------------------------------------------------------
 
 
-def _cutoff(home: Path, meta: dict[str, str]) -> datetime | None:
+def _cutoff(
+    home: Path, meta: dict[str, str], *, ignore_consent: bool = False
+) -> datetime | None:
     """Only weeks starting after this moment may be sent."""
     seen_at = meta.get("notice_seen_at")
     if meta.get("notice_seen_version") != str(NOTICE_VERSION) or seen_at is None:
         return None
     cutoff = datetime.fromisoformat(seen_at)
-    if consent_region():
+    if not ignore_consent and consent_region():
         consent = consent_at(home)
         if consent is None:
             return None
@@ -356,10 +359,13 @@ def _week_body(
     return report_body(week, counters, report_id=report_id, platform=_platform())
 
 
-def next_report(home: Path, now: datetime) -> dict[str, object] | None:
+def next_report(
+    home: Path, now: datetime, *, ignore_consent: bool = False
+) -> dict[str, object] | None:
     """The exact body the next upload would send; ``None`` if none is due. Read-only.
 
-    The same cutoff as the sender applies, consent included. A week not claimed yet shows
+    The same cutoff as the sender applies, consent included; ``ignore_consent`` builds a
+    preview for display only, before consent is given. A week not claimed yet shows
     ``REPORT_ID_PLACEHOLDER`` as its ``report_id``. Raises ``sqlite3.Error`` or
     ``ValueError`` when the local state cannot be read.
     """
@@ -374,7 +380,7 @@ def next_report(home: Path, now: datetime) -> dict[str, object] | None:
         if "meta" not in {str(name) for (name,) in tables}:
             return None  # the notice has never been shown
         meta = dict(connection.execute(_READ_META).fetchall())
-        cutoff = _cutoff(home, meta)
+        cutoff = _cutoff(home, meta, ignore_consent=ignore_consent)
         if cutoff is None or meta.get("stopped") == "1":
             return None
         due, _ = _due_weeks(connection, now, cutoff)

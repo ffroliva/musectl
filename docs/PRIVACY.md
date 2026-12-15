@@ -340,8 +340,10 @@ with the two-letter country code that Cloudflare derives from the connection. It
 other request detail.
 
 `musectl telemetry show` prints the exact JSON body of the next report that would be sent, or
-says why none will be sent (where consent is required and missing, it names
-`musectl telemetry on`). It applies the same rules as the sender, only reads `telemetry.db`, and
+says why none will be sent. Where consent is required and missing, it names
+`musectl telemetry on` and also prints a preview built from the recorded weeks, labelled as a
+report that is sent only after consent, for weeks that start after it; the sender itself still
+waits for consent. It applies the same rules as the sender, only reads `telemetry.db`, and
 shows `<assigned when sent>` as the `report_id` of a week whose report has not been prepared
 yet. `musectl telemetry status` says whether the upload is on and, if not, why.
 

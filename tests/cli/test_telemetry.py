@@ -303,9 +303,14 @@ def test_upload_status_show_and_consent_in_a_consent_region(
     shown = json.loads(capsys.readouterr().out)
     assert shown["next_report"] is None
     assert "musectl telemetry on" in shown["upload_reason"]
+    preview = shown["preview_before_consent"]
+    assert preview["week"] == iso_week(due)
+    assert preview["flags"] == {"--json": 1}
 
     assert run(["telemetry", "show"], _no_deps) == 0  # type: ignore[arg-type]
-    assert "musectl telemetry on" in capsys.readouterr().out
+    text = capsys.readouterr().out
+    assert "will be sent only after `musectl telemetry on`" in text
+    assert '"--json": 1' in text
 
     assert run(["telemetry", "on", "--json"], _no_deps) == 0  # type: ignore[arg-type]
     assert json.loads(capsys.readouterr().out)["consent_recorded"] is True

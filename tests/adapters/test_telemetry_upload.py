@@ -225,6 +225,12 @@ def test_show_applies_the_consent_cutoff_of_the_sender(
     _noticed(home)
     _record(home, IN_W45, IN_W46)
     assert upload.next_report(home, NOW) is None  # no consent: nothing will be sent
+    preview = upload.next_report(home, NOW, ignore_consent=True)
+    assert preview is not None
+    assert preview["week"] == "2026-W45"
+    assert (
+        upload.claim_due_week(home, NOW) is None
+    )  # the sender keeps the consent cutoff
 
     upload.give_consent(home, now=IN_W45)
     shown = upload.next_report(home, NOW)

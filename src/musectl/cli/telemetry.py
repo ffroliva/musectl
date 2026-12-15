@@ -94,18 +94,29 @@ def _show(args: argparse.Namespace) -> Result:
     import sqlite3
     from datetime import UTC, datetime
 
-    from musectl.adapters.telemetry_upload import next_report, upload_disabled_reason
+    from musectl.adapters.telemetry_upload import (
+        CONSENT_REASON,
+        next_report,
+        upload_disabled_reason,
+    )
     from musectl.domain.problem import invalid_input
 
     store = _store()
     grouped = store.counters(args.weeks)
+    reason = upload_disabled_reason(store.home)
+    now = datetime.now(UTC)
     try:
-        report = next_report(store.home, datetime.now(UTC))
+        report = next_report(store.home, now)
+        # Shown so the report can be read before agreeing; the sender still waits.
+        preview = (
+            next_report(store.home, now, ignore_consent=True)
+            if reason == CONSENT_REASON
+            else None
+        )
     except (sqlite3.Error, ValueError):
         raise invalid_input(
             "telemetry.db could not be read, so no report can be read from it"
         ) from None
-    reason = upload_disabled_reason(store.home)
     lines: list[str] = []
     for week, metrics in grouped.items():
         lines.append(week)
@@ -118,6 +129,12 @@ def _show(args: argparse.Namespace) -> Result:
         text += f"\nNext report:\n{json.dumps(report, indent=2)}"
     elif reason is not None:
         text += f"\nNo report will be sent: {reason}."
+        if preview is not None:
+            text += (
+                "\nPreview: a report like this will be sent only after `musectl telemetry on`,"
+                " for weeks that start after it:\n"
+                f"{json.dumps(preview, indent=2)}"
+            )
     else:
         text += "\nNo report is due for upload."
     data: dict[str, object] = {
@@ -126,6 +143,8 @@ def _show(args: argparse.Namespace) -> Result:
         "next_report": report,
         "upload_reason": reason or "enabled",
     }
+    if preview is not None:
+        data["preview_before_consent"] = preview
     return Result(data, text)
 
 
