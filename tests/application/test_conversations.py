@@ -1,4 +1,5 @@
 import asyncio
+from datetime import timedelta
 
 import pytest
 
@@ -6,6 +7,7 @@ from musectl.adapters.sqlite import CacheStore
 from musectl.application.conversations import (
     LIST_MAX,
     SHOW_MAX,
+    SYNC_ALL_MAX,
     cached_conversations,
     cached_transcript,
     list_conversations,
@@ -13,9 +15,26 @@ from musectl.application.conversations import (
     sync_all,
     sync_conversation,
 )
-from musectl.domain.conversation import ConversationId, Cursor
-from musectl.domain.problem import MuseProblem, network, rate_limited
-from tests.fake_conversations import ACCOUNT, FakeConversations, message, row
+from musectl.domain.conversation import (
+    ConversationId,
+    ConversationRow,
+    ConversationSummary,
+    Cursor,
+)
+from musectl.domain.problem import (
+    MuseProblem,
+    network,
+    not_found,
+    protocol_changed,
+    rate_limited,
+)
+from tests.fake_conversations import (
+    ACCOUNT,
+    STAMP,
+    FakeConversations,
+    message,
+    row,
+)
 
 CHAT = ConversationId("s-1")
 
@@ -211,51 +230,112 @@ def test_sync_with_the_cache_off_asks_nothing_of_muse(tmp_path):
     assert port.calls == []
 
 
-class _Limited(FakeConversations):
-    """Refuses the transcript read numbered ``refuse_at`` (from 1) with ``error``."""
+class _Refusing(FakeConversations):
+    """Refuses the transcript reads of the chats named in ``refusals``."""
 
-    def __init__(self, refuse_at: int, error: MuseProblem, **kwargs) -> None:
+    def __init__(self, refusals: dict[ConversationId | None, MuseProblem], **kwargs):
         super().__init__(**kwargs)
-        self.refuse_at = refuse_at
-        self.refusal = error
-        self.reads = 0
+        self.refusals = refusals
 
     async def transcript(self, conversation, limit):
-        self.reads += 1
-        if self.reads == self.refuse_at:
-            raise self.refusal
+        if conversation in self.refusals:
+            self.calls.append(("transcript", conversation, limit))
+            raise self.refusals.pop(conversation)
         return await super().transcript(conversation, limit)
 
 
-_ROWS = [row(None, "Main", primary=True), row("s-2"), row("s-3")]
+_ROWS = [row(None, "Main", primary=True), row("s-2"), row("s-3"), row("s-4")]
 _MESSAGES = (message("m1", 1), message("m2", 2))
+_LIMIT = rate_limited("request budget of 500 used up")
 
 
-def test_sync_all_copies_every_chat_and_the_main_one_as_main(cache):
+def _read(port) -> list[ConversationId | None]:
+    return [c[1] for c in port.calls if c[0] == "transcript"]
+
+
+def _counts(done) -> tuple[int, int, int, int, int, bool]:
+    return (
+        done.synced,
+        done.unchanged,
+        done.failed,
+        done.remaining,
+        done.messages_saved,
+        done.stopped,
+    )
+
+
+def test_sync_all_copies_every_chat_in_one_session(cache):
     port = FakeConversations(list(_ROWS), _MESSAGES)
     done = go(sync_all(port, cache, 100))
-    assert (done.synced, done.remaining, done.messages_saved) == (3, 0, 6)
-    read = [c[1] for c in port.calls if c[0] == "transcript"]
-    assert read == [None, ConversationId("s-2"), ConversationId("s-3")]
-    assert ("list", 100) in port.calls
+    assert _counts(done) == (4, 0, 0, 0, 8, False)
+    assert _read(port) == [None, *(ConversationId(i) for i in ("s-2", "s-3", "s-4"))]
+    assert [c for c in port.calls if c[0] in ("session", "list")] == [
+        ("session",),
+        ("list", 100),
+    ]
+    assert port.calls[0] == ("session",)
+
+
+def test_sync_all_saves_each_chat_title_and_date(cache):
+    go(sync_all(FakeConversations(list(_ROWS), _MESSAGES), cache, 100))
+    saved = {c.id: c for c in cache.conversations(ACCOUNT, 10)}
+    assert saved[ConversationId("s-3")].title == "A chat"
+    assert saved[ConversationId("s-3")].updated_at is not None
 
 
 def test_sync_all_stops_on_budget_and_reports_remaining(cache):
-    refusal = rate_limited("request budget of 500 used up; run the command again")
-    port = _Limited(2, refusal, rows=list(_ROWS), messages=_MESSAGES)
+    port = _Refusing(
+        {ConversationId("s-2"): _LIMIT}, rows=list(_ROWS), messages=_MESSAGES
+    )
     done = go(sync_all(port, cache, 100))
-    assert (done.synced, done.remaining, done.messages_saved) == (1, 2, 2)
+    assert _counts(done) == (1, 0, 0, 3, 2, True)
     assert len(cache.transcript(ACCOUNT, None, 10).messages) == 2
 
 
+def test_a_rerun_continues_after_the_chats_already_synced(cache):
+    first = _Refusing(
+        {ConversationId("s-3"): _LIMIT}, rows=list(_ROWS), messages=_MESSAGES
+    )
+    assert go(sync_all(first, cache, 100)).synced == 2
+    second = FakeConversations(list(_ROWS), _MESSAGES)
+    done = go(sync_all(second, cache, 100))
+    assert _read(second) == [ConversationId("s-3"), ConversationId("s-4")]
+    assert _counts(done) == (2, 2, 0, 0, 4, False)
+
+
+def test_a_changed_chat_is_synced_again_after_never_synced_ones(cache):
+    go(sync_all(FakeConversations(_ROWS[:2], _MESSAGES), cache, 100))
+    changed = ConversationRow(
+        ConversationSummary(ConversationId("s-2"), "A chat", STAMP + timedelta(hours=1))
+    )
+    port = FakeConversations([_ROWS[0], changed, _ROWS[2]], _MESSAGES)
+    done = go(sync_all(port, cache, 100))
+    assert _read(port) == [ConversationId("s-3"), ConversationId("s-2")]
+    assert (done.synced, done.unchanged) == (2, 1)
+
+
+@pytest.mark.parametrize("bad", [not_found("gone"), protocol_changed("odd reply")])
+def test_one_bad_chat_is_counted_and_the_run_goes_on(cache, bad):
+    port = _Refusing({ConversationId("s-2"): bad}, rows=list(_ROWS), messages=_MESSAGES)
+    done = go(sync_all(port, cache, 100))
+    assert _counts(done) == (3, 0, 1, 0, 6, False)
+
+
 def test_sync_all_raises_any_other_problem(cache):
-    port = _Limited(1, network("down"), rows=list(_ROWS), messages=_MESSAGES)
+    port = _Refusing({None: network("down")}, rows=list(_ROWS), messages=_MESSAGES)
     with pytest.raises(MuseProblem) as raised:
         go(sync_all(port, cache, 100))
     assert raised.value.problem.type.endswith("#network")
 
 
-@pytest.mark.parametrize("max_chats", [0, 501])
+def test_a_rate_limit_before_the_list_stops_cleanly(cache):
+    port = FakeConversations(list(_ROWS), _MESSAGES)
+    port.list_error = _LIMIT
+    done = go(sync_all(port, cache, 100))
+    assert _counts(done) == (0, 0, 0, 0, 0, True)
+
+
+@pytest.mark.parametrize("max_chats", [0, SYNC_ALL_MAX + 1])
 def test_sync_all_refuses_a_bad_max_chats_before_calling_the_port(cache, max_chats):
     port = FakeConversations(list(_ROWS))
     refused = sync_all(port, cache, max_chats)
@@ -263,3 +343,10 @@ def test_sync_all_refuses_a_bad_max_chats_before_calling_the_port(cache, max_cha
         go(refused)
     assert raised.value.problem.exit_code == 2
     assert port.calls == []
+
+
+def test_sync_all_leaves_room_in_the_request_budget():
+    from musectl.adapters.noise.pacer import Pacer
+
+    # One session open, one list, one read per chat, plus the retries of a few reads.
+    assert Pacer().budget >= SYNC_ALL_MAX + 2 + 3 * 10

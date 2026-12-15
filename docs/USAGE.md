@@ -94,16 +94,17 @@ It is off by default and leaves stdout and `--json` output unchanged.
 **Transport.** `--transport` or `MUSECTL_TRANSPORT` chooses how Muse is
 reached: `auto` (the default), `noise` or `browser`; the flag wins over the variable. With `auto`,
 `auth status` uses the Noise transport when it is available and the browser otherwise; when the
-Noise transport fails before anything is sent with a `network` or `protocol-changed` problem, it
-prints `noise transport unavailable (<slug>); using the browser` on standard error and uses the
-browser. An explicit `--transport` never falls back. Generation commands and `credits` use the
+Noise transport fails before anything is sent with a `network`, `protocol-changed` or
+`rate-limited` problem, it prints `noise transport unavailable (<slug>); using the browser` on
+standard error and uses the browser. An explicit `--transport` never falls back. Generation commands and `credits` use the
 browser. A command that the chosen transport cannot run exits 2.
 
 **Pacing.** The Noise transport sends one request at a time, each at least 0.4 s plus a random
 0 to 0.6 s after the previous one ended. A read that Muse answers with HTTP status 429 or 503 is
-retried after 2, 5 and 15 s. A command, or one MCP tool call, makes at most 500 requests,
-retries included. Running out of retries or requests is
-[`rate-limited`](problems.md#rate-limited).
+retried after 2, 5 and 15 s, and no other request starts during that wait. A command, or one MCP
+tool call, makes at most 500 requests, retries included. A 429 that outlasts the retries, and a
+used-up request budget, are [`rate-limited`](problems.md#rate-limited); a 503 that outlasts them
+is [`network`](problems.md#network).
 
 **Exit codes.** 0 on success, 2 for a wrong command line, 130 when interrupted with
 `Ctrl+C`; the rest are listed in [Error envelope reference](problems.md#exit-codes).
@@ -140,7 +141,7 @@ transport` where that transport is not available. They take no lock and spend no
 | `musectl chat list` | Lists conversations, the main chat first, then pinned, then the most recent | one line per conversation: id (`main` for the main chat), time, flags, title | `conversations`: `id`, `title`, `updated_at`, `primary`, `pinned`, `unread` |
 | `musectl chat show [ID]` | Shows the latest messages of a conversation; the main chat without `ID` | one line per message: id, role, time, text, media kinds | `conversation`, `messages` (`id`, `role`, `text`, `created_at`, `complete`, `media`), `cursor` (`chat_event_seq`, `last_message_id`) |
 | `musectl chat sync [ID]` | Re-reads the latest 500 messages and stores them; running it again changes nothing | counts and the position read up to | `conversation`, `messages_saved`, `removed`, `cursor` |
-| `musectl chat sync --all` | Syncs each conversation that `chat list` would show, in that order, up to `--max-chats` | conversations synced and left, and messages saved | `synced`, `remaining`, `messages_saved` |
+| `musectl chat sync --all` | Syncs, over one connection, the conversations among the first `--max-chats` of `chat list` that are new or changed since their last sync | counts of conversations synced, unchanged, failed and left, and messages saved | `synced`, `unchanged`, `failed`, `remaining`, `messages_saved`, `stopped` |
 
 `--limit` is 1 to 200 for `list` and 1 to 500 for `show` (default 20); anything else, and an `ID`
 that is not 1 to 128 ASCII letters, digits, `_`, `.`, `:` or `-`, is refused before any
@@ -149,9 +150,14 @@ and never touches the network; it cannot be combined with the `--transport` flag
 `nothing cached yet; run musectl chat sync` before any read. `sync --from-beginning` also marks
 cached messages that Muse no longer returns as removed; the stored position never moves back, and
 stops before a message that is still being written. `sync --all` takes `--max-chats` from 1 to
-500 (default 100) and cannot be combined with an `ID` or `--from-beginning`. When Muse limits the
-requests part way, it keeps what it saved, reports the conversations left in `remaining` and exits
-0; running it again syncs them. With `MUSECTL_HISTORY=off` nothing is stored
+400 (default 100) and cannot be combined with an `ID` or `--from-beginning`. It stores each
+conversation's title and time as it syncs it, and skips a conversation whose listed time equals
+the stored one and that has been synced before; conversations never synced come first. A
+conversation that no longer exists or cannot be read is counted in `failed` and the others still
+sync. When Muse limits the requests, or the request budget runs out, part way, it keeps what it
+saved, sets `stopped`, reports the conversations left in `remaining`, prints `Stopped early to stay
+within the request limit; run the command again to continue.` and exits 0; running it again starts
+with the conversations left. With `MUSECTL_HISTORY=off` nothing is stored
 and `--cached` and `sync` are refused. Text from Muse is printed without terminal control
 sequences.
 

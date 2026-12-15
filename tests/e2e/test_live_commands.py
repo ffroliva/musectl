@@ -562,7 +562,14 @@ def test_chat_sync_all_live(capsys: pytest.CaptureFixture[str]) -> None:
     body = json.loads(capsys.readouterr().out)
     if has_live_session():
         assert code == 0
-        assert set(body) == {"synced", "remaining", "messages_saved"}
-        assert body["synced"] + body["remaining"] <= 3
+        assert set(body) == {
+            "synced",
+            "unchanged",
+            "failed",
+            "remaining",
+            "messages_saved",
+            "stopped",
+        }
+        assert body["synced"] + body["unchanged"] + body["failed"] <= 3
     else:
         assert code in (2, 3)

@@ -101,11 +101,13 @@ reports it when another `musectl` process holds `telemetry.db`; it then changes 
 (too slow, or the browser failed while it ran). Nothing was sent.
 
 ## rate-limited
-**Exit:** 42. Muse kept answering a read with HTTP status 429 or 503 after three retries spaced
-2, 5 and 15 seconds apart, or the command used up its budget of 500 requests (each MCP tool
-call has its own budget). Only read requests are retried. When this happens while
-`chat sync --all` reads a conversation, the command stops, keeps the conversations already
-saved, prints how many are left and exits 0. Wait a few minutes, then run the command again.
+**Exit:** 42. Muse answered the sign-in check with HTTP status 429, kept answering a read with
+429 after three retries spaced 2, 5 and 15 seconds apart, or the command used up its budget of
+500 requests (each MCP tool call has its own budget). A read still answered with 503 after the
+retries is [`network`](#network) instead. With `--transport auto`, `auth status` then uses the
+browser. When this happens during `chat sync --all`, the command stops, keeps the conversations
+already saved, reports how many are left and exits 0. Wait a few minutes, then run the command
+again.
 
 ## page-changed
 **Exit:** 43. An element musectl needs was not on the page, or the page stopped responding,

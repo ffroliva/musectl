@@ -271,8 +271,8 @@ def _replies(fake_hatch, key, *statuses: int) -> list[int]:
     return sent
 
 
-@pytest.mark.parametrize("status", [429, 503])
-def test_429_retries_with_backoff_then_rate_limited(fake_hatch, status) -> None:
+@pytest.mark.parametrize(("status", "slug"), [(429, "rate-limited"), (503, "network")])
+def test_429_retries_with_backoff_then_rate_limited(fake_hatch, status, slug) -> None:
     from tests.pacing import FakeClock, clocked_pacer
 
     clock = FakeClock()
@@ -280,10 +280,19 @@ def test_429_retries_with_backoff_then_rate_limited(fake_hatch, status) -> None:
     gateway = _counting_gateway(fake_hatch, clocked_pacer(clock))
     with pytest.raises(MuseProblem) as raised:
         asyncio.run(gateway.list_conversations(5))
-    assert raised.value.problem.type.endswith("#rate-limited")
+    assert raised.value.problem.type.endswith("#" + slug)
     assert len(sent) == 4
-    for delay in (2.0, 5.0, 15.0):
-        assert delay in clock.slept
+    assert clock.slept == [pytest.approx(d) for d in (2.0, 5.0, 15.0)]
+
+
+@pytest.mark.parametrize("status", [429, 503])
+def test_503_retries_run_out_into_the_browser_fallback(fake_hatch, status) -> None:
+    from musectl.domain.problem import NotSent
+
+    _replies(fake_hatch, _SESSIONS, status)
+    gateway = _counting_gateway(fake_hatch, quiet_pacer())
+    with pytest.raises(NotSent):
+        asyncio.run(gateway.list_conversations(5))
 
 
 def test_429_then_200_returns_the_body(fake_hatch) -> None:
@@ -322,7 +331,7 @@ def test_retries_consume_budget_and_obey_gap(fake_hatch) -> None:
         asyncio.run(gateway.list_conversations(5))
     assert raised.value.problem.detail.startswith("request budget of 2 used up")
     assert len(sent) == 2
-    assert clock.slept == [0.0, pytest.approx(0.7), 0.0]
+    assert clock.slept == [pytest.approx(0.7)]
 
 
 def test_session_reuses_one_connection_and_flow(fake_hatch) -> None:
@@ -380,3 +389,44 @@ def test_request_bytes_returns_the_body_within_max_bytes(fake_hatch) -> None:
     too_small = gateway._request_bytes("fs_raw", {"path": "a.png"}, 2)
     with pytest.raises(MuseProblem):
         asyncio.run(too_small)
+
+
+def test_a_task_outside_the_session_opens_its_own_connection(fake_hatch) -> None:
+    _replies(fake_hatch, _SESSIONS, 200)
+    opened: list[object] = []
+    gateway = _counting_gateway(fake_hatch, quiet_pacer(), opened)
+
+    async def overlap() -> None:
+        inside = asyncio.Event()
+        release = asyncio.Event()
+
+        async def holder() -> None:
+            async with gateway.session():
+                inside.set()
+                await release.wait()
+
+        async def outsider() -> None:
+            await inside.wait()
+            await gateway.list_conversations(5)
+            release.set()
+
+        await asyncio.gather(holder(), outsider())
+
+    asyncio.run(overlap())
+    assert len(opened) == 2
+
+
+def test_nested_sessions_restore_the_outer_connection(fake_hatch) -> None:
+    _replies(fake_hatch, _SESSIONS, 200)
+    opened: list[object] = []
+    gateway = _counting_gateway(fake_hatch, quiet_pacer(), opened)
+
+    async def nested() -> None:
+        async with gateway.session():
+            async with gateway.session():
+                await gateway.list_conversations(5)
+            await gateway.list_conversations(5)
+        await gateway.list_conversations(5)
+
+    asyncio.run(nested())
+    assert len(opened) == 3

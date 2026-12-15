@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
 from contextlib import asynccontextmanager, contextmanager
+from contextvars import ContextVar
 
 from musectl.adapters.noise.bootstrap import HatchBootstrap, UrllibBootstrap, bootstrap
 from musectl.adapters.noise.connection import Endpoint, HatchConnection
@@ -32,10 +33,12 @@ from musectl.domain.problem import (
     rate_limited,
     unexpected,
 )
+from musectl.domain.transport import FALLBACK_SLUGS
 
 _HATCH = Endpoint()
 _JSON_MAX = 16 * 1024 * 1024
-_RATE_LIMITED = (429, 503)
+_TOO_MANY = 429
+_RETRIED = (_TOO_MANY, 503)
 BootstrapFactory = Callable[[str], Awaitable[HatchBootstrap]]
 ConnectionFactory = Callable[..., Awaitable[HatchConnection]]
 
@@ -86,7 +89,9 @@ class NoiseGateway:
         self._open_connection = open_connection
         self._account_key: str | None = None
         self._pacer = pacer
-        self._session: HatchConnection | None = None
+        self._session: ContextVar[HatchConnection | None] = ContextVar(
+            "noise_session", default=None
+        )
 
     async def _bootstrap(self) -> HatchBootstrap:
         cookies = self._cookies() if callable(self._cookies) else self._cookies
@@ -123,8 +128,8 @@ class NoiseGateway:
         except MuseProblem as error:
             slug = error.problem.type.rsplit("#", 1)[-1]
             if (
-                self._session is None
-                and slug in {"network", "protocol-changed"}
+                self._session.get() is None
+                and slug in FALLBACK_SLUGS
                 and not isinstance(error, NotSent)
             ):
                 raise NotSent(error.problem) from error
@@ -134,44 +139,53 @@ class NoiseGateway:
         self, name: str, params: Mapping[str, object] | None, max_bytes: int
     ) -> RpcResult:
         route = ROUTES[name]
-        for delay in (*self._pacer.backoff_s, None):
+        retriable = route.effect == Effect.READ
+        result, flow = await self._send_once(name, params, max_bytes)
+        for delay in self._pacer.backoff_s:
+            if not retriable or result.status not in _RETRIED:
+                break
+            self._pacer.back_off(delay)
             result, flow = await self._send_once(name, params, max_bytes)
-            if route.effect != Effect.READ or result.status not in _RATE_LIMITED:
-                return result.ok(flow, route)
-            if delay is not None:
-                await self._pacer.sleep(delay)
-        raise rate_limited(f"Muse kept refusing requests at {route.path}")
+        if retriable and result.status == _TOO_MANY:
+            raise rate_limited(f"Muse kept refusing requests at {route.path}")
+        return result.ok(flow, route)
 
     async def _send_once(
         self, name: str, params: Mapping[str, object] | None, max_bytes: int
     ) -> tuple[RpcResult, Flow]:
         route = ROUTES[name]
-        if self._session is not None and route.effect != Effect.READ:
-            raise unexpected(f"a read-only session cannot send {route.path}")
         await self._pacer.wait_turn()
         try:
-            if self._session is not None:
-                return await _call(self._session, name, params, max_bytes)
-            _, connection = await self._open()
-            async with connection:
-                return await _call(connection, name, params, max_bytes)
+            # Read after the wait: the session in force is the one this request uses.
+            session = self._session.get()
+            if session is None:
+                _, connection = await self._open()
+                async with connection:
+                    return await _call(connection, name, params, max_bytes)
+            if route.effect != Effect.READ:
+                raise unexpected(f"a read-only session cannot send {route.path}")
+            return await _call(session, name, params, max_bytes)
         finally:
             self._pacer.mark_done()
 
     @asynccontextmanager
     async def session(self) -> AsyncIterator[NoiseGateway]:
-        """One bootstrap and connection for every read made inside; nothing else is sent."""
+        """One bootstrap and connection for the reads made inside; nothing else is sent.
+
+        The connection belongs to the calling task (and the tasks it starts inside), so
+        other tasks sharing this gateway keep their own.
+        """
         await self._pacer.wait_turn()
         try:
             _, connection = await self._open()
         finally:
             self._pacer.mark_done()
         async with connection:
-            self._session = connection
+            token = self._session.set(connection)
             try:
                 yield self
             finally:
-                self._session = None
+                self._session.reset(token)
 
     async def check_session(self) -> bool:
         try:

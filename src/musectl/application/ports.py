@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from contextlib import AbstractContextManager
+from contextlib import AbstractAsyncContextManager, AbstractContextManager
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
@@ -99,6 +99,10 @@ class ConversationPort(Protocol):
         """The key the local cache files this account under."""
         ...
 
+    def session(self) -> AbstractAsyncContextManager[object]:
+        """One connection for the reads made inside; nothing but reads may be sent."""
+        ...
+
     async def list_conversations(self, limit: int) -> list[ConversationRow]: ...
 
     async def transcript(
@@ -122,6 +126,10 @@ class CachePort(Protocol):
     def transcript(
         self, account_key: str, conversation: ConversationId | None, limit: int
     ) -> Transcript: ...
+
+    def cursor(self, account_key: str, conversation: ConversationId | None) -> Cursor:
+        """How far ``conversation`` was read; ``Cursor()`` when it never was."""
+        ...
 
     def apply_transcript(
         self,

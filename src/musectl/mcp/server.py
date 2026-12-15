@@ -62,9 +62,10 @@ class _PacedServer(MCPServer):
         self._pacer = pacer
 
     async def call_tool(self, *args: Any, **kwargs: Any) -> Any:
-        if self._pacer is not None:
-            self._pacer.new_run()
-        return await super().call_tool(*args, **kwargs)
+        if self._pacer is None:
+            return await super().call_tool(*args, **kwargs)
+        with self._pacer.run():
+            return await super().call_tool(*args, **kwargs)
 
 
 def build_server(settings: McpSettings, deps: Deps) -> MCPServer:

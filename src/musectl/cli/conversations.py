@@ -22,6 +22,9 @@ _NEEDS_NOISE = "chat commands need the Noise transport"
 _LIST_DEFAULT = 20
 _SHOW_DEFAULT = 20
 _SYNC_ALL_DEFAULT = 100
+_STOPPED = (
+    "Stopped early to stay within the request limit; run the command again to continue."
+)
 _Via = Literal["noise", "cache"]
 
 
@@ -59,7 +62,9 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     which = sync.add_mutually_exclusive_group()
     _target(which)
     which.add_argument(
-        "--all", action="store_true", help="sync every conversation, main chat first"
+        "--all",
+        action="store_true",
+        help="sync every conversation changed since its last sync",
     )
     sync.add_argument(
         "--max-chats",
@@ -266,13 +271,17 @@ async def _sync_all(args: argparse.Namespace, deps: Deps) -> Result:
     done = await use_cases.sync_all(port, cache, max_chats)
     data: dict[str, object] = {
         "synced": done.synced,
+        "unchanged": done.unchanged,
+        "failed": done.failed,
         "remaining": done.remaining,
         "messages_saved": done.messages_saved,
+        "stopped": done.stopped,
     }
     text = (
-        f"{done.synced} chats synced, {done.remaining} left; "
+        f"{done.synced} chats synced, {done.unchanged} unchanged, "
+        f"{done.failed} failed, {done.remaining} left; "
         f"{done.messages_saved} messages saved."
     )
-    if done.remaining:
-        text += " Muse limited the requests; run the command again to continue."
+    if done.stopped:
+        text += f" {_STOPPED}"
     return Result(data, text, transport="noise")

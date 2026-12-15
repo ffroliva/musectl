@@ -120,7 +120,7 @@ def test_auth_status_prefers_noise_when_it_is_available(noise, gateway, capsys):
 
 def test_auth_status_over_noise_reports_not_logged_in(noise, capsys):
     port, deps = noise
-    port.session = False
+    port.logged_in = False
     assert run(["auth", "status", "--json"], deps) == 3
 
 

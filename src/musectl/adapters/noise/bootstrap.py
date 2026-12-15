@@ -22,7 +22,12 @@ from musectl.adapters.noise.mapping import (
     problem_for_failure,
 )
 from musectl.adapters.noise.secret import Secret
-from musectl.domain.problem import network, not_logged_in, protocol_changed
+from musectl.domain.problem import (
+    network,
+    not_logged_in,
+    protocol_changed,
+    rate_limited,
+)
 
 DEFAULT_ORIGIN = "https://muse.ai"
 _GATEWAY_SUFFIX = ".metaaivm.com"
@@ -112,6 +117,8 @@ def _check_status(status: int, route: str) -> None:
     detail = f"HTTP status {status} from Muse at {route}"
     if status in (401, 403):
         raise not_logged_in.not_sent(detail)
+    if status == 429:
+        raise rate_limited.not_sent(detail)
     if status >= 500:
         raise network.not_sent(detail)
     raise protocol_changed.not_sent(detail)

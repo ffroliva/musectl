@@ -263,7 +263,14 @@ def test_commands_report_their_transport(chat_deps, capsys):
 
 def test_sync_all_json_shape(chat_deps, port, capsys):
     assert run(["chat", "sync", "--all", "--max-chats", "5", "--json"], chat_deps) == 0
-    assert out(capsys) == {"synced": 2, "remaining": 0, "messages_saved": 4}
+    assert out(capsys) == {
+        "synced": 2,
+        "unchanged": 0,
+        "failed": 0,
+        "remaining": 0,
+        "messages_saved": 4,
+        "stopped": False,
+    }
     assert ("list", 5) in port.calls
 
 
@@ -280,8 +287,11 @@ def test_sync_all_reports_what_is_left_after_a_rate_limit(chat_deps, port, capsy
     port.transcript = refuse_the_second
     assert run(["chat", "sync", "--all"], chat_deps) == 0
     text = capsys.readouterr().out
-    assert "1 chats synced, 1 left" in text
-    assert "run the command again" in text
+    assert "1 chats synced, 0 unchanged, 0 failed, 1 left" in text
+    assert text.rstrip().endswith(
+        "Stopped early to stay within the request limit; "
+        "run the command again to continue."
+    )
 
 
 @pytest.mark.parametrize(
@@ -291,7 +301,7 @@ def test_sync_all_reports_what_is_left_after_a_rate_limit(chat_deps, port, capsy
         ["--max-chats", "5"],
         ["--all", "--from-beginning"],
         ["--all", "--max-chats", "0"],
-        ["--all", "--max-chats", "501"],
+        ["--all", "--max-chats", "401"],
     ],
     ids=["id", "max-without-all", "from-beginning", "zero", "too-many"],
 )

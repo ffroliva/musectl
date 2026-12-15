@@ -822,8 +822,11 @@ def test_chat_sync_all_copies_every_chat(tmp_path: Path, capsys) -> None:
     assert run(["chat", "sync", "--all", "--json"], deps) == 0
     assert json.loads(capsys.readouterr().out) == {
         "synced": 2,
+        "unchanged": 0,
+        "failed": 0,
         "remaining": 0,
         "messages_saved": 4,
+        "stopped": False,
     }
     assert run(["chat", "show", "s-2", "--cached", "--json"], deps) == 0
     assert len(json.loads(capsys.readouterr().out)["messages"]) == 2
@@ -925,7 +928,7 @@ def test_commands_use_real_noise_gateway(tmp_path: Path, capsys) -> None:
         )  # a server-sent id cannot reach the terminal raw
         assert run(["--transport", "noise", "chat", "sync", sid, "--json"], deps) == 0
         assert json.loads(capsys.readouterr().out)["messages_saved"] == 1
-        fake.routes[("POST", "/api/ping")] = lambda _: (502, b"unavailable")
+        fake.routes[("POST", "/api/ping")] = lambda _: (503, b"unavailable")
         assert run(["auth", "status", "--json"], deps) == 0
         fallback = capsys.readouterr()
         assert (

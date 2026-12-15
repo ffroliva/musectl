@@ -82,8 +82,54 @@ def test_budget_exhausted_raises_rate_limited() -> None:
         asyncio.run(again())
 
 
-def test_new_run_resets_budget() -> None:
+def test_a_run_has_its_own_budget() -> None:
     pacer = quiet_pacer(budget=1)
     asyncio.run(_turn(pacer))
-    pacer.new_run()
-    asyncio.run(_turn(pacer))
+    with pacer.run():
+        asyncio.run(_turn(pacer))
+    with pytest.raises(MuseProblem):  # the default budget stays used up
+        asyncio.run(_turn(pacer))
+
+
+def test_concurrent_runs_neither_share_nor_refill_a_budget() -> None:
+    pacer = quiet_pacer(budget=1)
+    first_done = asyncio.Event()
+    second_started = asyncio.Event()
+    outcomes: dict[str, str] = {}
+
+    async def first() -> None:
+        with pacer.run():
+            await _turn(pacer)
+            first_done.set()
+            await second_started.wait()
+            try:
+                await _turn(pacer)
+                outcomes["first"] = "sent"
+            except MuseProblem:
+                outcomes["first"] = "refused"
+
+    async def second() -> None:
+        await first_done.wait()
+        with pacer.run():
+            second_started.set()
+            await _turn(pacer)
+            outcomes["second"] = "sent"
+
+    async def both() -> None:
+        await asyncio.gather(first(), second())
+
+    asyncio.run(both())
+    assert outcomes == {"first": "refused", "second": "sent"}
+
+
+def test_back_off_makes_every_caller_wait() -> None:
+    clock = FakeClock()
+    pacer = clocked_pacer(clock)
+
+    async def two_callers() -> None:
+        await _turn(pacer)
+        pacer.back_off(5.0)
+        await _turn(pacer)
+
+    asyncio.run(two_callers())
+    assert clock.slept == [pytest.approx(5.0)]
