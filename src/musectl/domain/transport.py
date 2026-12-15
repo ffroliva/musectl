@@ -63,7 +63,7 @@ CAPABILITY_TABLE: Mapping[Capability, tuple[Engine, ...]] = MappingProxyType(
         },
     }
 )
-FALLBACK_SLUGS = frozenset({"network", "protocol-changed"})
+FALLBACK_SLUGS = frozenset({"network", "protocol-changed", "rate-limited"})
 
 
 def engines_for(

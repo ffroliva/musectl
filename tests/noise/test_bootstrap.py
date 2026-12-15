@@ -369,6 +369,13 @@ def test_gateway_must_be_wss_metaaivm(bad_gateway: str) -> None:
         ((403, "forbidden"), {}, "not-logged-in", "403"),
         ((500, "boom"), {}, "network", "500"),
         ((503, "down"), {}, "network", "503"),
+        ((429, "slow down"), {}, "rate-limited", "429"),
+        (
+            (200, VALID_HTML),
+            {"/api/auth/check": (429, None)},
+            "rate-limited",
+            "429",
+        ),
         ((404, "missing"), {}, "protocol-changed", "404"),
         (
             (200, VALID_HTML),

@@ -14,7 +14,7 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--env-file PATH] 
 |-- chat
 |   |-- list    [--limit N] [--cached] [--json]
 |   |-- show    [ID] [--limit N] [--cached] [--json]
-|   `-- sync    [ID] [--from-beginning] [--json]
+|   `-- sync    [ID [--from-beginning] | --all [--max-chats N]] [--json]
 |-- credits     [--json]
 |-- voice
 |   `-- tts     (TEXT | --text-file FILE) [--voice NAME | --speaker Name=Voice ...]
@@ -94,10 +94,19 @@ It is off by default and leaves stdout and `--json` output unchanged.
 **Transport.** `--transport` or `MUSECTL_TRANSPORT` chooses how Muse is
 reached: `auto` (the default), `noise` or `browser`; the flag wins over the variable. With `auto`,
 `auth status` uses the Noise transport when it is available and the browser otherwise; when the
-Noise transport fails before anything is sent with a `network` or `protocol-changed` problem, it
-prints `noise transport unavailable (<slug>); using the browser` on standard error and uses the
-browser. An explicit `--transport` never falls back. Generation commands and `credits` use the
+Noise transport fails before anything is sent with a `network`, `protocol-changed` or
+`rate-limited` problem, it prints `noise transport unavailable (<slug>); using the browser` on
+standard error and uses the browser. An explicit `--transport` never falls back. Generation commands and `credits` use the
 browser. A command that the chosen transport cannot run exits 2.
+
+**Pacing.** The Noise transport sends one request at a time, each at least 0.4 s plus a random
+0 to 0.6 s after the previous one ended. A read that Muse answers with HTTP status 429 or 503 is
+retried after 2, 5 and 15 s over the same connection, and no other request starts during that
+wait; a 429 at sign-in or when the connection opens also holds every request back for 2 s. A
+command, or one MCP
+tool call, makes at most 500 requests, retries included. A 429 that outlasts the retries, and a
+used-up request budget, are [`rate-limited`](problems.md#rate-limited); a 503 that outlasts them
+is [`network`](problems.md#network).
 
 **Exit codes.** 0 on success, 2 for a wrong command line, 130 when interrupted with
 `Ctrl+C`; the rest are listed in [Error envelope reference](problems.md#exit-codes).
@@ -134,6 +143,7 @@ transport` where that transport is not available. They take no lock and spend no
 | `musectl chat list` | Lists conversations, the main chat first, then pinned, then the most recent | one line per conversation: id (`main` for the main chat), time, flags, title | `conversations`: `id`, `title`, `updated_at`, `primary`, `pinned`, `unread` |
 | `musectl chat show [ID]` | Shows the latest messages of a conversation; the main chat without `ID` | one line per message: id, role, time, text, media kinds | `conversation`, `messages` (`id`, `role`, `text`, `created_at`, `complete`, `media`), `cursor` (`chat_event_seq`, `last_message_id`) |
 | `musectl chat sync [ID]` | Re-reads the latest 500 messages and stores them; running it again changes nothing | counts and the position read up to | `conversation`, `messages_saved`, `removed`, `cursor` |
+| `musectl chat sync --all` | Lists every conversation and syncs, over one connection, up to `--max-chats` of those that are new or changed since their last sync | counts of conversations synced, unchanged, failed and left, and messages saved | `synced`, `unchanged`, `failed`, `remaining`, `messages_saved`, `stopped` |
 
 `--limit` is 1 to 200 for `list` and 1 to 500 for `show` (default 20); anything else, and an `ID`
 that is not 1 to 128 ASCII letters, digits, `_`, `.`, `:` or `-`, is refused before any
@@ -141,7 +151,24 @@ connection. `list` and `show` store what they read in the cache. `--cached` read
 and never touches the network; it cannot be combined with the `--transport` flag, and exits 2 with
 `nothing cached yet; run musectl chat sync` before any read. `sync --from-beginning` also marks
 cached messages that Muse no longer returns as removed; the stored position never moves back, and
-stops before a message that is still being written. With `MUSECTL_HISTORY=off` nothing is stored
+stops before a message that is still being written. `sync --all` takes `--max-chats` from 1 to
+400 (default 100) and cannot be combined with an `ID` or `--from-beginning`; the conversations
+beyond it are counted in `remaining`. It stores each conversation's title and time as it syncs
+it, and skips a conversation whose listed time equals the time it had when `sync --all` last
+synced it; a conversation listed without a time is synced on every run. Conversations it never
+synced come first, then changed ones, then those whose last attempt failed. A conversation whose
+read fails on its own (it no longer exists, its reply cannot be read, Muse answers with an HTTP
+error, or the reply times out) while the connection still works is counted in `failed` and the
+others still sync. A broken or closed connection, an expired session, a 503 that outlasts the
+retries, or three network failures in a row stops the command: it prints the counts so far with
+the problem (with `--json`, the counts and an `error` object) and exits with that problem's code;
+the three conversations of such a streak are not counted in `failed`. When Muse limits the
+requests, or the request budget runs out, part way, it keeps what it saved, sets `stopped`,
+reports the conversations left in `remaining`, prints `Stopped early to stay within the request
+limit; run the command again to continue.` and exits 0; running it again starts with the
+conversations left. When the command stops before the conversation list is read, `remaining` is
+`null` and it prints `Stopped before the chat list was read; run the command again.`, followed by
+the problem unless Muse limited the requests. With `MUSECTL_HISTORY=off` nothing is stored
 and `--cached` and `sync` are refused. Text from Muse is printed without terminal control
 sequences.
 
@@ -149,6 +176,7 @@ sequences.
 musectl chat list --limit 10 --json
 musectl chat show --limit 10
 musectl chat sync --from-beginning
+musectl chat sync --all --max-chats 50 --json
 ```
 
 Exit codes: 0; 2 (a wrong command line, or the transport is not available); the codes of a

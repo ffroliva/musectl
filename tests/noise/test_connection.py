@@ -68,6 +68,19 @@ def test_upgrade_503_is_network(fake_hatch) -> None:
     asyncio.run(run())
 
 
+def test_upgrade_429_is_rate_limited_and_not_sent(fake_hatch) -> None:
+    from musectl.domain.problem import NotSent
+
+    async def run() -> None:
+        fake_hatch.upgrade_status = 429
+        flow = Flow()
+        with pytest.raises(NotSent) as caught:
+            await HatchConnection.open({}, flow=flow, endpoint=fake_hatch.endpoint)
+        assert caught.value.problem.type.endswith("#rate-limited")
+
+    asyncio.run(run())
+
+
 def test_refused_port_is_network_and_not_sent() -> None:
     async def run() -> None:
         from musectl.domain.problem import NotSent
@@ -225,6 +238,25 @@ def test_send_keyboard_interrupt_is_mapped(fake_hatch) -> None:
             with pytest.raises(MuseProblem) as caught:
                 await conn.send(app_request_arg, Effect.READ)
             assert caught.value.problem.type.endswith("interrupted")
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("failure", [OSError("gone"), TimeoutError()])
+def test_a_failed_send_marks_the_connection_closed(fake_hatch, failure) -> None:
+    async def run() -> None:
+        async with await HatchConnection.open(
+            {}, flow=Flow(), endpoint=fake_hatch.endpoint
+        ) as conn:
+
+            async def fail(_message):
+                raise failure
+
+            conn._ws.send = fail
+            app_request_arg = AppRequest("GET", "/model")
+            with pytest.raises(MuseProblem):
+                await conn.send(app_request_arg, Effect.READ)
+            assert conn.broken
 
     asyncio.run(run())
 
