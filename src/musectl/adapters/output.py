@@ -195,7 +195,7 @@ class FolderOutput:
         )
         try:
             resolved = os.path.realpath(self.folder)
-            same_entry = os.path.samestat(os.lstat(self.folder), os.stat(self.folder))
+            same_entry = os.path.samestat(os.lstat(self.folder), os.stat(resolved))
         except (OSError, RuntimeError):
             raise invalid_input(
                 f"cannot resolve output folder: {self.folder}"

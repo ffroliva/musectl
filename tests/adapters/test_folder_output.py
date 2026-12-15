@@ -827,3 +827,22 @@ def test_folder_spelled_in_another_case_is_accepted(tmp_path: Path) -> None:
     assert path.read_bytes() == b"data"
     assert (folder / "a.png").read_bytes() == b"data"
     assert out.check_name("a.png", 4) is True
+
+
+def test_check_refuses_a_resolved_path_that_is_not_the_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "out"
+    other = tmp_path / "other"
+    other.mkdir()
+    real_realpath = os.path.realpath
+
+    def swapped(path: object) -> str:
+        text = str(path)
+        return real_realpath(other) if text == str(folder) else real_realpath(text)
+
+    monkeypatch.setattr(output_module.os.path, "realpath", swapped)
+    out = FolderOutput(folder, overwrite=False)
+    with pytest.raises(MuseProblem) as exc:
+        out.check()
+    assert exc.value.problem.type.endswith("#invalid-input")
