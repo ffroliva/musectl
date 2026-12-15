@@ -321,3 +321,43 @@ def test_chat_media_tool_lists_cached_unknown_and_truncation_fields(
         "stopped": False,
         "remaining": [],
     }
+
+
+@pytest.mark.parametrize(("since", "listed"), [("2026-12-01", 1), ("2026-12-02", 0)])
+def test_list_chat_media_accepts_a_plain_date(
+    tmp_path: Path, deps: Deps, since: str, listed: int
+) -> None:
+    from dataclasses import replace
+
+    from musectl.domain.conversation import MediaLink
+    from tests.fake_conversations import FakeConversations, message
+
+    # The message is dated 2026-12-01 09:30 UTC.
+    port = FakeConversations(
+        messages=(message("m1", 1, media=(MediaLink("image", "workspace/a.png"),)),)
+    )
+    result = _call(
+        _server(tmp_path, replace(deps, conversations=port, library=None)),
+        "musectl_list_chat_media",
+        {"since": since},
+    )
+    assert not result.is_error
+    assert result.structured_content is not None
+    assert len(result.structured_content["media"]) == listed
+
+
+def test_show_transcript_reads_main_as_the_main_chat(
+    tmp_path: Path, deps: Deps
+) -> None:
+    from dataclasses import replace
+
+    from tests.fake_conversations import FakeConversations, message
+
+    port = FakeConversations(messages=(message("m1", 1),))
+    result = _call(
+        _server(tmp_path, replace(deps, conversations=port)),
+        "musectl_show_transcript",
+        {"conversation": "main"},
+    )
+    assert not result.is_error
+    assert all(call[1] is None for call in port.calls if call[0] == "transcript")

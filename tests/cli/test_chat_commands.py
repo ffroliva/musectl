@@ -126,6 +126,21 @@ def test_show_without_an_id_reads_the_main_chat(chat_deps, port, capsys):
     assert ("transcript", None, 20) in port.calls
 
 
+# `chat list` prints `main` for the main chat, so `main` must name it, not an id.
+@pytest.mark.parametrize("command", ["show", "sync"])
+def test_main_names_the_main_chat(chat_deps, port, capsys, command):
+    assert run(["chat", command, "main", "--json"], chat_deps) == 0
+    assert out(capsys)["conversation"] is None
+    assert all(call[1] is None for call in port.calls if call[0] == "transcript")
+
+
+def test_cached_show_of_main_reads_the_main_chat(chat_deps, capsys):
+    assert run(["chat", "sync"], chat_deps) == 0
+    capsys.readouterr()
+    assert run(["chat", "show", "main", "--cached", "--json"], chat_deps) == 0
+    assert [m["id"] for m in out(capsys)["messages"]] == ["m1", "m2"]
+
+
 def test_show_json_omits_legacy_non_workspace_media_sources(chat_deps, port, capsys):
     from dataclasses import replace
 

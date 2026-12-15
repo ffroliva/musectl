@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Literal
 
@@ -33,6 +33,10 @@ _STOPPED = (
     "Stopped early to stay within the request limit; run the command again to continue."
 )
 _JSON_HELP = "print JSON"
+_SINCE_FORMS = (
+    "--since must be a date (YYYY-MM-DD) or a date and time with a timezone"
+    " (2026-12-01T09:00+00:00)"
+)
 _Via = Literal["noise", "cache"]
 
 
@@ -66,7 +70,8 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         help="include only this extension; repeatable",
     )
     media.add_argument(
-        "--since", help="include messages at or after this ISO date and time"
+        "--since",
+        help="include messages at or after this ISO date (midnight UTC) or date and time",
     )
     media.add_argument(
         "-o", "--out", type=Path, default=Path("musectl-output"), help="download folder"
@@ -140,7 +145,8 @@ def _cached(parser: argparse.ArgumentParser) -> None:
 
 
 def _conversation(args: argparse.Namespace) -> ConversationId | None:
-    return None if args.id is None else ConversationId.parse(args.id)
+    # `chat list` prints `main` for the main chat; it is never sent as an id.
+    return None if args.id in (None, "main") else ConversationId.parse(args.id)
 
 
 def _port(deps: Deps, capability: Capability) -> ConversationPort:
@@ -228,11 +234,21 @@ def _media_since(value: str | None) -> datetime | None:
     if value is None:
         return None
     try:
+        day = date.fromisoformat(value)
+    except ValueError:
+        pass
+    else:
+        # A plain date has no time to carry a timezone, so it means midnight UTC.
+        # fromisoformat also reads "20261201T9" as a date, dropping the rest: take
+        # the date only when the whole value is one.
+        if day.isoformat() == value:
+            return datetime(day.year, day.month, day.day, tzinfo=UTC)
+    try:
         parsed = datetime.fromisoformat(value)
     except ValueError:
-        raise invalid_input("--since must be an ISO date or date and time") from None
+        raise invalid_input(_SINCE_FORMS) from None
     if parsed.tzinfo is None:
-        raise invalid_input("--since must include a timezone")
+        raise invalid_input(_SINCE_FORMS)
     return parsed
 
 
