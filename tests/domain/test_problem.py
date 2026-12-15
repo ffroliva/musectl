@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from musectl.cli import build_parser
+from musectl.cli import _UsageError, build_parser
 from musectl.domain.problem import (
     ALL_KINDS,
     NO_CHAT_DETAIL,
@@ -283,7 +283,7 @@ def test_every_repair_names_a_command_that_exists(capsys):
         except SystemExit as stop:
             if stop.code == 0:
                 continue
-        except Exception:  # noqa: BLE001, S110 - any parser refusal means the command is missing
+        except _UsageError:
             pass
         unknown.append(command)
     capsys.readouterr()
