@@ -223,40 +223,36 @@ def _media(event: Mapping[str, Any]) -> tuple[tuple[MediaLink, ...], int]:
     candidates = _media_candidates(event)
     if candidates is None:
         return (), 1
-    links: list[MediaLink] = []
+    links: dict[str, MediaLink] = {}
     unknown = 0
-    seen: set[str] = set()
     for kind, raw, source_kind, missing in candidates:
-        if source_kind == "unknown":
-            unknown += 1
-            continue
-        if not isinstance(raw, str) or not raw:
-            unknown += 1
-            continue
-        if source_kind == "resource" and kind not in _MEDIA_KINDS:
-            unknown += 1
-            continue
-        source = _normalise_media_source(raw)
+        source = _candidate_source(kind, raw, source_kind)
         if source is None:
             unknown += 1
             continue
-        if source in seen:
-            if missing:
-                links = [
-                    MediaLink(link.kind, link.source, True)
-                    if link.source == source
-                    else link
-                    for link in links
-                ]
-            continue
-        seen.add(source)
-        try:
-            WorkspacePath.parse(source)
-        except MuseProblem:
-            unknown += 1
-            continue
-        links.append(MediaLink(kind.split("/")[0], source, missing))
-    return tuple(links), unknown
+        # One file named twice in an event keeps its first kind and is missing if either says so.
+        first = links.get(source)
+        if first is None:
+            links[source] = MediaLink(kind.split("/")[0], source, missing)
+        elif missing:
+            links[source] = MediaLink(first.kind, source, True)
+    return tuple(links.values()), unknown
+
+
+def _candidate_source(kind: str, raw: object, source_kind: str) -> str | None:
+    """The workspace path one media candidate names, or None when its form is unknown."""
+    if source_kind == "unknown" or not isinstance(raw, str) or not raw:
+        return None
+    if source_kind == "resource" and kind not in _MEDIA_KINDS:
+        return None
+    source = _normalise_media_source(raw)
+    if source is None:
+        return None
+    try:
+        WorkspacePath.parse(source)
+    except MuseProblem:
+        return None
+    return source
 
 
 def _normalise_media_source(raw: str) -> str | None:

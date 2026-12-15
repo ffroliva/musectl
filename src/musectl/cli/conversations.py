@@ -269,6 +269,8 @@ async def _media(args: argparse.Namespace, deps: Deps) -> Result:
         "failed": list(report.failed),
         "unknown": report.unknown,
         "truncated": report.truncated,
+        "stopped": report.stopped,
+        "remaining": list(report.remaining),
     }
     text = (
         "\n".join(
@@ -286,6 +288,8 @@ async def _media(args: argparse.Namespace, deps: Deps) -> Result:
             f"\n{len(report.saved)} saved, {len(report.skipped)} skipped; "
             f"conflicts: {conflicts}; failed: {failed}."
         )
+        if report.stopped:
+            text += f" {_STOPPED}"
     return Result(data, text, transport="cache" if args.cached else "noise")
 
 

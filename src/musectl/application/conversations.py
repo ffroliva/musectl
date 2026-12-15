@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import cast
@@ -36,6 +36,7 @@ from musectl.domain.problem import (
     ProblemKind,
     RequestFailed,
     busy,
+    capture_failed,
     invalid_input,
     network,
     not_found,
@@ -52,6 +53,8 @@ SYNC_ALL_MAX = 400
 _EVERY_CHAT = 1_000_000
 # This many network failures in a row mean an outage, not chats that fail on their own.
 _OUTAGE_STREAK = 3
+# Failures that belong to one media item, so a download records them and goes on.
+_ITEM_FAILURES = (not_found, invalid_input, capture_failed, protocol_changed)
 NOTHING_CACHED = "nothing cached yet; run musectl chat sync"
 
 
@@ -173,15 +176,17 @@ async def _save_selection(
 ) -> SaveReport:
     selection = media_refs(transcript, filters, since)
     details = _media_details(selection)
-    saved, skipped, conflicts, failed = await _save_media(selection, library, out)
+    run = await _save_media(selection, library, out)
     return SaveReport(
-        saved=saved,
-        skipped=skipped,
-        conflicts=conflicts,
+        saved=tuple(run.saved),
+        skipped=tuple(run.skipped),
+        conflicts=tuple(run.conflicts),
         media=details,
         unknown=selection.unknown,
         truncated=_transcript_truncated(transcript),
-        failed=failed,
+        failed=tuple(run.failed),
+        stopped=run.remaining is not None,
+        remaining=run.remaining or (),
     )
 
 
@@ -213,50 +218,70 @@ def _media_details(selection: MediaSelection) -> tuple[dict[str, object], ...]:
     )
 
 
+@dataclass
+class _MediaRun:
+    """What one media download did, filled in as it goes."""
+
+    saved: list[Path] = field(default_factory=list)
+    skipped: list[str] = field(default_factory=list)
+    conflicts: list[str] = field(default_factory=list)
+    failed: list[dict[str, str]] = field(default_factory=list)
+    # The items a rate limit left untried; None when the run was not stopped.
+    remaining: tuple[str, ...] | None = None
+
+
 async def _save_media(
     selection: MediaSelection, library: LibraryPort, out: FolderPort
-) -> tuple[
-    tuple[Path, ...], tuple[str, ...], tuple[str, ...], tuple[dict[str, str], ...]
-]:
+) -> _MediaRun:
+    run = _MediaRun()
+    todo = _media_to_read(selection, out, run)
+    names = list(todo)
+    network_streak = 0
+    for index, (name, ref) in enumerate(todo.items()):
+        data, stop, network_streak = await _read_media(
+            name, ref, library, run.failed, network_streak
+        )
+        if stop:
+            run.remaining = tuple(names[index:])
+            break
+        if data is not None:
+            _write_media(name, data, out, run)
+    return run
+
+
+def _media_to_read(
+    selection: MediaSelection, out: FolderPort, run: _MediaRun
+) -> dict[str, MediaRef]:
+    """The items still to download, by file name; the others go into ``run``."""
     todo: dict[str, MediaRef] = {}
-    skipped: list[str] = []
-    conflicts: list[str] = []
-    failed: list[dict[str, str]] = []
     for message, link, ref in selection.items:
         name = out.name_for(
             ref.path.name, f"{message.id}/{link.source}", extension_of(ref.path.name)
         )
         try:
             if out.check_name(name, None):
-                skipped.append(name)
+                run.skipped.append(name)
                 continue
         except FileConflict:
-            conflicts.append(name)
+            run.conflicts.append(name)
             continue
         if link.missing:
-            failed.append({"name": name, "type": PROBLEM_BASE + not_found.slug})
+            run.failed.append({"name": name, "type": PROBLEM_BASE + not_found.slug})
             continue
         todo[name] = ref
-    saved: list[Path] = []
-    network_streak = 0
-    for name, ref in todo.items():
-        data, stop, network_streak = await _read_media(
-            name, ref, library, failed, network_streak
-        )
-        if stop:
-            break
-        if data is None:
-            continue
-        try:
-            path = out.write_named(name, data)
-        except FileConflict:
-            conflicts.append(name)
-            continue
-        if path is None:
-            skipped.append(name)
-        else:
-            saved.append(path)
-    return tuple(saved), tuple(skipped), tuple(conflicts), tuple(failed)
+    return todo
+
+
+def _write_media(name: str, data: bytes, out: FolderPort, run: _MediaRun) -> None:
+    try:
+        path = out.write_named(name, data)
+    except FileConflict:
+        run.conflicts.append(name)
+        return
+    if path is None:
+        run.skipped.append(name)
+    else:
+        run.saved.append(path)
 
 
 async def _read_media(
@@ -284,14 +309,16 @@ def _record_media_failure(
     failed: list[dict[str, str]],
     network_streak: int,
 ) -> bool:
-    """Record an item failure, returning whether a rate limit stopped the run."""
+    """Record an item failure, returning whether a rate limit stopped the run.
+
+    A rate-limited item is not recorded: it stays in the report's ``remaining``.
+    """
     if _is(error, not_logged_in):
         raise error
     if _is(error, rate_limited):
-        failed.append({"name": name, "type": error.problem.type})
         return True
     if not isinstance(error, RequestFailed):
-        if _is(error, not_found):
+        if any(_is(error, kind) for kind in _ITEM_FAILURES):
             failed.append({"name": name, "type": error.problem.type})
             return False
         raise error

@@ -65,6 +65,8 @@ def test_media_json_has_frozen_keys_and_lists_without_reading(tmp_path, capsys) 
         "failed",
         "unknown",
         "truncated",
+        "stopped",
+        "remaining",
     }
     assert body["media"][0]["message_id"] == "m1"
     assert ("transcript", None, 500) in chat.calls

@@ -318,4 +318,6 @@ def test_chat_media_tool_lists_cached_unknown_and_truncation_fields(
         "failed": [],
         "unknown": 1,
         "truncated": True,
+        "stopped": False,
+        "remaining": [],
     }

@@ -57,6 +57,9 @@ class SaveReport:
     unknown: int | None = 0
     truncated: bool = False
     failed: tuple[dict[str, str], ...] = ()
+    # A rate limit ended the run; ``remaining`` names the items not tried.
+    stopped: bool = False
+    remaining: tuple[str, ...] = ()
 
 
 async def _pages(

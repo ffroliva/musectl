@@ -107,8 +107,9 @@ reports it when another `musectl` process holds `telemetry.db`; it then changes 
 500 requests (each MCP tool call has its own budget). A read still answered with 503 after the
 retries is [`network`](#network) instead. With `--transport auto`, `auth status` then uses the
 browser. When this happens during `chat sync --all`, the command stops, keeps the conversations
-already saved, reports how many are left and exits 0. Wait a few minutes, then run the command
-again.
+already saved, reports how many are left and exits 0. During a `chat media` download it stops the
+same way, keeps the files already saved, lists the files not yet tried in `remaining` and exits 0.
+Wait a few minutes, then run the command again.
 
 ## page-changed
 **Exit:** 43. An element musectl needs was not on the page, or the page stopped responding,

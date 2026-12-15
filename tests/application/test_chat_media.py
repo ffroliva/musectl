@@ -4,12 +4,20 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
 
+import pytest
+
 from musectl.adapters.output import FolderOutput
 from musectl.application.conversations import media_refs, save_chat_media
 from musectl.application.ports import LibraryPort
 from musectl.domain.conversation import MediaLink, Message, MessageRole, Transcript
 from musectl.domain.media_filter import MediaFilter
-from musectl.domain.problem import rate_limited
+from musectl.domain.problem import (
+    MuseProblem,
+    capture_failed,
+    invalid_input,
+    protocol_changed,
+    rate_limited,
+)
 from tests.fake_conversations import FakeConversations
 
 
@@ -160,9 +168,10 @@ def test_existing_media_does_not_open_library_session(tmp_path) -> None:
 
 
 class _Library:
-    def __init__(self, fail_at: int | None = None) -> None:
+    def __init__(self, fail_at: int | None = None, error=None) -> None:
         self.calls = 0
         self.fail_at = fail_at
+        self.error = error or rate_limited("request budget exhausted")
 
     @asynccontextmanager
     async def session(self):
@@ -171,8 +180,59 @@ class _Library:
     async def read_bytes(self, ref, max_bytes):
         self.calls += 1
         if self.calls == self.fail_at:
-            raise rate_limited("request budget exhausted")
+            raise self.error
         return b"bytes"
+
+
+def test_rate_limit_mid_download_reports_the_items_not_tried(tmp_path: Path) -> None:
+    library = _Library(fail_at=1)
+    report = asyncio.run(
+        save_chat_media(
+            FakeConversations(messages=_transcript().messages),
+            cast(LibraryPort, library),
+            None,
+            None,
+            MediaFilter.parse([], []),
+            None,
+            FolderOutput(tmp_path, False),
+            False,
+            False,
+        )
+    )
+    assert report.stopped is True
+    assert report.failed == ()
+    assert len(report.remaining) == 3
+    assert library.calls == 1
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        invalid_input("file exceeds the allowed download size"),
+        capture_failed("size mismatch"),
+        protocol_changed("unexpected stat reply"),
+    ],
+)
+def test_one_unreadable_item_does_not_stop_the_download(
+    tmp_path: Path, error: MuseProblem
+) -> None:
+    library = _Library(fail_at=2, error=error)
+    report = asyncio.run(
+        save_chat_media(
+            FakeConversations(messages=_transcript().messages),
+            cast(LibraryPort, library),
+            None,
+            None,
+            MediaFilter.parse([], []),
+            None,
+            FolderOutput(tmp_path, False),
+            False,
+            False,
+        )
+    )
+    assert len(report.saved) == 2
+    assert [item["type"] for item in report.failed] == [error.problem.type]
+    assert report.stopped is False
 
 
 def test_type_filter_downloads_only_matching_media(tmp_path: Path) -> None:
@@ -211,4 +271,5 @@ def test_budget_exhausted_mid_download_keeps_saved_files(tmp_path: Path) -> None
     )
     report = asyncio.run(operation)
     assert len(list(tmp_path.iterdir())) == 2
-    assert len(report.failed) == 1
+    assert report.failed == ()
+    assert len(report.remaining) == 1
