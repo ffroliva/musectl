@@ -354,13 +354,11 @@ def _match(db, fts: str, params: tuple[object, ...]) -> list[tuple]:
 
 def _holds_text(db, account_key, cid, ids) -> bool:
     """Whether any of the messages ``ids`` still holds stored text."""
-    return (
-        db.execute(
-            "SELECT 1 FROM messages WHERE account_key=? AND conversation_id=? AND content IS NOT NULL AND message_id IN (SELECT value FROM json_each(?)) LIMIT 1",
-            (account_key, cid, json.dumps(sorted(ids))),
-        ).fetchone()
-        is not None
+    rows = db.execute(
+        "SELECT message_id FROM messages WHERE account_key=? AND conversation_id=? AND content IS NOT NULL",
+        (account_key, cid),
     )
+    return any(row[0] in ids for row in rows)
 
 
 def _read_cursor(db, account_key, cid) -> Cursor:

@@ -322,3 +322,24 @@ def test_redacted_sync_checkpoints_only_when_it_clears_text(tmp_path, monkeypatc
         ONE, Transcript(CHAT, (msg("m1", "a fox", 1), msg("m2", "new", 2)))
     )
     assert len(calls) == 1
+
+
+def test_cache_statements_need_no_json1(tmp_path, monkeypatch):
+    real_connect = sqlite3.connect
+    statements = []
+
+    def traced(*args, **kwargs):
+        db = real_connect(*args, **kwargs)
+        db.set_trace_callback(statements.append)
+        return db
+
+    monkeypatch.setattr(cache_db.sqlite3, "connect", traced)
+    path = tmp_path / "cache.db"
+    CacheStore(path, "store").apply_transcript(
+        ONE, Transcript(CHAT, (msg("m1", "a fox", 1),))
+    )
+    CacheStore(path, "redacted").apply_transcript(
+        ONE, Transcript(CHAT, (msg("m1", "a fox", 1),))
+    )
+    assert statements
+    assert not [s for s in statements if "json_" in s.lower()]
