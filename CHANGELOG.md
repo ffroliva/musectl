@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-15
+
 ### Added
 
 - The plugin skill also describes the terminal path: installation, the generation commands
@@ -87,8 +89,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `musectl chat show` omits media references whose sources are not workspace paths.
-
-## [0.3.0rc1] - 2026-12-14
 
 ## [0.2.0] - 2026-12-14
 
@@ -202,4 +202,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`docs/okf/`).
 - A manual PyPI publish workflow that uploads the wheel through Trusted Publishing.
 
-[Unreleased]: https://github.com/ffroliva/musectl/commits/develop
+[Unreleased]: https://github.com/ffroliva/musectl/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/ffroliva/musectl/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/ffroliva/musectl/releases/tag/v0.2.0

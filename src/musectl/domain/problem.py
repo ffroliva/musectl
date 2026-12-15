@@ -241,7 +241,7 @@ protocol_changed = ProblemKind(
     502,
     43,
     False,
-    "Muse may have changed its service. Run again with `--transport browser`, and report this with the detail.",
+    "Muse may have changed its service. Report this with the detail; `auth status` still runs with `--transport browser`.",
 )
 not_found = ProblemKind(
     "not-found",

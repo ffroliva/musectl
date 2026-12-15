@@ -14,7 +14,12 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--env-file PATH] 
 |-- chat
 |   |-- list    [--limit N] [--cached] [--json]
 |   |-- show    [ID] [--limit N] [--cached] [--json]
-|   `-- sync    [ID [--from-beginning] | --all [--max-chats N]] [--json]
+|   |-- sync    [ID [--from-beginning] | --all [--max-chats N]] [--json]
+|   `-- media   [ID] [--list [--cached]] [--type TYPE]... [--ext EXT]... [--since DATETIME]
+|               [-o DIR] [--overwrite] [--json]
+|-- feed
+|   |-- sync    [--timezone ZONE] [--json]
+|   `-- show    [--since DATE] [--limit N] [--out-file FILE] [--json]
 |-- library
 |   |-- list    [--view images|videos|audio|documents|spaces|podcasts] [--ext EXT]... [--limit N] [--json]
 |   `-- get     ID... [--view VIEW] [-o DIR] [--overwrite] [--json]
@@ -40,6 +45,12 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--env-file PATH] 
 |   |-- list    [--limit N] [--failed] [--json]
 |   `-- clear   --yes [--json]
 |-- docs        [TOPIC | --search TERM] [--json]
+|-- config
+|   |-- list    [--show-origin] [--all] [--json]
+|   |-- get     KEY [--show-origin] [--json]
+|   |-- set     KEY [VALUE] [--local] [--stdin] [--json]
+|   |-- unset   KEY [--local] [--json]
+|   `-- path    [--local] [--json]
 |-- mcp
 |   |-- run     [--no-spend] [--root DIR] [--max-generations N] [--json]
 |   `-- setup   --target claude-desktop|codex [--json]
@@ -149,7 +160,9 @@ reached: `auto` (the default), `noise` or `browser`; the flag wins over the vari
 Noise transport fails before anything is sent with a `network`, `protocol-changed` or
 `rate-limited` problem, it prints `noise transport unavailable (<slug>); using the browser` on
 standard error and uses the browser. An explicit `--transport` never falls back. Generation commands and `credits` use the
-browser. A command that the chosen transport cannot run exits 2.
+browser. A command that the chosen transport cannot run exits 2. `search` and `chat show
+--cached` read only the local cache and refuse an explicit `--transport`; `feed show`, `history`,
+`config`, `telemetry` and `docs` read only local files and ignore it.
 
 **Pacing.** The Noise transport sends one request at a time, each at least 0.4 s plus a random
 0 to 0.6 s after the previous one ended. A read that Muse answers with HTTP status 429 or 503 is
@@ -192,52 +205,56 @@ transport` where that transport is not available. They take no lock and spend no
 
 | Command | Does | Text output | `--json` fields |
 |---|---|---|---|
-| `musectl chat list` | Lists conversations, the main chat first, then pinned, then the most recent | one line per conversation: id (`main` for the main chat), time, flags, title | `conversations`: `id`, `title`, `updated_at`, `primary`, `pinned`, `unread` |
+| `musectl chat list` | Lists conversations, the main chat first, then pinned, then the most recent | one line per conversation: id (`main` when the main chat has no id), time, flags (`primary` marks the main chat, then `pinned` and the unread count), title | `conversations`: `id`, `title`, `updated_at`, `primary`, `pinned`, `unread` |
 | `musectl chat show [ID]` | Shows the latest messages of a conversation; the main chat without `ID` | one line per message: id, role, time, text, media kinds | `conversation`, `messages` (`id`, `role`, `text`, `created_at`, `complete`, `media`), `cursor` (`chat_event_seq`, `last_message_id`) |
 | `musectl chat sync [ID]` | Re-reads the latest 500 messages and stores them; running it again changes nothing | counts and the position read up to | `conversation`, `messages_saved`, `removed`, `cursor` |
 | `musectl chat sync --all` | Lists every conversation and syncs, over one connection, up to `--max-chats` of those that are new or changed since their last sync | counts of conversations synced, unchanged, failed and left, and messages saved | `synced`, `unchanged`, `failed`, `remaining`, `messages_saved`, `stopped` |
 | `musectl chat media [ID]` | Lists matching generated media with `--list`, or saves it from the conversation; `main` is the default | message id, media type and safe file name | `media`, `saved`, `skipped`, `conflicts`, `failed`, `unknown`, `truncated`, `stopped`, `remaining` |
 
-`chat media` searches the latest 500 messages and accepts repeatable `--type` and `--ext EXT` filters, an ISO
-`--since DATETIME`, and `-o DIR`. `--since` takes a date (`YYYY-MM-DD`), read as midnight UTC, or a
-date and time with a timezone; any other form exits 2. `--cached` reads only a previously synced transcript and is
-available only with `--list`. The matching MCP tool, `musectl_list_chat_media`, lists references
-without downloading. Generated references are read from the workspace; user uploads are excluded. A
-download reports unreadable items in `failed`, with each item's name and problem type, and
-continues with the other items. A rate limit ends the download with exit 0, `stopped` set to true
-and the untried names in `remaining`; running the command again continues. Three network failures
-in a row, an expired session or a file that cannot be written end it with that problem's exit code.
-Unknown media forms are counted in `unknown` rather than treated as command failures; cached reads
-report `unknown` as `null` because that count is not stored in the cache. `truncated` is true when
-the transcript reports more messages or the 500-message search window is full.
+`chat media` searches the latest 500 messages and accepts repeatable `--type` and `--ext EXT`
+filters, an ISO `--since DATETIME`, and `-o DIR`. `--since` takes a date (`YYYY-MM-DD`), read as
+midnight UTC, or a date and time with a timezone; any other form exits 2. `--type` takes `image`,
+`video`, `audio` or `document`; `document` selects PDF, Markdown, text, Word, OpenDocument, RTF,
+CSV and HTML files, so another file, such as JSON, is selected only by `--ext` or by no filter.
+`--cached` reads only a previously synced transcript and is available only with `--list`. The
+matching MCP tool, `musectl_list_chat_media`, lists references without downloading. Generated
+references are read from the workspace; user uploads are excluded. A download reports unreadable
+items in `failed`, with each item's name and problem type, and continues with the other items. A
+rate limit ends the download with exit 0, `stopped` set to true and the untried names in
+`remaining`; running the command again continues. Three network failures in a row, an expired
+session or a file that cannot be written end it with that problem's exit code. Unknown media forms
+are counted in `unknown` rather than treated as command failures; cached reads report `unknown` as
+`null` because that count is not stored in the cache. `truncated` is true when the transcript
+reports more messages or the 500-message search window is full.
 
 `--limit` is 1 to 200 for `list` and 1 to 500 for `show` (default 20); anything else, and an `ID`
 that is not 1 to 128 ASCII letters, digits, `_`, `.`, `:` or `-`, is refused before any
-connection. `main` names the main chat, as `chat list` prints it, and is never sent as an id.
-`list` and `show` store what they read in the cache. `--cached` reads only the cache and never
-touches the network; it cannot be combined with the `--transport` flag, and exits 2 with `nothing
-cached yet; run musectl chat sync` before any read. `sync --from-beginning` also marks cached
-messages that Muse no longer returns as removed; the stored position never moves back, and stops
-before a message that is still being written. `sync --all` takes `--max-chats` from 1 to 400
-(default 100) and cannot be combined with an `ID` or `--from-beginning`; the conversations beyond
-it are counted in `remaining`. It stores each conversation's title and time as it syncs it, and
-skips a conversation whose listed time equals the time it had when `sync --all` last synced it
-under the same `MUSECTL_HISTORY` setting; a `chat show` or `chat sync ID` under another setting
-clears that mark, and a conversation listed without a time is synced on every run. Conversations
-it never synced come first, then changed ones, then those whose last attempt failed. A
-conversation whose read fails on its own (it no longer exists, its reply cannot be read, Muse
-answers with an HTTP error, or the reply times out) while the connection still works is counted in
-`failed` and the others still sync. A broken or closed connection, an expired session, a 503 that
-outlasts the retries, or three network failures in a row stops the command: it prints the counts
-so far with the problem (with `--json`, the counts and an `error` object) and exits with that
-problem's code; the three conversations of such a streak are not counted in `failed`. When Muse
-limits the requests, or the request budget runs out, part way, it keeps what it saved, sets
-`stopped`, reports the conversations left in `remaining`, prints `Stopped early to stay within the
-request limit; run the command again to continue.` and exits 0; running it again starts with the
-conversations left. When the command stops before the conversation list is read, `remaining` is
-`null` and it prints `Stopped before the chat list was read; run the command again.`, followed by
-the problem unless Muse limited the requests. With `MUSECTL_HISTORY=off` nothing is stored and
-`--cached` and `sync` are refused. Text from Muse is printed without terminal control sequences.
+connection. `main` names the main chat, the conversation that `chat list` marks `primary`, and is
+never sent as an id. `list` and `show` store what they read in the cache. `--cached` reads only
+the cache and never touches the network; it cannot be combined with the `--transport` flag, and
+exits 2 with `nothing cached yet; run musectl chat sync` before any read. `sync --from-beginning`
+also marks cached messages that Muse no longer returns as removed; the stored position never moves
+back, and stops before a message that is still being written. `sync --all` takes `--max-chats`
+from 1 to 400 (default 100) and cannot be combined with an `ID` or `--from-beginning`; the
+conversations beyond it are counted in `remaining`. It stores each conversation's title and time
+as it syncs it, and skips a conversation whose listed time equals the time it had when `sync
+--all` last synced it under the same `MUSECTL_HISTORY` setting; a `chat show` or `chat sync ID`
+under another setting clears that mark, and a conversation listed without a time is synced on
+every run. Conversations it never synced come first, then changed ones, then those whose last
+attempt failed. A conversation whose read fails on its own (it no longer exists, its reply cannot
+be read, Muse answers with an HTTP error, or the reply times out) while the connection still works
+is counted in `failed` and the others still sync. A broken or closed connection, an expired
+session, a 503 that outlasts the retries, or three network failures in a row stops the command: it
+prints the counts so far with the problem (with `--json`, the counts and an `error` object) and
+exits with that problem's code; the three conversations of such a streak are not counted in
+`failed`. When Muse limits the requests, or the request budget runs out, part way, it keeps what
+it saved, sets `stopped`, reports the conversations left in `remaining`, prints `Stopped early to
+stay within the request limit; run the command again to continue.` and exits 0; running it again
+starts with the conversations left. When the command stops before the conversation list is read,
+`remaining` is `null` and it prints `Stopped before the chat list was read; run the command
+again.`, followed by the problem unless Muse limited the requests. With `MUSECTL_HISTORY=off`
+nothing is stored and `--cached` and `sync` are refused. Text from Muse is printed without
+terminal control sequences.
 
 
 ```sh
@@ -290,7 +307,7 @@ prints items with `id`, `kind`, `title`, `text`, `created_at`, `updated_at` and 
 and basename. `--since DATE` filters by date in UTC; a value without a zone is treated as UTC,
 and an aware value is converted to UTC. `--limit` accepts 1 to 200 (default 20), and
 `--out-file FILE` writes output to a new file without replacing an existing file. With `--json`,
-the file contains the same `{"items": [...]}` object as stdout. Feed media is not downloaded.
+the file holds the `{"items": [...]}` object and standard output reports the file written. Feed media is not downloaded.
 `feed sync --timezone ZONE` sends an IANA-shaped timezone name for server validation. The accepted
 syntax is `UTC` or one to three slash-separated segments containing ASCII letters, digits, `_`, `+`
 or `-`, with each segment no longer than 30 characters. The request carries `UTC` unless
