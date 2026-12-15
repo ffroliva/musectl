@@ -19,7 +19,8 @@ chosen for each command.
 | `.env` | home folder; also the working directory with `--local` | Settings written by the user (`MUSECTL_TRANSPORT`, `MUSECTL_HISTORY`, `MUSECTL_HOME`); no credentials | `musectl config set`, `musectl config unset` |
 | `history.db` | home folder | SQLite database of generation runs, including prompt text by default | Generation commands, `musectl history list` (when not `off`), `musectl history clear --yes` |
 | `cache.db` | home folder | SQLite database of conversations and messages read with `musectl chat`; message text is kept when `MUSECTL_HISTORY` is `store` and dropped when it is `redacted`; nothing is written when it is `off` | `musectl chat list`, `show` and `sync`; emptied by `musectl auth logout` |
-| `telemetry.db` | home folder | SQLite database of weekly local usage and failure counters; never uploaded | CLI commands (except `--help`, `--version`, `musectl docs` and `musectl telemetry`) and MCP tool calls when enabled |
+| `telemetry.db` | home folder | SQLite database of weekly local usage and failure counters, and the state of the weekly upload (notice shown, reports sent, last attempt) | CLI commands (except `--help`, `--version`, `musectl docs` and `musectl telemetry`) and MCP tool calls when enabled |
+| `telemetry.consent` | home folder | Time and notice version of the consent to the weekly upload, where consent is required | `musectl telemetry on`; deleted by `musectl telemetry off` |
 | `telemetry.off` | home folder | Empty opt-out sentinel file that keeps local telemetry disabled even if `telemetry.db` is deleted | `musectl telemetry off` |
 | `generate.lock` | home folder | OS handle lock that allows one generation at a time | Generation commands |
 | `login.lock` | home folder | OS handle lock that allows one sign-in at a time; holds no account data | `musectl auth login`, `musectl auth logout` |
@@ -114,9 +115,9 @@ and Linux have not been measured against `muse.ai`.
 
 ## What musectl sends and to whom
 
-`musectl` sends no analytics or telemetry over the network. Local usage counters stay in
-`telemetry.db` on the machine and are never uploaded (see
-[Local usage telemetry](#local-usage-telemetry)). The only URL configured in its browser driver is
+Apart from Muse itself, `musectl` sends one thing: a weekly report of the usage counters in
+`telemetry.db`, to `https://musectl-telemetry.ffroliva.workers.dev/v1/report`, under the conditions
+in [Weekly upload](#weekly-upload). The only URL configured in its browser driver is
 `https://muse.ai`.
 
 These commands open no browser and make no network requests:
@@ -127,6 +128,10 @@ These commands open no browser and make no network requests:
 - `musectl telemetry status`, `musectl telemetry show`, `musectl telemetry on` and
   `musectl telemetry off`
 - `musectl auth logout`
+
+Except for `--help`, `--version`, `musectl docs` and the `musectl telemetry` commands, each CLI
+command, including those above, can start the detached process that sends the weekly report, at
+most once a day; the command itself does not wait for it.
 
 Online commands reach Muse in one of two ways, chosen by `--transport` or `MUSECTL_TRANSPORT`
 (see [Configuration](CONFIGURATION.md)): the browser transport, which launches Chromium, and the
@@ -180,7 +185,8 @@ stores, logs, retains or does with account data, prompts, uploaded images or gen
 is unknown to `musectl`. Prompts, uploaded attachments and generated results also remain in the
 account's `muse.ai` chat history.
 
-`musectl` sends nothing to the `musectl` maintainers, GitHub or PyPI when commands run.
+Apart from the weekly report described in [Weekly upload](#weekly-upload), `musectl` sends
+nothing to the `musectl` maintainers, GitHub or PyPI when commands run.
 
 ## Controlling run history
 
@@ -269,8 +275,8 @@ generated output files or `muse.ai` chat history.
 ## Local usage telemetry
 
 `musectl` records aggregated weekly integer counters in `telemetry.db` inside the home folder
-(`~/.musectl` or `MUSECTL_HOME`), separate from `history.db`. Counters stay on the local machine
-and are never uploaded anywhere.
+(`~/.musectl` or `MUSECTL_HOME`), separate from `history.db`. Completed weeks are sent once a week
+as described in [Weekly upload](#weekly-upload).
 
 ### What is recorded and what is excluded
 
@@ -296,6 +302,57 @@ Recording is skipped without importing `sqlite3` or touching `telemetry.db` for 
 command-line parse errors, and whenever telemetry is disabled. Recording is fail-open: SQLite
 waits at most 0.2 s and any storage error is ignored without changing command exit codes, stdout
 or stderr. Rows older than 53 ISO weeks are deleted on write.
+
+### Weekly upload
+
+The report for one ISO week holds `schema`, a random `report_id` that is new for each report, the
+`week`, the `musectl` `version`, the `python` version (major and minor), the `os` (`windows`,
+`linux`, `darwin` or `other`), the `arch` (`x86_64`, `arm64` or `other`), and the week's counters
+by metric: `commands`, `flags`, `exits`, `durations`, `surfaces`, `transports`, `fallbacks` and
+`crashes`. Each count is an integer from 1 to 1,000,000; a metric with no counts is left out.
+Nothing else from `telemetry.db` and nothing from `history.db` or `cache.db` is sent. The
+report carries no account identifier, prompt, path, conversation identifier or machine
+identifier.
+
+When a report is sent:
+
+- A one-time notice is printed on stderr after a command, only when stderr is a terminal,
+  local telemetry is enabled and `CI` is not set. Its time is recorded in `telemetry.db`.
+- In the EU/EEA, nothing is sent until consent is given with `musectl telemetry on`. The region
+  is read from the local time zone only (`TZ`, else the operating system's setting); a time
+  zone that cannot be read, or that the system's time zone database does not know, is treated
+  as requiring consent. The region is decided when the notice is first shown and stored in
+  `telemetry.db`: a later change of time zone does not lift the need for consent, and a time
+  zone in the EU/EEA at the time of sending also requires it.
+- Only completed ISO weeks that start after the notice, after the last `musectl telemetry on`
+  and, where consent is required, after the consent are sent, no earlier than one day after the
+  week ends, oldest first, one report per week, and at most one attempt per day.
+- After a CLI command records its counters, a check reads `telemetry.db`; when a week is due it
+  starts a detached `musectl` process that sends the report with a 5-second timeout and does not
+  follow redirects. The command neither waits for that process nor changes its exit code, output
+  or errors because of it. Only CLI commands show the notice and start an upload: MCP tool calls
+  are counted but never show the notice or start an upload.
+- A reply of 410 stops all uploads from that `telemetry.db` for good. A reply of 408, 429 or
+  5xx, or a network error, leaves the week to be tried again on a later day. Any other reply
+  closes the week. A week more than 8 weeks before the current week, which the endpoint
+  refuses, is closed without being sent.
+
+The endpoint adds each accepted report to weekly totals and keeps only those totals, together
+with the two-letter country code that Cloudflare derives from the connection. It remembers each
+`report_id` for 63 days, so that a retried report is counted once, and keeps no IP address or
+other request detail.
+
+`musectl telemetry show` prints the exact JSON body of the next report that would be sent, or
+says why none will be sent. Where consent is required and missing, it names
+`musectl telemetry on` and also prints a preview built from the recorded weeks, labelled as a
+report that is sent only after consent, for weeks that start after it; the sender itself still
+waits for consent. It applies the same rules as the sender, only reads `telemetry.db`, and
+shows `<assigned when sent>` as the `report_id` of a week whose report has not been prepared
+yet. `musectl telemetry status` says whether the upload is on and, if not, why.
+
+No upload is ever made while `MUSECTL_TELEMETRY=0`, `DO_NOT_TRACK=1` or `telemetry.off` is in
+effect, while `CI` is set, before the notice has been shown, or, where consent is required, before
+`musectl telemetry on`. `musectl telemetry off` also deletes `telemetry.consent`.
 
 ### Inspecting and disabling local telemetry
 

@@ -32,7 +32,7 @@ _TIMEOUT_S = 0.2
 _BUSY_TIMEOUT_MS = 200
 _MAX_SQLITE_LIMIT = 2**63 - 1
 
-_SCHEMA = """CREATE TABLE IF NOT EXISTS counters (
+COUNTERS_SCHEMA = """CREATE TABLE IF NOT EXISTS counters (
     week TEXT NOT NULL,
     metric TEXT NOT NULL,
     key TEXT NOT NULL,
@@ -90,7 +90,7 @@ class SqliteTelemetry:
         """Return whether recording is currently enabled and why."""
         return telemetry_status(self.home)
 
-    def _connect(self, *, create: bool) -> sqlite3.Connection:
+    def connect(self, *, create: bool) -> sqlite3.Connection:
         import sqlite3
 
         if create:
@@ -112,10 +112,10 @@ class SqliteTelemetry:
 
         connection: sqlite3.Connection | None = None
         try:
-            connection = self._connect(create=True)
+            connection = self.connect(create=True)
             connection.execute("PRAGMA journal_mode = WAL")
             connection.execute("BEGIN IMMEDIATE")
-            connection.execute(_SCHEMA)
+            connection.execute(COUNTERS_SCHEMA)
             connection.executemany(
                 _UPSERT, [(week, metric, key) for metric, key in pairs]
             )
@@ -136,7 +136,7 @@ class SqliteTelemetry:
             return 0
         connection: sqlite3.Connection | None = None
         try:
-            connection = self._connect(create=False)
+            connection = self.connect(create=False)
             has_table = connection.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='counters'"
             ).fetchone()
@@ -163,7 +163,7 @@ class SqliteTelemetry:
 
         connection: sqlite3.Connection | None = None
         try:
-            connection = self._connect(create=False)
+            connection = self.connect(create=False)
             has_table = connection.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='counters'"
             ).fetchone()

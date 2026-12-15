@@ -273,6 +273,9 @@ def _record_cli_telemetry(
             crash=crash_key(exc) if exc is not None else None,
         )
         record_telemetry(event)
+        from musectl.adapters import telemetry_upload
+
+        telemetry_upload.after_command()
     except Exception:  # noqa: BLE001 - telemetry is strictly fail-open
         return
 

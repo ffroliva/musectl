@@ -35,7 +35,7 @@ Anyone using `musectl` must:
 
 ## Usage data
 
-`musectl` stores usage counters and run history on the machine only and never uploads them. See the [privacy page](docs/PRIVACY.md) for what is stored and sent, and `musectl telemetry status` and `musectl telemetry off` to inspect or disable the counters.
+`musectl` stores run history on the machine only. It stores usage counters on the machine and sends their weekly totals once a week, after a one-time notice and, in the EU/EEA, only with consent given through `musectl telemetry on`. See the [privacy page](docs/PRIVACY.md) for what is stored and sent, and `musectl telemetry status` and `musectl telemetry off` to inspect or disable the counters.
 
 ## Prohibited uses
 

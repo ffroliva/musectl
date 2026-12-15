@@ -239,6 +239,8 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
         "MUSECTL_TELEMETRY",
         "MUSECTL_TRANSPORT",
         "DO_NOT_TRACK",
+        "CI",  # with TZ, decides whether the weekly upload may run and needs consent
+        "TZ",
         "APPDATA",  # these three locate the client configuration of ``mcp setup``
         "XDG_CONFIG_HOME",
         "CODEX_HOME",
@@ -257,7 +259,23 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
     assert "MUSECTL_HISTORY" in markdown
     assert "telemetry.db" in markdown
     assert "telemetry.off" in markdown
+    assert "telemetry.consent" in markdown
+    assert "musectl-telemetry.ffroliva.workers.dev" in markdown
     assert _find_unknown_references(markdown) == []
+
+    # The endpoint's retention is stated, and the page never claims nothing reaches the maintainers.
+    assert "country" in markdown
+    assert "63 days" in markdown
+    assert "\n`musectl` sends nothing to the `musectl` maintainers" not in markdown
+    offline = markdown.split("make no network requests:\n\n", 1)[1].split("\n\n", 1)[0]
+    assert "- `musectl auth logout`" in offline.splitlines()
+    # Only CLI commands upload (tests/cli/test_telemetry_recording.py covers the MCP side).
+    flat = " ".join(markdown.split())
+    assert "Only CLI commands show the notice and start an upload" in flat
+    assert (
+        "MCP tool calls are counted but never show the notice or start an upload"
+        in flat
+    )
 
     # Check mkdocs setting referenced by the page matches website/mkdocs.yml.
     mkdocs_yml = MKDOCS_YML.read_text(encoding="utf-8")
@@ -702,3 +720,17 @@ def test_built_site_loads_no_other_third_party_resources(
         and urlsplit(url).hostname not in _BEACON_HOSTS
     ]
     assert not third_party, f"third-party requests made by site: {third_party}"
+
+
+def test_no_page_claims_that_telemetry_is_never_uploaded() -> None:
+    pages = [*ROOT.glob("*.md"), *DOCS.rglob("*.md"), *ROOT.glob("website/**/*.html")]
+    claim = re.compile(
+        r"never uploads?|not uploaded|no telemetry\b(?! other than)", re.IGNORECASE
+    )
+    stale = [
+        f"{page.relative_to(ROOT)}: {line.strip()}"
+        for page in pages
+        for line in page.read_text(encoding="utf-8").splitlines()
+        if claim.search(line)
+    ]
+    assert stale == []
