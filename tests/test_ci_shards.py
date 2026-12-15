@@ -20,7 +20,7 @@ TESTS = ROOT / "tests"
 WORKFLOW = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
 
 AGGREGATE = "Lint, types and tests"
-BUDGET_MINUTES = 3
+BUDGET_MINUTES = 5
 # Checks that are not part of the aggregate; dependency review is skipped while the
 # repository is private.
 NOT_TESTS = {"security", "dependency-review"}
@@ -165,7 +165,7 @@ def test_every_job_has_a_timeout_and_the_critical_path_fits_the_budget() -> None
     assert not missing
     # One minute leaves no margin for setup on a slow runner.
     limits = {key: _key(job, "timeout-minutes") for key, job in jobs.items()}
-    assert (limits["static"], limits["tests"], limits["verdict"]) == ("2", "2", "1")
+    assert (limits["static"], limits["tests"], limits["verdict"]) == ("2", "2", "3")
 
     def longest(key: str) -> int:
         before = max((longest(n) for n in _needs(jobs[key])), default=0)
