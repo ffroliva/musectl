@@ -41,20 +41,19 @@ def test_make_video_refuses_i2v_aspect_invalid_command_and_both_destinations(
         ("t2v", "fox", None, tmp_path / "x.mp4", tmp_path),
     ]
     for command, prompt, aspect, out_file, out_dir in bad_inputs:
+        coro = make_video(
+            command,
+            prompt,
+            refs=(),
+            aspect=aspect,
+            out_file=out_file,
+            out_dir=out_dir,
+            cost=False,
+            source="mcp",
+            deps=deps,
+        )
         with pytest.raises(MuseProblem):
-            asyncio.run(
-                make_video(
-                    command,
-                    prompt,
-                    refs=(),
-                    aspect=aspect,
-                    out_file=out_file,
-                    out_dir=out_dir,
-                    cost=False,
-                    source="mcp",
-                    deps=deps,
-                )
-            )
+            asyncio.run(coro)
     assert deps.gateway.turns == []
 
 

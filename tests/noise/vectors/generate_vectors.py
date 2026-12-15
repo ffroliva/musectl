@@ -54,7 +54,8 @@ def _vector(
         ciphertext = sender.write_message(payload)
         assert receiver.read_message(ciphertext) == payload
         messages.append({"payload": payload.hex(), "ciphertext": ciphertext.hex()})
-    assert init.handshake_finished and resp.handshake_finished
+    assert init.handshake_finished
+    assert resp.handshake_finished
     transport: dict[str, list[dict[str, str]]] = {
         "initiator_to_responder": [],
         "responder_to_initiator": [],

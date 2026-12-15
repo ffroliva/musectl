@@ -257,14 +257,16 @@ def test_404_page_reserves_game_and_path_before_deferred_js(built_site: Path) ->
     assert ".nb-404:not(.nb-404--ready) .nb-404-game" not in css_404, (
         "404.css hides .nb-404-game until 404.js executes, shifting the footer"
     )
-    assert ".no-js" in css_404 and ".nb-404-game" in css_404
+    assert ".no-js" in css_404
+    assert ".nb-404-game" in css_404
 
     html_404 = (built_site / "404.html").read_text(encoding="utf-8")
     assert "data-nb-404-path-row" in html_404
     body = html_404.split("<body", 1)[1]
-    assert (
-        "textContent" in body and "data-nb-404-path-row" in body.split("<script", 1)[1]
-    ), "404.html must populate the requested path before first paint"
+    script = body.split("<script", 1)[1]
+    msg = "404.html must populate the requested path before first paint"
+    assert "textContent" in body, msg
+    assert "data-nb-404-path-row" in script, msg
 
 
 def test_every_referenced_stylesheet_and_script_is_built(built_site: Path) -> None:

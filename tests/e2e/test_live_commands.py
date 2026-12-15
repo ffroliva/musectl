@@ -232,7 +232,8 @@ def test_image_t2i_live_file(
     assert body["format"] == "webp"
     assert body["path"] == str(target)
     data = target.read_bytes()
-    assert data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    assert data[:4] == b"RIFF"
+    assert data[8:12] == b"WEBP"
     assert body["bytes"] == len(data)
 
 
@@ -273,7 +274,8 @@ def test_image_i2i_live_file(
     assert body["format"] == "webp"
     assert body["path"] == str(target)
     data = target.read_bytes()
-    assert data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    assert data[:4] == b"RIFF"
+    assert data[8:12] == b"WEBP"
     assert body["bytes"] == len(data)
 
 

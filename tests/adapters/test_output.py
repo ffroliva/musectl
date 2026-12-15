@@ -134,8 +134,9 @@ def test_out_dir_with_media_suffix_is_refused_before_creation(
 
 def test_out_dir_named_dot_png_is_refused_before_creation(tmp_path: Path) -> None:
     directory = tmp_path / ".png"
+    output = FileOutput(None, directory, "clip")
     with pytest.raises(MuseProblem):
-        FileOutput(None, directory, "clip").check()
+        output.check()
     assert not directory.exists()
 
 

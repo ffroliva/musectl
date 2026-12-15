@@ -319,9 +319,13 @@ def test_login_profile_held_by_a_browser_is_busy(tmp_path, monkeypatch):
     store = SessionStore(tmp_path / "home")
     monkeypatch.setattr(time, "sleep", lambda s: None)
 
-    with pytest.raises(MuseProblem) as exc, store.login_profile() as profile:
-        (profile / "Cookies").write_text("cookie", encoding="utf-8")
-        _hold(monkeypatch, "Cookies")
+    def use_profile():
+        with store.login_profile() as profile:
+            (profile / "Cookies").write_text("cookie", encoding="utf-8")
+            _hold(monkeypatch, "Cookies")
+
+    with pytest.raises(MuseProblem) as exc:
+        use_profile()
 
     assert exc.value.problem.exit_code == 11
     assert "profile" in exc.value.problem.detail
@@ -373,13 +377,14 @@ def test_a_failed_profile_clean_up_keeps_the_login_error(tmp_path, monkeypatch):
     store = SessionStore(tmp_path / "home")
     monkeypatch.setattr(time, "sleep", lambda s: None)
 
-    with (
-        pytest.raises(RuntimeError, match="login failed"),
-        store.login_profile() as profile,
-    ):
-        (profile / "Cookies").write_text("cookie", encoding="utf-8")
-        _hold(monkeypatch, "Cookies")
-        raise RuntimeError("login failed")
+    def use_profile():
+        with store.login_profile() as profile:
+            (profile / "Cookies").write_text("cookie", encoding="utf-8")
+            _hold(monkeypatch, "Cookies")
+            raise RuntimeError("login failed")
+
+    with pytest.raises(RuntimeError, match="login failed"):
+        use_profile()
 
 
 def test_a_file_named_like_a_profile_is_not_a_profile(tmp_path):

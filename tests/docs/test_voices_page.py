@@ -29,7 +29,8 @@ def _hooks() -> ModuleType:
     spec = importlib.util.spec_from_file_location(
         "site_hooks", ROOT / "website" / "hooks.py"
     )
-    assert spec and spec.loader
+    assert spec
+    assert spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

@@ -108,11 +108,16 @@ def test_non_lock_wal_error_becomes_a_problem(tmp_path, monkeypatch):
 def test_database_write_rolls_back_on_error(tmp_path):
     path = tmp_path / "cache.db"
     failure = RuntimeError("rollback")
-    with pytest.raises(RuntimeError), cache_db.connect(path) as db:
-        db.execute(
-            "INSERT INTO conversations(account_key,conversation_id) VALUES('a','c')"
-        )
-        raise failure
+
+    def write_then_fail():
+        with cache_db.connect(path) as db:
+            db.execute(
+                "INSERT INTO conversations(account_key,conversation_id) VALUES('a','c')"
+            )
+            raise failure
+
+    with pytest.raises(RuntimeError):
+        write_then_fail()
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT count(*) FROM conversations").fetchone()[0] == 0
 
@@ -158,9 +163,14 @@ def test_database_creation_tolerates_an_existing_file(tmp_path, monkeypatch):
 
 def test_write_error_after_manual_commit_skips_rollback(tmp_path):
     failure = RuntimeError("already committed")
-    with pytest.raises(RuntimeError), cache_db.connect(tmp_path / "cache.db") as db:
-        db.execute("COMMIT")
-        raise failure
+
+    def commit_then_fail():
+        with cache_db.connect(tmp_path / "cache.db") as db:
+            db.execute("COMMIT")
+            raise failure
+
+    with pytest.raises(RuntimeError):
+        commit_then_fail()
 
 
 def test_cache_file_is_private_on_posix(tmp_path):

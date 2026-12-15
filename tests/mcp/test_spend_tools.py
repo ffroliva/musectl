@@ -41,7 +41,8 @@ def _call(
 
 
 def _error(result: CallToolResult) -> dict[str, Any]:
-    assert result.is_error and result.structured_content
+    assert result.is_error
+    assert result.structured_content
     return result.structured_content["error"]
 
 
@@ -205,7 +206,8 @@ def test_duplicate_prompt_within_window_refused(
     )
     error = _error(result)
     assert error["type"].endswith("#duplicate-prompt")
-    assert str(row_id) in error["detail"] and "chat" in error["detail"]
+    assert str(row_id) in error["detail"]
+    assert "chat" in error["detail"]
     assert gateway.turns == []
 
 

@@ -23,5 +23,6 @@ def test_every_animated_piece_is_on_the_page() -> None:
 def test_entrances_are_styled_and_leave_nothing_behind() -> None:
     assert ".nb-wait" in CSS
     rule = re.search(r"\.nb-enter \{([^}]*)\}", CSS)
-    assert rule and "backwards" in rule[1]  # no transform stays after the entrance
+    assert rule
+    assert "backwards" in rule[1]
     assert "animation-timeline: scroll(" in CSS
