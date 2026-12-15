@@ -322,8 +322,8 @@ When a report is sent:
   is read from the local time zone only (`TZ`, else the operating system's setting); a time
   zone that cannot be read is treated as requiring consent.
 - Only completed ISO weeks that start after the notice, after the last `musectl telemetry on`
-  and, where consent is required, after the consent are sent, oldest first, one report per
-  week, and at most one attempt per day.
+  and, where consent is required, after the consent are sent, no earlier than one day after the
+  week ends, oldest first, one report per week, and at most one attempt per day.
 - After a CLI command records its counters, a check reads `telemetry.db`; when a week is due it
   starts a detached `musectl` process that sends the report with a 5-second timeout and does not
   follow redirects. The command neither waits for that process nor changes its exit code, output

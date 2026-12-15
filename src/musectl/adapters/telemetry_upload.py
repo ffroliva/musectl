@@ -281,7 +281,8 @@ def _due_week(
                 "ON CONFLICT(week) DO UPDATE SET sent_at = excluded.sent_at",
                 (week, str(uuid4()), now.isoformat()),
             )
-        elif start > cutoff and start + _WEEK <= now:
+        # A day of margin: a client clock running fast must not send an unfinished week.
+        elif start > cutoff and start + _WEEK + _DAY <= now:
             connection.execute(
                 "INSERT OR IGNORE INTO reports (week, report_id) VALUES (?, ?)",
                 (week, str(uuid4())),

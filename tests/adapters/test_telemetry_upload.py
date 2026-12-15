@@ -153,6 +153,16 @@ def test_claim_skips_the_notice_week_and_the_running_week(home: Path) -> None:
     assert upload.claim_due_week(home, NOW) is None
 
 
+def test_a_week_is_due_only_a_full_day_after_it_ends(home: Path) -> None:
+    _noticed(home)
+    _record(home, IN_W45)
+    w45_end = datetime(2026, 11, 9, tzinfo=UTC)
+
+    assert upload.claim_due_week(home, w45_end + timedelta(hours=23)) is None
+    assert upload.next_report(home, w45_end + timedelta(hours=23)) is None
+    assert upload.claim_due_week(home, w45_end + timedelta(days=1)) == "2026-W45"
+
+
 def test_claim_in_a_consent_region_waits_for_weeks_after_consent(
     home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
