@@ -165,7 +165,6 @@ _RESERVED_STEM = re.compile(
     re.IGNORECASE,
 )
 _SAFE_EXTENSIONS = MEDIA_EXTENSIONS | {"pdf", "md", "txt", "csv", "json"}
-_RENAME_REFUSES_EXISTING = os.name == "nt"
 # 100, not more: a deep folder on Windows still has to stay under 260 characters.
 _MAX_STEM_BYTES = 100
 # The longest name write_named creates: stem, digest, extension, part suffix.
@@ -182,8 +181,10 @@ class FolderOutput:
     def __init__(self, folder: Path, overwrite: bool) -> None:
         self.folder = folder
         self.overwrite = overwrite
+        self._checked_folder: str | None = None
 
     def check(self) -> None:
+        self._checked_folder = None
         if os.path.islink(self.folder) or os.path.isjunction(self.folder):
             raise invalid_input(f"output folder is a link: {self.folder}")
         _make_directory(self.folder)
@@ -192,6 +193,12 @@ class FolderOutput:
             self.folder
             / f"musectl-{uuid.uuid4().hex}.probe".rjust(_LONGEST_PART_NAME, "p")
         )
+        try:
+            self._checked_folder = os.path.realpath(self.folder)
+        except (OSError, RuntimeError):
+            raise invalid_input(
+                f"cannot resolve output folder: {self.folder}"
+            ) from None
 
     def name_for(self, title: str | None, item_id: str, ext: str) -> str:
         """``<safe-stem>-<id digest>.<ext>``: distinct per item, safe on every OS.
@@ -222,11 +229,12 @@ class FolderOutput:
         """Whether ``name`` already holds the item, checked before any download.
 
         The name carries a digest of the item id, so without ``overwrite``, when
-        ``skip_by_size`` is true, a file of that name counts as already saved
-        when its size matches or the item's size is unknown; a known different
-        size raises ``FileConflict``. When ``skip_by_size`` is false or
-        ``overwrite`` is set, the item is downloaded for a byte comparison. A
-        name taken by a non-file is always refused.
+        ``skip_by_size`` is true, a non-empty file of that name counts as already
+        saved when its size matches or the item's size is unknown; an empty file
+        never counts as already saved, and a known different size raises
+        ``FileConflict``. When ``skip_by_size`` is false or ``overwrite`` is set,
+        the item is downloaded for a byte comparison. A name taken by a non-file
+        is always refused.
         """
         target = self._target(name)
         try:
@@ -235,9 +243,10 @@ class FolderOutput:
             _require_file(target)
             if self.overwrite or not skip_by_size:
                 return False
-            if size is None or size == target.stat().st_size:
-                return True
-            raise self._taken(target)
+            existing = target.stat().st_size
+            if size is not None and size != existing:
+                raise self._taken(target)
+            return existing > 0
         except OSError:
             raise invalid_input(f"cannot read the existing file {target}") from None
 
@@ -290,15 +299,19 @@ class FolderOutput:
         return True
 
     def _publish_without_link(self, part: Path, target: Path, data: bytes) -> bool:
+        # Claim the name with an empty placeholder, then atomically replace it
+        # with the complete part file so target never holds partial bytes.
         try:
-            if _RENAME_REFUSES_EXISTING:
-                os.rename(part, target)  # Windows refuses an existing target
-            else:
-                # shortcut: POSIX os.rename replaces an existing target and stdlib
-                # has no RENAME_NOREPLACE, so exclusive create is the remaining option.
-                _create(target, data)
+            fd = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         except FileExistsError:
             return self._written_meanwhile(target, data)
+        try:
+            os.close(fd)
+            os.replace(part, target)
+        except BaseException:
+            with suppress(OSError):
+                target.unlink()
+            raise
         return True
 
     def _written_meanwhile(self, target: Path, data: bytes) -> bool:
@@ -307,16 +320,17 @@ class FolderOutput:
         raise self._taken(target)
 
     def _target(self, name: str) -> Path:
+        if self._checked_folder is None:
+            raise invalid_input(f"output folder was not checked: {self.folder}")
         if name in ("", ".", "..") or any(c in name for c in "/\\:"):
             raise invalid_input(f"not a plain file name: {name!r}")
         target = self.folder / name
         try:
             is_link = os.path.islink(target) or os.path.isjunction(target)
             target_dir = os.path.dirname(os.path.realpath(target))
-            folder_real = os.path.realpath(self.folder)
         except (OSError, RuntimeError):
             raise invalid_input(f"cannot resolve output path: {target}") from None
-        if is_link or target_dir != folder_real:
+        if is_link or target_dir != self._checked_folder:
             raise invalid_input(f"refusing to write through a symbolic link: {target}")
         return target
 

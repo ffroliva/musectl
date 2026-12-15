@@ -484,3 +484,16 @@ def test_list_items_classifies_mixed_views_without_forcing_kind(
     videos = go(list_items(port, view, 10, MediaFilter.parse(["video"], [])))
     assert docs.items == (doc,)
     assert videos.items == (video,)
+
+
+def test_empty_existing_file_with_unknown_size_is_downloaded_again(
+    tmp_path: Path,
+) -> None:
+    entry = item("workspace/m/a.png", size=None)
+    out = FolderOutput(tmp_path, overwrite=False)
+    name = out.name_for(entry.title, entry.id, "png")
+    (tmp_path / name).write_bytes(b"")
+    port = FakeLibrary([entry], {"workspace/m/a.png": b"complete"})
+    report = go(save_items(port, [entry], out))
+    assert len(port.calls) == 1
+    assert report == SaveReport(saved=(), skipped=(), conflicts=(name,))
