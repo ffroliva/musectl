@@ -562,7 +562,10 @@ class PlaywrightGateway:
                 resp.headers.get("content-type") or ""
             ):
                 return
-            body = await resp.text()
+            try:
+                body = await resp.text()
+            except PlaywrightError:  # the page closed after the answer was found
+                return
             if '"subscription"' in body and not found.done():
                 found.set_result(body)
 
