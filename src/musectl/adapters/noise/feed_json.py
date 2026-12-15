@@ -21,14 +21,20 @@ def parse_feed(payload: object) -> list[FeedItem]:
     days = payload["result"].get("days")
     if not isinstance(days, list):
         raise protocol_changed("Feed reply has an unexpected shape")
-    pairs = [
-        (unit, edition)
-        for day in days
-        if isinstance(day, dict) and isinstance(day.get("editions", []), list)
-        for edition in day.get("editions", [])
-        if isinstance(edition, dict) and isinstance(edition.get("units", []), list)
-        for unit in edition.get("units", [])
-    ]
+    if days and not any(
+        isinstance(day, dict) and isinstance(day.get("editions"), list) for day in days
+    ):
+        raise protocol_changed("Feed reply has an unexpected shape")
+    pairs = []
+    for day in days:
+        if not isinstance(day, dict) or not isinstance(day.get("editions"), list):
+            continue
+        for edition in day["editions"]:
+            if not isinstance(edition, dict) or not isinstance(
+                edition.get("units"), list
+            ):
+                raise protocol_changed("Feed reply has an unexpected shape")
+            pairs.extend((unit, edition) for unit in edition["units"])
     items = [item for unit, edition in pairs if (item := _unit_item(unit, edition))]
     if pairs and not items:
         raise protocol_changed("Feed reply contains no valid items")
@@ -70,29 +76,35 @@ def _media(attachment: object) -> list[FeedMedia]:
     if not isinstance(attachment, dict):
         return media
     value = attachment.get("hero_image_url")
-    if isinstance(value, str):
+    if isinstance(value, str) and (name := _name(value)):
         media.append(
-            FeedMedia("hero_image", terminal_safe(_name(value), 300, single_line=True))
+            FeedMedia("hero_image", terminal_safe(name, 300, single_line=True))
         )
     media_items = attachment.get("media_items")
     for value in media_items if isinstance(media_items, list) else []:
-        if isinstance(value, dict) and isinstance(value.get("url"), str):
+        if (
+            isinstance(value, dict)
+            and isinstance(value.get("url"), str)
+            and (name := _name(value["url"]))
+        ):
             media.append(
                 FeedMedia(
                     terminal_safe(
                         str(value.get("kind") or "media"), 200, single_line=True
                     ),
-                    terminal_safe(_name(value["url"]), 300, single_line=True),
+                    terminal_safe(name, 300, single_line=True),
                 )
             )
     image_urls = attachment.get("image_urls")
     for value in image_urls if isinstance(image_urls, list) else []:
-        if isinstance(value, str):
-            media.append(
-                FeedMedia("image", terminal_safe(_name(value), 300, single_line=True))
-            )
+        if isinstance(value, str) and (name := _name(value)):
+            media.append(FeedMedia("image", terminal_safe(name, 300, single_line=True)))
     return media
 
 
-def _name(value: str) -> str:
-    return PurePosixPath(urlsplit(value).path).name
+def _name(value: str) -> str | None:
+    try:
+        path = urlsplit(value).path
+    except ValueError:
+        return None
+    return PurePosixPath(path.split(";", 1)[0]).name

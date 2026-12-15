@@ -735,3 +735,15 @@ def test_no_page_claims_that_telemetry_is_never_uploaded() -> None:
         if claim.search(line)
     ]
     assert stale == []
+
+
+def test_privacy_page_documents_feed_sync_request():
+    markdown = PRIVACY_MD.read_text(encoding="utf-8")
+    noise = markdown.split("### Noise transport", 1)[1].split(
+        "### Browser transport", 1
+    )[0]
+    assert "musectl feed sync" in noise
+    assert "GET /api/feed" in noise
+    assert "timezone" in noise
+    assert "--timezone" in noise
+    assert "TZ" in noise

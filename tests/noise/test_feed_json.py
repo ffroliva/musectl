@@ -116,3 +116,78 @@ def test_repeated_unterminated_osc_sequences_are_bounded():
     started = perf_counter()
     terminal_safe(value, 100_000)
     assert perf_counter() - started < 1
+
+
+def test_bad_media_url_is_dropped_without_dropping_other_media():
+    payload = {
+        "result": {
+            "days": [
+                {
+                    "editions": [
+                        {
+                            "units": [
+                                {
+                                    "unit_id": "kept",
+                                    "created_at_ms": 1,
+                                    "attachment": {
+                                        "image_urls": [
+                                            "http://[abc/x.png",
+                                            "https://h.invalid/ok.png",
+                                        ]
+                                    },
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    }
+    [item] = parse_feed(payload)
+    assert [media.name for media in item.media] == ["ok.png"]
+
+
+def test_media_name_drops_semicolon_parameters():
+    payload = {
+        "result": {
+            "days": [
+                {
+                    "editions": [
+                        {
+                            "units": [
+                                {
+                                    "unit_id": "id",
+                                    "created_at_ms": 1,
+                                    "attachment": {
+                                        "image_urls": [
+                                            "https://cdn.example/x.png;sig=SECRET123"
+                                        ]
+                                    },
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    }
+    [item] = parse_feed(payload)
+    assert item.media[0].name == "x.png"
+
+
+@pytest.mark.parametrize("day", [{}, {"editions": None}, {"editions": "renamed"}])
+def test_nonempty_days_without_editions_are_a_protocol_change(day):
+    with pytest.raises(MuseProblem, match="Feed reply has an unexpected shape"):
+        parse_feed({"result": {"days": [day]}})
+
+
+@pytest.mark.parametrize(
+    "edition", ["unexpected", {}, {"units": None}, {"units": "renamed"}]
+)
+def test_edition_without_units_is_a_protocol_change(edition):
+    with pytest.raises(MuseProblem, match="Feed reply has an unexpected shape"):
+        parse_feed({"result": {"days": [{"editions": [edition]}]}})
+
+
+def test_empty_days_are_a_valid_empty_feed():
+    assert parse_feed({"result": {"days": []}}) == []

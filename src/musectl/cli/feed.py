@@ -8,10 +8,8 @@ import os
 import re
 from datetime import datetime
 from pathlib import Path
-from typing import cast
 
 from musectl.application import feed as use_cases
-from musectl.application.ports import FeedCachePort
 from musectl.cli import Deps, Result, transport_source
 from musectl.domain.feed import render_markdown
 from musectl.domain.problem import invalid_input
@@ -48,9 +46,7 @@ async def _sync(args: argparse.Namespace, deps: Deps) -> Result:
     if deps.feed is None:
         raise invalid_input("Feed sync needs the Noise transport")
     timezone = args.timezone or _default_timezone()
-    outcome = await use_cases.sync_feed(
-        deps.feed, cast(FeedCachePort, _cache(deps)), timezone
-    )
+    outcome = await use_cases.sync_feed(deps.feed, _cache(deps), timezone)
     return Result(
         {"new": outcome.new, "updated": outcome.updated, "total": outcome.total},
         f"Synced {outcome.total} Feed items ({outcome.new} new, {outcome.updated} updated).",
@@ -106,7 +102,7 @@ def _show(args: argparse.Namespace) -> Result:
 
 def _timezone(value: str) -> str:
     segment = r"[A-Za-z0-9_+-]{1,30}"
-    if not re.fullmatch(rf"(?:UTC|{segment}(?:/{segment}){{1,2}})", value, re.ASCII):
+    if not re.fullmatch(rf"(?:UTC|{segment}(?:/{segment}){{0,2}})", value, re.ASCII):
         raise argparse.ArgumentTypeError("timezone must be an IANA name")
     return value
 

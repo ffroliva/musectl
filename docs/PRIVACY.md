@@ -152,10 +152,15 @@ and `musectl credits` use the browser. The Noise transport sends, in order:
    `Noise_XX_25519_AESGCM_SHA256`. The admission token, the notary token (when Muse issues one)
    and the virtual machine name are sent as query parameters of the WebSocket URL; the cookies
    are not sent to this host.
-3. Inside that channel, requests to the routes `POST /api/ping`, `GET /api/session/list` and
-   `GET /chat/history`, which read the list and the content of the account's conversations.
-   Nothing is uploaded from the machine except the request parameters (the conversation
-   identifier and a limit).
+3. Inside that channel, requests to the routes `POST /api/ping`, `GET /api/session/list`,
+   `GET /chat/history` and `GET /api/feed`. The first two read account metadata;
+   `/chat/history` reads conversations and `/api/feed` reads Feed items. The Feed request sends
+   the `timezone` parameter from `--timezone` or the `TZ` environment variable (default `UTC`).
+   Nothing is uploaded from the machine except request parameters, including a conversation
+   identifier and limit for history and the timezone for Feed.
+
+`musectl feed sync` uses the Noise transport and sends the request to `GET /api/feed` with the
+`timezone` parameter described above.
 
 The session cookies, the tokens and the gateway address are held in memory and are never written
 to a log or an error message. What Muse stores or retains about these requests is unknown to

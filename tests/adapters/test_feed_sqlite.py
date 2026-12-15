@@ -1,6 +1,8 @@
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
+
 from musectl.adapters.sqlite.feed import FeedStore
 from musectl.domain.feed import FeedItem
 
@@ -79,3 +81,23 @@ def test_redacted_policy_drops_feed_title_text_and_media_name(tmp_path: Path):
     assert saved.title is None
     assert saved.text == ""
     assert saved.media == (FeedMedia("image", ""),)
+
+
+def test_cache_store_feed_obeys_off_policy(tmp_path: Path):
+    from musectl.adapters.sqlite.conversations import CacheStore
+    from musectl.domain.problem import MuseProblem
+
+    cache = CacheStore(tmp_path / "off.db", "off")
+    assert cache.save_feed("account", [_item()]) == (0, 0)
+    assert not cache.path.exists()
+    with pytest.raises(MuseProblem, match="the local cache is off"):
+        cache.feed("account", None, 20)
+
+
+def test_cache_store_feed_rejects_invalid_policy(tmp_path: Path):
+    from musectl.adapters.sqlite.conversations import CacheStore
+    from musectl.domain.problem import MuseProblem
+
+    cache = CacheStore(tmp_path / "invalid.db", "invalid")
+    with pytest.raises(MuseProblem, match="MUSECTL_HISTORY must be"):
+        cache.save_feed("account", [_item()])

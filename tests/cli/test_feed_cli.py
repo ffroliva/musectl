@@ -5,7 +5,7 @@ import pytest
 from musectl.cli.feed import _default_timezone, _timezone
 
 
-@pytest.mark.parametrize("value", ["UTC", "Europe/London"])
+@pytest.mark.parametrize("value", ["UTC", "Europe/London", "GMT", "Japan", "EST5EDT"])
 def test_timezone_accepts_iana_shape_without_zoneinfo(monkeypatch, value):
     import zoneinfo
 
@@ -24,3 +24,8 @@ def test_default_timezone_uses_valid_tz_shape(monkeypatch):
     assert _default_timezone() == "Europe/London"
     monkeypatch.setenv("TZ", "../etc")
     assert _default_timezone() == "UTC"
+
+
+def test_default_timezone_uses_single_segment_tz(monkeypatch):
+    monkeypatch.setenv("TZ", "Japan")
+    assert _default_timezone() == "Japan"

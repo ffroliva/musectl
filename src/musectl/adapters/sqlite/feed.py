@@ -4,15 +4,14 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
-from musectl.adapters.history_sqlite import history_policy
 from musectl.adapters.sqlite.db import connect
 from musectl.domain.feed import FeedItem, FeedMedia
 
 
 class FeedStore:
-    def __init__(self, path: Path, policy: str | None = None):
+    def __init__(self, path: Path, policy: str):
         self.path = path
-        self.policy = policy if policy is not None else history_policy()
+        self.policy = policy
 
     def save_feed(self, account: str, items: list[FeedItem]) -> tuple[int, int]:
         new = updated = 0
