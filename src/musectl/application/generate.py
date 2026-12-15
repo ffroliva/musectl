@@ -59,10 +59,13 @@ async def generate(
             artifact = await _save(turn, gateway, output, aspect, ratio, record)
             record.usage_after = await _read_usage(gateway) if cost else None
             record.status = "ok"
-            return replace(
-                artifact,
-                usage_before=record.usage_before,
-                usage_after=record.usage_after,
+            return Artifact(
+                artifact.path,
+                artifact.format,
+                artifact.size,
+                artifact.info,
+                record.usage_before,
+                record.usage_after,
             )
         except Exception as exc:
             if isinstance(exc, MuseProblem):
