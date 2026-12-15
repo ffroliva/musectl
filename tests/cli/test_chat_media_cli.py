@@ -88,7 +88,15 @@ def test_since_accepts_a_plain_date_as_midnight_utc(tmp_path, capsys, since, lis
 def test_since_without_a_timezone_on_a_time_is_refused(tmp_path, capsys):
     deps, chat, _ = _deps(tmp_path)
     assert run(["chat", "media", "--list", "--since", "2026-12-01T10:00"], deps) == 2
-    assert "timezone" in capsys.readouterr().err
+    assert "YYYY-MM-DD" in capsys.readouterr().err
+    assert chat.calls == []
+
+
+# date.fromisoformat reads the first eight characters of these and drops the rest.
+@pytest.mark.parametrize("since", ["20261201T9", "2026120110", "20261201+1"])
+def test_since_with_a_compact_date_and_more_is_refused(tmp_path, since):
+    deps, chat, _ = _deps(tmp_path)
+    assert run(["chat", "media", "--list", "--since", since], deps) == 2
     assert chat.calls == []
 
 
