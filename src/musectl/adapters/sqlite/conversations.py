@@ -264,7 +264,6 @@ class CacheStore:
                 "DELETE FROM run_links",
                 "DELETE FROM meta",
                 "DELETE FROM feed_items",
-                "DELETE FROM feed_cursors",
             )
             scoped = (
                 "DELETE FROM conversations WHERE account_key=?",
@@ -273,7 +272,6 @@ class CacheStore:
                 "DELETE FROM run_links WHERE account_key=?",
                 "DELETE FROM meta WHERE value=?",
                 "DELETE FROM feed_items WHERE account_key=?",
-                "DELETE FROM feed_cursors WHERE account_key=?",
             )
             for statement in statements if account_key is None else scoped:
                 db.execute(statement) if account_key is None else db.execute(

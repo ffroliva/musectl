@@ -10,6 +10,9 @@ def terminal_safe(text: str, max_len: int = 500, single_line: bool = False) -> s
     chars = []
     for char in text:
         code = ord(char)
+        if 0xD800 <= code <= 0xDFFF:
+            chars.append("�")
+            continue
         if (
             code == 0x7F
             or 0x80 <= code <= 0x9F

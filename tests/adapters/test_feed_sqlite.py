@@ -32,10 +32,50 @@ def test_equal_timestamps_are_not_missed_and_accounts_are_scoped(tmp_path: Path)
     assert store.feed("two", None, 20) == []
 
 
+def test_since_aware_value_is_compared_in_utc(tmp_path: Path):
+    from datetime import datetime
+
+    store = FeedStore(tmp_path / "cache.db", "store")
+    item = FeedItem(
+        "utc",
+        "daily",
+        "title",
+        "text",
+        datetime.fromisoformat("2026-12-01T03:00:00+00:00"),
+        None,
+        (),
+    )
+    store.save_feed("account", [item])
+    since = datetime.fromisoformat("2026-12-01T00:00:00-05:00")
+    assert store.feed("account", since, 20) == []
+
+
 def test_auth_logout_purges_feed_rows(tmp_path: Path):
     from musectl.adapters.sqlite.conversations import CacheStore
 
     cache = CacheStore(tmp_path / "cache.db", "store")
     cache.save_feed("account", [_item()])
-    cache.purge("account")
+    cache.purge()
     assert cache.feed("account", None, 20) == []
+
+
+def test_redacted_policy_drops_feed_title_text_and_media_name(tmp_path: Path):
+    from musectl.adapters.sqlite.feed import FeedStore
+    from musectl.domain.feed import FeedMedia
+
+    store = FeedStore(tmp_path / "cache.db", "redacted")
+    item = _item()
+    item = FeedItem(
+        item.id,
+        item.kind,
+        item.title,
+        item.text,
+        item.created_at,
+        item.updated_at,
+        (FeedMedia("image", "private-name.jpg"),),
+    )
+    store.save_feed("account", [item])
+    [saved] = store.feed("account", None, 20)
+    assert saved.title is None
+    assert saved.text == ""
+    assert saved.media == (FeedMedia("image", ""),)

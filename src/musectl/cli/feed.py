@@ -1,13 +1,20 @@
 """Synchronize Muse Feed and read its local copy."""
 
+from __future__ import annotations
+
 import argparse
 import json
-from datetime import datetime
+import os
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import cast
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from musectl.application import feed as use_cases
-from musectl.cli import Deps, Result
+from musectl.application.ports import FeedCachePort
+from musectl.cli import Deps, Result, transport_source
 from musectl.domain.problem import invalid_input
+from musectl.domain.transport import Capability, Transport, engines_for
 
 
 def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -15,12 +22,15 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     commands = group.add_subparsers(dest="feed_command", required=True)
     sync = commands.add_parser("sync", help="copy the Feed into the local cache")
     sync.add_argument("--json", action="store_true", help="print JSON")
+    sync.add_argument(
+        "--timezone", type=_timezone, help="IANA timezone for the Feed request"
+    )
     sync.set_defaults(handler=_sync)
     show = commands.add_parser("show", help="show cached Feed items")
     show.add_argument("--since", help="include items on or after this date")
     show.add_argument("--limit", type=int, default=20, help="maximum items, 1 to 200")
     show.add_argument("--json", action="store_true", help="print JSON")
-    show.add_argument("-o", "--output", type=Path, help="write output to a new file")
+    show.add_argument("--out-file", type=Path, help="write output to a new file")
     show.set_defaults(offline=_show)
 
 
@@ -31,13 +41,15 @@ def _cache(deps: Deps):
 
 
 async def _sync(args: argparse.Namespace, deps: Deps) -> Result:
-    if deps.transport == "browser":
-        raise invalid_input("feed sync needs the Noise transport")
+    engines_for(
+        Capability.READ_FEED, Transport(deps.transport), source=transport_source(deps)
+    )
     if deps.feed is None:
         raise invalid_input("Feed sync needs the Noise transport")
-    zone = datetime.now().astimezone().tzinfo
-    timezone = getattr(zone, "key", None) or "UTC"
-    outcome = await use_cases.sync_feed(deps.feed, _cache(deps), timezone)
+    timezone = args.timezone or _default_timezone()
+    outcome = await use_cases.sync_feed(
+        deps.feed, cast(FeedCachePort, _cache(deps)), timezone
+    )
     return Result(
         {"new": outcome.new, "updated": outcome.updated, "total": outcome.total},
         f"Synced {outcome.total} Feed items ({outcome.new} new, {outcome.updated} updated).",
@@ -52,8 +64,8 @@ def _show(args: argparse.Namespace) -> Result:
         since = datetime.fromisoformat(args.since) if args.since else None
     except ValueError:
         raise invalid_input("since must be an ISO date or datetime") from None
-    if since and len(args.since) == 10:
-        since = since.replace(hour=0)
+    if since is not None:
+        since = since.astimezone(UTC) if since.tzinfo else since.replace(tzinfo=UTC)
     from musectl.adapters.history_sqlite import history_policy
     from musectl.adapters.session_store import default_home
     from musectl.adapters.sqlite.conversations import CacheStore
@@ -76,14 +88,36 @@ def _show(args: argparse.Namespace) -> Result:
     from musectl.domain.feed import render_markdown
 
     body = (
-        json.dumps(objects, ensure_ascii=False) if args.json else render_markdown(items)
+        json.dumps({"items": objects}, ensure_ascii=False)
+        if args.json
+        else render_markdown(items)
     )
-    if args.output:
+    if args.out_file:
         try:
-            with args.output.open("x", encoding="utf-8") as stream:
+            with args.out_file.open("x", encoding="utf-8") as stream:
                 stream.write(body)
         except FileExistsError:
             raise invalid_input("output file already exists") from None
         except OSError:
             raise invalid_input("output file could not be written") from None
-    return Result({"items": objects}, body, transport="cache")
+        body = f"Wrote {args.out_file}"
+    data: dict[str, object] = {"items": objects}
+    if args.out_file:
+        data = {"message": body}
+    return Result(data, body, transport="cache")
+
+
+def _timezone(value: str) -> str:
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise argparse.ArgumentTypeError("timezone must be a valid IANA name") from None
+    return value
+
+
+def _default_timezone() -> str:
+    value = os.environ.get("TZ", "UTC")
+    try:
+        return _timezone(value)
+    except argparse.ArgumentTypeError:
+        return "UTC"

@@ -19,7 +19,6 @@ class FeedStore:
         if self.policy == "off":
             raise invalid_input("the local cache is off (MUSECTL_HISTORY=off)")
         new = updated = 0
-        now = datetime.now(UTC).isoformat()
         with connect(self.path) as db:
             for item in items:
                 row = db.execute(
@@ -33,31 +32,26 @@ class FeedStore:
                 ):
                     updated += 1
                 db.execute(
-                    "INSERT INTO feed_items VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(account_key,item_id) DO UPDATE SET kind=excluded.kind,title=excluded.title,text=excluded.text,created_at=excluded.created_at,updated_at=excluded.updated_at,media_json=excluded.media_json",
+                    "INSERT INTO feed_items VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(account_key,item_id) DO UPDATE SET kind=excluded.kind,title=excluded.title,text=excluded.text,created_at=excluded.created_at,updated_at=excluded.updated_at,media_json=excluded.media_json",
                     (
                         account,
                         item.id,
                         item.kind,
-                        item.title,
+                        item.title if self.policy == "store" else None,
                         item.text if self.policy == "store" else "",
                         item.created_at.isoformat(),
                         item.updated_at.isoformat() if item.updated_at else None,
                         json.dumps(
-                            [{"kind": m.kind, "name": m.name} for m in item.media]
+                            [
+                                {
+                                    "kind": m.kind,
+                                    "name": m.name if self.policy == "store" else "",
+                                }
+                                for m in item.media
+                            ]
                         ),
-                        now,
                     ),
                 )
-            newest = max(items, key=lambda i: (i.created_at, i.id), default=None)
-            db.execute(
-                "INSERT INTO feed_cursors VALUES(?,?,?,?) ON CONFLICT(account_key) DO UPDATE SET newest_created_at=excluded.newest_created_at,newest_item_id=excluded.newest_item_id,updated_at=excluded.updated_at",
-                (
-                    account,
-                    newest.created_at.isoformat() if newest else None,
-                    newest.id if newest else None,
-                    now,
-                ),
-            )
         return new, updated
 
     def feed(self, account: str, since: datetime | None, limit: int) -> list[FeedItem]:
@@ -69,7 +63,11 @@ class FeedStore:
         params: list[object] = [account]
         if since:
             query += " AND created_at>=?"
-            params.append(since.isoformat())
+            params.append(
+                (
+                    since.astimezone(UTC) if since.tzinfo else since.replace(tzinfo=UTC)
+                ).isoformat()
+            )
         query += " ORDER BY created_at DESC,item_id DESC LIMIT ?"
         params.append(limit)
         with connect(self.path) as db:

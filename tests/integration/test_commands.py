@@ -72,6 +72,16 @@ def test_feed_show_reads_offline_json(
         == 0
     )
     assert json.loads(capsys.readouterr().out)["items"][0]["id"] == "id"
+    output = tmp_path / "feed.json"
+    assert (
+        run(
+            ["feed", "show", "--json", "--out-file", str(output)],
+            lambda: pytest.fail("offline command requested deps"),
+        )
+        == 0
+    )
+    assert json.loads(output.read_text(encoding="utf-8"))["items"][0]["id"] == "id"
+    assert capsys.readouterr().out.strip() == json.dumps({"message": f"Wrote {output}"})
 
 
 @covers("feed sync")

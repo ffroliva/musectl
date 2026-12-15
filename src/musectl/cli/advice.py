@@ -30,7 +30,7 @@ EXAMPLES = {
     "docs": "musectl docs --search aspect",
     "history list": "musectl history list",
     "history clear": "musectl history clear --yes",
-    "feed sync": "musectl feed sync",
+    "feed sync": "musectl feed sync --timezone UTC",
     "feed show": "musectl feed show --limit 20",
     "mcp run": "musectl mcp run --no-spend",
     "mcp setup": "musectl mcp setup --target claude-desktop",

@@ -72,10 +72,7 @@ def _migrate(db: sqlite3.Connection) -> None:
         "CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)"
     )
     db.execute(
-        "CREATE TABLE IF NOT EXISTS feed_items(account_key TEXT NOT NULL,item_id TEXT NOT NULL,kind TEXT NOT NULL,title TEXT,text TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT,media_json TEXT NOT NULL,first_seen_at TEXT NOT NULL,PRIMARY KEY(account_key,item_id))"
-    )
-    db.execute(
-        "CREATE TABLE IF NOT EXISTS feed_cursors(account_key TEXT PRIMARY KEY,newest_created_at TEXT,newest_item_id TEXT,updated_at TEXT NOT NULL)"
+        "CREATE TABLE IF NOT EXISTS feed_items(account_key TEXT NOT NULL,item_id TEXT NOT NULL,kind TEXT NOT NULL,title TEXT,text TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT,media_json TEXT NOT NULL,PRIMARY KEY(account_key,item_id))"
     )
 
 

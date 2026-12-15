@@ -15,7 +15,6 @@ from musectl.adapters.noise.conversation_json import (
 from musectl.adapters.noise.feed_json import parse_feed
 from musectl.adapters.noise.mapping import Flow
 from musectl.adapters.noise.rpc import ROUTES, call
-from musectl.adapters.noise.terminal import terminal_safe
 from musectl.adapters.noise.wire import Header
 from musectl.domain.conversation import (
     ConversationId,
@@ -25,6 +24,7 @@ from musectl.domain.conversation import (
     Transcript,
 )
 from musectl.domain.problem import MuseProblem, NotSent
+from musectl.domain.terminal import terminal_safe
 
 _HATCH = Endpoint()
 BootstrapFactory = Callable[[str], Awaitable[HatchBootstrap]]

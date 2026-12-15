@@ -159,8 +159,12 @@ failed Muse connection are listed in [Error envelope reference](problems.md#exit
 `feed sync` makes one read request and stores Muse's recent Feed window in `cache.db`.
 `feed show` reads the local copy without connecting and prints Markdown by default; `--json`
 prints items with `id`, `kind`, `title`, `text`, `created_at`, `updated_at` and media `kind`
-and basename. `--since DATE` filters by date, `--limit` accepts 1 to 200 (default 20), and
-`-o FILE` (`--output FILE`) writes to a new file without replacing an existing file. Feed media is not downloaded.
+and basename. `--since DATE` filters by date in UTC; a value without a zone is treated as UTC,
+and an aware value is converted to UTC. `--limit` accepts 1 to 200 (default 20), and
+`--out-file FILE` writes output to a new file without replacing an existing file. With `--json`,
+the file contains the same `{"items": [...]}` object as stdout. Feed media is not downloaded.
+`feed sync --timezone ZONE` sends a valid IANA timezone; the default is a valid IANA `TZ` value
+or UTC.
 
 ```sh
 musectl feed sync

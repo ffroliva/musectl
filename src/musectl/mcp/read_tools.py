@@ -134,7 +134,7 @@ def _register_feed_tool(server: MCPServer) -> None:
     ) -> CallToolResult:
         return await answer(
             lambda: feed._show(
-                Namespace(since=since, limit=limit, json=True, output=None)
+                Namespace(since=since, limit=limit, json=True, out_file=None)
             ),
             tool="musectl_show_feed",
         )

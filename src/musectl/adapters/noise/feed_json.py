@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
+from urllib.parse import urlsplit
 
 from musectl.domain.feed import FeedItem, FeedMedia
 from musectl.domain.problem import protocol_changed
@@ -21,8 +22,21 @@ def parse_feed(payload: object) -> list[FeedItem]:
     if not isinstance(days, list):
         raise protocol_changed("Feed reply has an unexpected shape")
     items: list[FeedItem] = []
+    units = 0
     for day in days:
+        if isinstance(day, dict):
+            for edition in (
+                day.get("editions", [])
+                if isinstance(day.get("editions", []), list)
+                else []
+            ):
+                if isinstance(edition, dict) and isinstance(
+                    edition.get("units", []), list
+                ):
+                    units += len(edition.get("units", []))
         items.extend(_day_items(day))
+    if units and not items:
+        raise protocol_changed("Feed reply contains no valid items")
     return items
 
 
@@ -58,12 +72,16 @@ def _unit_item(unit: object, edition: dict) -> FeedItem | None:
         return None
     attachment = unit.get("attachment") or {}
     return FeedItem(
-        str(unit["unit_id"]),
-        terminal_safe(str(unit.get("edition_kind", edition.get("kind", "feed"))), 200),
-        terminal_safe(unit["title"], 500)
+        terminal_safe(str(unit["unit_id"]), 100, single_line=True),
+        terminal_safe(
+            str(unit.get("edition_kind") or edition.get("kind") or "feed"),
+            200,
+            single_line=True,
+        ),
+        terminal_safe(unit["title"], 500, single_line=True)
         if isinstance(unit.get("title"), str)
         else None,
-        terminal_safe(str(unit.get("body_md", "")), 100_000),
+        terminal_safe(str(unit.get("body_md") or ""), 100_000),
         created,
         updated,
         tuple(_media(attachment)),
@@ -76,15 +94,28 @@ def _media(attachment: object) -> list[FeedMedia]:
         return media
     value = attachment.get("hero_image_url")
     if isinstance(value, str):
-        media.append(FeedMedia("hero_image", PurePosixPath(value).name))
-    for value in attachment.get("media_items", []):
+        media.append(
+            FeedMedia("hero_image", terminal_safe(_name(value), 300, single_line=True))
+        )
+    media_items = attachment.get("media_items")
+    for value in media_items if isinstance(media_items, list) else []:
         if isinstance(value, dict) and isinstance(value.get("url"), str):
             media.append(
                 FeedMedia(
-                    str(value.get("kind", "media")), PurePosixPath(value["url"]).name
+                    terminal_safe(
+                        str(value.get("kind") or "media"), 200, single_line=True
+                    ),
+                    terminal_safe(_name(value["url"]), 300, single_line=True),
                 )
             )
-    for value in attachment.get("image_urls", []):
+    image_urls = attachment.get("image_urls")
+    for value in image_urls if isinstance(image_urls, list) else []:
         if isinstance(value, str):
-            media.append(FeedMedia("image", PurePosixPath(value).name))
+            media.append(
+                FeedMedia("image", terminal_safe(_name(value), 300, single_line=True))
+            )
     return media
+
+
+def _name(value: str) -> str:
+    return PurePosixPath(urlsplit(value).path).name

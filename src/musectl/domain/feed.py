@@ -27,7 +27,7 @@ def render_markdown(items: list[FeedItem]) -> str:
     blocks = []
     for item in items:
         title = terminal_safe(item.title or item.kind, 500)
-        text = terminal_safe(item.text, max(500, len(item.text)))
+        text = terminal_safe(item.text, 100_000)
         lines = [f"## {title} — {item.created_at.isoformat()}", "", text]
         lines.extend(
             f"- media: {m.kind} {terminal_safe(m.name, 300)}" for m in item.media
