@@ -149,7 +149,9 @@ reached: `auto` (the default), `noise` or `browser`; the flag wins over the vari
 Noise transport fails before anything is sent with a `network`, `protocol-changed` or
 `rate-limited` problem, it prints `noise transport unavailable (<slug>); using the browser` on
 standard error and uses the browser. An explicit `--transport` never falls back. Generation commands and `credits` use the
-browser. A command that the chosen transport cannot run exits 2.
+browser. A command that the chosen transport cannot run exits 2. `search` and `chat show
+--cached` read only the local cache and refuse an explicit `--transport`; `feed show`, `history`,
+`config`, `telemetry` and `docs` read only local files and ignore it.
 
 **Pacing.** The Noise transport sends one request at a time, each at least 0.4 s plus a random
 0 to 0.6 s after the previous one ended. A read that Muse answers with HTTP status 429 or 503 is
@@ -198,18 +200,21 @@ transport` where that transport is not available. They take no lock and spend no
 | `musectl chat sync --all` | Lists every conversation and syncs, over one connection, up to `--max-chats` of those that are new or changed since their last sync | counts of conversations synced, unchanged, failed and left, and messages saved | `synced`, `unchanged`, `failed`, `remaining`, `messages_saved`, `stopped` |
 | `musectl chat media [ID]` | Lists matching generated media with `--list`, or saves it from the conversation; `main` is the default | message id, media type and safe file name | `media`, `saved`, `skipped`, `conflicts`, `failed`, `unknown`, `truncated`, `stopped`, `remaining` |
 
-`chat media` searches the latest 500 messages and accepts repeatable `--type` and `--ext EXT` filters, an ISO
-`--since DATETIME`, and `-o DIR`. `--since` takes a date (`YYYY-MM-DD`), read as midnight UTC, or a
-date and time with a timezone; any other form exits 2. `--cached` reads only a previously synced transcript and is
-available only with `--list`. The matching MCP tool, `musectl_list_chat_media`, lists references
-without downloading. Generated references are read from the workspace; user uploads are excluded. A
-download reports unreadable items in `failed`, with each item's name and problem type, and
-continues with the other items. A rate limit ends the download with exit 0, `stopped` set to true
-and the untried names in `remaining`; running the command again continues. Three network failures
-in a row, an expired session or a file that cannot be written end it with that problem's exit code.
-Unknown media forms are counted in `unknown` rather than treated as command failures; cached reads
-report `unknown` as `null` because that count is not stored in the cache. `truncated` is true when
-the transcript reports more messages or the 500-message search window is full.
+`chat media` searches the latest 500 messages and accepts repeatable `--type` and `--ext EXT`
+filters, an ISO `--since DATETIME`, and `-o DIR`. `--since` takes a date (`YYYY-MM-DD`), read as
+midnight UTC, or a date and time with a timezone; any other form exits 2. `--type` takes `image`,
+`video`, `audio` or `document`; `document` selects PDF, Markdown, text, Word, OpenDocument, RTF,
+CSV and HTML files, so another file, such as JSON, is selected only by `--ext` or by no filter.
+`--cached` reads only a previously synced transcript and is available only with `--list`. The
+matching MCP tool, `musectl_list_chat_media`, lists references without downloading. Generated
+references are read from the workspace; user uploads are excluded. A download reports unreadable
+items in `failed`, with each item's name and problem type, and continues with the other items. A
+rate limit ends the download with exit 0, `stopped` set to true and the untried names in
+`remaining`; running the command again continues. Three network failures in a row, an expired
+session or a file that cannot be written end it with that problem's exit code. Unknown media forms
+are counted in `unknown` rather than treated as command failures; cached reads report `unknown` as
+`null` because that count is not stored in the cache. `truncated` is true when the transcript
+reports more messages or the 500-message search window is full.
 
 `--limit` is 1 to 200 for `list` and 1 to 500 for `show` (default 20); anything else, and an `ID`
 that is not 1 to 128 ASCII letters, digits, `_`, `.`, `:` or `-`, is refused before any

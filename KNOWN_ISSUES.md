@@ -14,6 +14,12 @@ Living list of behaviour that is broken, surprising or limited by design, with w
 
 ## Open
 
+### The main chat read by its id is cached a second time
+
+- **Status:** Open · **Affected:** `chat show ID`, `chat sync ID`, `chat list --cached`, `search`
+- **Cause:** the cache stores the main chat under `main`. `chat list` reports the main chat with its conversation id, and `chat show` or `chat sync` with that id stores the same messages again under the id. `chat list --cached` then lists the main chat twice, and `search` returns each of its matching messages twice.
+- **Workaround:** read the main chat without an id, or as `main` (`musectl chat show`, `musectl chat sync`); `chat sync --all` already stores it under `main`.
+
 ### Chat media reads the latest 500 messages
 
 - **Status:** Open · **Affected:** `chat media`
@@ -73,6 +79,18 @@ Living list of behaviour that is broken, surprising or limited by design, with w
 - **Status:** Open, by design · **Affected:** every command that reaches muse.ai
 - **Cause:** the tool drives a page it does not control. When the page is not as expected, commands fail with exit 43 rather than guess. A renamed chat box reads as a missing session and exits 3.
 - **Workaround:** none until a release follows the change.
+
+### Each command runs on one transport
+
+- **Status:** Open · **Affected:** `--transport` and `MUSECTL_TRANSPORT`
+- **Cause:** the Noise transport implements the reads, and the browser implements generation.
+  - `chat list`, `chat show`, `chat sync`, `chat media`, `library list`, `library get`, `files ls`, `files get` and `feed sync` run only over Noise. With `--transport browser` they exit 2 with nothing sent.
+  - `voice`, `image`, `video`, `credits` and `auth login` run only in the browser. With `--transport noise` they exit 2 with nothing sent.
+  - `auth status` runs on either.
+  - `search` and `chat show --cached` read only the local cache. They refuse an explicit `--transport noise` or `--transport browser` with exit 2.
+  - `feed show`, `history`, `config`, `telemetry` and `docs` read only local files and ignore `--transport`.
+  - When Muse's service replies in an unexpected form, a Noise command exits 43 with `protocol-changed`.
+- **Workaround:** use `--transport auto` (the default).
 
 ## Mitigated
 
