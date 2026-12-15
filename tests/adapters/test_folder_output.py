@@ -813,3 +813,17 @@ def test_write_named_and_check_name_refuse_unchecked_folder(tmp_path: Path) -> N
         out.check_name("a.png", 4)
     assert check_exc.value.problem.type.endswith("#invalid-input")
     assert list(tmp_path.iterdir()) == []
+
+
+def test_folder_spelled_in_another_case_is_accepted(tmp_path: Path) -> None:
+    folder = tmp_path / "out"
+    folder.mkdir()
+    other_case = tmp_path / "OUT"
+    if not other_case.exists() or not os.path.samefile(folder, other_case):
+        pytest.skip("file system is case-sensitive")
+    out = FolderOutput(other_case, overwrite=False)
+    out.check()
+    path = written(out.write_named("a.png", b"data"))
+    assert path.read_bytes() == b"data"
+    assert (folder / "a.png").read_bytes() == b"data"
+    assert out.check_name("a.png", 4) is True

@@ -195,13 +195,12 @@ class FolderOutput:
         )
         try:
             resolved = os.path.realpath(self.folder)
-            parent = os.path.realpath(os.path.dirname(self.folder) or ".")
+            same_entry = os.path.samestat(os.lstat(self.folder), os.stat(self.folder))
         except (OSError, RuntimeError):
             raise invalid_input(
                 f"cannot resolve output folder: {self.folder}"
             ) from None
-        expected = os.path.join(parent, os.path.basename(self.folder))
-        if resolved != os.path.normpath(expected):
+        if not same_entry:
             raise invalid_input(f"output folder resolves through a link: {self.folder}")
         # A swap after check() by another local user with write access to the parent is not prevented (no dir_fd use).
         self._checked_folder = resolved
