@@ -713,3 +713,17 @@ def test_built_site_loads_no_other_third_party_resources(
         and urlsplit(url).hostname not in _BEACON_HOSTS
     ]
     assert not third_party, f"third-party requests made by site: {third_party}"
+
+
+def test_no_page_claims_that_telemetry_is_never_uploaded() -> None:
+    pages = [*ROOT.glob("*.md"), *DOCS.rglob("*.md"), *ROOT.glob("website/**/*.html")]
+    claim = re.compile(
+        r"never uploads?|not uploaded|no telemetry\b(?! other than)", re.IGNORECASE
+    )
+    stale = [
+        f"{page.relative_to(ROOT)}: {line.strip()}"
+        for page in pages
+        for line in page.read_text(encoding="utf-8").splitlines()
+        if claim.search(line)
+    ]
+    assert stale == []
