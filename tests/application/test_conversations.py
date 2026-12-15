@@ -426,8 +426,34 @@ def test_a_rate_limit_before_the_list_stops_cleanly(cache):
     port = FakeConversations(list(_ROWS), _MESSAGES)
     port.list_error = _LIMIT
     done = go(sync_all(port, cache, 100))
-    assert _counts(done) == (0, 0, 0, 0, 0, True)
+    assert _counts(done) == (0, 0, 0, None, 0, True)  # what is left is unknown
     assert done.problem is None  # a rate limit is a clean stop
+
+
+_FIVE = [*_ROWS, row("s-5")]
+
+
+def test_three_network_failures_in_a_row_stop_the_run(cache):
+    refusals: _Refusals = {
+        ConversationId(i): _one_read_failed(network) for i in ("s-2", "s-3", "s-4")
+    }
+    port = _Refusing(refusals, rows=list(_FIVE), messages=_MESSAGES)
+    done = go(sync_all(port, cache, 100))
+    assert _counts(done) == (1, 0, 0, 4, 2, True)
+    assert done.problem is not None
+    assert done.problem.type.endswith("#network")
+    assert not any(mark.failed for mark in cache.sync_marks(ACCOUNT).values())
+
+
+def test_two_network_failures_then_a_success_count_as_failed(cache):
+    refusals: _Refusals = {
+        ConversationId(i): _one_read_failed(network) for i in ("s-2", "s-3")
+    }
+    port = _Refusing(refusals, rows=list(_FIVE), messages=_MESSAGES)
+    done = go(sync_all(port, cache, 100))
+    assert _counts(done) == (3, 0, 2, 0, 6, False)
+    failed = {c for c, mark in cache.sync_marks(ACCOUNT).items() if mark.failed}
+    assert failed == {ConversationId("s-2"), ConversationId("s-3")}
 
 
 @pytest.mark.parametrize("max_chats", [0, SYNC_ALL_MAX + 1])

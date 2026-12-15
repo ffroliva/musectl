@@ -121,6 +121,7 @@ class HatchConnection:
         self._unknown_frames = 0
         self._receiver = asyncio.create_task(self._receive_loop())
         self._closed = False
+        self._send_failed = False
 
     @classmethod
     async def open(
@@ -194,8 +195,13 @@ class HatchConnection:
     ) -> MuseProblem:
         return self._flow.problem(kind, stage, effect, route)
 
+    @property
+    def broken(self) -> bool:
+        """True once the connection can no longer carry a request."""
+        return self._closed or self._send_failed
+
     async def send(self, request: AppRequest, effect: Effect) -> StreamHandle:
-        if self._closed:
+        if self.broken:
             raise self._problem(
                 FailureKind.CLOSED, Stage.AFTER_DISPATCH, effect, request.path
             )
@@ -234,6 +240,8 @@ class HatchConnection:
                 FailureKind.INTERRUPTED, Stage.AFTER_DISPATCH, effect, request.path
             ) from None
         except Exception as error:  # noqa: BLE001 - every send failure uses the command dispatch latch
+            # A half-sent frame leaves the cipher state unknown, so the connection is unusable.
+            self._send_failed = True
             if isinstance(error, TimeoutError):
                 kind = FailureKind.TIMEOUT
             else:

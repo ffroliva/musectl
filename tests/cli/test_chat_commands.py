@@ -326,3 +326,16 @@ def test_sync_all_stopped_by_a_lost_connection_prints_counts_and_fails(
     body = out(capsys)
     assert (body["synced"], body["remaining"], body["stopped"]) == (1, 1, True)
     assert body["error"]["type"].endswith("#network")
+
+
+def test_sync_all_stopped_before_the_list_says_so(chat_deps, port, capsys):
+    from musectl.domain.problem import rate_limited
+
+    port.list_error = rate_limited("HTTP status 429 from Muse at /api/session/list")
+    assert run(["chat", "sync", "--all"], chat_deps) == 0
+    assert capsys.readouterr().out.strip() == (
+        "Stopped before the chat list was read; run the command again."
+    )
+    assert run(["chat", "sync", "--all", "--json"], chat_deps) == 0
+    body = out(capsys)
+    assert (body["remaining"], body["stopped"]) == (None, True)

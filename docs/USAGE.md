@@ -159,12 +159,16 @@ synced it; a conversation listed without a time is synced on every run. Conversa
 synced come first, then changed ones, then those whose last attempt failed. A conversation whose
 read fails on its own (it no longer exists, its reply cannot be read, Muse answers with an HTTP
 error, or the reply times out) while the connection still works is counted in `failed` and the
-others still sync. A broken or closed connection, an expired session, or a 503 that outlasts the
-retries stops the command: it prints the counts so far with the problem (with `--json`, the counts
-and an `error` object) and exits with that problem's code. When Muse limits the requests, or the request budget runs out, part way, it keeps what it
-saved, sets `stopped`, reports the conversations left in `remaining`, prints `Stopped early to stay
-within the request limit; run the command again to continue.` and exits 0; running it again starts
-with the conversations left. With `MUSECTL_HISTORY=off` nothing is stored
+others still sync. A broken or closed connection, an expired session, a 503 that outlasts the
+retries, or three network failures in a row stops the command: it prints the counts so far with
+the problem (with `--json`, the counts and an `error` object) and exits with that problem's code;
+the three conversations of such a streak are not counted in `failed`. When Muse limits the
+requests, or the request budget runs out, part way, it keeps what it saved, sets `stopped`,
+reports the conversations left in `remaining`, prints `Stopped early to stay within the request
+limit; run the command again to continue.` and exits 0; running it again starts with the
+conversations left. When the command stops before the conversation list is read, `remaining` is
+`null` and it prints `Stopped before the chat list was read; run the command again.`, followed by
+the problem unless Muse limited the requests. With `MUSECTL_HISTORY=off` nothing is stored
 and `--cached` and `sync` are refused. Text from Muse is printed without terminal control
 sequences.
 

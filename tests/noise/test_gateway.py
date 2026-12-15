@@ -599,3 +599,25 @@ def test_a_broken_connection_is_not_one_request_failure(fake_hatch) -> None:
     with pytest.raises(MuseProblem) as raised:
         asyncio.run(pending)
     assert not isinstance(raised.value, RequestFailed)
+
+
+def test_a_failed_send_in_a_session_is_not_one_request_failure(fake_hatch) -> None:
+    from musectl.domain.problem import RequestFailed
+
+    _replies(fake_hatch, _SESSIONS, 200)
+    gateway = _counting_gateway(fake_hatch, quiet_pacer())
+
+    async def fail(_message):
+        raise OSError("gone")
+
+    async def read_in_session() -> None:
+        async with gateway.session():
+            connection = gateway._session.get()
+            assert connection is not None
+            connection._ws.send = fail
+            await gateway.list_conversations(5)
+
+    pending = read_in_session()
+    with pytest.raises(MuseProblem) as raised:
+        asyncio.run(pending)
+    assert not isinstance(raised.value, RequestFailed)

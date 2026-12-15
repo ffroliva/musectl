@@ -242,6 +242,25 @@ def test_send_keyboard_interrupt_is_mapped(fake_hatch) -> None:
     asyncio.run(run())
 
 
+@pytest.mark.parametrize("failure", [OSError("gone"), TimeoutError()])
+def test_a_failed_send_marks_the_connection_closed(fake_hatch, failure) -> None:
+    async def run() -> None:
+        async with await HatchConnection.open(
+            {}, flow=Flow(), endpoint=fake_hatch.endpoint
+        ) as conn:
+
+            async def fail(_message):
+                raise failure
+
+            conn._ws.send = fail
+            app_request_arg = AppRequest("GET", "/model")
+            with pytest.raises(MuseProblem):
+                await conn.send(app_request_arg, Effect.READ)
+            assert conn.broken
+
+    asyncio.run(run())
+
+
 def test_read_after_spend_is_unconfirmed(fake_hatch) -> None:
     async def run() -> None:
         flow = Flow()

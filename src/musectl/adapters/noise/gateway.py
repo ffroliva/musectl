@@ -16,7 +16,7 @@ from musectl.adapters.noise.conversation_json import (
 )
 from musectl.adapters.noise.mapping import Effect, Flow
 from musectl.adapters.noise.pacer import Pacer
-from musectl.adapters.noise.rpc import ROUTES, RpcResult, call
+from musectl.adapters.noise.rpc import REPLY_MAX, ROUTES, RpcResult, call
 from musectl.adapters.noise.terminal import terminal_safe
 from musectl.adapters.noise.wire import Header
 from musectl.domain.conversation import (
@@ -38,7 +38,6 @@ from musectl.domain.problem import (
 from musectl.domain.transport import FALLBACK_SLUGS
 
 _HATCH = Endpoint()
-_JSON_MAX = 16 * 1024 * 1024
 _TOO_MANY = 429
 _RETRIED = (_TOO_MANY, 503)
 BootstrapFactory = Callable[[str], Awaitable[HatchBootstrap]]
@@ -54,7 +53,7 @@ async def _call(
     name: str,
     params: Mapping[str, object] | None,
     max_bytes: int,
-) -> tuple[RpcResult, Flow]:
+) -> RpcResult:
     result = await call(
         connection,
         ROUTES[name],
@@ -67,7 +66,7 @@ async def _call(
         for header in result.headers
     ):
         raise protocol_changed("Muse returned an encoded response")
-    return result, connection._flow
+    return result
 
 
 @contextmanager
@@ -76,7 +75,7 @@ def _one_request(connection: HatchConnection) -> Iterator[None]:
     try:
         yield
     except MuseProblem as error:
-        if connection._closed or isinstance(error, RequestFailed):
+        if connection.broken or isinstance(error, RequestFailed):
             raise
         raise RequestFailed(error.problem) from error
 
@@ -129,7 +128,7 @@ class NoiseGateway:
 
     async def _request(self, name: str, params: Mapping[str, object] | None = None):
         with self._fallback_allowed():
-            result = await self._with_retries(name, params, _JSON_MAX)
+            result = await self._with_retries(name, params, REPLY_MAX)
             try:
                 return result.json()
             except MuseProblem as error:  # an unreadable reply fails that request alone
@@ -177,7 +176,7 @@ class NoiseGateway:
                     if connection is None:
                         connection = await owned.enter_async_context(await self._open())
                     with _one_request(connection):
-                        result, flow = await _call(connection, name, params, max_bytes)
+                        result = await _call(connection, name, params, max_bytes)
                 finally:
                     self._pacer.mark_done()
                 delay = next(delays, None)
@@ -187,11 +186,10 @@ class NoiseGateway:
         if retriable and result.status == _TOO_MANY:
             raise rate_limited(f"Muse kept refusing requests at {route.path}")
         if retriable and result.status in _RETRIED:
-            return result.ok(
-                flow, route
-            )  # an outage outlasted the retries: not one request's
+            # An outage outlasted the retries: not one request's failure.
+            return result.ok(connection._flow, route)
         with _one_request(connection):
-            return result.ok(flow, route)
+            return result.ok(connection._flow, route)
 
     @asynccontextmanager
     async def session(self) -> AsyncIterator[NoiseGateway]:

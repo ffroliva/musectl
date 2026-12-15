@@ -22,6 +22,7 @@ _NEEDS_NOISE = "chat commands need the Noise transport"
 _LIST_DEFAULT = 20
 _SHOW_DEFAULT = 20
 _SYNC_ALL_DEFAULT = 100
+_BEFORE_LIST = "Stopped before the chat list was read; run the command again."
 _STOPPED = (
     "Stopped early to stay within the request limit; run the command again to continue."
 )
@@ -278,14 +279,18 @@ async def _sync_all(args: argparse.Namespace, deps: Deps) -> Result:
         "stopped": done.stopped,
     }
     text = (
-        f"{done.synced} chats synced, {done.unchanged} unchanged, "
-        f"{done.failed} failed, {done.remaining} left; "
-        f"{done.messages_saved} messages saved."
+        _BEFORE_LIST
+        if done.remaining is None
+        else (
+            f"{done.synced} chats synced, {done.unchanged} unchanged, "
+            f"{done.failed} failed, {done.remaining} left; "
+            f"{done.messages_saved} messages saved."
+        )
     )
     if done.problem is not None:
         data["error"] = done.problem.to_dict()
         text += f" Stopped: {done.problem.title}: {done.problem.detail}"
         return Result(data, text, done.problem.exit_code, transport="noise")
-    if done.stopped:
+    if done.stopped and done.remaining is not None:
         text += f" {_STOPPED}"
     return Result(data, text, transport="noise")
