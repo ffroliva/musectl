@@ -122,6 +122,10 @@ def test_auth_status_over_noise_reports_not_logged_in(noise, capsys):
     port, deps = noise
     port.logged_in = False
     assert run(["auth", "status", "--json"], deps) == 3
+    detail = json.loads(capsys.readouterr().out)["error"]["detail"]
+    # The Noise transport opens no page, so the cause must not name the chat box.
+    assert "chat box" not in detail
+    assert detail == "no saved Muse session, or Muse no longer accepts it"
 
 
 def test_auth_status_falls_back_to_the_browser_with_one_stderr_line(noise, capsys):

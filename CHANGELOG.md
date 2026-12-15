@@ -72,6 +72,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `musectl auth status` over the Noise transport no longer reports a missing chat box when the
+  session is missing or refused; it reports `no saved Muse session, or Muse no longer accepts it`.
 - `MUSECTL_HOME` expands a leading `~` whether it comes from the environment or a `.env` file.
 - `chat sync --from-beginning` no longer marks cached messages as removed when the history read
   reports earlier messages it did not return.

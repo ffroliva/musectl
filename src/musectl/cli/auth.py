@@ -7,7 +7,12 @@ import sys
 
 from musectl.application.routing import run_with_fallback
 from musectl.cli import Deps, Result, require_transport
-from musectl.domain.problem import NO_CHAT_DETAIL, invalid_input, not_logged_in
+from musectl.domain.problem import (
+    NO_CHAT_DETAIL,
+    NO_SESSION_DETAIL,
+    invalid_input,
+    not_logged_in,
+)
 from musectl.domain.transport import Capability, Engine, Transport
 
 
@@ -55,7 +60,9 @@ async def _status(args: argparse.Namespace, deps: Deps) -> Result:
         session = deps.session if engine is Engine.NOISE else deps.gateway
         assert session is not None  # noqa: S101 - engines come from the check above
         if not await session.check_session():
-            raise not_logged_in(NO_CHAT_DETAIL)
+            raise not_logged_in(
+                NO_SESSION_DETAIL if engine is Engine.NOISE else NO_CHAT_DETAIL
+            )
         return engine
 
     def warn(line: str) -> None:
