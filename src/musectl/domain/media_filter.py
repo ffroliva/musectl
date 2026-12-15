@@ -15,7 +15,7 @@ AUDIO = "audio"
 DOCUMENT = "document"
 TYPES = (IMAGE, VIDEO, AUDIO, DOCUMENT)
 
-_EXTENSION = re.compile(r"[a-z0-9]{1,8}", re.ASCII)
+EXTENSION = re.compile(r"[a-z0-9]{1,8}", re.ASCII)
 _DOCUMENT_EXTS = frozenset(
     {"pdf", "md", "txt", "docx", "doc", "odt", "rtf", "csv", "html"}
 )
@@ -69,7 +69,7 @@ class MediaFilter:
         if unknown:
             raise invalid_input(f"--type must be one of {', '.join(TYPES)}")
         cleaned = {ext.lower().removeprefix(".") for ext in exts}
-        if any(not _EXTENSION.fullmatch(ext) for ext in cleaned):
+        if any(not EXTENSION.fullmatch(ext) for ext in cleaned):
             raise invalid_input("--ext must be 1 to 8 letters or digits, such as png")
         return cls(frozenset(types), frozenset(cleaned))
 

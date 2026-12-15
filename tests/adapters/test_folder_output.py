@@ -70,6 +70,42 @@ def test_empty_title_becomes_item_and_bad_ext_becomes_bin(tmp_path: Path) -> Non
     assert out.name_for("", ID, "../x").endswith(".bin")
 
 
+def test_unknown_desktop_extensions_become_bin_but_known_types_remain(
+    tmp_path: Path,
+) -> None:
+    out = FolderOutput(tmp_path, overwrite=False)
+    for ext in ("msc", "terminal"):
+        assert out.name_for(f"invoice.{ext}", ID, ext).endswith(".bin")
+    for ext in ("webp", "mp4", "mp3", "md"):
+        assert out.name_for(f"notes.{ext}", ID, ext).endswith(f".{ext}")
+
+
+def test_leading_dash_stem_is_prefixed(tmp_path: Path) -> None:
+    assert (
+        FolderOutput(tmp_path, overwrite=False)
+        .name_for("-rf.png", ID, "png")
+        .startswith("_")
+    )
+
+
+def test_overlong_folder_is_reported_as_invalid_input(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        Path,
+        "is_symlink",
+        lambda _path: (_ for _ in ()).throw(OSError(36, "name too long")),
+    )
+    with pytest.raises(MuseProblem):
+        FolderOutput(tmp_path / ("a" * 300), overwrite=False).check()
+
+
+def test_folder_extension_pattern_is_shared_with_domain() -> None:
+    from musectl.domain.media_filter import EXTENSION
+
+    assert output_module.EXTENSION is EXTENSION
+
+
 @pytest.mark.parametrize(
     ("ext", "kept"),
     [
@@ -79,7 +115,7 @@ def test_empty_title_becomes_item_and_bad_ext_becomes_bin(tmp_path: Path) -> Non
         ("", "bin"),
         ("toolongext", "bin"),
         ("PNG", "png"),
-        ("xlsx", "xlsx"),
+        ("xlsx", "bin"),
         ("json", "json"),
     ],
 )

@@ -57,6 +57,7 @@ class FakeLibrary:
             items=tuple(chunk[: self.short]),
             has_more=offset + limit < len(self.items),
             total=len(self.items),
+            raw_count=len(chunk[: self.short]),
         )
 
     async def list_folder(self, path: WorkspacePath) -> tuple[WorkspaceEntry, ...]:

@@ -56,10 +56,10 @@ def test_list_without_a_match_stops_after_max_pages() -> None:
     assert port.sessions == 1
 
 
-def test_offset_steps_by_page_size_even_after_a_short_page() -> None:
+def test_offset_steps_by_returned_count_even_after_a_short_page() -> None:
     port = FakeLibrary(many(PAGE_SIZE * 3), short=3)
     go(list_items(port, LibraryView.IMAGES, 5, MediaFilter.parse([], ["mp4"])))
-    assert [c[3] for c in port.calls] == [0, PAGE_SIZE, 2 * PAGE_SIZE]
+    assert [c[3] for c in port.calls] == list(range(0, PAGE_SIZE * 3, 3))[:MAX_PAGES]
 
 
 @pytest.mark.parametrize("limit", [0, LIST_MAX + 1])
@@ -77,6 +77,13 @@ def test_resolve_returns_items_in_requested_order() -> None:
     ids = ["workspace/m/f101.png", "workspace/m/f0.png", "workspace/m/f0.png"]
     found = go(resolve_items(port, LibraryView.IMAGES, ids))
     assert [i.id for i in found] == ["workspace/m/f101.png", "workspace/m/f0.png"]
+
+
+def test_resolve_pages_by_returned_entry_count() -> None:
+    port = FakeLibrary(many(120), short=50)
+    found = go(resolve_items(port, LibraryView.IMAGES, ["workspace/m/f60.png"]))
+    assert found[0].id == "workspace/m/f60.png"
+    assert [c[3] for c in port.calls] == [0, 50]
 
 
 def test_resolve_unknown_id_is_not_found_within_max_pages() -> None:

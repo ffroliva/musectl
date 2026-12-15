@@ -94,6 +94,7 @@ def parse_library(payload: object, view: LibraryView) -> LibraryPage:
         items=tuple(items),
         has_more=_field(result, "has_more", bool, _LIBRARY),
         total=_field(result, "total", int, _LIBRARY),
+        raw_count=len(raw_entries),
     )
 
 

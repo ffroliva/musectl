@@ -84,6 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Library downloads keep known media and document extensions, use returned page counts for offsets,
+  and reject invalid folder names before downloading.
 - Chat matching uses a shortened message row only for prompts longer than 766 characters.
 - A file name collision after generation retries under a short name.
 - Image files are named from their detected format, and `.jpeg` and uppercase suffixes are accepted.

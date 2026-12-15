@@ -11,6 +11,7 @@ from contextlib import suppress
 from pathlib import Path
 
 from musectl.adapters.noise.terminal import terminal_safe
+from musectl.domain.media_filter import EXTENSION
 from musectl.domain.problem import MuseProblem, capture_failed, invalid_input
 
 _WEBP = ".webp"
@@ -162,41 +163,36 @@ _RESERVED_STEM = re.compile(
     r"con|prn|aux|nul|conin\$|conout\$|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3]",
     re.IGNORECASE,
 )
-_EXTENSION = re.compile(r"[a-z0-9]{1,8}", re.ASCII)
-# Extensions a desktop opens as code or a shortcut are saved as ``bin``.
-_RISKY_EXTENSIONS = frozenset(
-    [
-        "lnk",
-        "url",
-        "exe",
-        "com",
-        "bat",
-        "cmd",
-        "ps1",
-        "psm1",
-        "vbs",
-        "vbe",
-        "js",
-        "jse",
-        "wsf",
-        "wsh",
-        "msi",
-        "msp",
-        "scr",
-        "hta",
-        "cpl",
-        "jar",
-        "desktop",
-        "scf",
-        "reg",
-        "inf",
-        "pif",
-        "application",
-        "appref-ms",
-        "gadget",
-        "library-ms",
-        "settingcontent-ms",
-    ]
+_SAFE_EXTENSIONS = frozenset(
+    {
+        "png",
+        "jpg",
+        "jpeg",
+        "webp",
+        "gif",
+        "heic",
+        "mp4",
+        "mov",
+        "webm",
+        "mkv",
+        "mp3",
+        "wav",
+        "m4a",
+        "ogg",
+        "aac",
+        "flac",
+        "opus",
+        "pdf",
+        "md",
+        "txt",
+        "docx",
+        "doc",
+        "odt",
+        "rtf",
+        "csv",
+        "html",
+        "json",
+    }
 )
 # 100, not more: a deep folder on Windows still has to stay under 260 characters.
 _MAX_STEM_BYTES = 100
@@ -207,7 +203,7 @@ _LONGEST_PART_NAME = _MAX_STEM_BYTES + len("-12345678.abcdefgh.12345678.part")
 class FolderOutput:
     """Downloads into one folder under names derived from untrusted titles.
 
-    Nothing is written outside the folder or through a symbolic link, and an
+    The folder itself and the file name are never links, and an
     existing file with other content is replaced only when ``overwrite`` is set.
     """
 
@@ -216,7 +212,7 @@ class FolderOutput:
         self.overwrite = overwrite
 
     def check(self) -> None:
-        if self.folder.is_symlink() or self.folder.is_junction():
+        if os.path.islink(self.folder) or os.path.isjunction(self.folder):
             raise invalid_input(f"output folder is a link: {self.folder}")
         _make_directory(self.folder)
         # As long as the longest part name, so a too-long folder path fails now.
@@ -228,8 +224,7 @@ class FolderOutput:
     def name_for(self, title: str | None, item_id: str, ext: str) -> str:
         """``<safe-stem>-<id digest>.<ext>``: distinct per item, safe on every OS.
 
-        An extension that is not 1 to 8 letters or digits, or that a desktop
-        would run or follow, becomes ``bin``.
+        An extension outside the known media and document types becomes ``bin``.
         """
         base = re.split(r"[\\/]", _no_surrogates(title or ""))[-1]
         stem = base.rpartition(".")[0] if "." in base.lstrip(".") else base
@@ -237,11 +232,13 @@ class FolderOutput:
             "_", terminal_safe(stem, max_len=1000, single_line=True)
         )
         stem = stem.strip(" .")
-        if _RESERVED_STEM.fullmatch(stem.split(".")[0].rstrip(" ")):
+        if stem.startswith("-") or _RESERVED_STEM.fullmatch(
+            stem.split(".")[0].rstrip(" ")
+        ):
             stem = "_" + stem
         stem = stem.encode()[:_MAX_STEM_BYTES].decode(errors="ignore") or "item"
         ext = ext.lower()
-        if not _EXTENSION.fullmatch(ext) or ext in _RISKY_EXTENSIONS:
+        if not EXTENSION.fullmatch(ext) or ext not in _SAFE_EXTENSIONS:
             ext = "bin"
         digest = hashlib.sha256(item_id.encode(errors="surrogatepass")).hexdigest()
         return f"{stem}-{digest[:8]}.{ext}"

@@ -41,7 +41,9 @@ async def _pages(
     for _ in range(max_pages):
         page = await port.list_library(view, PAGE_SIZE, offset)
         yield page
-        offset += PAGE_SIZE
+        offset += page.raw_count
+        if page.has_more and page.raw_count == 0:
+            return
         if not page.has_more or offset >= page.total:
             return
 

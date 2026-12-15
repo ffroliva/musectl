@@ -206,6 +206,7 @@ class LibraryPage:
     items: tuple[LibraryItem, ...]
     has_more: bool
     total: int
+    raw_count: int
 
 
 def millis_to_datetime(ms: int | None) -> datetime | None:
