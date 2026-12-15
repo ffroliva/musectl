@@ -18,7 +18,15 @@ from musectl.domain.conversation import (
 )
 from musectl.domain.feed import FeedItem
 from musectl.domain.history import RunOutcome, RunRecord, RunStart
+from musectl.domain.library import (
+    LibraryPage,
+    LibraryView,
+    MediaRef,
+    WorkspaceEntry,
+    WorkspacePath,
+)
 from musectl.domain.media import Turn
+from musectl.domain.problem import MuseProblem
 from musectl.domain.usage import Usage
 
 
@@ -189,4 +197,55 @@ class CachePort(Protocol):
 
     def purge(self, account_key: str | None = None) -> None:
         """Delete everything cached, or only ``account_key``'s."""
+        ...
+
+
+class LibraryPort(Protocol):
+    """Reads of the account's library and workspace. Every failure is a MuseProblem."""
+
+    async def list_library(
+        self, view: LibraryView, limit: int, offset: int
+    ) -> LibraryPage: ...
+
+    async def list_folder(self, path: WorkspacePath) -> tuple[WorkspaceEntry, ...]: ...
+
+    async def stat(self, path: WorkspacePath) -> WorkspaceEntry: ...
+
+    async def read_bytes(self, ref: MediaRef, max_bytes: int) -> bytes:
+        """The whole file; refused above ``max_bytes``."""
+        ...
+
+    def session(self) -> AbstractAsyncContextManager[None]:
+        """Keep one connection open for every call made inside it.
+
+        Re-entrant: a ``session()`` entered while one is open reuses that
+        connection, so a caller can wrap several use cases in one session.
+        """
+        ...
+
+
+class FileConflict(MuseProblem):
+    """An existing file holds other content and ``overwrite`` is off."""
+
+
+class FolderPort(Protocol):
+    """A folder that receives downloaded files under safe names."""
+
+    def check(self) -> None:
+        """Raise before anything is sent if the folder cannot be written."""
+        ...
+
+    def name_for(self, title: str | None, item_id: str, ext: str) -> str: ...
+
+    def check_name(
+        self, name: str, size: int | None, *, skip_by_size: bool = True
+    ) -> bool:
+        """True if ``name`` already holds the item, so no download is needed;
+        raises ``FileConflict`` if ``name`` holds other content when
+        ``skip_by_size`` is true, or ``MuseProblem`` if ``name`` cannot be used."""
+        ...
+
+    def write_named(self, name: str, data: bytes) -> Path | None:
+        """The path written, or ``None`` when ``name`` already holds ``data``;
+        raises ``FileConflict`` if ``name`` holds other content without overwrite."""
         ...
