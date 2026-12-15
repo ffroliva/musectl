@@ -54,7 +54,8 @@ _EVERY_CHAT = 1_000_000
 # This many network failures in a row mean an outage, not chats that fail on their own.
 _OUTAGE_STREAK = 3
 # Failures that belong to one media item, so a download records them and goes on.
-_ITEM_FAILURES = (not_found, invalid_input, capture_failed, protocol_changed)
+# protocol-changed is left out: a broken connection raises it too, and that ends the run.
+_ITEM_FAILURES = (not_found, invalid_input, capture_failed)
 NOTHING_CACHED = "nothing cached yet; run musectl chat sync"
 
 

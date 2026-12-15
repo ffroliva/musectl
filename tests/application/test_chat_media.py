@@ -210,7 +210,6 @@ def test_rate_limit_mid_download_reports_the_items_not_tried(tmp_path: Path) -> 
     [
         invalid_input("file exceeds the allowed download size"),
         capture_failed("size mismatch"),
-        protocol_changed("unexpected stat reply"),
     ],
 )
 def test_one_unreadable_item_does_not_stop_the_download(
@@ -233,6 +232,25 @@ def test_one_unreadable_item_does_not_stop_the_download(
     assert len(report.saved) == 2
     assert [item["type"] for item in report.failed] == [error.problem.type]
     assert report.stopped is False
+
+
+def test_protocol_change_stops_the_download(tmp_path: Path) -> None:
+    library = _Library(fail_at=2, error=protocol_changed("connection broken"))
+    operation = save_chat_media(
+        FakeConversations(messages=_transcript().messages),
+        cast(LibraryPort, library),
+        None,
+        None,
+        MediaFilter.parse([], []),
+        None,
+        FolderOutput(tmp_path, False),
+        False,
+        False,
+    )
+    with pytest.raises(MuseProblem) as caught:
+        asyncio.run(operation)
+    assert caught.value.problem.type.endswith("protocol-changed")
+    assert library.calls == 2
 
 
 def test_type_filter_downloads_only_matching_media(tmp_path: Path) -> None:
