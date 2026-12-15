@@ -21,6 +21,7 @@ NOTHING_SENT: frozenset[str] = frozenset(
         "busy",
         "login-timeout",
         "network",
+        "rate-limited",
         "page-changed",
         "usage-unavailable",
         "browser-unavailable",

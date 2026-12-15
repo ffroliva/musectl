@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
 from musectl.domain.conversation import (
@@ -58,23 +60,31 @@ class FakeConversations:
         self.rows = rows or []
         self.messages = messages
         self.account = account
-        self.session = session
+        self.logged_in = session
         self.more = more
         self.error: BaseException | None = None
+        self.list_error: BaseException | None = None
         self.calls: list[tuple[object, ...]] = []
 
     async def check_session(self) -> bool:
         self.calls.append(("check_session",))
         if self.error is not None:
             raise self.error
-        return self.session
+        return self.logged_in
 
     async def account_key(self) -> str:
         self.calls.append(("account_key",))
         return self.account
 
+    @asynccontextmanager
+    async def session(self) -> AsyncIterator[FakeConversations]:
+        self.calls.append(("session",))
+        yield self
+
     async def list_conversations(self, limit: int) -> list[ConversationRow]:
         self.calls.append(("list", limit))
+        if self.list_error is not None:
+            raise self.list_error
         return self.rows[:limit]
 
     async def transcript(

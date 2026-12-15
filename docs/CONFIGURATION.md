@@ -49,7 +49,8 @@ command.
 | `MUSECTL_MCP_SPEND` | environment only | unset | no |
 
 With `MUSECTL_TRANSPORT` at `auto`, a command tries the Noise transport first and uses the browser
-only when the Noise transport fails before anything is sent (`network` or `protocol-changed`).
+only when the Noise transport fails before anything is sent (`network`, `protocol-changed` or
+`rate-limited`).
 
 The home is resolved from the environment variable, else from `MUSECTL_HOME` in `./.env`, else from
 the default; a `MUSECTL_HOME` line in `<home>/.env` has no effect, and `config list` says so. A line

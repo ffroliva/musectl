@@ -13,6 +13,7 @@ from musectl.domain.problem import (
     network,
     not_logged_in,
     protocol_changed,
+    rate_limited,
 )
 from musectl.domain.transport import Capability, Engine, Transport
 
@@ -61,14 +62,15 @@ async def test_fallback_only_for_network_and_protocol_changed(kind):
     assert calls == [Engine.NOISE]
 
 
+@pytest.mark.parametrize("kind", [protocol_changed, rate_limited])
 @async_test
-async def test_protocol_changed_can_fall_back():
+async def test_protocol_changed_can_fall_back(kind):
     calls = []
 
     async def attempt(engine):
         calls.append(engine)
         if engine == Engine.NOISE:
-            raise protocol_changed.not_sent("x")
+            raise kind.not_sent("x")
         return 1
 
     assert (

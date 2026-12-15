@@ -49,6 +49,16 @@ _SHADOWS = ("data", "idx", "content", "docsize")
 # Merges the index so that the words of deleted rows leave its pages, which VACUUM then frees.
 OPTIMIZE_SEARCH_INDEX = "INSERT INTO messages_fts(messages_fts) VALUES('optimize')"
 
+_SYNC_MARK_COLUMNS = (
+    (
+        "synced_updated_at",
+        "ALTER TABLE chat_cursors ADD COLUMN synced_updated_at TEXT",
+    ),
+    (
+        "sync_failed",
+        "ALTER TABLE chat_cursors ADD COLUMN sync_failed INTEGER NOT NULL DEFAULT 0",
+    ),
+)
 _UNUSABLE = "the cache database could not be used; delete it to start afresh"
 _LOG_HELD = (
     "another musectl process is reading the local cache, so deleted text may remain in its log; "
@@ -106,6 +116,11 @@ def _migrate(db: sqlite3.Connection) -> None:
     db.execute(
         "CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)"
     )
+    # What `chat sync --all` recorded per conversation; added on demand too.
+    columns = {row[1] for row in db.execute("PRAGMA table_info(chat_cursors)")}
+    for column, statement in _SYNC_MARK_COLUMNS:
+        if column not in columns:
+            db.execute(statement)
     if version == SCHEMA_VERSION and not _search_index_usable(db):
         # The triggers would make every message write fail; search waits for FTS5 again.
         for trigger in _TRIGGERS:

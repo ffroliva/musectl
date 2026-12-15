@@ -66,6 +66,12 @@ EXPECTED = {
         "submit-unconfirmed",
         "write-unconfirmed",
     ),
+    FailureKind.RATE_LIMITED: (
+        "rate-limited",
+        "rate-limited",
+        "submit-unconfirmed",
+        "write-unconfirmed",
+    ),
     FailureKind.INTERRUPTED: (
         "interrupted",
         "interrupted",

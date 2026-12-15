@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `musectl chat sync --all [--max-chats N]` lists every conversation and syncs, over one
+  connection, up to `--max-chats` of those that are new or changed since their last sync:
+  never-synced ones first, failed ones last. It stores each one's title and time. A conversation
+  whose read fails on its own is counted as failed without stopping the run; a lost connection,
+  an expired session, a 503 that outlasts the retries or three network failures in a row stop it
+  with the counts so far and that problem's exit code, and those three conversations are not
+  counted as failed. When Muse limits the requests or the request budget runs out, it keeps what
+  it saved, reports the conversations left and exits 0; running it again continues with them. A
+  run that stops before the conversation list is read reports `remaining` as `null`.
+- Noise requests are paced: one at a time, 0.4 s plus a random 0 to 0.6 s apart, at most 500 per
+  command or MCP tool call. A read answered with HTTP status 429 or 503 is retried after 2, 5 and
+  15 s over the same connection, and every other request waits as well; a 429 at sign-in or
+  when the connection opens holds requests back too. The new
+  [`rate-limited`](docs/problems.md#rate-limited) problem (exit 42) reports a 429 that persists or
+  a used-up budget; a 503 that persists stays `network`.
 - `musectl search TEXT [--chat ID|main] [--limit N] [--json]` and the `musectl_search` MCP tool
   find words in the cached conversations with no network. The cache moves to schema version 2
   with a full-text index, built once the first time an older `cache.db` is opened; where

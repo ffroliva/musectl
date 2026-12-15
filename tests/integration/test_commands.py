@@ -830,6 +830,25 @@ def test_search_reads_only_the_cache(tmp_path: Path, capsys) -> None:
     assert port.calls == seen
 
 
+@covers("chat sync")
+def test_chat_sync_all_copies_every_chat(tmp_path: Path, capsys) -> None:
+    deps, port = _noise_deps(tmp_path)
+    assert run(["chat", "sync", "--all", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "synced": 2,
+        "unchanged": 0,
+        "failed": 0,
+        "remaining": 0,
+        "messages_saved": 4,
+        "stopped": False,
+    }
+    assert run(["chat", "show", "s-2", "--cached", "--json"], deps) == 0
+    assert len(json.loads(capsys.readouterr().out)["messages"]) == 2
+    calls = len(port.calls)
+    assert run(["chat", "sync", "s-2", "--all", "--json"], deps) == 2
+    assert len(port.calls) == calls
+
+
 def test_commands_use_real_noise_gateway(tmp_path: Path, capsys) -> None:
     import threading
     from contextlib import nullcontext
@@ -841,6 +860,7 @@ def test_commands_use_real_noise_gateway(tmp_path: Path, capsys) -> None:
     from tests.conftest import FakeGateway
     from tests.memory_history import MemoryHistory
     from tests.noise.fake_hatch import FakeHatch
+    from tests.pacing import quiet_pacer
 
     fake = FakeHatch()
     loop = asyncio.new_event_loop()
@@ -897,7 +917,7 @@ def test_commands_use_real_noise_gateway(tmp_path: Path, capsys) -> None:
             "account",
         )
 
-    gateway = NoiseGateway("opaque", boot, endpoint=fake.endpoint)
+    gateway = NoiseGateway("opaque", boot, endpoint=fake.endpoint, pacer=quiet_pacer())
     cache = CacheStore(tmp_path / "cache.db", "store")
     deps = Deps(
         FakeGateway(),
@@ -952,6 +972,7 @@ def test_debug_wire_prints_only_the_shape_of_the_traffic(
     from tests.conftest import FakeGateway
     from tests.memory_history import MemoryHistory
     from tests.noise.fake_hatch import FakeHatch
+    from tests.pacing import quiet_pacer
 
     fake = FakeHatch()
     loop = asyncio.new_event_loop()
@@ -990,7 +1011,7 @@ def test_debug_wire_prints_only_the_shape_of_the_traffic(
             "account",
         )
 
-    gateway = NoiseGateway("opaque", boot, endpoint=fake.endpoint)
+    gateway = NoiseGateway("opaque", boot, endpoint=fake.endpoint, pacer=quiet_pacer())
     cache = CacheStore(tmp_path / "cache.db", "store")
     deps = Deps(
         FakeGateway(),
