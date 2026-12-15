@@ -57,6 +57,7 @@ class CacheStore:
             path,
             policy if policy is not None else history_policy(),
         )
+        self._needs_compaction = False
 
     @classmethod
     def in_home(cls, home: Path):
@@ -171,9 +172,13 @@ class CacheStore:
         now = datetime.now(UTC).isoformat()
         ids = {m.id for m in transcript.messages}
         with connect(self.path) as db:
-            redacting = self.policy == "redacted" and _holds_text(
-                db, account_key, cid, ids
-            )
+            redacting = False
+            if self.policy == "redacted":
+                cleared = db.execute(
+                    "UPDATE messages SET content=NULL WHERE account_key=? AND conversation_id=? AND content IS NOT NULL",
+                    (account_key, cid),
+                )
+                redacting = cleared.rowcount > 0
             db.execute(
                 "INSERT INTO conversations(account_key,conversation_id) VALUES(?,?) ON CONFLICT DO NOTHING",
                 (account_key, cid),
@@ -198,28 +203,30 @@ class CacheStore:
                     ),
                 )
             if full:
-                redacting |= _mark_removed_upstream(
-                    db,
-                    account_key,
-                    cid,
-                    ids,
-                    since,
-                    now,
-                    redact=self.policy == "redacted",
-                )
-            if redacting and has_search_index(db):
-                db.execute(OPTIMIZE_SEARCH_INDEX)
+                _mark_removed_upstream(db, account_key, cid, ids, since, now)
             cursor = transcript_cursor(transcript)
             boundary, last = cursor.event_seq, cursor.last_message_id
             db.execute(
                 "INSERT INTO chat_cursors(account_key,conversation_id,last_event_seq,last_message_id,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(account_key,conversation_id) DO UPDATE SET last_event_seq=MAX(last_event_seq,excluded.last_event_seq),last_message_id=CASE WHEN excluded.last_event_seq>=last_event_seq THEN excluded.last_message_id ELSE last_message_id END,updated_at=excluded.updated_at",
                 (account_key, cid, boundary, last, now),
             )
+            db.execute(
+                "UPDATE chat_cursors SET synced_updated_at=NULL WHERE account_key=? AND conversation_id=? AND synced_policy IS NOT ?",
+                (account_key, cid, self.policy),
+            )
             stored = _read_cursor(db, account_key, cid)
-        if redacting:
-            # Best effort: the log may still hold the dropped text until a later checkpoint.
-            checkpoint(self.path)
+        self._needs_compaction |= redacting
         return stored
+
+    def compact_search_index(self) -> None:
+        """Merge dropped words out of the search index and flush the cache log."""
+        if not self._needs_compaction:
+            return
+        with connect(self.path) as db:
+            if has_search_index(db):
+                db.execute(OPTIMIZE_SEARCH_INDEX)
+        checkpoint(self.path)
+        self._needs_compaction = False
 
     def transcript(self, account_key, conversation, limit: int):
         self._check(True)
@@ -335,6 +342,7 @@ class CacheStore:
                 raise
             for suffix in ("", "-wal", "-shm"):
                 Path(f"{self.path}{suffix}").unlink(missing_ok=True)
+        self._needs_compaction = False
 
     def _purge(self, account_key: str | None):
         with connect(self.path) as db:
@@ -393,37 +401,18 @@ def _match(db, fts: str, params: tuple[object, ...]) -> list[tuple]:
         raise invalid_input("the search text could not be used") from None
 
 
-def _mark_removed_upstream(
-    db, account_key, cid, ids, since, now, *, redact: bool = False
-) -> bool:
-    """Mark cached messages absent from ``ids`` (at or after ``since``) as removed upstream.
-
-    With ``redact``, also clear their stored text and report whether any row lost text.
-    """
+def _mark_removed_upstream(db, account_key, cid, ids, since, now) -> None:
+    """Mark cached messages absent from ``ids`` (at or after ``since``) as removed upstream."""
     rows = db.execute(
-        "SELECT message_id,event_seq,content IS NOT NULL FROM messages WHERE account_key=? AND conversation_id=?",
+        "SELECT message_id,event_seq FROM messages WHERE account_key=? AND conversation_id=?",
         (account_key, cid),
     ).fetchall()
-    sql = (
-        "UPDATE messages SET removed_upstream_at=?,content=NULL WHERE account_key=? AND conversation_id=? AND message_id=?"
-        if redact
-        else "UPDATE messages SET removed_upstream_at=? WHERE account_key=? AND conversation_id=? AND message_id=?"
-    )
-    cleared = False
-    for mid, seq, has_text in rows:
+    for mid, seq in rows:
         if mid not in ids and (since is None or seq is None or seq >= since):
-            db.execute(sql, (now, account_key, cid, mid))
-            cleared |= redact and bool(has_text)
-    return cleared
-
-
-def _holds_text(db, account_key, cid, ids) -> bool:
-    """Whether any of the messages ``ids`` still holds stored text."""
-    rows = db.execute(
-        "SELECT message_id FROM messages WHERE account_key=? AND conversation_id=? AND content IS NOT NULL",
-        (account_key, cid),
-    )
-    return any(row[0] in ids for row in rows)
+            db.execute(
+                "UPDATE messages SET removed_upstream_at=? WHERE account_key=? AND conversation_id=? AND message_id=?",
+                (now, account_key, cid, mid),
+            )
 
 
 def _read_cursor(db, account_key, cid) -> Cursor:

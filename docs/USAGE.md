@@ -156,7 +156,8 @@ stops before a message that is still being written. `sync --all` takes `--max-ch
 400 (default 100) and cannot be combined with an `ID` or `--from-beginning`; the conversations
 beyond it are counted in `remaining`. It stores each conversation's title and time as it syncs
 it, and skips a conversation whose listed time equals the time it had when `sync --all` last
-synced it; a conversation listed without a time is synced on every run. Conversations it never
+synced it under the same `MUSECTL_HISTORY` setting; a `chat show` or `chat sync ID` under another
+setting clears that mark, and a conversation listed without a time is synced on every run. Conversations it never
 synced come first, then changed ones, then those whose last attempt failed. A conversation whose
 read fails on its own (it no longer exists, its reply cannot be read, Muse answers with an HTTP
 error, or the reply times out) while the connection still works is counted in `failed` and the
@@ -206,8 +207,9 @@ breaks, a valid `--chat` and `--limit` are checked before the cache is opened. T
 cache from an earlier version is opened, any command builds the search index once. Where Python's
 SQLite has no usable FTS5 module, `search` fails with
 [`unexpected`](problems.md#unexpected) and every other command keeps working. With
-`MUSECTL_HISTORY=redacted` no message text is stored, so nothing matches; with
-`MUSECTL_HISTORY=off`, `search` is refused.
+`MUSECTL_HISTORY=redacted` no message text is stored, and syncing or showing a cached conversation
+clears every stored message text of that conversation; with `MUSECTL_HISTORY=off`, `search` is
+refused.
 
 ```sh
 musectl search "red fox" --chat main --limit 5

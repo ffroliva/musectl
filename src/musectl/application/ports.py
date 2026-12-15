@@ -157,6 +157,10 @@ class CachePort(Protocol):
         since: int | None = None,
     ) -> Cursor: ...
 
+    def compact_search_index(self) -> None:
+        """Merge dropped words out of the search index and flush the cache log if text was cleared."""
+        ...
+
     def last_account_key(self) -> str | None:
         """The account of the latest successful read; ``None`` before any."""
         ...

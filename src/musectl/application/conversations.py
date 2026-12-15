@@ -108,6 +108,7 @@ async def show_transcript(
         account = await port.account_key()
         cache.apply_transcript(account, transcript)
         cache.remember_account_key(account)
+        cache.compact_search_index()
     return Shown(transcript, transcript_cursor(transcript))
 
 
@@ -119,14 +120,12 @@ def cached_transcript(
     return Shown(transcript, transcript_cursor(transcript))
 
 
-async def sync_conversation(
+async def _sync_one(
     port: ConversationPort,
     cache: CachePort,
     conversation: ConversationId | None,
     from_beginning: bool,
 ) -> SyncOutcome:
-    """Re-read the latest window and upsert it. Re-running changes nothing."""
-    cache.last_account_key()  # refuses a cache that is off before anything is sent
     transcript = await port.transcript(conversation, SHOW_MAX)
     account = await port.account_key()
     before = {m.id for m in cache.transcript(account, conversation, 10**6).messages}
@@ -142,6 +141,19 @@ async def sync_conversation(
     cache.remember_account_key(account)
     after = {m.id for m in cache.transcript(account, conversation, 10**6).messages}
     return SyncOutcome(len(transcript.messages), len(before - after), cursor)
+
+
+async def sync_conversation(
+    port: ConversationPort,
+    cache: CachePort,
+    conversation: ConversationId | None,
+    from_beginning: bool,
+) -> SyncOutcome:
+    """Re-read the latest window and upsert it. Re-running changes nothing."""
+    cache.last_account_key()  # refuses a cache that is off before anything is sent
+    outcome = await _sync_one(port, cache, conversation, from_beginning)
+    cache.compact_search_index()
+    return outcome
 
 
 def _is(error: MuseProblem, *kinds: ProblemKind) -> bool:
@@ -197,7 +209,17 @@ async def sync_all(
         outcome.stopped = True
         if not _is(error, rate_limited):
             outcome.problem = error.problem
+    _finish_compaction(cache, outcome)
     return outcome
+
+
+def _finish_compaction(cache: CachePort, outcome: SyncAllOutcome) -> None:
+    try:
+        cache.compact_search_index()
+    except MuseProblem as error:
+        outcome.stopped = True
+        if outcome.problem is None:
+            outcome.problem = error.problem
 
 
 async def _sync_listed(
@@ -213,7 +235,7 @@ async def _sync_listed(
     streak: list[ConversationId | None] = []  # network failures not yet counted
     for row in todo[:max_chats]:
         try:
-            done = await sync_conversation(conversations, cache, _target(row), False)
+            done = await _sync_one(conversations, cache, _target(row), False)
         except MuseProblem as error:
             if not _one_chat_failed(error):
                 raise

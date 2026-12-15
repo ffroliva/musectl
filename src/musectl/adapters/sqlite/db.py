@@ -216,9 +216,13 @@ def _truncate_wal(db: sqlite3.Connection) -> bool:
 
 
 def checkpoint(path: Path) -> None:
-    """Best effort: move the log into the database file and empty it."""
+    """Move the log into the database file and empty it.
+
+    Raises ``busy`` when another process keeps the log, which may still hold deleted text.
+    """
     with closing(sqlite3.connect(path, isolation_level=None, timeout=5)) as db:
-        _truncate_wal(db)
+        if not _truncate_wal(db):
+            raise busy(_LOG_HELD)
 
 
 def checkpoint_vacuum(path: Path) -> None:
