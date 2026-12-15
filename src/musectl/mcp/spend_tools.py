@@ -8,12 +8,13 @@ import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.context import Context
 from mcp.types import CallToolResult
 
+from musectl.application.ports import History
 from musectl.cli import Deps
 from musectl.cli import image as image_cli
 from musectl.cli import video as video_cli
@@ -59,68 +60,8 @@ def register(server: MCPServer, deps: Deps, settings: McpSettings) -> None:
     """Register generation tools unless the operator disabled spending."""
     if settings.no_spend:
         return
-    history = deps.history
+    guarded = _SpendGuard(deps.history, settings.max_generations).run
     guarded_deps = deps
-    count = 0
-    count_lock = asyncio.Lock()
-    # Keyed by command and prompt hash: the attempts of this process.
-    attempts: dict[tuple[str, str], list[_Attempt]] = {}
-
-    async def guarded(
-        command: str, prompt: str, work: Any, ctx: Context, repeat: bool
-    ) -> Any:
-        nonlocal count
-        key = (command, prompt_hash(prompt))
-        async with count_lock:
-            history.check()
-            now = datetime.now(UTC)
-            cutoff = now - timedelta(seconds=DUPLICATE_WINDOW_S)
-            for old_key, items in list(attempts.items()):
-                items[:] = [a for a in items if a.ended is None or a.ended >= cutoff]
-                if not items:
-                    del attempts[old_key]
-            if not repeat:
-                if key in attempts:
-                    raise duplicate_prompt(
-                        "this prompt may already have reached the muse.ai chat; "
-                        "check the chat and musectl history list before continuing"
-                    )
-                open_cutoff = cutoff - timedelta(seconds=LONGEST_DEADLINE_S)
-                for row in history.recent(cutoff, open_cutoff):
-                    if (row.command, row.prompt_sha256) == key and not (
-                        row.status == "fail" and row.problem_type in NOTHING_SENT
-                    ):
-                        raise duplicate_prompt(
-                            f"run {row.id} for this prompt may already be in the muse.ai chat; "
-                            "check the chat and musectl history list before continuing"
-                        )
-            if count >= settings.max_generations:
-                raise spend_limit("this server has reached its generation limit")
-            count += 1
-            attempt = _Attempt()
-            attempts.setdefault(key, []).append(attempt)
-        refunded = False
-        try:
-            return await _with_progress(work(), ctx)
-        except BaseException as exc:
-            slug = (
-                exc.problem.type.rsplit("#", 1)[-1]
-                if isinstance(exc, MuseProblem)
-                else None
-            )
-            if slug in NOTHING_SENT:
-                # A refund removes only this attempt: earlier ones keep blocking.
-                refunded = True
-                async with count_lock:
-                    count -= 1
-                    items = attempts.get(key, [])
-                    items.remove(attempt)
-                    if not items:
-                        attempts.pop(key, None)
-            raise
-        finally:
-            if not refunded:
-                attempt.ended = datetime.now(UTC)
 
     @server.tool(
         name="musectl_voice_tts",
@@ -213,16 +154,8 @@ def register(server: MCPServer, deps: Deps, settings: McpSettings) -> None:
     ) -> CallToolResult:
         async def work() -> Any:
             paths = _references(settings, refs or ())
-            if mode not in ("t2v", "i2v", "r2v"):
-                raise invalid_input("mode must be t2v, i2v, or r2v")
-            if (
-                (mode == "t2v" and paths)
-                or (mode == "i2v" and len(paths) != 1)
-                or (mode == "r2v" and not paths)
-            ):
-                raise invalid_input("refs do not match the selected video mode")
             return await video_cli.make_video(
-                mode,
+                _video_mode(mode, paths),
                 prompt,
                 refs=paths,
                 aspect=aspect,
@@ -237,6 +170,102 @@ def register(server: MCPServer, deps: Deps, settings: McpSettings) -> None:
         return await _answer_guarded(
             guarded, command, prompt, work, ctx, repeat, tool="musectl_generate_video"
         )
+
+
+class _SpendGuard:
+    """Admits a generation only within the limit and when it is not a repeat."""
+
+    def __init__(self, history: History, max_generations: int) -> None:
+        self._history = history
+        self._max = max_generations
+        self._count = 0
+        self._lock = asyncio.Lock()
+        # Keyed by command and prompt hash: the attempts of this process.
+        self._attempts: dict[tuple[str, str], list[_Attempt]] = {}
+
+    async def run(
+        self, command: str, prompt: str, work: Any, ctx: Context, repeat: bool
+    ) -> Any:
+        key = (command, prompt_hash(prompt))
+        async with self._lock:
+            attempt = self._admit(key, repeat)
+        refunded = False
+        try:
+            return await _with_progress(work(), ctx)
+        except BaseException as exc:
+            slug = (
+                exc.problem.type.rsplit("#", 1)[-1]
+                if isinstance(exc, MuseProblem)
+                else None
+            )
+            if slug in NOTHING_SENT:
+                refunded = True
+                async with self._lock:
+                    self._refund(key, attempt)
+            raise
+        finally:
+            if not refunded:
+                attempt.ended = datetime.now(UTC)
+
+    def _admit(self, key: tuple[str, str], repeat: bool) -> _Attempt:
+        """Count a new attempt at ``key``, or refuse it; call under the lock."""
+        self._history.check()
+        cutoff = datetime.now(UTC) - timedelta(seconds=DUPLICATE_WINDOW_S)
+        self._forget_before(cutoff)
+        if not repeat:
+            self._refuse_repeat(key, cutoff)
+        if self._count >= self._max:
+            raise spend_limit("this server has reached its generation limit")
+        self._count += 1
+        attempt = _Attempt()
+        self._attempts.setdefault(key, []).append(attempt)
+        return attempt
+
+    def _forget_before(self, cutoff: datetime) -> None:
+        """Drop the attempts that ended before ``cutoff``."""
+        self._attempts = {
+            key: kept
+            for key, items in self._attempts.items()
+            if (kept := [a for a in items if a.ended is None or a.ended >= cutoff])
+        }
+
+    def _refuse_repeat(self, key: tuple[str, str], cutoff: datetime) -> None:
+        """Refuse ``key`` if this process or the run history sent it recently."""
+        if key in self._attempts:
+            raise duplicate_prompt(
+                "this prompt may already have reached the muse.ai chat; "
+                "check the chat and musectl history list before continuing"
+            )
+        open_cutoff = cutoff - timedelta(seconds=LONGEST_DEADLINE_S)
+        for row in self._history.recent(cutoff, open_cutoff):
+            if (row.command, row.prompt_sha256) == key and not (
+                row.status == "fail" and row.problem_type in NOTHING_SENT
+            ):
+                raise duplicate_prompt(
+                    f"run {row.id} for this prompt may already be in the muse.ai chat; "
+                    "check the chat and musectl history list before continuing"
+                )
+
+    def _refund(self, key: tuple[str, str], attempt: _Attempt) -> None:
+        """Uncount an attempt that sent nothing; earlier ones keep blocking."""
+        self._count -= 1
+        items = self._attempts.get(key, [])
+        items.remove(attempt)
+        if not items:
+            self._attempts.pop(key, None)
+
+
+def _video_mode(mode: str, paths: tuple[Path, ...]) -> Literal["t2v", "i2v", "r2v"]:
+    """``mode``, refused if unknown or if it cannot take the references."""
+    if mode not in ("t2v", "i2v", "r2v"):
+        raise invalid_input("mode must be t2v, i2v, or r2v")
+    if (
+        (mode == "t2v" and paths)
+        or (mode == "i2v" and len(paths) != 1)
+        or (mode == "r2v" and not paths)
+    ):
+        raise invalid_input("refs do not match the selected video mode")
+    return mode
 
 
 async def _answer_guarded(
