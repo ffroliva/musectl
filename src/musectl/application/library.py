@@ -53,6 +53,8 @@ class SaveReport:
     saved: tuple[Path, ...]
     skipped: tuple[str, ...]
     conflicts: tuple[str, ...] = ()
+    media: tuple[dict[str, object], ...] = ()
+    unknown: int = 0
 
 
 async def _pages(

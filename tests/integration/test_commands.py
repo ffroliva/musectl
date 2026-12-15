@@ -8,7 +8,7 @@ import re
 from collections.abc import AsyncGenerator, Callable, Iterator
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any, TypeVar, cast
 
 import pytest
 from playwright.async_api import Browser, Page
@@ -1209,3 +1209,56 @@ def test_library_and_files_commands_use_local_ports(tmp_path: Path, capsys) -> N
     )
     assert json.loads(capsys.readouterr().out)["saved"]
     assert port.sessions == 3
+
+
+@covers("chat media")
+def test_chat_media_lists_recorded_media_without_downloading(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from contextlib import asynccontextmanager
+    from datetime import UTC, datetime
+
+    from musectl.adapters.output import FolderOutput
+    from musectl.application.ports import LibraryPort
+    from musectl.domain.conversation import MediaLink, Message, MessageRole
+    from tests.conftest import FakeGateway
+    from tests.fake_conversations import FakeConversations
+    from tests.memory_history import MemoryHistory
+
+    stamp = datetime(2026, 12, 1, tzinfo=UTC)
+    transcript = (
+        Message(
+            "m1",
+            MessageRole.ASSISTANT,
+            "",
+            (MediaLink("image", "workspace/a.png"),),
+            stamp,
+        ),
+    )
+    chat = FakeConversations(messages=transcript)
+
+    class Library:
+        reads = 0
+
+        @asynccontextmanager
+        async def session(self):
+            yield self
+
+        async def read_bytes(self, ref, max_bytes):
+            self.reads += 1
+            return b"image"
+
+    library = Library()
+    deps = Deps(
+        FakeGateway(),
+        lambda: FileLock(tmp_path / "lock"),
+        MemoryHistory(),
+        conversations=chat,
+        library=cast(LibraryPort, library),
+        folder=lambda path, overwrite: FolderOutput(path, overwrite),
+    )
+    code = run(["chat", "media", "--list", "--json"], deps)
+    body = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert body["media"][0]["name"] == "a.png"
+    assert library.reads == 0

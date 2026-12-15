@@ -3,16 +3,29 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
 
-from musectl.application.ports import CachePort, ConversationPort
+from musectl.application.library import MAX_DOWNLOAD_BYTES, SaveReport
+from musectl.application.ports import (
+    CachePort,
+    ConversationPort,
+    FileConflict,
+    FolderPort,
+    LibraryPort,
+)
 from musectl.domain.conversation import (
     ConversationId,
     ConversationRow,
     Cursor,
+    MediaLink,
+    Message,
     SyncMark,
     Transcript,
     transcript_cursor,
 )
+from musectl.domain.library import WorkspaceFile, WorkspacePath
+from musectl.domain.media_filter import MediaFilter, extension_of
 from musectl.domain.problem import (
     PROBLEM_BASE,
     MuseProblem,
@@ -64,6 +77,107 @@ class SyncAllOutcome:
     stopped: bool = False
     # Why it stopped, unless Muse's or musectl's request limit is the reason.
     problem: ProblemDetails | None = None
+
+
+@dataclass(frozen=True)
+class MediaSelection:
+    items: list[tuple[Message, MediaLink, WorkspaceFile]]
+    unknown: int
+
+
+def media_refs(
+    transcript: Transcript, filters: MediaFilter, since: datetime | None
+) -> MediaSelection:
+    selected = []
+    unknown = 0
+    seen: set[tuple[str, str, str]] = set()
+    for message in transcript.messages:
+        if since and (message.created_at is None or message.created_at < since):
+            continue
+        unknown += message.unknown_media
+        for link in message.media:
+            name = link.source.rsplit("/", 1)[-1]
+            key = (message.id, link.kind, link.source)
+            if key not in seen and filters.matches(name, link.kind, None):
+                selected.append(
+                    (message, link, WorkspaceFile(WorkspacePath.parse(link.source)))
+                )
+                seen.add(key)
+    return MediaSelection(selected, unknown)
+
+
+async def save_chat_media(
+    conversations: ConversationPort | None,
+    library: LibraryPort,
+    cache: CachePort | None,
+    chat: str | None,
+    filters: MediaFilter,
+    since: datetime | None,
+    out: FolderPort | None,
+    list_only: bool,
+    cached: bool,
+) -> SaveReport:
+    conversation = None if chat in (None, "main") else ConversationId.parse(chat)
+    if cached:
+        if cache is None:
+            raise invalid_input("the local cache is not available")
+        transcript = cached_transcript(cache, conversation, SHOW_MAX).transcript
+    else:
+        if conversations is None:
+            raise invalid_input("the Noise conversation adapter is not available")
+        shown = await show_transcript(conversations, cache, conversation, SHOW_MAX)
+        transcript = shown.transcript
+    selection = media_refs(transcript, filters, since)
+    details = tuple(
+        {
+            "message_id": message.id,
+            "kind": link.kind,
+            "name": ref.path.name,
+            "created_at": message.created_at.isoformat()
+            if message.created_at
+            else None,
+        }
+        for message, link, ref in selection.items
+    )
+    if list_only:
+        return SaveReport((), (), (), details, selection.unknown)
+    if out is None:
+        raise invalid_input("the download folder adapter is not available")
+    saved, skipped, conflicts = await _save_media(selection, library, out)
+    return SaveReport(saved, skipped, conflicts, details, selection.unknown)
+
+
+async def _save_media(
+    selection: MediaSelection, library: LibraryPort, out: FolderPort
+) -> tuple[tuple[Path, ...], tuple[str, ...], tuple[str, ...]]:
+    out.check()
+    if not selection.items:
+        return (), (), ()
+    saved: list[Path] = []
+    skipped: list[str] = []
+    conflicts: list[str] = []
+    async with library.session():
+        for message, _link, ref in selection.items:
+            name = out.name_for(ref.path.name, message.id, extension_of(ref.path.name))
+            try:
+                if out.check_name(name, None):
+                    skipped.append(name)
+                    continue
+            except FileConflict:
+                conflicts.append(name)
+                continue
+            try:
+                path = out.write_named(
+                    name, await library.read_bytes(ref, MAX_DOWNLOAD_BYTES)
+                )
+            except FileConflict:
+                conflicts.append(name)
+                continue
+            if path is None:
+                skipped.append(name)
+            else:
+                saved.append(path)
+    return tuple(saved), tuple(skipped), tuple(conflicts)
 
 
 def _limit(value: int, highest: int, what: str) -> None:

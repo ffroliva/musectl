@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime
+from pathlib import Path
 from typing import Literal
 
 from musectl.application import conversations as use_cases
@@ -15,7 +16,9 @@ from musectl.domain.conversation import (
     Cursor,
     Message,
 )
+from musectl.domain.media_filter import MediaFilter
 from musectl.domain.problem import invalid_input
+from musectl.domain.terminal import terminal_safe
 from musectl.domain.transport import Capability, Transport, engines_for
 
 _NEEDS_NOISE = "chat commands need the Noise transport"
@@ -43,6 +46,40 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     )
     _cached(listing)
     listing.set_defaults(handler=_list)
+
+    media = commands.add_parser("media", help="list or download a conversation's media")
+    media.add_argument("id", nargs="?", help="conversation id (default: main)")
+    media.add_argument(
+        "--type",
+        action="append",
+        default=[],
+        help="media type: image, video, audio, or document; repeatable",
+    )
+    media.add_argument(
+        "--ext",
+        action="append",
+        default=[],
+        help="include only this extension; repeatable",
+    )
+    media.add_argument(
+        "--since", help="include messages at or after this ISO date and time"
+    )
+    media.add_argument(
+        "-o", "--out", type=Path, default=Path("musectl-output"), help="download folder"
+    )
+    media.add_argument(
+        "--list", action="store_true", help="list matching media without downloading"
+    )
+    media.add_argument(
+        "--cached",
+        action="store_true",
+        help="read only cached transcript; only with --list",
+    )
+    media.add_argument(
+        "--overwrite", action="store_true", help="replace files with different content"
+    )
+    media.add_argument("--json", action="store_true", help="print JSON")
+    media.set_defaults(handler=_media)
 
     show = commands.add_parser(
         "show", help="show the latest messages of a conversation"
@@ -178,6 +215,61 @@ async def _list(args: argparse.Namespace, deps: Deps) -> Result:
         port, _cache(deps, required=False), args.limit
     )
     return _listing(rows, "noise")
+
+
+def _media_since(value: str | None) -> datetime | None:
+    if value is None:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        raise invalid_input("--since must be an ISO date or date and time") from None
+    if parsed.tzinfo is None:
+        raise invalid_input("--since must include a timezone")
+    return parsed
+
+
+async def _media(args: argparse.Namespace, deps: Deps) -> Result:
+    filters = MediaFilter.parse(args.type, args.ext)
+    since = _media_since(args.since)
+    if args.cached and not args.list:
+        raise invalid_input("--cached requires --list")
+    cache = _offline_cache(deps) if args.cached else _cache(deps, required=False)
+    conversation = None if args.cached else _port(deps, Capability.READ_TRANSCRIPT)
+    library = deps.library
+    folder = (
+        deps.folder(args.out, args.overwrite) if deps.folder and not args.list else None
+    )
+    if library is None or (not args.list and folder is None):
+        raise invalid_input(
+            "chat media needs the Noise library adapter and a download folder"
+        )
+    report = await use_cases.save_chat_media(
+        conversation,
+        library,
+        cache,
+        args.id,
+        filters,
+        since,
+        folder,
+        args.list,
+        args.cached,
+    )
+    data = {
+        "media": list(report.media),
+        "saved": [str(path) for path in report.saved],
+        "skipped": list(report.skipped),
+        "conflicts": list(report.conflicts),
+        "unknown": report.unknown,
+    }
+    text = (
+        "\n".join(
+            f"{item['message_id']} {item['kind']} {terminal_safe(str(item['name']), 300, True)}"
+            for item in report.media
+        )
+        or "No media."
+    )
+    return Result(data, text, transport="cache" if args.cached else "noise")
 
 
 def _cursor_data(cursor: Cursor) -> dict[str, object]:

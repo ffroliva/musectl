@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `musectl chat media` lists and downloads a conversation's generated media by type or extension; the MCP list tool never downloads.
 - `musectl library list|get` and `musectl files ls|get` list and download library items and workspace files; the list tools are available through MCP.
 
 - `musectl chat sync --all [--max-chats N]` lists every conversation and syncs, over one

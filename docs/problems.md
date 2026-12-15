@@ -126,7 +126,7 @@ browser failed afterwards. Check the chat before running the command again.
 
 ## generation-timeout
 **Exit:** 44. The prompt was accepted and no result arrived before the deadline. Muse may
-still produce it in the chat.
+still produce it in the chat. List or recover the result with `musectl chat media --since 2026-01-01T00:00:00+00:00`.
 
 ## no-media
 **Exit:** 43. Muse answered without the requested media; `detail` carries the start of the
@@ -134,7 +134,7 @@ reply, with links replaced by `[link]`. It may be a refusal or an exhausted quot
 
 ## capture-failed
 **Exit:** 43. Muse produced the result, but it could not be read from the page or written to
-disk (a partial file may remain). Save it from the chat.
+disk (a partial file may remain). Save it from the chat with `musectl chat media --since 2026-01-01T00:00:00+00:00`.
 
 ## output-mismatch
 **Exit:** 43. The result was saved, but it is not what was asked for: another file type or
@@ -149,7 +149,7 @@ also ends here.
 
 ## interrupted
 **Exit:** 130. The command was interrupted (`Ctrl+C`) before it finished. If the command was a
-generation, the prompt may have been sent; check the muse.ai chat before running again.
+generation, the prompt may have been sent; list or recover the result with `musectl chat media --since 2026-01-01T00:00:00+00:00`.
 
 ## unexpected
 **Exit:** 1. A failure musectl does not classify. `detail` names the error class only, so

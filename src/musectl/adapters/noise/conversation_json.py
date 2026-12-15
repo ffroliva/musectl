@@ -144,33 +144,99 @@ def history_query(
     return query
 
 
-def _media(resources: list[Any]) -> tuple[MediaLink, ...]:
-    links = []
+def _resource_media(resources: list[Any]) -> list[tuple[str, object, str]]:
+    candidates: list[tuple[str, object, str]] = []
     for item in resources:
-        if not isinstance(item, dict):
+        if isinstance(item, dict):
+            label = item.get("kind") or item.get("mime_type") or "file"
+            candidates.append(
+                (
+                    str(label).split("/")[0],
+                    item.get("uri") or item.get("path"),
+                    "resource",
+                )
+            )
+        else:
+            candidates.append(("file", None, "unknown"))
+    return candidates
+
+
+def _data_media(data: object) -> list[tuple[str, object, str]]:
+    candidates: list[tuple[str, object, str]] = []
+    if not isinstance(data, dict):
+        return [("file", data, "unknown")] if data else []
+    for key, kind in (("images", "image"), ("videos", "video")):
+        rows = data.get(key, [])
+        if isinstance(rows, list):
+            candidates.extend(
+                (kind, row.get("path"), "generated")
+                if isinstance(row, dict)
+                else (kind, row, "unknown")
+                for row in rows
+            )
+        elif key in data:
+            candidates.append((kind, rows, "unknown"))
+    for key, kind in (("audio", "audio"), ("file", "file")):
+        row = data.get(key)
+        if isinstance(row, dict):
+            candidates.append((kind, row.get("path"), "generated"))
+        elif key in data:
+            candidates.append((kind, row, "unknown"))
+    known = {"images", "videos", "audio", "file", "fallback_text"}
+    candidates.extend(
+        ("file", value, "unknown")
+        for key, value in data.items()
+        if key not in known and _contains_media_path(value)
+    )
+    return candidates
+
+
+def _payload_media(payload: Mapping[str, Any]) -> list[tuple[str, object, str]]:
+    candidates = _data_media(payload.get("data", {}))
+    image_path = payload.get("image_path")
+    if image_path:
+        candidates.insert(0, ("image", image_path, "generated"))
+    return candidates
+
+
+def _media_candidates(event: Mapping[str, Any]) -> list[tuple[str, object, str]] | None:
+    resources = event.get("resources", [])
+    payload = event.get("payload", {})
+    if not isinstance(resources, list) or not isinstance(payload, dict):
+        return None
+    return _resource_media(resources) + _payload_media(payload)
+
+
+def _contains_media_path(value: object) -> bool:
+    if isinstance(value, dict):
+        return any(key in value for key in ("path", "uri", "media_handle", "handle"))
+    return isinstance(value, list) and any(_contains_media_path(item) for item in value)
+
+
+def _media(event: Mapping[str, Any]) -> tuple[tuple[MediaLink, ...], int]:
+    candidates = _media_candidates(event)
+    if candidates is None:
+        return (), 1
+    links: list[MediaLink] = []
+    unknown = 0
+    for kind, raw, source_kind in candidates:
+        if source_kind == "unknown":
+            unknown += 1
             continue
-        label = next(
-            (
-                item[k]
-                for k in ("kind", "type", "mime_type")
-                if isinstance(item.get(k), str)
-            ),
-            "",
+        if not isinstance(raw, str) or not raw:
+            unknown += 1
+            continue
+        if source_kind == "resource" and kind not in _MEDIA_KINDS:
+            unknown += 1
+            continue
+        source = _URL_TAIL.split(raw.removeprefix("sandbox:"), maxsplit=1)[0].lstrip(
+            "/"
         )
-        head = label.split("/")[0]
-        kind = head if head in _MEDIA_KINDS else "file"
-        raw = next(
-            (
-                item[k]
-                for k in ("path", "media_handle", "handle")
-                if isinstance(item.get(k), str) and item[k]
-            ),
-            "",
-        )
-        source = _URL_TAIL.split(raw, maxsplit=1)[0]
-        if source:
-            links.append(MediaLink(kind, source))
-    return tuple(links)
+        if not source.startswith("workspace/"):
+            unknown += 1
+            continue
+        links.append(MediaLink(kind.split("/")[0], source))
+    return tuple(links), unknown
 
 
 def _message(event: object) -> Message:
@@ -184,15 +250,18 @@ def _message(event: object) -> Message:
         or ""
     )
     ready = _opt(event, "display_text_ready", bool, _HISTORY)
+    resources = _opt(event, "resources", list, _HISTORY) or []
+    media, unknown = _media({"resources": resources, "payload": payload})
     return Message(
         id=_req(event, "message_id", str, _HISTORY),
         role=MessageRole(role) if role in ("user", "assistant") else MessageRole.OTHER,
         text=text,
-        media=_media(_opt(event, "resources", list, _HISTORY) or []),
+        media=media,
         created_at=_time(event, "occurred_at_ms", _HISTORY),
         complete=True if ready is None else ready,
         # payload.chat_event_seq orders a conversation; the top-level seq does not.
         event_seq=_opt(payload, "chat_event_seq", int, _HISTORY),
+        unknown_media=unknown,
     )
 
 

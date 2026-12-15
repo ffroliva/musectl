@@ -14,6 +14,12 @@ Living list of behaviour that is broken, surprising or limited by design, with w
 
 ## Open
 
+### Chat media reads the latest 500 messages
+
+- **Status:** Open · **Affected:** `chat media`
+- **Cause:** the command requests at most 500 messages from the conversation history.
+- **Workaround:** none; media outside the returned history window is not listed.
+
 ### Spaces and podcasts have limited library coverage
 
 - **Status:** Open · **Affected:** `library list --view spaces|podcasts`

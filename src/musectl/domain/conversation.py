@@ -47,6 +47,7 @@ class Message:
     complete: bool = True
     # Position in the conversation (Muse's chat_event_seq): strictly increasing, with gaps.
     event_seq: int | None = None
+    unknown_media: int = 0
 
 
 @dataclass(frozen=True)

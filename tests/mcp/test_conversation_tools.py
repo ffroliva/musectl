@@ -6,14 +6,16 @@ import asyncio
 import json
 from contextlib import nullcontext
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from mcp import Client
 from mcp.types import CallToolResult
 
 from musectl.adapters.sqlite import CacheStore
+from musectl.application.ports import LibraryPort
 from musectl.cli import Deps, run
+from musectl.domain.conversation import MediaLink
 from musectl.mcp.server import McpSettings, build_server
 from tests.conftest import FakeGateway
 from tests.fake_conversations import FakeConversations, message, row
@@ -23,7 +25,11 @@ from tests.memory_history import MemoryHistory
 @pytest.fixture
 def chat_deps(tmp_path: Path, gateway: FakeGateway) -> Deps:
     port = FakeConversations(
-        [row("s-1", "One", pinned=True)], (message("m1", 3), message("m2", 8))
+        [row("s-1", "One", pinned=True)],
+        (
+            message("m1", 3, media=(MediaLink("image", "workspace/a.png"),)),
+            message("m2", 8),
+        ),
     )
     store = CacheStore(tmp_path / "cache.db", "store")
     return Deps(
@@ -33,7 +39,16 @@ def chat_deps(tmp_path: Path, gateway: FakeGateway) -> Deps:
         conversations=port,
         session=port,
         cache=lambda: store,
+        library=cast(LibraryPort, _EmptyLibrary()),
     )
+
+
+class _EmptyLibrary:
+    def session(self):
+        return nullcontext()
+
+    async def read_bytes(self, ref, max_bytes):
+        raise AssertionError("the list tool must not download")
 
 
 def _call(
@@ -61,6 +76,16 @@ def test_parameters_are_listed(tmp_path: Path, chat_deps: Deps) -> None:
     tools = asyncio.run(go())
     assert tools["musectl_list_conversations"] == {"limit", "cached"}
     assert tools["musectl_show_transcript"] == {"conversation", "limit", "cached"}
+    assert tools["musectl_list_chat_media"] == {"chat", "since", "type", "ext"}
+
+
+def test_chat_media_tool_lists_without_download(
+    tmp_path: Path, chat_deps: Deps
+) -> None:
+    result = _call(tmp_path, chat_deps, "musectl_list_chat_media", {})
+    assert not result.is_error
+    media = (result.structured_content or {})["media"]
+    assert media[0]["message_id"] == "m1"
 
 
 @pytest.mark.parametrize(

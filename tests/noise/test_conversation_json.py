@@ -348,14 +348,8 @@ def test_media_extraction() -> None:
     (msg,) = parse_history(
         _history(_event("a", 1, resources=resources)), None
     ).transcript.messages
-    assert [(m.kind, m.source) for m in msg.media] == [
-        ("image", "https://cdn.example/a.png"),
-        ("video", "h-1"),
-        ("audio", "h-2"),
-        ("file", "doc.pdf"),
-        ("file", "plain"),
-        ("file", "x"),
-    ]
+    assert msg.media == ()
+    assert msg.unknown_media == len(resources)
 
 
 @pytest.mark.parametrize(

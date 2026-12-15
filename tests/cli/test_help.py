@@ -14,6 +14,7 @@ LEAVES = {
     "auth status",
     "auth logout",
     "chat list",
+    "chat media",
     "chat show",
     "chat sync",
     "credits",

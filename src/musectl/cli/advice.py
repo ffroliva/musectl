@@ -18,6 +18,7 @@ EXAMPLES = {
     "auth status": "musectl auth status --json",
     "auth logout": "musectl auth logout",
     "chat list": "musectl chat list --limit 10 --json",
+    "chat media": "musectl chat media --list --type image --json",
     "chat show": "musectl chat show --limit 10",
     "chat sync": "musectl chat sync --from-beginning",
     "credits": "musectl credits --json",
@@ -66,6 +67,7 @@ _FILE_SUFFIXES = {
 _WRITES = {"voice": ".mp3", "image": ".webp", "video": ".mp4"}
 I2V_ASPECT_REFUSAL = "the clip takes the source picture's shape"
 _REPAIR = {
+    "chat media": "Use `musectl chat media --list --since 2026-01-01T00:00:00+00:00`.",
     "library list": "Use `musectl library list --view images --json`.",
     "library get": "Use `musectl library get ID --view images`.",
     "files ls": "Use `musectl files ls [PATH]`.",

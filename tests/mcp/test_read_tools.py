@@ -36,6 +36,7 @@ READ_TOOLS = {
     "musectl_generate_video",
     "musectl_list_library",
     "musectl_list_files",
+    "musectl_list_chat_media",
 }
 
 

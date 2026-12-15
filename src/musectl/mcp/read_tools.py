@@ -134,6 +134,36 @@ def register(server: MCPServer, deps: Deps) -> None:
 
     _register_feed_tool(server)
     _register_library_tools(server, deps)
+    _register_chat_media_tool(server, deps)
+
+
+def _register_chat_media_tool(server: MCPServer, deps: Deps) -> None:
+    @server.tool(
+        name="musectl_list_chat_media",
+        description="List media references in a conversation without downloading. Same JSON as `musectl chat media --list --json`.",
+    )
+    async def musectl_list_chat_media(
+        chat: str | None = None,
+        since: str | None = None,
+        type: list[str] | None = None,
+        ext: list[str] | None = None,
+    ) -> CallToolResult:
+        return await answer(
+            lambda: conversations._media(
+                Namespace(
+                    id=chat,
+                    since=since,
+                    type=type or [],
+                    ext=ext or [],
+                    out=None,
+                    list=True,
+                    cached=False,
+                    overwrite=False,
+                ),
+                deps,
+            ),
+            tool="musectl_list_chat_media",
+        )
 
 
 def _register_library_tools(server: MCPServer, deps: Deps) -> None:

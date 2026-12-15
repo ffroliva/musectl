@@ -621,6 +621,23 @@ def test_chat_list_live(capsys: pytest.CaptureFixture[str]) -> None:
 
 @pytest.mark.e2e
 @pytest.mark.e2e_free
+@covers("chat media")
+def test_chat_media_live(capsys: pytest.CaptureFixture[str]) -> None:
+    code = run(
+        ["--transport", "noise", "chat", "media", "--list", "--json"],
+        _default_deps,
+    )
+    body = json.loads(capsys.readouterr().out)
+    if has_live_session():
+        assert code == 0
+        assert set(body) == {"media", "saved", "skipped", "conflicts", "unknown"}
+        assert isinstance(body["media"], list)
+    else:
+        assert code in (2, 3)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
 @covers("chat show", "chat sync")
 def test_chat_show_live(capsys: pytest.CaptureFixture[str]) -> None:
     code = run(

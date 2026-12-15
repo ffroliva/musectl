@@ -310,6 +310,7 @@ class NoiseGateway:
                     message.created_at,
                     message.complete,
                     message.event_seq,
+                    message.unknown_media,
                 )
                 for message in transcript.messages
             ),
