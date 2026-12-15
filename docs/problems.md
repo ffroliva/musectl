@@ -89,7 +89,8 @@ the muse.ai page.
 ## busy
 **Exit:** 11. Another `musectl` generation holds the lock, or the muse.ai chat is still
 working on an earlier request. Nothing was sent. `auth logout` also reports it when the session or
-login profile cannot be removed, for example while its browser is still open.
+login profile cannot be removed, for example while its browser is still open. `telemetry on`
+reports it when another `musectl` process holds `telemetry.db`; it then changes nothing.
 
 ## login-timeout
 **Exit:** 12. The chat did not appear in time, or the sign-in window was closed first.

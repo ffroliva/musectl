@@ -396,3 +396,27 @@ def test_telemetry_show_reports_an_unreadable_database_as_invalid_input(
     error = json.loads(capsys.readouterr().out)["error"]
     assert error["type"].endswith("#invalid-input")
     assert "no report can be read" in error["detail"]
+
+
+def test_telemetry_on_changes_nothing_when_the_database_is_locked(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import contextlib
+
+    from musectl.adapters import telemetry_upload
+
+    home, _ = _noticed_with_a_due_week(monkeypatch)
+    monkeypatch.setenv("TZ", "Europe/Berlin")
+    assert run(["telemetry", "off"], _no_deps) == 0  # type: ignore[arg-type]
+    capsys.readouterr()
+
+    with contextlib.closing(SqliteTelemetry(home).connect(create=False)) as holder:
+        holder.execute("BEGIN IMMEDIATE")
+        code = run(["telemetry", "on", "--json"], _no_deps)  # type: ignore[arg-type]
+        holder.execute("ROLLBACK")
+
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert error["type"].endswith("#busy")
+    assert code == error["exit_code"]
+    assert (home / "telemetry.off").exists()
+    assert not (home / telemetry_upload.CONSENT_FILE).exists()

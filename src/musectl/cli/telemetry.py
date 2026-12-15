@@ -130,12 +130,23 @@ def _show(args: argparse.Namespace) -> Result:
 
 
 def _on(args: argparse.Namespace) -> Result:
+    import sqlite3
+
     from musectl.adapters.telemetry_upload import give_consent, restart_upload_window
+    from musectl.domain.problem import busy, invalid_input
 
     store = _store()
+    # The opt-out file goes last, so a failure before it leaves telemetry off.
+    try:
+        restart_upload_window(store.home)
+        consent = give_consent(store.home)
+    except sqlite3.OperationalError as error:
+        if "locked" in str(error) or "busy" in str(error):
+            raise busy("telemetry.db is in use by another musectl process") from None
+        raise invalid_input("telemetry.db could not be updated") from None
+    except (sqlite3.Error, OSError):
+        raise invalid_input("telemetry.db could not be updated") from None
     removed, status = store.enable()
-    restart_upload_window(store.home)
-    consent = give_consent(store.home)
     if status.enabled:
         text = "Local telemetry enabled."
     elif removed:
