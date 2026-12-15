@@ -18,6 +18,7 @@ Meta, and a change to the muse.ai page can break it.
 | [Privacy](PRIVACY.md) | Local storage, network traffic, history controls and website privacy | Checking what is stored or sent |
 | [Development](DEVELOPMENT.md) | Tests, checks, documentation build | Contributing |
 | [Testing](TESTING.md) | Test tiers, end-to-end and live release gates | Verifying changes or releases |
+| [Live verification v0.3.0](LIVE_VERIFICATION_v0.3.0.md) | What was measured against muse.ai for 0.3.0 | Judging what is proven |
 | [Live verification v0.2.0](LIVE_VERIFICATION_v0.2.0.md) | What was measured against muse.ai | Judging what is proven |
 | [Voice list](reference/voice-list.md) | Voices for `voice tts` | Choosing a voice |
 | [Voices](VOICES.md) | Voice suggestions, commands and dialogue pairings | Choosing or pairing voices |

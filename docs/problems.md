@@ -100,7 +100,8 @@ reports it when another `musectl` process holds `telemetry.db`; it then changes 
 
 ## network
 **Exit:** 42. muse.ai could not be opened, or the upload of the attached files did not finish
-(too slow, or the browser failed while it ran). Nothing was sent.
+(too slow, or the browser failed while it ran); nothing was sent. Over the Noise transport, a read
+that Muse still answered with HTTP status 503 after the retries also ends with this problem.
 
 ## rate-limited
 **Exit:** 42. Muse answered sign-in or the opening of the connection with HTTP status 429
@@ -129,7 +130,7 @@ browser failed afterwards. Check the chat before running the command again.
 
 ## generation-timeout
 **Exit:** 44. The prompt was accepted and no result arrived before the deadline. Muse may
-still produce it in the chat. Check the muse.ai chat before running again; list or recover the result with `musectl chat media --since 2026-01-01T00:00:00+00:00`.
+still produce it in the chat. Check the muse.ai chat before running again; list or recover the result with `musectl chat media --list --since 2026-01-01T00:00:00+00:00`.
 
 ## no-media
 **Exit:** 43. Muse answered without the requested media; `detail` carries the start of the
@@ -169,7 +170,7 @@ tool's `repeat` argument explicitly permits another submission.
 process to reset the limit.
 
 ## protocol-changed
-**Exit:** 43. Muse's service replied in an unexpected form. Run again with `--transport browser`, and report this with the detail.
+**Exit:** 43. Muse's service replied in an unexpected form. Report this with the detail; `auth status` still runs with `--transport browser`, while the reads that only the Noise transport offers exit 2 under it.
 
 ## not-found
 **Exit:** 2. The conversation, file or item does not exist. If the command named a conversation, check its id with `musectl chat list`; otherwise Muse may have moved a route, so report this with the detail.

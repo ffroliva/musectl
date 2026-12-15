@@ -87,7 +87,7 @@ Living list of behaviour that is broken, surprising or limited by design, with w
   - `chat list`, `chat show`, `chat sync`, `chat media`, `library list`, `library get`, `files ls`, `files get` and `feed sync` run only over Noise. With `--transport browser` they exit 2 with nothing sent.
   - `voice`, `image`, `video`, `credits` and `auth login` run only in the browser. With `--transport noise` they exit 2 with nothing sent.
   - `auth status` runs on either.
-  - `search` and `chat show --cached` read only the local cache. They refuse an explicit `--transport noise` or `--transport browser` with exit 2.
+  - `search`, `chat list --cached`, `chat show --cached` and `chat media --list --cached` read only the local cache. They refuse an explicit `--transport noise` or `--transport browser` with exit 2.
   - `feed show`, `history`, `config`, `telemetry` and `docs` read only local files and ignore `--transport`.
   - When Muse's service replies in an unexpected form, a Noise command exits 43 with `protocol-changed`.
 - **Workaround:** use `--transport auto` (the default).

@@ -1,6 +1,6 @@
 ---
 name: musectl
-description: Use when asked to make speech, an image or a video with Meta Muse, to check the Muse sign-in or credits, or to read musectl's run history, either through the musectl MCP tools or in a terminal with the `musectl` command (installed with `uv tool install musectl` or `pip install musectl`, or run with `uvx musectl`), which takes `--json` on every generation.
+description: Use when asked to make speech, an image or a video with Meta Muse, to check the Muse sign-in or credits, to read or search Muse conversations, library, workspace files or feed, or to read musectl's run history, either through the musectl MCP tools or in a terminal with the `musectl` command (installed with `uv tool install musectl` or `pip install musectl`, or run with `uvx musectl`), which takes `--json` on every generation.
 ---
 
 # musectl
@@ -33,6 +33,18 @@ The same work runs from a terminal with the `musectl` command; see [In a termina
 - `musectl_docs` with a `topic` or a `search` term answers questions about musectl.
 - `musectl_list_voices` lists the voices for speech.
 - `musectl_history` lists recent runs, with `failed_only` for failures.
+- `musectl_list_conversations` (`limit`, `cached`) lists conversations; the one marked
+  `primary` is the main chat. `musectl_show_transcript` (`conversation`, `limit`, `cached`)
+  shows messages; `main` or no `conversation` reads the main chat.
+- `musectl_search` (`text`, `chat`, `limit`) searches the local cache, filled by reading or
+  syncing conversations.
+- `musectl_list_chat_media` (`chat`, `since`, `type`, `ext`) lists media generated in a
+  conversation, without downloading it. `since` is a date (`YYYY-MM-DD`, midnight UTC) or a
+  date and time with a timezone.
+- `musectl_list_library` (`view`, `ext`, `limit`) lists the Muse library;
+  `musectl_list_files` (`path`) lists workspace files; `musectl_show_feed` (`since`, `limit`)
+  shows the locally stored feed.
+- These tools spend no quota.
 
 A failure returns `{"status": "fail", "error": {...}}`; the `remediation` field says what to do.
 
@@ -49,7 +61,10 @@ never sent again after a timeout or an unconfirmed submit.
 - Generation commands: `musectl voice tts`, `musectl image t2i`, `musectl image i2i`,
   `musectl video t2v`, `musectl video i2v` and `musectl video r2v`. `musectl <command> --help`
   shows each one's options.
-- Add `--json` to print one JSON object. A success reports the saved file:
+- Reading commands spend no quota: `musectl chat list|show|sync|media`, `musectl search`,
+  `musectl library list|get`, `musectl files ls|get` and `musectl feed sync|show`.
+  `musectl config` and `musectl telemetry` manage settings and local usage counters.
+- Add `--json` to print one JSON object. A generation success reports the saved file:
   `{"status": "ok", "path": "...", "bytes": 0, "format": "...", "elapsed_seconds": 0.0}`.
 - A failure is an RFC 9457 problem object,
   `{"status": "fail", "error": {"type", "title", "status", "detail", "retryable", "remediation", "exit_code"}}`,

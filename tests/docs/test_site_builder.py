@@ -371,6 +371,7 @@ def test_mkdocs_nav_grouped_into_start_use_reference() -> None:
         "      - Development: DEVELOPMENT.md",
         "      - Security: SECURITY.md",
         "      - Privacy: PRIVACY.md",
+        "      - Live verification v0.3.0: LIVE_VERIFICATION_v0.3.0.md",
         "      - Live verification v0.2.0: LIVE_VERIFICATION_v0.2.0.md",
     ]
     assert [line for line in nav_section.splitlines() if line.strip()] == expected
