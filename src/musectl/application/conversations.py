@@ -100,8 +100,10 @@ async def sync_conversation(
     seqs = [m.event_seq for m in transcript.messages if m.event_seq is not None]
     partial = transcript.more or len(transcript.messages) >= SHOW_MAX
     since = min(seqs) if partial and seqs else None
+    # A partial window with no sequence numbers cannot bound absences, so none count.
+    bounded = not partial or since is not None
     cursor = cache.apply_transcript(
-        account, transcript, full=from_beginning, since=since
+        account, transcript, full=from_beginning and bounded, since=since
     )
     cache.remember_account_key(account)
     after = {m.id for m in cache.transcript(account, conversation, 10**6).messages}
