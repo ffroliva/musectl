@@ -28,6 +28,8 @@ CORRECTIONS = [
     (["--transport", "nosie", "auth", "status"], "--transport noise auth status"),
     (["--transport", "nosie", "chat", "lst"], "--transport noise chat list"),
     (["--transport=brwser", "auth", "status"], "--transport=browser auth status"),
+    (["--debug-wire", "vidoe", "t2v", "x"], "--debug-wire video t2v x"),
+    (["video", "t2v", "x", "--duration"], "video t2v x"),
 ]
 
 

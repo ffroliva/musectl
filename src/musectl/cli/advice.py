@@ -154,11 +154,34 @@ def _repair(
     parser: argparse.ArgumentParser, argv: Sequence[str]
 ) -> tuple[list[str], argparse.ArgumentParser, str, list[str]]:
     """``argv`` with the recognisable mistakes mended, and where that led."""
-    root = parser
     rest = list(argv)
     fixed: list[str] = []
     path: list[str] = []
     moved: list[str] = []
+    parser = _walk(parser, rest, fixed, path, moved)
+    notes: list[str] = []
+    if _group(parser) is None:
+        fixed += _repair_options(parser, rest, " ".join(path), notes)
+    else:
+        fixed += rest
+    end = fixed.index("--") if "--" in fixed else len(fixed)
+    fixed[end:end] = moved
+    return fixed, parser, " ".join(path), notes
+
+
+def _walk(
+    root: argparse.ArgumentParser,
+    rest: list[str],
+    fixed: list[str],
+    path: list[str],
+    moved: list[str],
+) -> argparse.ArgumentParser:
+    """Follow the command words of ``rest`` from ``root``, mending them on the way.
+
+    Consumes ``rest`` up to the command reached, which it returns; the mended
+    words go to ``fixed`` and ``path``, and ``--json`` to ``moved``.
+    """
+    parser = root
     while rest and _group(parser) is not None:
         word = rest[0]
         if word == "--json":  # belongs after the command
@@ -176,20 +199,21 @@ def _repair(
         if not names:
             break
         rest.pop(0)
-        for name in names:
-            group = _group(parser)
-            assert group is not None  # noqa: S101
-            parser = group.choices[name]
+        parser = _descend(parser, names)
         fixed += names
         path += names
-    notes: list[str] = []
-    if _group(parser) is None:
-        fixed += _repair_options(parser, rest, " ".join(path), notes)
-    else:
-        fixed += rest
-    end = fixed.index("--") if "--" in fixed else len(fixed)
-    fixed[end:end] = moved
-    return fixed, parser, " ".join(path), notes
+    return parser
+
+
+def _descend(
+    parser: argparse.ArgumentParser, names: list[str]
+) -> argparse.ArgumentParser:
+    """The subcommand parser that ``names`` lead to from ``parser``."""
+    for name in names:
+        group = _group(parser)
+        assert group is not None  # noqa: S101
+        parser = group.choices[name]
+    return parser
 
 
 def _repair_transport(rest: list[str]) -> list[str]:
@@ -225,34 +249,53 @@ def _repair_option(
 ) -> list[str]:
     """One long option mended; takes its value from ``rest`` when it needs it."""
     name, equals, value = token.partition("=")
+    target = value if equals else next(iter(rest), "")
+    if name in ("--out", "--out-dir"):
+        mended = _repair_out(token, rest, path, target)
+        if mended is not None:
+            return mended
     options = leaf._option_string_actions
     # Argparse accepts an unambiguous abbreviation, so leave one as typed.
     known = [name] if name in options else [o for o in options if o.startswith(name)]
-    target = value if equals else next(iter(rest), "")
+    if len(known) == 1:
+        return _with_choice(name, equals, value, rest, options[known[0]].choices)
+    reason = _why_absent(name, path)
+    if reason:
+        notes.append(f"There is no {name} option for {path}: {reason}.")
+        if not equals:
+            _drop_value(rest)
+        return []
+    known = _stand_in(options, name, target, path)
+    if not known:
+        return [token]
+    return _with_choice(known[0], equals, value, rest, options[known[0]].choices)
+
+
+def _repair_out(
+    token: str, rest: list[str], path: str, target: str
+) -> list[str] | None:
+    """``--out`` or ``--out-dir`` sent where its value says it belongs, or None."""
+    name, equals, value = token.partition("=")
     suffix = PurePath(target).suffix.lower()
-    writes = _WRITES.get(path.split()[0])
-    if name in ("--out", "--out-dir"):
-        if suffix in _FILE_SUFFIXES:
-            if suffix != writes:
-                return [token] if equals or not rest else [token, rest.pop(0)]
-            return [f"--out-file={value}"] if equals else ["--out-file", rest.pop(0)]
-        if name == "--out":
-            if equals:
-                return [f"--out-dir={value}" if value else "--out-dir"]
-            return ["--out-dir", *([rest.pop(0)] if rest else [])]
-    if len(known) != 1:
-        reason = _why_absent(name, path)
-        if reason:
-            notes.append(f"There is no {name} option for {path}: {reason}.")
-            if not equals:
-                _drop_value(rest)
-            return []
-        target = value if equals else next(iter(rest), "")
-        known = _stand_in(options, name, target, path)
-        if not known:
-            return [token]
-        name = known[0]
-    choices = options[known[0]].choices
+    if suffix in _FILE_SUFFIXES:
+        if suffix != _WRITES.get(path.split()[0]):
+            return [token] if equals or not rest else [token, rest.pop(0)]
+        return [f"--out-file={value}"] if equals else ["--out-file", rest.pop(0)]
+    if name != "--out":
+        return None
+    if equals:
+        return [f"--out-dir={value}" if value else "--out-dir"]
+    return ["--out-dir", *([rest.pop(0)] if rest else [])]
+
+
+def _with_choice(
+    name: str,
+    equals: str,
+    value: str,
+    rest: list[str],
+    choices: Iterable[object] | None,
+) -> list[str]:
+    """Option ``name`` with its value, mended to the nearest of ``choices``."""
     if choices is None:
         return [name + equals + value]
     if equals:
