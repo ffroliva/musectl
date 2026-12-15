@@ -23,6 +23,7 @@ from musectl.domain.library import (
     WorkspacePath,
     millis_to_datetime,
 )
+from musectl.domain.media_filter import AUDIO, media_type
 from musectl.domain.problem import MuseProblem, not_found, protocol_changed
 
 _LIBRARY = "/fs/library"
@@ -71,8 +72,8 @@ def parse_library(payload: object, view: LibraryView) -> LibraryPage:
         entry = _as_dict(raw, _LIBRARY)
         media = _optional_dict(entry, "media", _LIBRARY)
         media_kind = _field(media, "kind", str, _LIBRARY) if media else None
-        wanted = _MEDIA_KINDS.get(view)
-        if wanted is not None and media_kind != wanted:
+        name = _field(entry, "name", str, _LIBRARY)
+        if not _belongs_to_view(view, media_kind, media, name):
             continue
         path = _field(entry, "path", str, _LIBRARY)
         chat = _optional_dict(entry, "source_chat", _LIBRARY)
@@ -80,7 +81,7 @@ def parse_library(payload: object, view: LibraryView) -> LibraryPage:
             LibraryItem(
                 id=path,
                 view=view,
-                title=_field(entry, "name", str, _LIBRARY),
+                title=name,
                 created_at=_time(entry, "modified_ms", _LIBRARY),
                 size=_field(entry, "size", int, _LIBRARY),
                 mime_type=_field(media, "mime_type", str, _LIBRARY) if media else None,
@@ -96,6 +97,17 @@ def parse_library(payload: object, view: LibraryView) -> LibraryPage:
         total=_field(result, "total", int, _LIBRARY),
         raw_count=len(raw_entries),
     )
+
+
+def _belongs_to_view(
+    view: LibraryView, media_kind: str | None, media: dict[str, Any] | None, name: str
+) -> bool:
+    if view is LibraryView.AUDIO:
+        return media_kind == AUDIO or (
+            media is None and media_type(name, None, None) == AUDIO
+        )
+    expected = _MEDIA_KINDS.get(view)
+    return expected is None or media_kind == expected
 
 
 def parse_listing(payload: object, folder: WorkspacePath) -> tuple[WorkspaceEntry, ...]:

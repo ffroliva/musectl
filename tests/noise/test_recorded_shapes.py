@@ -55,11 +55,33 @@ def test_media_preset_reply_parses(view: LibraryView, count: int) -> None:
 
 
 def test_media_preset_audio_entry_has_no_media_object() -> None:
-    entries = _load("fs_library_media.json")["result"]["entries"]
+    page = parse_library(_load("fs_library_media.json"), LibraryView.AUDIO)
 
-    audio = [e for e in entries if e["name"].endswith(".mp3")]
-    assert audio
-    assert all("media" not in e for e in audio)
+    assert [item.title for item in page.items] == ["fake-speech.mp3"]
+    assert page.items[0].mime_type is None
+
+
+def test_audio_filter_keeps_audio_media_even_with_extension() -> None:
+    page = parse_library(
+        {
+            "ok": True,
+            "result": {
+                "entries": [
+                    {
+                        "name": "x.mp3",
+                        "path": "workspace/x.mp3",
+                        "size": 3,
+                        "modified_ms": 0,
+                        "media": {"kind": "audio", "mime_type": "audio/mpeg"},
+                    }
+                ],
+                "has_more": False,
+                "total": 1,
+            },
+        },
+        LibraryView.AUDIO,
+    )
+    assert [item.title for item in page.items] == ["x.mp3"]
 
 
 def test_artifacts_preset_reply_parses_as_documents() -> None:
@@ -98,6 +120,26 @@ def test_chat_history_with_media_parses() -> None:
         "fake-message-2",
         "fake-message-3",
     ]
+    second = next(m for m in page.transcript.messages if m.id == "fake-message-2")
+    assert [link.source for link in second.media].count(
+        "workspace/imagine_media/fake-image.webp"
+    ) == 1
+
+
+def test_missing_flag_survives_a_duplicate_image_path() -> None:
+    # The recorded event names one image twice: in `image_path` (no flag) and in
+    # `data.images[]` (with `missing`); the flag must not be lost to de-duplication.
+    history = _load("chat_history_media.json")
+    history["result"]["chat_events"][1]["payload"]["data"]["images"][0]["missing"] = (
+        True
+    )
+    page = parse_history(history, None)
+
+    second = next(m for m in page.transcript.messages if m.id == "fake-message-2")
+    (link,) = [
+        m for m in second.media if m.source == "workspace/imagine_media/fake-image.webp"
+    ]
+    assert link.missing is True
 
 
 def test_feed_units_carry_unique_ids_and_timestamps() -> None:

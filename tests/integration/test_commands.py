@@ -8,7 +8,7 @@ import re
 from collections.abc import AsyncGenerator, Callable, Iterator
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any, TypeVar, cast
 
 import pytest
 from playwright.async_api import Browser, Page
@@ -1148,3 +1148,131 @@ def test_debug_wire_prints_only_the_shape_of_the_traffic(
         loop.call_soon_threadsafe(loop.stop)
         thread.join(timeout=5)
         loop.close()
+
+
+@covers("library list", "library get", "files ls", "files get")
+def test_library_and_files_commands_use_local_ports(tmp_path: Path, capsys) -> None:
+    from musectl.adapters.output import FolderOutput
+    from musectl.domain.library import LibraryView
+    from tests.conftest import FakeGateway
+    from tests.fake_library import FakeLibrary, item
+    from tests.memory_history import MemoryHistory
+
+    workspace_item = item("workspace/a.png", view=LibraryView.IMAGES)
+    port = FakeLibrary([workspace_item], {"workspace/a.png": b"png"})
+    deps = Deps(
+        FakeGateway(),
+        lambda: FileLock(tmp_path / "lock"),
+        MemoryHistory(),
+        library=port,
+        folder=lambda path, overwrite: FolderOutput(path, overwrite),
+    )
+    assert run(["library", "list", "--json"], deps) == 0
+    listed = json.loads(capsys.readouterr().out)
+    assert set(listed["items"][0]) == {
+        "id",
+        "view",
+        "title",
+        "created_at",
+        "size",
+        "mime_type",
+        "conversation_id",
+        "path",
+    }
+    assert listed["items"][0]["path"] == "workspace/a.png"
+    assert port.sessions == 1
+    assert (
+        run(
+            [
+                "library",
+                "get",
+                "workspace/a.png",
+                "-o",
+                str(tmp_path / "library"),
+                "--json",
+            ],
+            deps,
+        )
+        == 0
+    )
+    assert json.loads(capsys.readouterr().out)["saved"]
+    assert port.sessions == 2
+    assert run(["files", "ls", "workspace", "--json"], deps) == 0
+    files_listing = json.loads(capsys.readouterr().out)
+    assert set(files_listing["files"][0]) == {
+        "path",
+        "kind",
+        "size",
+        "modified_at",
+        "read_only",
+    }
+    assert files_listing["files"][0]["path"] == "workspace/a.png"
+    assert (
+        run(
+            [
+                "files",
+                "get",
+                "workspace/a.png",
+                "-o",
+                str(tmp_path / "files"),
+                "--json",
+            ],
+            deps,
+        )
+        == 0
+    )
+    assert json.loads(capsys.readouterr().out)["saved"]
+    assert port.sessions == 3
+
+
+@covers("chat media")
+def test_chat_media_lists_recorded_media_without_downloading(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from contextlib import asynccontextmanager
+    from datetime import UTC, datetime
+
+    from musectl.adapters.output import FolderOutput
+    from musectl.application.ports import LibraryPort
+    from musectl.domain.conversation import MediaLink, Message, MessageRole
+    from tests.conftest import FakeGateway
+    from tests.fake_conversations import FakeConversations
+    from tests.memory_history import MemoryHistory
+
+    stamp = datetime(2026, 12, 1, tzinfo=UTC)
+    transcript = (
+        Message(
+            "m1",
+            MessageRole.ASSISTANT,
+            "",
+            (MediaLink("image", "workspace/a.png"),),
+            stamp,
+        ),
+    )
+    chat = FakeConversations(messages=transcript)
+
+    class Library:
+        reads = 0
+
+        @asynccontextmanager
+        async def session(self):
+            yield self
+
+        async def read_bytes(self, ref, max_bytes):
+            self.reads += 1
+            return b"image"
+
+    library = Library()
+    deps = Deps(
+        FakeGateway(),
+        lambda: FileLock(tmp_path / "lock"),
+        MemoryHistory(),
+        conversations=chat,
+        library=cast(LibraryPort, library),
+        folder=lambda path, overwrite: FolderOutput(path, overwrite),
+    )
+    code = run(["chat", "media", "--list", "--json"], deps)
+    body = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert body["media"][0]["name"] == "a.png"
+    assert library.reads == 0

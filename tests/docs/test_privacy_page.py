@@ -551,6 +551,9 @@ def test_privacy_permission_modes_and_output_options_match_code(
         ("video", "i2v"): {"--out-file", "--out-dir"},
         ("video", "r2v"): {"--out-file", "--out-dir"},
         ("feed", "show"): {"--out-file"},
+        ("chat", "media"): {"--out"},
+        ("library", "get"): {"--out"},
+        ("files", "get"): {"--out"},
     }
     assert (
         "`musectl image t2i` and `musectl image i2i` accept `--out-dir` (or its alias `--out`)"

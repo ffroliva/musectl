@@ -190,10 +190,7 @@ class CacheStore:
                 (account_key, cid),
             )
             for m in transcript.messages:
-                media = [
-                    {"kind": x.kind, "source": x.source.split("?", 1)[0]}
-                    for x in m.media
-                ]
+                media = [{"kind": x.kind, "source": x.source} for x in m.media]
                 db.execute(
                     "INSERT INTO messages(account_key,conversation_id,message_id,role,content,media_json,event_seq,complete,created_at,removed_upstream_at) VALUES(?,?,?,?,?,?,?,?,?,NULL) ON CONFLICT(account_key,conversation_id,message_id) DO UPDATE SET role=excluded.role,content=excluded.content,media_json=excluded.media_json,event_seq=excluded.event_seq,complete=excluded.complete,created_at=excluded.created_at,removed_upstream_at=NULL",
                     (

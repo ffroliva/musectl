@@ -52,7 +52,7 @@ A mistyped command, subcommand, option or choice exits 2 and suggests the correc
 
 ## Does musectl have an MCP server?
 
-Yes. `musectl mcp run` is a [Model Context Protocol](https://modelcontextprotocol.io) server over stdin and stdout offering tools for speech, image and video generation with spend guards, plus read-only tools for credits, sign-in status, voices, documentation, run history, conversations, search and the Feed.
+Yes. `musectl mcp run` is a [Model Context Protocol](https://modelcontextprotocol.io) server over stdin and stdout offering tools for speech, image and video generation with spend guards, plus read-only tools for credits, sign-in status, voices, documentation, run history, conversations and their media, the library and workspace files, search and the Feed.
 
 The three generation tools spend quota. They stop after ten attempts per server process by default, refuse a prompt that may have been sent in the last 15 minutes and write only under `--root`. `--no-spend` removes them. Client configuration and every tool are in [MCP.md](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md).
 

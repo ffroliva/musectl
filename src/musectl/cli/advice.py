@@ -18,6 +18,7 @@ EXAMPLES = {
     "auth status": "musectl auth status --json",
     "auth logout": "musectl auth logout",
     "chat list": "musectl chat list --limit 10 --json",
+    "chat media": "musectl chat media --list --type image --json",
     "chat show": "musectl chat show --limit 10",
     "chat sync": "musectl chat sync --from-beginning",
     "search": 'musectl search "red fox" --chat main --limit 5',
@@ -33,6 +34,10 @@ EXAMPLES = {
     "history clear": "musectl history clear --yes",
     "feed sync": "musectl feed sync --timezone UTC",
     "feed show": "musectl feed show --limit 20",
+    "library list": "musectl library list --view images --limit 20 --json",
+    "library get": "musectl library get workspace/imagine_media/image.webp --view images --json",
+    "files ls": "musectl files ls workspace --json",
+    "files get": "musectl files get workspace/note.txt --json",
     "mcp run": "musectl mcp run --no-spend",
     "mcp setup": "musectl mcp setup --target claude-desktop",
     "telemetry status": "musectl telemetry status --json",
@@ -62,6 +67,13 @@ _FILE_SUFFIXES = {
 }
 _WRITES = {"voice": ".mp3", "image": ".webp", "video": ".mp4"}
 I2V_ASPECT_REFUSAL = "the clip takes the source picture's shape"
+_REPAIR = {
+    "chat media": "Use `musectl chat media --list --since 2026-01-01T00:00:00+00:00`.",
+    "library list": "Use `musectl library list --view images --json`.",
+    "library get": "Use `musectl library get ID --view images`.",
+    "files ls": "Use `musectl files ls [PATH]`.",
+    "files get": "Use `musectl files get PATH`.",
+}
 
 
 def command_line(argv: Sequence[str]) -> str:
@@ -165,6 +177,8 @@ def _repair(
     notes: list[str] = []
     if _group(parser) is None:
         fixed += _repair_options(parser, rest, " ".join(path), notes)
+        if " ".join(path) in _REPAIR and not notes:
+            notes.append(_REPAIR[" ".join(path)])
     else:
         fixed += rest
     end = fixed.index("--") if "--" in fixed else len(fixed)

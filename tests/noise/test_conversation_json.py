@@ -333,6 +333,71 @@ def test_ordering_by_chat_event_seq_none_last_and_dedupe_keeps_last() -> None:
     assert page.transcript.messages[1].text == "second"
 
 
+def test_duplicate_events_merge_and_dedupe_media_sources() -> None:
+    first = _event("dup", 20, payload={"image_path": "workspace/a.png"})
+    second = _event("dup", 25, display_text="final", payload={"content": "final"})
+    (message,) = parse_history(_history(first, second), None).transcript.messages
+    assert message.text == "final"
+    assert [media.source for media in message.media] == ["workspace/a.png"]
+
+
+def test_invalid_workspace_paths_become_unknown_media() -> None:
+    (message,) = parse_history(
+        _history(_event("a", 1, payload={"image_path": "workspace/../x.png"})), None
+    ).transcript.messages
+    assert message.media == ()
+    assert message.unknown_media == 1
+
+
+def test_recorded_missing_flag_is_preserved_on_media_link() -> None:
+    (message,) = parse_history(
+        _history(
+            _event(
+                "a",
+                1,
+                payload={
+                    "data": {"images": [{"path": "workspace/a.png", "missing": True}]}
+                },
+            )
+        ),
+        None,
+    ).transcript.messages
+    assert len(message.media) == 1
+    assert message.media[0].missing is True
+
+
+def test_repeated_unknown_media_counts_only_once() -> None:
+    event = _event(
+        "a",
+        1,
+        resources=["unknown"],
+        payload={"content": "fallback text", "chat_event_seq": 1},
+    )
+    (message,) = parse_history(_history(event, event), None).transcript.messages
+    assert message.unknown_media == 1
+
+
+def test_newer_media_copy_overrides_missing_flag() -> None:
+    first = _event(
+        "a",
+        1,
+        payload={"data": {"images": [{"path": "workspace/a.png", "missing": True}]}},
+    )
+    second = _event("a", 2, payload={"data": {"images": [{"path": "workspace/a.png"}]}})
+    (message,) = parse_history(_history(first, second), None).transcript.messages
+    assert message.media[0].missing is False
+
+
+def test_sandbox_workspace_filename_keeps_hash_and_question_mark() -> None:
+    (message,) = parse_history(
+        _history(
+            _event("a", 1, payload={"image_path": "sandbox:/workspace/Plan #2.md"})
+        ),
+        None,
+    ).transcript.messages
+    assert [media.source for media in message.media] == ["workspace/Plan #2.md"]
+
+
 def test_media_extraction() -> None:
     resources = [
         {"kind": "image", "path": "https://cdn.example/a.png?sig=1#frag"},
@@ -348,14 +413,8 @@ def test_media_extraction() -> None:
     (msg,) = parse_history(
         _history(_event("a", 1, resources=resources)), None
     ).transcript.messages
-    assert [(m.kind, m.source) for m in msg.media] == [
-        ("image", "https://cdn.example/a.png"),
-        ("video", "h-1"),
-        ("audio", "h-2"),
-        ("file", "doc.pdf"),
-        ("file", "plain"),
-        ("file", "x"),
-    ]
+    assert msg.media == ()
+    assert msg.unknown_media == len(resources)
 
 
 @pytest.mark.parametrize(

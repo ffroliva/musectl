@@ -127,16 +127,16 @@ def test_parse_library_without_optional_blocks() -> None:
     [
         (LibraryView.IMAGES, ["i"]),
         (LibraryView.VIDEOS, ["v"]),
-        (LibraryView.AUDIO, ["a"]),
-        (LibraryView.DOCUMENTS, ["i", "v", "a", "d"]),
-        (LibraryView.FILES, ["i", "v", "a", "d"]),
+        (LibraryView.AUDIO, ["a.mp3"]),
+        (LibraryView.DOCUMENTS, ["i", "v", "a.mp3", "d"]),
+        (LibraryView.FILES, ["i", "v", "a.mp3", "d"]),
     ],
 )
 def test_parse_library_filters_by_view(view: LibraryView, kept: list[str]) -> None:
     entries = [
         _lib_entry("i", "image"),
         _lib_entry("v", "video"),
-        _lib_entry("a", "audio"),
+        _lib_entry("a.mp3", None),
         _lib_entry("d", None),
     ]
     page = parse_library(_lib(entries), view)

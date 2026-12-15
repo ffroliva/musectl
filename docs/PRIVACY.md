@@ -24,7 +24,7 @@ chosen for each command.
 | `telemetry.off` | home folder | Empty opt-out sentinel file that keeps local telemetry disabled even if `telemetry.db` is deleted | `musectl telemetry off` |
 | `generate.lock` | home folder | OS handle lock that allows one generation at a time | Generation commands |
 | `login.lock` | home folder | OS handle lock that allows one sign-in at a time; holds no account data | `musectl auth login`, `musectl auth logout` |
-| `muse-<subcommand>-<8 hex>.<ext>` | current directory or chosen output path | Generated MP3, WebP or MP4 output | Generation commands |
+| `muse-<subcommand>-<8 hex>.<ext>` or a safe title-based name | current directory or chosen output path | Generated media or downloaded library/workspace files | Generation, `musectl library get` and `musectl files get` |
 
 `musectl mcp setup` writes outside the home folder: it adds an entry to the configuration file of
 the chosen MCP client and, when that file already existed, first keeps a copy of it beside it,
@@ -40,6 +40,7 @@ Output destination options are mutually exclusive per command:
   `--out-dir` (directory) or `--out-file` (exact file path).
 - `musectl image t2i` and `musectl image i2i` accept `--out-dir` (or its alias `--out`) or
   `--out-file`.
+- `musectl library get` and `musectl files get` accept `-o`/`--out` (default `musectl-output`).
 - Without an output option, generated files are written in the current directory.
 
 Additional temporary or side files can appear during a run, and some can persist if a run is
@@ -153,14 +154,22 @@ and `musectl credits` use the browser. The Noise transport sends, in order:
    and the virtual machine name are sent as query parameters of the WebSocket URL; the cookies
    are not sent to this host.
 3. Inside that channel, requests to the routes `POST /api/ping`, `GET /api/session/list`,
-   `GET /chat/history` and `GET /api/feed`. The first two read account metadata;
+   `GET /chat/history`, `GET /api/feed`, `POST /fs/library`, `POST /fs/list`,
+   `POST /fs/stat`, `GET /fs/raw/<path>` and `GET /spaces/v2`. The first two read account metadata;
    `/chat/history` reads conversations and `/api/feed` reads Feed items. The Feed request sends
    `UTC` as the `timezone` parameter unless `--timezone` is given.
-   Nothing is uploaded from the machine except request parameters, including a conversation
-   identifier and limit for history and the timezone for Feed.
+   Library and workspace commands send the selected view, page limit and offset, or the supplied
+   workspace path. `library get` and `files get` also read file bytes into the chosen local output
+   folder. No prompt or generated content is sent by these commands.
 
 `musectl feed sync` uses the Noise transport and sends the request to `GET /api/feed` with the
 `timezone` parameter described above.
+
+`musectl library list`, `musectl library get`, `musectl files ls`, and `musectl files get` use the
+Noise transport. Listing sends a library preset and paging values, a workspace path, or the Spaces
+list query. Downloads send the
+selected workspace paths and save returned bytes to the chosen output folder; the URLs embedded
+in library media metadata are not used or printed.
 
 The session cookies, the tokens and the gateway address are held in memory and are never written
 to a log or an error message. What Muse stores or retains about these requests is unknown to

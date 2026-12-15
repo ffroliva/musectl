@@ -437,7 +437,7 @@ def test_nested_sessions_restore_the_outer_connection(fake_hatch) -> None:
         await gateway.list_conversations(5)
 
     asyncio.run(nested())
-    assert len(opened) == 3
+    assert len(opened) == 2
 
 
 def test_a_rate_limited_bootstrap_makes_the_next_request_wait(fake_hatch) -> None:

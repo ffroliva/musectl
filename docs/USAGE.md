@@ -15,6 +15,12 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--env-file PATH] 
 |   |-- list    [--limit N] [--cached] [--json]
 |   |-- show    [ID] [--limit N] [--cached] [--json]
 |   `-- sync    [ID [--from-beginning] | --all [--max-chats N]] [--json]
+|-- library
+|   |-- list    [--view images|videos|audio|documents|spaces|podcasts] [--ext EXT]... [--limit N] [--json]
+|   `-- get     ID... [--view VIEW] [-o DIR] [--overwrite] [--json]
+|-- files
+|   |-- ls      [PATH] [--json]
+|   `-- get     PATH... [-o DIR] [--overwrite] [--json]
 |-- search      TEXT [--chat ID|main] [--limit N] [--json]
 |-- credits     [--json]
 |-- voice
@@ -46,6 +52,51 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--env-file PATH] 
 
 Every command accepts `--help`; that of a subcommand shows an example. `musectl --version` prints the
 version.
+
+## Library list
+
+`musectl library list` lists image items by default. `--view` selects images, videos, audio,
+documents, or spaces; `--ext` may be repeated to limit extensions, and `--limit` accepts 1 to 200.
+Podcast listing is refused because its item shape is unverified. JSON returns `items` with `id`,
+`view`, `title`, `created_at`, `size`, `mime_type`, `conversation_id`, and workspace `path`.
+Signed URLs are not included. The JSON object also contains `truncated`, which is true when the
+search limit stops the listing before all matching entries are searched; text output then reports
+that more entries were not searched.
+
+```sh
+musectl library list --view audio --ext mp3 --json
+```
+
+## Library get
+
+`musectl library get ID...` downloads matching library items into `musectl-output` by default.
+`-o` chooses another folder and `--overwrite` replaces different existing files. JSON has exactly
+the `saved`, `skipped`, and `conflicts` fields. A conflicting file is left untouched and the command
+still exits 0, so a script checks `conflicts`; text output names the conflicting files.
+
+```sh
+musectl library get workspace/imagine_media/image.webp --view images --json
+```
+
+## Files ls
+
+`musectl files ls [PATH]` lists a workspace folder; the default path is the workspace root.
+Spaces are also listed through `library list --view spaces`; populated item details are not verified.
+
+```sh
+musectl files ls workspace --json
+```
+
+## Files get
+
+`musectl files get PATH...` downloads workspace files into `musectl-output` by default.
+`-o` chooses another folder and `--overwrite` replaces different existing files. JSON has exactly
+the `saved`, `skipped`, and `conflicts` fields. A conflicting file is left untouched and the command
+still exits 0, so a script checks `conflicts`; text output names the conflicting files.
+
+```sh
+musectl files get workspace/notes/readme.txt --json
+```
 
 ## Common behaviour
 
@@ -145,6 +196,19 @@ transport` where that transport is not available. They take no lock and spend no
 | `musectl chat show [ID]` | Shows the latest messages of a conversation; the main chat without `ID` | one line per message: id, role, time, text, media kinds | `conversation`, `messages` (`id`, `role`, `text`, `created_at`, `complete`, `media`), `cursor` (`chat_event_seq`, `last_message_id`) |
 | `musectl chat sync [ID]` | Re-reads the latest 500 messages and stores them; running it again changes nothing | counts and the position read up to | `conversation`, `messages_saved`, `removed`, `cursor` |
 | `musectl chat sync --all` | Lists every conversation and syncs, over one connection, up to `--max-chats` of those that are new or changed since their last sync | counts of conversations synced, unchanged, failed and left, and messages saved | `synced`, `unchanged`, `failed`, `remaining`, `messages_saved`, `stopped` |
+| `musectl chat media [ID]` | Lists matching generated media with `--list`, or saves it from the conversation; `main` is the default | message id, media type and safe file name | `media`, `saved`, `skipped`, `conflicts`, `failed`, `unknown`, `truncated`, `stopped`, `remaining` |
+
+`chat media` searches the latest 500 messages and accepts repeatable `--type` and `--ext EXT` filters, an ISO
+`--since DATETIME`, and `-o DIR`. `--cached` reads only a previously synced transcript and is
+available only with `--list`. The matching MCP tool, `musectl_list_chat_media`, lists references
+without downloading. Generated references are read from the workspace; user uploads are excluded. A
+download reports unreadable items in `failed`, with each item's name and problem type, and
+continues with the other items. A rate limit ends the download with exit 0, `stopped` set to true
+and the untried names in `remaining`; running the command again continues. Three network failures
+in a row, an expired session or a file that cannot be written end it with that problem's exit code.
+Unknown media forms are counted in `unknown` rather than treated as command failures; cached reads
+report `unknown` as `null` because that count is not stored in the cache. `truncated` is true when
+the transcript reports more messages or the 500-message search window is full.
 
 `--limit` is 1 to 200 for `list` and 1 to 500 for `show` (default 20); anything else, and an `ID`
 that is not 1 to 128 ASCII letters, digits, `_`, `.`, `:` or `-`, is refused before any

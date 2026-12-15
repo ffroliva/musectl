@@ -18,13 +18,16 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from importlib.metadata import version
+from pathlib import Path
 from typing import TYPE_CHECKING, Literal, NoReturn
 
 from musectl.application.ports import (
     CachePort,
     ConversationPort,
     FeedPort,
+    FolderPort,
     History,
+    LibraryPort,
     Lock,
     MuseGateway,
     SessionPort,
@@ -57,6 +60,8 @@ class Deps:
         None  # only what --transport carried on the command line
     )
     feed: FeedPort | None = None
+    library: LibraryPort | None = None
+    folder: Callable[[Path, bool], FolderPort] | None = None
     # Paces every Noise request; the MCP server gives each tool call a new budget.
     pacer: Pacer | None = None
 
@@ -114,8 +119,10 @@ def build_parser() -> argparse.ArgumentParser:
         credits,
         docs,
         feed,
+        files,
         history,
         image,
+        library,
         mcp,
         search,
         telemetry,
@@ -145,6 +152,8 @@ def build_parser() -> argparse.ArgumentParser:
         video,
         docs,
         feed,
+        files,
+        library,
         history,
         mcp,
         telemetry,
@@ -429,6 +438,7 @@ def _default_deps() -> Deps:
     store = SessionStore(default_home())
     from musectl.adapters.noise.gateway import NoiseGateway
     from musectl.adapters.noise.pacer import Pacer
+    from musectl.adapters.output import FolderOutput
     from musectl.adapters.sqlite.conversations import CacheStore
 
     pacer = Pacer()
@@ -439,6 +449,8 @@ def _default_deps() -> Deps:
         SqliteHistory(store.home / "history.db", history_policy()),
         conversations=noise,
         feed=noise,
+        library=noise,
+        folder=lambda path, overwrite: FolderOutput(path, overwrite),
         session=noise,
         cache=lambda: CacheStore(store.home / "cache.db", history_policy()),
         pacer=pacer,

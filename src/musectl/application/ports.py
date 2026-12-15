@@ -230,7 +230,7 @@ class LibraryPort(Protocol):
         """The whole file; refused above ``max_bytes``."""
         ...
 
-    def session(self) -> AbstractAsyncContextManager[None]:
+    def session(self) -> AbstractAsyncContextManager[object]:
         """Keep one connection open for every call made inside it.
 
         Re-entrant: a ``session()`` entered while one is open reuses that

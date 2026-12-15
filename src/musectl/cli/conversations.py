@@ -4,18 +4,24 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime
+from pathlib import Path
 from typing import Literal
 
 from musectl.application import conversations as use_cases
+from musectl.application.library import SaveReport
 from musectl.application.ports import CachePort, ConversationPort
 from musectl.cli import Deps, Result, transport_source
 from musectl.domain.conversation import (
     ConversationId,
     ConversationRow,
     Cursor,
+    MediaLink,
     Message,
 )
-from musectl.domain.problem import invalid_input
+from musectl.domain.library import WorkspacePath
+from musectl.domain.media_filter import MediaFilter
+from musectl.domain.problem import MuseProblem, invalid_input
+from musectl.domain.terminal import terminal_safe
 from musectl.domain.transport import Capability, Transport, engines_for
 
 _NEEDS_NOISE = "chat commands need the Noise transport"
@@ -26,6 +32,7 @@ _BEFORE_LIST = "Stopped before the chat list was read; run the command again."
 _STOPPED = (
     "Stopped early to stay within the request limit; run the command again to continue."
 )
+_JSON_HELP = "print JSON"
 _Via = Literal["noise", "cache"]
 
 
@@ -43,6 +50,40 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     )
     _cached(listing)
     listing.set_defaults(handler=_list)
+
+    media = commands.add_parser("media", help="list or download a conversation's media")
+    media.add_argument("id", nargs="?", help="conversation id (default: main)")
+    media.add_argument(
+        "--type",
+        action="append",
+        default=[],
+        help="media type: image, video, audio, or document; repeatable",
+    )
+    media.add_argument(
+        "--ext",
+        action="append",
+        default=[],
+        help="include only this extension; repeatable",
+    )
+    media.add_argument(
+        "--since", help="include messages at or after this ISO date and time"
+    )
+    media.add_argument(
+        "-o", "--out", type=Path, default=Path("musectl-output"), help="download folder"
+    )
+    media.add_argument(
+        "--list", action="store_true", help="list matching media without downloading"
+    )
+    media.add_argument(
+        "--cached",
+        action="store_true",
+        help="read only cached transcript; only with --list",
+    )
+    media.add_argument(
+        "--overwrite", action="store_true", help="replace files with different content"
+    )
+    media.add_argument("--json", action="store_true", help=_JSON_HELP)
+    media.set_defaults(handler=_media)
 
     show = commands.add_parser(
         "show", help="show the latest messages of a conversation"
@@ -79,7 +120,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         action="store_true",
         help="also mark cached messages Muse no longer returns as removed",
     )
-    sync.add_argument("--json", action="store_true", help="print JSON")
+    sync.add_argument("--json", action="store_true", help=_JSON_HELP)
     sync.set_defaults(handler=_sync)
 
 
@@ -95,7 +136,7 @@ def _cached(parser: argparse.ArgumentParser) -> None:
         action="store_true",
         help="read only the local cache, with no network",
     )
-    parser.add_argument("--json", action="store_true", help="print JSON")
+    parser.add_argument("--json", action="store_true", help=_JSON_HELP)
 
 
 def _conversation(args: argparse.Namespace) -> ConversationId | None:
@@ -183,6 +224,82 @@ async def _list(args: argparse.Namespace, deps: Deps) -> Result:
     return _listing(rows, "noise")
 
 
+def _media_since(value: str | None) -> datetime | None:
+    if value is None:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        raise invalid_input("--since must be an ISO date or date and time") from None
+    if parsed.tzinfo is None:
+        raise invalid_input("--since must include a timezone")
+    return parsed
+
+
+async def _media(args: argparse.Namespace, deps: Deps) -> Result:
+    filters = MediaFilter.parse(args.type, args.ext)
+    since = _media_since(args.since)
+    if args.cached and not args.list:
+        raise invalid_input("--cached requires --list")
+    cache = _offline_cache(args, deps) if args.cached else _cache(deps, required=False)
+    conversation = None if args.cached else _port(deps, Capability.READ_TRANSCRIPT)
+    library = deps.library
+    folder = (
+        deps.folder(args.out, args.overwrite) if deps.folder and not args.list else None
+    )
+    if not args.list and (library is None or folder is None):
+        raise invalid_input(
+            "chat media needs the Noise library adapter and a download folder"
+        )
+    report = await use_cases.save_chat_media(
+        conversation,
+        library,
+        cache,
+        args.id,
+        filters,
+        since,
+        folder,
+        args.list,
+        args.cached,
+    )
+    data = {
+        "media": list(report.media),
+        "saved": [str(path) for path in report.saved],
+        "skipped": list(report.skipped),
+        "conflicts": list(report.conflicts),
+        "failed": list(report.failed),
+        "unknown": report.unknown,
+        "truncated": report.truncated,
+        "stopped": report.stopped,
+        "remaining": list(report.remaining),
+    }
+    text = _media_text(report, listed=args.list)
+    return Result(data, text, transport="cache" if args.cached else "noise")
+
+
+def _media_text(report: SaveReport, *, listed: bool) -> str:
+    text = (
+        "\n".join(
+            f"{_safe(str(item['message_id']), 200)} {_safe(str(item['kind']), 20)} {terminal_safe(str(item['name']), 300, True)}"
+            for item in report.media
+        )
+        or "No media."
+    )
+    if report.truncated:
+        text += "\nOnly the latest 500 messages were searched; earlier media may be omitted."
+    if listed:
+        return text
+    failed = ", ".join(item["name"] for item in report.failed) or "none"
+    conflicts = ", ".join(report.conflicts) or "none"
+    text += (
+        f"\n{len(report.saved)} saved, {len(report.skipped)} skipped; "
+        f"conflicts: {conflicts}; failed: {failed}."
+    )
+    if report.stopped:
+        text += f" {_STOPPED}"
+    return text
+
+
 def _cursor_data(cursor: Cursor) -> dict[str, object]:
     return {
         "chat_event_seq": cursor.event_seq,
@@ -197,7 +314,10 @@ def _message_data(message: Message) -> dict[str, object]:
         "text": message.text,
         "created_at": _date(message.created_at),
         "complete": message.complete,
-        "media": [{"kind": m.kind, "source": m.source} for m in message.media],
+        "media": [
+            {"kind": media.kind, "source": media.source}
+            for media in _workspace_media(message)
+        ],
     }
 
 
@@ -210,8 +330,20 @@ def _message_text(message: Message) -> str:
     if not message.complete:
         parts.append("(incomplete)")
     parts.append(_safe(message.text))
-    parts += [f"[{_safe(m.kind, 20)}]" for m in message.media]
+    parts += [f"[{_safe(m.kind, 20)}]" for m in _workspace_media(message)]
     return " ".join(parts)
+
+
+def _workspace_media(message: Message) -> list[MediaLink]:
+    visible: list[MediaLink] = []
+    for media in message.media:
+        try:
+            WorkspacePath.parse(media.source)
+        except MuseProblem:
+            continue
+        if media.source.startswith("workspace/"):
+            visible.append(media)
+    return visible
 
 
 def _shown(shown: use_cases.Shown, transport: _Via) -> Result:

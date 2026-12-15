@@ -63,6 +63,77 @@ def test_feed_show_offline(capsys: pytest.CaptureFixture[str]) -> None:
 
 
 @pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("library list")
+@pytest.mark.parametrize(
+    "view", ["images", "videos", "audio", "documents", "spaces", "podcasts"]
+)
+def test_library_list_live(view: str, capsys: pytest.CaptureFixture[str]) -> None:
+    code, body = invoke(["library", "list", "--view", view], capsys)
+    if not has_live_session() and view != "podcasts":
+        assert code in (2, 3)
+        return
+    if view == "podcasts":
+        assert code == 2
+        assert body["error"]["type"].endswith("#invalid-input")
+    else:
+        assert code == 0
+        assert set(body) == {"items", "truncated"}
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("files ls")
+def test_files_ls_live(capsys: pytest.CaptureFixture[str]) -> None:
+    code, body = invoke(["files", "ls"], capsys)
+    if not has_live_session():
+        assert code in (2, 3)
+        return
+    assert code == 0
+    assert set(body) == {"files"}
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("files get")
+def test_files_get_live(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code, listed = invoke(["files", "ls", "workspace"], capsys)
+    if not has_live_session():
+        assert code in (2, 3)
+        return
+    assert code == 0
+    files = [entry for entry in listed["files"] if entry["kind"] == "file"]
+    if not files:
+        pytest.skip("the workspace has no files")
+    code, result = invoke(
+        ["files", "get", files[0]["path"], "-o", str(tmp_path)], capsys
+    )
+    assert code == 0
+    assert result["saved"] or result["skipped"]
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("library get")
+def test_library_get_live(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code, listed = invoke(
+        ["library", "list", "--view", "images", "--limit", "1"], capsys
+    )
+    if not has_live_session():
+        assert code in (2, 3)
+        return
+    assert code == 0
+    if not listed["items"]:
+        pytest.skip("the account has no library image")
+    item_id = listed["items"][0]["id"]
+    code, result = invoke(
+        ["library", "get", item_id, "--view", "images", "-o", str(tmp_path)], capsys
+    )
+    assert code == 0
+    assert result["saved"]
+
+
+@pytest.mark.e2e
 @pytest.mark.e2e_auth
 @covers("auth login")
 def test_auth_login(capsys: pytest.CaptureFixture[str]) -> None:
@@ -544,6 +615,23 @@ def test_chat_list_live(capsys: pytest.CaptureFixture[str]) -> None:
                 "pinned",
                 "unread",
             }
+    else:
+        assert code in (2, 3)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("chat media")
+def test_chat_media_live(capsys: pytest.CaptureFixture[str]) -> None:
+    code = run(
+        ["--transport", "noise", "chat", "media", "--list", "--json"],
+        _default_deps,
+    )
+    body = json.loads(capsys.readouterr().out)
+    if has_live_session():
+        assert code == 0
+        assert set(body) == {"media", "saved", "skipped", "conflicts", "unknown"}
+        assert isinstance(body["media"], list)
     else:
         assert code in (2, 3)
 

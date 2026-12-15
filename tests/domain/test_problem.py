@@ -104,6 +104,14 @@ def test_interrupted_remediation_is_conditional_on_generation():
     assert "chat" in section
 
 
+def test_generation_failure_docs_keep_chat_check_before_retry():
+    text = DOC.read_text(encoding="utf-8")
+    for slug in ("generation-timeout", "capture-failed", "interrupted"):
+        section = text.split(f"\n## {slug}\n")[1].split("\n## ")[0].lower()
+        assert "check the muse.ai chat" in section
+        assert "before running again" in section
+
+
 def test_problem_kinds_contract_and_frozen_objects():
     expected = {
         "invalid-input": (

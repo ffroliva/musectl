@@ -15,7 +15,9 @@ from musectl.cli import (
     credits,
     docs,
     feed,
+    files,
     history,
+    library,
     search,
 )
 from musectl.domain.problem import invalid_input
@@ -133,6 +135,63 @@ def register(server: MCPServer, deps: Deps) -> None:
 
     _register_search(server, deps)
     _register_feed_tool(server)
+    _register_library_tools(server, deps)
+    _register_chat_media_tool(server, deps)
+
+
+def _register_chat_media_tool(server: MCPServer, deps: Deps) -> None:
+    @server.tool(
+        name="musectl_list_chat_media",
+        description="List media references in a conversation without downloading. Same JSON as `musectl chat media --list --json`.",
+    )
+    async def musectl_list_chat_media(
+        chat: str | None = None,
+        since: str | None = None,
+        type: list[str] | None = None,
+        ext: list[str] | None = None,
+    ) -> CallToolResult:
+        return await answer(
+            lambda: conversations._media(
+                Namespace(
+                    id=chat,
+                    since=since,
+                    type=type or [],
+                    ext=ext or [],
+                    out=None,
+                    list=True,
+                    cached=False,
+                    overwrite=False,
+                ),
+                deps,
+            ),
+            tool="musectl_list_chat_media",
+        )
+
+
+def _register_library_tools(server: MCPServer, deps: Deps) -> None:
+    @server.tool(
+        name="musectl_list_library",
+        description="List Muse library items by view and extension. Read-only; same JSON as `musectl library list --json`.",
+    )
+    async def musectl_list_library(
+        view: str = "images", ext: list[str] | None = None, limit: int = 20
+    ) -> CallToolResult:
+        return await answer(
+            lambda: library._list(
+                Namespace(view=view, ext=ext or [], limit=limit), deps
+            ),
+            tool="musectl_list_library",
+        )
+
+    @server.tool(
+        name="musectl_list_files",
+        description="List files in a Muse workspace folder. Read-only; same JSON as `musectl files ls --json`.",
+    )
+    async def musectl_list_files(path: str = "") -> CallToolResult:
+        return await answer(
+            lambda: files._list(Namespace(path=path), deps),
+            tool="musectl_list_files",
+        )
 
 
 def _register_search(server: MCPServer, deps: Deps) -> None:
