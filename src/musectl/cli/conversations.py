@@ -8,7 +8,7 @@ from typing import Literal
 
 from musectl.application import conversations as use_cases
 from musectl.application.ports import CachePort, ConversationPort
-from musectl.cli import Deps, Result
+from musectl.cli import Deps, Result, transport_source
 from musectl.domain.conversation import (
     ConversationId,
     ConversationRow,
@@ -83,7 +83,8 @@ def _conversation(args: argparse.Namespace) -> ConversationId | None:
 
 
 def _port(deps: Deps, capability: Capability) -> ConversationPort:
-    engines_for(capability, Transport(deps.transport))  # refuses --transport browser
+    # Refuses a browser transport.
+    engines_for(capability, Transport(deps.transport), source=transport_source(deps))
     if deps.conversations is None:
         raise invalid_input(_NEEDS_NOISE)
     return deps.conversations
@@ -98,7 +99,7 @@ def _cache(deps: Deps, *, required: bool) -> CachePort | None:
 
 
 def _offline_cache(deps: Deps) -> CachePort:
-    if deps.transport_flag is not None:
+    if deps.transport_flag not in (None, Transport.AUTO):
         raise invalid_input("--cached cannot be combined with --transport")
     cache = _cache(deps, required=True)
     assert cache is not None  # noqa: S101 - required above

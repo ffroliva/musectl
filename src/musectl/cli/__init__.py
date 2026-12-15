@@ -55,7 +55,14 @@ class Deps:
 
 def require_transport(deps: Deps, capability: Capability) -> None:
     """Refuse (exit 2) before anything is sent when ``--transport`` cannot run it."""
-    engines_for(capability, Transport(deps.transport))
+    engines_for(capability, Transport(deps.transport), source=transport_source(deps))
+
+
+def transport_source(deps: Deps) -> str:
+    """Where the transport came from: the flag, else the stored setting."""
+    if deps.transport_flag is not None:
+        return f"--transport {deps.transport}"
+    return f"MUSECTL_TRANSPORT={deps.transport}"
 
 
 @dataclass(frozen=True)

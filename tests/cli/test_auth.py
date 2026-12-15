@@ -247,3 +247,24 @@ def test_auth_logout_never_deletes_a_cache_another_process_holds(
     assert path.exists()
     assert code == 11
     assert "unexpected" not in capsys.readouterr().err
+
+
+def test_a_refusal_names_the_flag_that_chose_the_transport(deps, capsys):
+    assert run(["--transport", "noise", "auth", "login"], deps) == 2
+    assert "does not support --transport noise" in capsys.readouterr().err
+
+
+def test_a_refusal_names_the_variable_that_chose_the_transport(
+    deps, monkeypatch, capsys
+):
+    monkeypatch.setenv("MUSECTL_TRANSPORT", "noise")
+    assert run(["auth", "login"], deps) == 2
+    assert "does not support MUSECTL_TRANSPORT=noise" in capsys.readouterr().err
+
+
+def test_cached_reads_accept_the_default_transport_spelled_out(gateway, tmp_path):
+    store = CacheStore(tmp_path / "cache.db", "store")
+    store.save_conversations(ACCOUNT, [row("s-1").summary])
+    store.remember_account_key(ACCOUNT)
+    deps = Deps(gateway, nullcontext, MemoryHistory(), cache=lambda: store)
+    assert run(["--transport", "auto", "chat", "list", "--cached"], deps) == 0
