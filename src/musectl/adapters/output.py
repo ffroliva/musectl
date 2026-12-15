@@ -8,6 +8,11 @@ from pathlib import Path
 
 from musectl.domain.problem import capture_failed, invalid_input
 
+_WEBP = ".webp"
+# Images may arrive in another format than the usual WebP.
+_IMAGE_SUFFIXES = (_WEBP, ".jpg", ".png")
+_MEDIA_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", _WEBP, ".mp4", ".mp3"})
+
 
 class FileOutput:
     """``Output`` for one generation. Never overwrites a file."""
@@ -25,17 +30,16 @@ class FileOutput:
         self.suffix = suffix
 
     def check(self) -> None:
+        self._check_names()
+        target = self._free_target()
+        directory = self._directory()
+        self._probe(target or directory / f"{self.stem}-{uuid.uuid4().hex}.probe")
+
+    def _check_names(self) -> None:
+        """Refuse a directory named like a file and a file suffix that would lie."""
         if self.out_dir is not None and (
             self.out_dir.name == ".png"
-            or self.out_dir.suffix.lower()
-            in {
-                ".png",
-                ".jpg",
-                ".jpeg",
-                ".webp",
-                ".mp4",
-                ".mp3",
-            }
+            or self.out_dir.suffix.lower() in _MEDIA_SUFFIXES
         ):
             raise invalid_input(f"--out-dir must name a directory: {self.out_dir}")
         # A name without a suffix is left to the caller; a different one would lie.
@@ -50,19 +54,25 @@ class FileOutput:
             raise invalid_input(
                 f"--out-file must end in {self.suffix}: {self.out_file}"
             )
+
+    def _free_target(self) -> Path | None:
+        """The ``--out-file`` path as it will be saved, refused if already taken."""
         # os.path: Path.exists raises on a name too long, which the probe reports.
         target = self.out_file
         if target is not None and os.path.exists(target):
             raise invalid_input(f"output file already exists: {target}")
         # A name without a suffix gets the result's, so every likely one is checked.
         if target is not None and self.suffix and not target.suffix:
-            # An image may arrive in another format than the usual WebP.
-            images = (".webp", ".jpg", ".png")
-            for suffix in images if self.suffix == ".webp" else (self.suffix,):
+            likely = _IMAGE_SUFFIXES if self.suffix == _WEBP else (self.suffix,)
+            for suffix in likely:
                 if os.path.exists(target.with_suffix(suffix)):
                     taken = target.with_suffix(suffix)
                     raise invalid_input(f"output file already exists: {taken}")
             target = target.with_suffix(self.suffix)
+        return target
+
+    def _directory(self) -> Path:
+        """The folder the result goes into, created if missing."""
         if self.out_file is not None:
             directory = self.out_file.parent
         else:
@@ -75,7 +85,7 @@ class FileOutput:
             raise invalid_input(
                 f"cannot create output directory: {directory}"
             ) from None
-        self._probe(target or directory / f"{self.stem}-{uuid.uuid4().hex}.probe")
+        return directory
 
     def _probe(self, probe: Path) -> None:
         """Create and delete a file now, not after the quota is spent."""
