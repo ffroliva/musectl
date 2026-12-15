@@ -621,57 +621,143 @@ def test_target_path_resolution_os_error_is_invalid_input(
     assert check_exc.value.problem.type.endswith("#invalid-input")
 
 
-def test_without_hard_links_claims_empty_placeholder_and_replaces_with_part(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("os_name", ["nt", "posix"])
+def test_without_hard_links_publishes_via_rename_on_windows_and_posix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, os_name: str
 ) -> None:
     def no_link(_src: object, _dst: object) -> None:
         raise OSError(errno.EPERM, "Operation not permitted")
 
-    real_replace = os.replace
-    replace_seen: list[tuple[bytes, bytes]] = []
+    real_rename = os.rename
+    renamed: list[tuple[object, object]] = []
 
-    def tracking_replace(src: object, dst: object) -> None:
-        replace_seen.append((Path(str(src)).read_bytes(), Path(str(dst)).read_bytes()))
-        real_replace(src, dst)  # type: ignore[arg-type]
+    def tracking_rename(src: object, dst: object) -> None:
+        renamed.append((src, dst))
+        real_rename(src, dst)  # type: ignore[arg-type]
 
+    out = checked(tmp_path)
+    monkeypatch.setattr(output_module.os, "name", os_name)
     monkeypatch.setattr(output_module.os, "link", no_link)
-    monkeypatch.setattr(output_module.os, "replace", tracking_replace)
-    out = FolderOutput(tmp_path, overwrite=False)
-    out.check()
+    monkeypatch.setattr(output_module.os, "rename", tracking_rename)
     path = written(out.write_named("a.png", b"complete"))
-    assert replace_seen == [(b"complete", b"")]
+    assert len(renamed) == 1
     assert path.read_bytes() == b"complete"
     assert [p.name for p in tmp_path.iterdir()] == ["a.png"]
 
 
-def test_without_hard_links_replace_failure_removes_placeholder_and_part(
+def test_without_hard_links_windows_rename_file_exists_handles_meanwhile_writer(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def no_link(_src: object, _dst: object) -> None:
         raise OSError(errno.EPERM, "Operation not permitted")
 
-    def failing_replace(_src: object, _dst: object) -> None:
-        raise OSError(errno.EIO, "I/O error")
+    same_target = tmp_path / "same.png"
+    other_target = tmp_path / "other.png"
 
+    def racing_rename(_src: object, dst: object) -> None:
+        if dst == same_target:
+            same_target.write_bytes(b"mine")
+        else:
+            other_target.write_bytes(b"theirs")
+        raise FileExistsError(errno.EEXIST, "File exists")
+
+    out = checked(tmp_path)
+    monkeypatch.setattr(output_module.os, "name", "nt")
     monkeypatch.setattr(output_module.os, "link", no_link)
-    monkeypatch.setattr(output_module.os, "replace", failing_replace)
-    out = FolderOutput(tmp_path, overwrite=False)
-    out.check()
-    with pytest.raises(MuseProblem) as exc:
-        out.write_named("a.png", b"complete")
-    assert exc.value.problem.type.endswith(CAPTURE_FAILED)
-    assert list(tmp_path.iterdir()) == []
+    monkeypatch.setattr(output_module.os, "rename", racing_rename)
+    assert out.write_named("same.png", b"mine") is None
+    assert same_target.read_bytes() == b"mine"
+    with pytest.raises(FileConflict):
+        out.write_named("other.png", b"mine")
+    assert other_target.read_bytes() == b"theirs"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["other.png", "same.png"]
 
 
-def test_check_name_does_not_skip_empty_file_with_unknown_size(
-    tmp_path: Path,
+def test_without_hard_links_posix_existing_target_skips_or_conflicts_without_rename(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    out = FolderOutput(tmp_path, overwrite=False)
-    out.check()
-    name = out.name_for("clip.png", ID, "png")
-    (tmp_path / name).write_bytes(b"")
-    assert out.check_name(name, None) is False
-    assert out.check_name(name, 0) is False
+    same_target = tmp_path / "same.png"
+    other_target = tmp_path / "other.png"
+
+    def racing_no_link(_src: object, dst: object) -> None:
+        if dst == same_target:
+            same_target.write_bytes(b"mine")
+        else:
+            other_target.write_bytes(b"theirs")
+        raise OSError(errno.EPERM, "Operation not permitted")
+
+    def forbid_rename(_src: object, _dst: object) -> None:
+        raise AssertionError("os.rename must not overwrite an existing target")
+
+    out = checked(tmp_path)
+    monkeypatch.setattr(output_module.os, "name", "posix")
+    monkeypatch.setattr(output_module.os, "link", racing_no_link)
+    monkeypatch.setattr(output_module.os, "rename", forbid_rename)
+    assert out.write_named("same.png", b"mine") is None
+    assert same_target.read_bytes() == b"mine"
+    with pytest.raises(FileConflict):
+        out.write_named("other.png", b"mine")
+    assert other_target.read_bytes() == b"theirs"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["other.png", "same.png"]
+
+
+@pytest.mark.parametrize("os_name", ["nt", "posix"])
+def test_without_hard_links_rename_exception_leaves_target_untouched_and_removes_part(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, os_name: str
+) -> None:
+    def no_link(_src: object, _dst: object) -> None:
+        raise OSError(errno.EPERM, "Operation not permitted")
+
+    io_target = tmp_path / "a.png"
+    interrupt_target = tmp_path / "b.png"
+
+    def failing_rename(_src: object, dst: object) -> None:
+        if dst == io_target:
+            io_target.write_bytes(b"theirs")
+            raise OSError(errno.EIO, "I/O error")
+        interrupt_target.write_bytes(b"completed")
+        raise KeyboardInterrupt
+
+    out = checked(tmp_path)
+    monkeypatch.setattr(output_module.os, "name", os_name)
+    monkeypatch.setattr(output_module.os, "link", no_link)
+    monkeypatch.setattr(output_module.os, "rename", failing_rename)
+    with pytest.raises(MuseProblem) as exc:
+        out.write_named("a.png", b"mine")
+    assert exc.value.problem.type.endswith(CAPTURE_FAILED)
+    assert io_target.read_bytes() == b"theirs"
+    with pytest.raises(KeyboardInterrupt):
+        out.write_named("b.png", b"mine")
+    assert interrupt_target.read_bytes() == b"completed"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["a.png", "b.png"]
+
+
+def test_folder_resolving_through_a_link_before_pinning_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "out"
+    other = tmp_path / "other"
+    other.mkdir()
+    real_probe = output_module._probe
+
+    def swap_during_probe(probe: Path) -> None:
+        real_probe(probe)
+        folder.rmdir()
+        if os.name == "nt":
+            winapi = pytest.importorskip("_winapi")
+            winapi.CreateJunction(str(other), str(folder))
+        else:
+            symlink_or_skip(folder, other, directory=True)
+
+    monkeypatch.setattr(output_module, "_probe", swap_during_probe)
+    out = FolderOutput(folder, overwrite=False)
+    with pytest.raises(MuseProblem) as exc:
+        out.check()
+    assert exc.value.problem.type.endswith("#invalid-input")
+    with pytest.raises(MuseProblem) as write_exc:
+        out.write_named("a.png", b"data")
+    assert write_exc.value.problem.type.endswith("#invalid-input")
+    assert list(other.iterdir()) == []
 
 
 def test_folder_swapped_after_check_is_refused(
