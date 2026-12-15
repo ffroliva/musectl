@@ -57,3 +57,34 @@ def test_nothing_is_written_when_tracing_is_off() -> None:
     wire_trace.use(None)
     wire_trace.request("GET", "/x", {"a": 1})
     wire_trace.response("/x", 200, b"{}")
+
+
+def _trace(body: bytes, *, binary: bool = False) -> list[str]:
+    lines: list[str] = []
+    wire_trace.use(lines.append)
+    try:
+        if binary:
+            wire_trace.response("/x", 200, body, binary=True)
+        else:
+            wire_trace.response("/x", 200, body)
+    finally:
+        wire_trace.use(None)
+    return lines
+
+
+def test_a_binary_route_prints_a_size_and_never_parses_the_body() -> None:
+    assert _trace(b'{"title":"Private"}', binary=True) == [
+        "<- 200 /x (binary, 19 bytes)"
+    ]
+
+
+def test_odd_key_names_are_not_printed() -> None:
+    text = "".join(_trace(b'{"my-secret-title":1,"sk-abc123":"x","ok_1":2}'))
+    assert "my-secret-title" not in text
+    assert "sk-abc123" not in text
+    assert '"<key>"' in text
+    assert "ok_1" in text
+
+
+def test_a_deeply_nested_body_does_not_fail_the_request() -> None:
+    assert _trace(b"[" * 100_000) == ["<- 200 /x (not JSON, 100000 bytes)"]
