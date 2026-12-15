@@ -177,7 +177,7 @@ def test_cache_file_is_private_on_posix(tmp_path):
     if os.name != "posix":
         pytest.skip("POSIX file modes are unavailable")
     store = CacheStore(tmp_path / "cache.db", "store")
-    store.cursor(account_key("a"), None)
+    store.remember_account_key(account_key("a"))
     assert store.path.stat().st_mode & 0o777 == 0o600
 
 

@@ -324,7 +324,7 @@ def test_posix_chmod_and_creation_race(
     chmods: list[tuple[str, int]] = []
     real_open = os.open
 
-    def racing_open(path: object, flags: int, mode: int = 0o777) -> int:
+    def racing_open(path: object, flags: int, mode: int = 0o600) -> int:
         # Simulate another process creating the file right before O_EXCL open.
         Path(os.fspath(path)).write_bytes(b"")  # type: ignore[arg-type]
         return real_open(path, flags, mode)  # type: ignore[arg-type]
