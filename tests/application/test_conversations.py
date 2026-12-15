@@ -717,3 +717,36 @@ def test_redacted_show_compacts_when_post_apply_fails(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="meta write failed"):
         go(pending)
     assert b"zanzibarword" not in _raw_cache(path)
+
+
+def test_failed_compaction_keeps_the_original_error(tmp_path, monkeypatch):
+    redacted = CacheStore(tmp_path / "cache.db", "redacted")
+
+    def held_lock() -> None:
+        raise busy("another musectl process is using the local cache")
+
+    class _SignedOut(FakeConversations):
+        async def transcript(self, conversation, limit):
+            raise not_logged_in("the session has expired")
+
+    monkeypatch.setattr(redacted, "compact_search_index", held_lock)
+    pending = sync_conversation(_SignedOut(), redacted, CHAT, False)
+    with pytest.raises(MuseProblem) as exc:
+        go(pending)
+    assert exc.value.problem.type.endswith("#not-logged-in")
+
+
+def test_failed_compaction_keeps_a_cancellation(tmp_path, monkeypatch):
+    class _Cancelling(FakeConversations):
+        async def transcript(self, conversation, limit):
+            raise asyncio.CancelledError
+
+    redacted = CacheStore(tmp_path / "cache.db", "redacted")
+
+    def held_lock() -> None:
+        raise busy("another musectl process is using the local cache")
+
+    monkeypatch.setattr(redacted, "compact_search_index", held_lock)
+    pending = sync_all(_Cancelling(rows=[row("s-2", "One")]), redacted, 100)
+    with pytest.raises(asyncio.CancelledError):
+        go(pending)
