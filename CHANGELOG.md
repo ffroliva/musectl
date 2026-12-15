@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The plugin skill also describes the terminal path: installation, the generation commands
+  with `--json`, the RFC 9457 problem object and the typed exit codes.
 - `musectl chat sync --all [--max-chats N]` lists every conversation and syncs, over one
   connection, up to `--max-chats` of those that are new or changed since their last sync:
   never-synced ones first, failed ones last. It stores each one's title and time. A conversation
