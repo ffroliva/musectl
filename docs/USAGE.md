@@ -213,31 +213,32 @@ the transcript reports more messages or the 500-message search window is full.
 
 `--limit` is 1 to 200 for `list` and 1 to 500 for `show` (default 20); anything else, and an `ID`
 that is not 1 to 128 ASCII letters, digits, `_`, `.`, `:` or `-`, is refused before any
-connection. `list` and `show` store what they read in the cache. `--cached` reads only the cache
-and never touches the network; it cannot be combined with the `--transport` flag, and exits 2 with
-`nothing cached yet; run musectl chat sync` before any read. `sync --from-beginning` also marks
-cached messages that Muse no longer returns as removed; the stored position never moves back, and
-stops before a message that is still being written. `sync --all` takes `--max-chats` from 1 to
-400 (default 100) and cannot be combined with an `ID` or `--from-beginning`; the conversations
-beyond it are counted in `remaining`. It stores each conversation's title and time as it syncs
-it, and skips a conversation whose listed time equals the time it had when `sync --all` last
-synced it under the same `MUSECTL_HISTORY` setting; a `chat show` or `chat sync ID` under another
-setting clears that mark, and a conversation listed without a time is synced on every run. Conversations it never
-synced come first, then changed ones, then those whose last attempt failed. A conversation whose
-read fails on its own (it no longer exists, its reply cannot be read, Muse answers with an HTTP
-error, or the reply times out) while the connection still works is counted in `failed` and the
-others still sync. A broken or closed connection, an expired session, a 503 that outlasts the
-retries, or three network failures in a row stops the command: it prints the counts so far with
-the problem (with `--json`, the counts and an `error` object) and exits with that problem's code;
-the three conversations of such a streak are not counted in `failed`. When Muse limits the
-requests, or the request budget runs out, part way, it keeps what it saved, sets `stopped`,
-reports the conversations left in `remaining`, prints `Stopped early to stay within the request
-limit; run the command again to continue.` and exits 0; running it again starts with the
+connection. `main` names the main chat, as `chat list` prints it, and is never sent as an id.
+`list` and `show` store what they read in the cache. `--cached` reads only the cache and never
+touches the network; it cannot be combined with the `--transport` flag, and exits 2 with `nothing
+cached yet; run musectl chat sync` before any read. `sync --from-beginning` also marks cached
+messages that Muse no longer returns as removed; the stored position never moves back, and stops
+before a message that is still being written. `sync --all` takes `--max-chats` from 1 to 400
+(default 100) and cannot be combined with an `ID` or `--from-beginning`; the conversations beyond
+it are counted in `remaining`. It stores each conversation's title and time as it syncs it, and
+skips a conversation whose listed time equals the time it had when `sync --all` last synced it
+under the same `MUSECTL_HISTORY` setting; a `chat show` or `chat sync ID` under another setting
+clears that mark, and a conversation listed without a time is synced on every run. Conversations
+it never synced come first, then changed ones, then those whose last attempt failed. A
+conversation whose read fails on its own (it no longer exists, its reply cannot be read, Muse
+answers with an HTTP error, or the reply times out) while the connection still works is counted in
+`failed` and the others still sync. A broken or closed connection, an expired session, a 503 that
+outlasts the retries, or three network failures in a row stops the command: it prints the counts
+so far with the problem (with `--json`, the counts and an `error` object) and exits with that
+problem's code; the three conversations of such a streak are not counted in `failed`. When Muse
+limits the requests, or the request budget runs out, part way, it keeps what it saved, sets
+`stopped`, reports the conversations left in `remaining`, prints `Stopped early to stay within the
+request limit; run the command again to continue.` and exits 0; running it again starts with the
 conversations left. When the command stops before the conversation list is read, `remaining` is
 `null` and it prints `Stopped before the chat list was read; run the command again.`, followed by
-the problem unless Muse limited the requests. With `MUSECTL_HISTORY=off` nothing is stored
-and `--cached` and `sync` are refused. Text from Muse is printed without terminal control
-sequences.
+the problem unless Muse limited the requests. With `MUSECTL_HISTORY=off` nothing is stored and
+`--cached` and `sync` are refused. Text from Muse is printed without terminal control sequences.
+
 
 ```sh
 musectl chat list --limit 10 --json

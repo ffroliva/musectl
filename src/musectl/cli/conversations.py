@@ -145,7 +145,8 @@ def _cached(parser: argparse.ArgumentParser) -> None:
 
 
 def _conversation(args: argparse.Namespace) -> ConversationId | None:
-    return None if args.id is None else ConversationId.parse(args.id)
+    # `chat list` prints `main` for the main chat; it is never sent as an id.
+    return None if args.id in (None, "main") else ConversationId.parse(args.id)
 
 
 def _port(deps: Deps, capability: Capability) -> ConversationPort:
