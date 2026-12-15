@@ -2,14 +2,15 @@
 
 A group module has ``register(subparsers)``; its own subparsers are
 ``required=True``, and each leaf parser sets ``handler`` to
-``async (args, deps) -> Result`` and takes ``--json``. A leaf that needs no
-gateway sets ``offline`` to ``(args) -> Result`` instead.
+``(args, deps) -> Result`` (synchronous or ``async``) and takes ``--json``. A
+leaf that needs no gateway sets ``offline`` to ``(args) -> Result`` instead.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import inspect
 import io
 import json
 import sys
@@ -361,7 +362,8 @@ def _execute(args: argparse.Namespace, deps: Deps | Callable[[], Deps]) -> Resul
     if getattr(args, "debug_wire", False):
         wire_trace.use(lambda line: print(line, file=sys.stderr))
     try:
-        return asyncio.run(args.handler(args, deps))
+        outcome = args.handler(args, deps)
+        return asyncio.run(outcome) if inspect.iscoroutine(outcome) else outcome
     finally:
         wire_trace.use(None)
 

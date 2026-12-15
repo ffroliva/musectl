@@ -153,10 +153,9 @@ def test_redacted_text_is_not_searchable(tmp_path):
 
 
 def test_search_is_refused_when_the_cache_is_off(tmp_path):
-    from musectl.domain.problem import MuseProblem
-
+    store = CacheStore(tmp_path / "cache.db", "off")
     with pytest.raises(MuseProblem, match="cache is off"):
-        find(CacheStore(tmp_path / "cache.db", "off"), ONE, "fox")
+        find(store, ONE, "fox")
 
 
 def _bytes(path):

@@ -65,7 +65,7 @@ def _hit_text(hit: SearchHit) -> str:
     return " ".join(parts)
 
 
-async def _search(args: argparse.Namespace, deps: Deps) -> Result:
+def _search(args: argparse.Namespace, deps: Deps) -> Result:
     scope = _scope(args.chat)
     cache = _cache(deps, required=True)
     assert cache is not None  # noqa: S101 - required above

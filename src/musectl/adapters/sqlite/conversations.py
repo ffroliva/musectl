@@ -154,18 +154,7 @@ class CacheStore:
                     ),
                 )
             if full:
-                rows = db.execute(
-                    "SELECT message_id,event_seq FROM messages WHERE account_key=? AND conversation_id=?",
-                    (account_key, cid),
-                ).fetchall()
-                for mid, seq in rows:
-                    if mid not in ids and (
-                        since is None or seq is None or seq >= since
-                    ):
-                        db.execute(
-                            "UPDATE messages SET removed_upstream_at=? WHERE account_key=? AND conversation_id=? AND message_id=?",
-                            (now, account_key, cid, mid),
-                        )
+                _mark_removed_upstream(db, account_key, cid, ids, since, now)
             if redacting and has_search_index(db):
                 db.execute(OPTIMIZE_SEARCH_INDEX)
             cursor = transcript_cursor(transcript)
@@ -350,6 +339,20 @@ def _match(db, fts: str, params: tuple[object, ...]) -> list[tuple]:
         return db.execute(_SEARCH, (fts, *params)).fetchall()
     except sqlite3.OperationalError:
         raise invalid_input("the search text could not be used") from None
+
+
+def _mark_removed_upstream(db, account_key, cid, ids, since, now) -> None:
+    """Mark cached messages absent from ``ids`` (at or after ``since``) as removed upstream."""
+    rows = db.execute(
+        "SELECT message_id,event_seq FROM messages WHERE account_key=? AND conversation_id=?",
+        (account_key, cid),
+    ).fetchall()
+    for mid, seq in rows:
+        if mid not in ids and (since is None or seq is None or seq >= since):
+            db.execute(
+                "UPDATE messages SET removed_upstream_at=? WHERE account_key=? AND conversation_id=? AND message_id=?",
+                (now, account_key, cid, mid),
+            )
 
 
 def _holds_text(db, account_key, cid, ids) -> bool:
