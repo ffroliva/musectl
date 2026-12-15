@@ -199,6 +199,16 @@ class LibraryItem:
     conversation_id: str | None = None
 
 
+@dataclass(frozen=True)
+class LibraryPage:
+    """One page of library items with the paging markers of the reply."""
+
+    items: tuple[LibraryItem, ...]
+    has_more: bool
+    total: int
+    raw_count: int
+
+
 def millis_to_datetime(ms: int | None) -> datetime | None:
     """Convert epoch milliseconds to a UTC ``datetime``, or ``None`` if absent or negative.
 

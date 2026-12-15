@@ -54,6 +54,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every command except `config` and `docs` with a problem that names the repair.
 - `--env-file PATH` (and `MUSECTL_ENV_FILE`) names a `.env` file that takes the place of `./.env`.
   `--transport` and `--env-file` are accepted before or after the command.
+- Library listing, resolution and download core: pages a library view inside one session with
+  deduplicated identifiers and view-aware media filtering, skips existing media files by size while
+  comparing document files byte for byte, reports conflicts per item without stopping remaining
+  downloads, publishes only complete files, and saves active document extensions as `.bin`.
 
 ### Fixed
 
@@ -106,6 +110,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Library downloads keep known media and document extensions, use returned page counts for offsets,
+  and reject invalid folder names before downloading.
 - Chat matching uses a shortened message row only for prompts longer than 766 characters.
 - A file name collision after generation retries under a short name.
 - Image files are named from their detected format, and `.jpeg` and uppercase suffixes are accepted.
