@@ -154,9 +154,19 @@ def consent_at(home: Path) -> datetime | None:
     return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
+def _needs_consent(meta: dict[str, str]) -> bool:
+    """Consent is needed if the notice decided so, or if the current zone needs it.
+
+    The decision is stored when the notice is shown; a notice recorded without one is
+    treated as needing consent. A later change of time zone never lifts it.
+    """
+    noticed = meta.get("notice_seen_version") is not None
+    return (noticed and meta.get("consent_required") != "0") or consent_region()
+
+
 def give_consent(home: Path, *, now: datetime | None = None) -> bool:
-    """Record upload consent where the region needs it; return whether it was recorded."""
-    if not consent_region():
+    """Record upload consent where it is needed; return whether it was recorded."""
+    if not _needs_consent(_read_meta(home)):
         return False
     moment = now if now is not None else datetime.now(UTC)
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -220,7 +230,7 @@ def upload_disabled_reason(home: Path) -> str | None:
             return "stopped by the server"
         if meta.get("notice_seen_version") != str(NOTICE_VERSION):
             return "notice not shown yet"
-        if consent_region() and consent_at(home) is None:
+        if _needs_consent(meta) and consent_at(home) is None:
             return CONSENT_REASON
         return None
     except Exception:  # noqa: BLE001 - uncertain state keeps uploads off
@@ -239,7 +249,8 @@ def maybe_show_notice(
             return False
         if _read_meta(home).get("notice_seen_version") == str(NOTICE_VERSION):
             return False
-        print(NOTICE_TEXT_CONSENT if consent_region() else NOTICE_TEXT, file=out)
+        required = consent_region()
+        print(NOTICE_TEXT_CONSENT if required else NOTICE_TEXT, file=out)
         moment = now if now is not None else datetime.now(UTC)
         with closing(_open(home)) as connection:
             connection.executemany(
@@ -247,6 +258,7 @@ def maybe_show_notice(
                 [
                     ("notice_seen_version", str(NOTICE_VERSION)),
                     ("notice_seen_at", moment.isoformat()),
+                    ("consent_required", "1" if required else "0"),
                 ],
             )
             connection.execute("COMMIT")
@@ -266,7 +278,7 @@ def _cutoff(
     if meta.get("notice_seen_version") != str(NOTICE_VERSION) or seen_at is None:
         return None
     cutoff = datetime.fromisoformat(seen_at)
-    if not ignore_consent and consent_region():
+    if not ignore_consent and _needs_consent(meta):
         consent = consent_at(home)
         if consent is None:
             return None

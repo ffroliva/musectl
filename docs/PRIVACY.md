@@ -320,7 +320,10 @@ When a report is sent:
   local telemetry is enabled and `CI` is not set. Its time is recorded in `telemetry.db`.
 - In the EU/EEA, nothing is sent until consent is given with `musectl telemetry on`. The region
   is read from the local time zone only (`TZ`, else the operating system's setting); a time
-  zone that cannot be read is treated as requiring consent.
+  zone that cannot be read, or that the system's time zone database does not know, is treated
+  as requiring consent. The region is decided when the notice is first shown and stored in
+  `telemetry.db`: a later change of time zone does not lift the need for consent, and a time
+  zone in the EU/EEA at the time of sending also requires it.
 - Only completed ISO weeks that start after the notice, after the last `musectl telemetry on`
   and, where consent is required, after the consent are sent, no earlier than one day after the
   week ends, oldest first, one report per week, and at most one attempt per day.

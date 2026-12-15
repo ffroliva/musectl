@@ -558,3 +558,42 @@ def test_known_zones_come_from_the_zone_database() -> None:
     import zoneinfo
 
     assert upload._known_zones() == frozenset(zoneinfo.available_timezones())
+
+
+@pytest.mark.parametrize("later_tz", ["America/New_York", "Asia/Tokyo"])
+def test_a_time_zone_change_after_the_notice_does_not_lift_consent(
+    home: Path, monkeypatch: pytest.MonkeyPatch, later_tz: str
+) -> None:
+    monkeypatch.setenv("TZ", "Europe/Berlin")
+    _noticed(home)
+    _record(home, IN_W45, IN_W46)
+    monkeypatch.setenv("TZ", later_tz)
+
+    assert upload.upload_disabled_reason(home) == upload.CONSENT_REASON
+    assert upload.claim_due_week(home, NOW) is None
+    assert upload.next_report(home, NOW) is None
+
+    assert upload.give_consent(home, now=IN_W45)
+    assert upload.upload_disabled_reason(home) is None
+    assert upload.claim_due_week(home, NOW) == "2026-W46"
+
+
+def test_a_notice_without_a_stored_decision_requires_consent(home: Path) -> None:
+    _noticed(home)
+    _record(home, IN_W45)
+    with contextlib.closing(SqliteTelemetry(home).connect(create=False)) as connection:
+        connection.execute("DELETE FROM meta WHERE key = 'consent_required'")
+
+    assert upload.upload_disabled_reason(home) == upload.CONSENT_REASON
+    assert upload.claim_due_week(home, NOW) is None
+
+
+def test_the_current_zone_also_requires_consent(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _noticed(home)  # outside the region
+    _record(home, IN_W45)
+    monkeypatch.setenv("TZ", "Europe/Paris")
+
+    assert upload.upload_disabled_reason(home) == upload.CONSENT_REASON
+    assert upload.claim_due_week(home, NOW) is None
