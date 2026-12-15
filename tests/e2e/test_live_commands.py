@@ -91,6 +91,7 @@ def test_auth_status(
     code, body = invoke(["auth", "status"], capsys)
     if has_live_session():
         assert code == 0
+        assert body.pop("transport") in ("noise", "browser")
         assert body == {"status": "ok", "logged_in": True}
     else:
         assert code == 3
@@ -115,6 +116,40 @@ def test_history_clear_is_offline(capsys: pytest.CaptureFixture[str]) -> None:
     code, body = invoke(["history", "clear", "--yes"], capsys)
     assert code == 0
     assert isinstance(body["cleared"], int)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("telemetry status", "telemetry show", "telemetry on", "telemetry off")
+def test_telemetry_is_offline(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path / "telemetry-home"))
+    code, body = invoke(["telemetry", "status"], capsys)
+    assert code == 0
+    assert isinstance(body["enabled"], bool)
+    assert isinstance(body["weeks_stored"], int)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("config set", "config get", "config unset", "config list", "config path")
+def test_config_is_offline(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path / "config-home"))
+    monkeypatch.delenv("MUSECTL_HISTORY", raising=False)
+    code, body = invoke(["config", "set", "MUSECTL_HISTORY", "off"], capsys)
+    assert code == 0
+    assert body["value"] == "off"
+    assert invoke(["config", "get", "MUSECTL_HISTORY"], capsys)[1]["effective"] == "off"
+    assert invoke(["config", "path"], capsys)[1]["path"].endswith(".env")
+    assert len(invoke(["config", "list", "--all"], capsys)[1]["settings"]) == 5
+    assert invoke(["config", "unset", "MUSECTL_HISTORY"], capsys)[1]["removed"] is True
 
 
 @pytest.mark.e2e
@@ -197,7 +232,8 @@ def test_image_t2i_live_file(
     assert body["format"] == "webp"
     assert body["path"] == str(target)
     data = target.read_bytes()
-    assert data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    assert data[:4] == b"RIFF"
+    assert data[8:12] == b"WEBP"
     assert body["bytes"] == len(data)
 
 
@@ -238,7 +274,8 @@ def test_image_i2i_live_file(
     assert body["format"] == "webp"
     assert body["path"] == str(target)
     data = target.read_bytes()
-    assert data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    assert data[:4] == b"RIFF"
+    assert data[8:12] == b"WEBP"
     assert body["bytes"] == len(data)
 
 
@@ -451,3 +488,64 @@ def test_auth_logout(capsys: pytest.CaptureFixture[str]) -> None:
 def reference_image() -> Path:
     """A real picture: muse.ai gave no result for a 1x1 pixel reference."""
     return Path(__file__).resolve().parents[2] / "docs" / "assets" / "social.png"
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("auth status")
+def test_noise_ping_live(capsys: pytest.CaptureFixture[str]) -> None:
+    code = run(["--transport", "noise", "auth", "status", "--json"], _default_deps)
+    captured = capsys.readouterr()
+    body = json.loads(captured.out)
+    if has_live_session():
+        assert code == 0
+        assert body["transport"] == "noise"
+    else:
+        assert code in (2, 3)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("chat list")
+def test_chat_list_live(capsys: pytest.CaptureFixture[str]) -> None:
+    code = run(["--transport", "noise", "chat", "list", "--json"], _default_deps)
+    body = json.loads(capsys.readouterr().out)
+    if has_live_session():
+        assert code == 0
+        assert isinstance(body["conversations"], list)
+        for item in body["conversations"]:
+            assert set(item) == {
+                "id",
+                "title",
+                "updated_at",
+                "primary",
+                "pinned",
+                "unread",
+            }
+    else:
+        assert code in (2, 3)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("chat show", "chat sync")
+def test_chat_show_live(capsys: pytest.CaptureFixture[str]) -> None:
+    code = run(
+        ["--transport", "noise", "chat", "show", "--limit", "5", "--json"],
+        _default_deps,
+    )
+    body = json.loads(capsys.readouterr().out)
+    if has_live_session():
+        assert code == 0
+        assert set(body) == {"conversation", "messages", "cursor"}
+        assert set(body["cursor"]) == {"chat_event_seq", "last_message_id"}
+        synced = run(["--transport", "noise", "chat", "sync", "--json"], _default_deps)
+        assert synced == 0
+        assert set(json.loads(capsys.readouterr().out)) == {
+            "conversation",
+            "messages_saved",
+            "removed",
+            "cursor",
+        }
+    else:
+        assert code in (2, 3)

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import inspect
 import json
+import time
 from collections.abc import Awaitable, Callable
+from typing import Literal
 
 from mcp.types import CallToolResult, TextContent
 
@@ -12,17 +14,77 @@ from musectl.cli import Result
 from musectl.domain.problem import MuseProblem, ProblemDetails, unexpected
 
 
-async def answer(work: Callable[[], Awaitable[Result] | Result]) -> CallToolResult:
+def _record_mcp(
+    tool: str | None,
+    *,
+    exit_code: int,
+    problem_slug: str | None,
+    duration_seconds: float,
+    transport: Literal["noise", "browser", "cache"] | None = None,
+    fallback: bool = False,
+    exc: BaseException | None = None,
+) -> None:
+    if not tool:
+        return
+    try:
+        from musectl.adapters.telemetry_sqlite import record_telemetry
+        from musectl.domain.telemetry import TelemetryEvent, crash_key
+
+        record_telemetry(
+            TelemetryEvent(
+                command=tool,
+                exit_code=exit_code,
+                problem_slug=problem_slug,
+                duration_seconds=duration_seconds,
+                surface="mcp",
+                transport=transport,
+                fallback=fallback,
+                crash=crash_key(exc) if exc is not None else None,
+            )
+        )
+    except Exception:  # noqa: BLE001 - telemetry is strictly fail-open
+        return
+
+
+async def answer(
+    work: Callable[[], Awaitable[Result] | Result], *, tool: str | None = None
+) -> CallToolResult:
     """Return a CLI result or its stable failure envelope."""
+    started = time.monotonic()
     try:
         result = work()
         if inspect.isawaitable(result):
             result = await result
-        return envelope(result.data, failed=False)
+        response = envelope(result.data, failed=False)
+        _record_mcp(
+            tool,
+            exit_code=result.exit_code,
+            problem_slug=None,
+            duration_seconds=time.monotonic() - started,
+            transport=result.transport,
+            fallback=result.fallback,
+        )
+        return response
     except MuseProblem as exc:
-        return failure(exc.problem)
+        response = failure(exc.problem)
+        _record_mcp(
+            tool,
+            exit_code=exc.problem.exit_code,
+            problem_slug=exc.problem.type.rsplit("#", 1)[-1],
+            duration_seconds=time.monotonic() - started,
+        )
+        return response
     except Exception as exc:  # noqa: BLE001
-        return failure(unexpected(type(exc).__name__).problem)
+        problem = unexpected(type(exc).__name__).problem
+        response = failure(problem)
+        _record_mcp(
+            tool,
+            exit_code=problem.exit_code,
+            problem_slug=problem.type.rsplit("#", 1)[-1],
+            duration_seconds=time.monotonic() - started,
+            exc=exc,
+        )
+        return response
 
 
 def failure(problem: ProblemDetails) -> CallToolResult:

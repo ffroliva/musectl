@@ -25,10 +25,13 @@ from playwright.sync_api import Browser, Request
 from musectl.adapters.history_sqlite import SqliteHistory, history_policy
 from musectl.adapters.lock import FileLock
 from musectl.adapters.session_store import SessionStore
+from musectl.adapters.telemetry_sqlite import SqliteTelemetry
 from musectl.cli import build_parser
 from musectl.domain.history import PromptPolicy, RunOutcome, RunStart, prompt_hash
 from musectl.domain.media import MediaKind
 from musectl.domain.problem import MuseProblem
+from musectl.domain.settings import SETTINGS
+from musectl.domain.telemetry import TelemetryEvent
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src" / "musectl"
@@ -96,7 +99,8 @@ def _code_env_vars() -> set[str]:
                 and isinstance(node.slice.value, str)
             ):
                 found.add(node.slice.value)
-    return found
+    # The settings table names its variables, so no literal read shows them.
+    return found | set(SETTINGS)
 
 
 def _walk_parser(
@@ -228,18 +232,31 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
     assert markdown.startswith("# Privacy\n")
     assert markdown.isascii()
     assert _code_env_vars() == {
+        "MUSECTL_ENV_FILE",
         "MUSECTL_HOME",
         "MUSECTL_HISTORY",
         "MUSECTL_MCP_SPEND",
+        "MUSECTL_TELEMETRY",
+        "MUSECTL_TRANSPORT",
+        "DO_NOT_TRACK",
         "APPDATA",  # these three locate the client configuration of ``mcp setup``
         "XDG_CONFIG_HOME",
         "CODEX_HOME",
     }
-    for name in ("MUSECTL_MCP_SPEND", "APPDATA", "XDG_CONFIG_HOME", "CODEX_HOME"):
+    for name in (
+        "MUSECTL_MCP_SPEND",
+        "MUSECTL_TELEMETRY",
+        "DO_NOT_TRACK",
+        "APPDATA",
+        "XDG_CONFIG_HOME",
+        "CODEX_HOME",
+    ):
         assert name in markdown
     assert ".musectl-backup" in markdown
     assert "MUSECTL_HOME" in markdown
     assert "MUSECTL_HISTORY" in markdown
+    assert "telemetry.db" in markdown
+    assert "telemetry.off" in markdown
     assert _find_unknown_references(markdown) == []
 
     # Check mkdocs setting referenced by the page matches website/mkdocs.yml.
@@ -250,12 +267,12 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
 
 def test_privacy_reference_checker_rejects_invented_items() -> None:
     fake_doc = (
-        "Set `MUSECTL_TELEMETRY=0` or `MUSECTL_HISTORY=encrypt`.\n"
+        "Set `MUSECTL_CLOUD_SYNC=0` or `MUSECTL_HISTORY=encrypt`.\n"
         "Run `musectl history export` or pass `--no-history`.\n"
         "```sh\nmusectl auth revoke\n```\n"
     )
     found = _find_unknown_references(fake_doc)
-    assert any("MUSECTL_TELEMETRY" in err for err in found)
+    assert any("MUSECTL_CLOUD_SYNC" in err for err in found)
     assert any("encrypt" in err for err in found)
     assert any("musectl history export" in err for err in found)
     assert any("--no-history" in err for err in found)
@@ -293,8 +310,9 @@ def test_privacy_history_policy_table_matches_code_behaviour(
     monkeypatch.setenv("MUSECTL_HISTORY", "")
     assert history_policy() == "store"
     monkeypatch.setenv("MUSECTL_HISTORY", "bogus")
+    history = SqliteHistory(tmp_path / "bogus.db", history_policy())
     with pytest.raises(MuseProblem) as bad_exc:
-        SqliteHistory(tmp_path / "bogus.db", history_policy()).check()
+        history.check()
     assert bad_exc.value.problem.exit_code == 2
 
     # Each documented policy behaves as the table claims.
@@ -427,6 +445,7 @@ def test_privacy_permission_modes_and_output_options_match_code(
     assert "`0700`" in rows["`musectl-profile-*/`"]
     assert "`0600`" in rows["`session.json`"]
     assert "`0600`" in rows["`history.db`"]
+    assert "`0600`" in rows["`telemetry.db`"]
 
     # Pin actual directory and file creation modes in code.
     mkdir_modes: dict[Path, int] = {}
@@ -481,6 +500,13 @@ def test_privacy_permission_modes_and_output_options_match_code(
     )
     assert mkdir_modes[db_path.parent] == 0o700
     assert open_modes[db_path] == 0o600
+
+    monkeypatch.delenv("MUSECTL_TELEMETRY", raising=False)
+    monkeypatch.delenv("DO_NOT_TRACK", raising=False)
+    telemetry_home = tmp_path / "perm-tel"
+    SqliteTelemetry(telemetry_home).record(TelemetryEvent(command="credits"))
+    assert mkdir_modes[telemetry_home] == 0o700
+    assert open_modes[telemetry_home / "telemetry.db"] == 0o600
 
     lock_path = tmp_path / "perm-lock" / "generate.lock"
     with FileLock(lock_path):
@@ -628,7 +654,8 @@ def test_built_site_loads_no_other_third_party_resources(
     page.on("requestfailed", lambda req: failed.append(req.url))
     try:
         resp = page.goto(f"{site_origin}/", wait_until="networkidle")
-        assert resp is not None and resp.status == 200
+        assert resp is not None
+        assert resp.status == 200
         # Check storage on initial page load before toggling the theme.
         assert context.cookies() == []
         assert page.evaluate("() => Object.keys(sessionStorage)") == []
@@ -640,7 +667,8 @@ def test_built_site_loads_no_other_third_party_resources(
 
         for path in ("/privacy/", "/usage/", "/voices/", "/security/"):
             resp = page.goto(f"{site_origin}{path}", wait_until="networkidle")
-            assert resp is not None and resp.status == 200, path
+            assert resp is not None, path
+            assert resp.status == 200, path
         page.goto(f"{site_origin}/", wait_until="networkidle")
         # Confirm home page section links to the privacy page and does not overclaim.
         section = page.locator("#your-data")

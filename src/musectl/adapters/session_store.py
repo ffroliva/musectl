@@ -14,13 +14,15 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from musectl.adapters.dotenv_file import read_local
 from musectl.adapters.lock import FileLock
-from musectl.domain.problem import MuseProblem, busy, invalid_input
+from musectl.domain.problem import MuseProblem, busy, invalid_input, not_logged_in
 
 # Sites whose cookies and origin storage the saved session keeps.
 SESSION_DOMAINS: tuple[str, ...] = ("muse.ai",)
 
 _PROFILE_PREFIX = "musectl-profile-"
+_UNREADABLE = "the saved session cannot be read"
 # 0.2.0rc1 used "profile-" and the eight characters ``mkdtemp`` adds.
 _OLD_PROFILE = re.compile(r"profile-[a-z0-9_]{8}")
 
@@ -54,8 +56,9 @@ def keep_session_domains(
 
 
 def default_home() -> Path:
-    """``$MUSECTL_HOME``, or ``~/.musectl``."""
-    return Path(os.environ.get("MUSECTL_HOME") or Path.home() / ".musectl")
+    """``$MUSECTL_HOME``, else ``MUSECTL_HOME`` in the local ``.env``, else ``~/.musectl``."""
+    named = os.environ.get("MUSECTL_HOME") or read_local().get("MUSECTL_HOME")
+    return Path(named) if named and named.strip() else Path.home() / ".musectl"
 
 
 class SessionStore:
@@ -68,6 +71,50 @@ class SessionStore:
 
     def exists(self) -> bool:
         return self.state_path.is_file()
+
+    def cookie_header(self, domain: str = "muse.ai") -> str:
+        """Build a ``Cookie`` header for ``domain`` and its subdomains from ``session.json``.
+
+        Read-only; never logs cookie values. Raises ``not-logged-in`` (``NotSent``)
+        when no saved session exists or the file cannot be read.
+        """
+        try:
+            raw = self.state_path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            raise not_logged_in.not_sent("no saved Muse session") from None
+        except OSError:
+            raise not_logged_in.not_sent(_UNREADABLE) from None
+        try:
+            state = json.loads(raw)
+        except ValueError:
+            raise not_logged_in.not_sent(_UNREADABLE) from None
+        if not isinstance(state, dict):
+            raise not_logged_in.not_sent(_UNREADABLE)
+        cookies = state.get("cookies", [])
+        if not isinstance(cookies, list):
+            raise not_logged_in.not_sent(_UNREADABLE)
+        target = (domain.lower().lstrip("."),)
+        pairs: list[str] = []
+        for entry in cookies:
+            if not isinstance(entry, dict):
+                continue
+            cookie_domain = entry.get("domain")
+            name = entry.get("name")
+            value = entry.get("value")
+            if (
+                not isinstance(cookie_domain, str)
+                or not _allowed(cookie_domain, target)
+                or not isinstance(name, str)
+                or not name
+                or not isinstance(value, str)
+                or "\r" in name
+                or "\n" in name
+                or "\r" in value
+                or "\n" in value
+            ):
+                continue
+            pairs.append(f"{name}={value}")
+        return "; ".join(pairs)
 
     def _make_home(self) -> None:
         try:

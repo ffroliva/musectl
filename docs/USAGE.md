@@ -6,11 +6,15 @@ setup are in [Configuration](CONFIGURATION.md#install).
 ## Synopsis
 
 ```text
-musectl [--help] [--version]
+musectl [--help] [--version] [--transport auto|noise|browser] [--env-file PATH] [--debug-wire]
 |-- auth
 |   |-- login   [--json]
 |   |-- status  [--json]
 |   `-- logout  [--json]
+|-- chat
+|   |-- list    [--limit N] [--cached] [--json]
+|   |-- show    [ID] [--limit N] [--cached] [--json]
+|   `-- sync    [ID] [--from-beginning] [--json]
 |-- credits     [--json]
 |-- voice
 |   `-- tts     (TEXT | --text-file FILE) [--voice NAME | --speaker Name=Voice ...]
@@ -29,8 +33,14 @@ musectl [--help] [--version]
 |   |-- list    [--limit N] [--failed] [--json]
 |   `-- clear   --yes [--json]
 |-- docs        [TOPIC | --search TERM] [--json]
-`-- mcp
-    `-- run     [--no-spend] [--root DIR] [--max-generations N] [--json]
+|-- mcp
+|   |-- run     [--no-spend] [--root DIR] [--max-generations N] [--json]
+|   `-- setup   --target claude-desktop|codex [--json]
+`-- telemetry
+    |-- status  [--json]
+    |-- show    [--weeks N] [--json]
+    |-- on      [--json]
+    `-- off     [--delete] [--json]
 ```
 
 Every command accepts `--help`; that of a subcommand shows an example. `musectl --version` prints the
@@ -70,6 +80,25 @@ before anything is sent.
 the corrected command line: for `musectl vidoe t2v "x"` the suggestion is
 `musectl video t2v x`. With `--json` the suggestion is in `error.remediation`.
 
+**Global options.** `--transport` and `--env-file` are accepted before the command and after it,
+for every command: `musectl --transport noise chat list` and `musectl chat list --transport noise`
+are the same. When an option is given in both places, the one after the command wins.
+`--env-file PATH` (or `MUSECTL_ENV_FILE`) names a `.env` file that takes the place of `./.env`; it
+must exist, otherwise the command exits 2 naming it. See
+[Configuration](CONFIGURATION.md#env-files).
+`--debug-wire` is also accepted in both positions. It prints one line to stderr for every Noise request
+and response: the direction (`->` or `<-`), the verb or status, the route without its query, and the
+JSON body reduced to key names and value types. No value, token, query value, cookie or text is printed.
+It is off by default and leaves stdout and `--json` output unchanged.
+
+**Transport.** `--transport` or `MUSECTL_TRANSPORT` chooses how Muse is
+reached: `auto` (the default), `noise` or `browser`; the flag wins over the variable. With `auto`,
+`auth status` uses the Noise transport when it is available and the browser otherwise; when the
+Noise transport fails before anything is sent with a `network` or `protocol-changed` problem, it
+prints `noise transport unavailable (<slug>); using the browser` on standard error and uses the
+browser. An explicit `--transport` never falls back. Generation commands and `credits` use the
+browser. A command that the chosen transport cannot run exits 2.
+
 **Exit codes.** 0 on success, 2 for a wrong command line, 130 when interrupted with
 `Ctrl+C`; the rest are listed in [Error envelope reference](problems.md#exit-codes).
 
@@ -80,8 +109,8 @@ Manages the saved Muse session. See [Authentication](AUTHENTICATION.md).
 | Command | Does | Text output | `--json` fields |
 |---|---|---|---|
 | `musectl auth login` | Opens a visible browser and waits up to 300 s for sign-in | `Logged in to Muse.` and the cookie domains kept and dropped | `status`, `logged_in`, `cookie_domains_kept`, `cookie_domains_dropped` |
-| `musectl auth status` | Checks that the saved session opens the chat | `Logged in to Muse.` | `status`, `logged_in` |
-| `musectl auth logout` | Deletes the local session | says whether one was removed | `status`, `removed` |
+| `musectl auth status` | Checks that the saved session is accepted | `Logged in to Muse.` | `status`, `logged_in`, `transport` (`noise` or `browser`) |
+| `musectl auth logout` | Deletes the local session and the conversation cache (`cache.db`) | says whether one was removed | `status`, `removed` |
 
 The only flag is `--json`.
 
@@ -93,6 +122,37 @@ musectl auth logout
 
 Exit codes: 0; 3 (`status` without a working session); 11 (`logout` could not remove the
 files); 12 (`login` not completed); 24; 42.
+
+## `musectl chat`
+
+Reads the account's conversations over the Noise transport and keeps a local copy in `cache.db`.
+These commands refuse `--transport browser`, and exit 2 with `chat commands need the Noise
+transport` where that transport is not available. They take no lock and spend no quota.
+
+| Command | Does | Text output | `--json` fields |
+|---|---|---|---|
+| `musectl chat list` | Lists conversations, the main chat first, then pinned, then the most recent | one line per conversation: id (`main` for the main chat), time, flags, title | `conversations`: `id`, `title`, `updated_at`, `primary`, `pinned`, `unread` |
+| `musectl chat show [ID]` | Shows the latest messages of a conversation; the main chat without `ID` | one line per message: id, role, time, text, media kinds | `conversation`, `messages` (`id`, `role`, `text`, `created_at`, `complete`, `media`), `cursor` (`chat_event_seq`, `last_message_id`) |
+| `musectl chat sync [ID]` | Re-reads the latest 500 messages and stores them; running it again changes nothing | counts and the position read up to | `conversation`, `messages_saved`, `removed`, `cursor` |
+
+`--limit` is 1 to 200 for `list` and 1 to 500 for `show` (default 20); anything else, and an `ID`
+that is not 1 to 128 ASCII letters, digits, `_`, `.`, `:` or `-`, is refused before any
+connection. `list` and `show` store what they read in the cache. `--cached` reads only the cache
+and never touches the network; it cannot be combined with the `--transport` flag, and exits 2 with
+`nothing cached yet; run musectl chat sync` before any read. `sync --from-beginning` also marks
+cached messages that Muse no longer returns as removed; the stored position never moves back, and
+stops before a message that is still being written. With `MUSECTL_HISTORY=off` nothing is stored
+and `--cached` and `sync` are refused. Text from Muse is printed without terminal control
+sequences.
+
+```sh
+musectl chat list --limit 10 --json
+musectl chat show --limit 10
+musectl chat sync --from-beginning
+```
+
+Exit codes: 0; 2 (a wrong command line, or the transport is not available); the codes of a
+failed Muse connection are listed in [Error envelope reference](problems.md#exit-codes).
 
 ## `musectl credits`
 
@@ -338,6 +398,63 @@ musectl mcp setup --target codex --json
 
 **Exit codes:** 0 when the entry is added or already present; 2 for a configuration file that
 cannot be read, parsed or written.
+
+## `musectl telemetry`
+
+Manages local-only weekly usage counters stored in `telemetry.db` in the home folder. Counters are
+never uploaded; see [Privacy](PRIVACY.md#local-usage-telemetry). All four subcommands run offline,
+take no lock and are not counted themselves.
+
+| Command | Does | Flags |
+|---|---|---|
+| `musectl telemetry status` | Show whether local telemetry is enabled, why, the database path and weeks stored | `--json` |
+| `musectl telemetry show` | Print counters grouped by ISO week and metric (default: latest 4 weeks) | `--weeks N`, `--json` |
+| `musectl telemetry on` | Remove the `telemetry.off` sentinel file (does not override `MUSECTL_TELEMETRY` or `DO_NOT_TRACK`) | `--json` |
+| `musectl telemetry off` | Create `telemetry.off` to disable local counting; `--delete` also removes `telemetry.db` and its `-wal`/`-shm` files | `--delete`, `--json` |
+
+```sh
+musectl telemetry status
+musectl telemetry status --json
+musectl telemetry show --weeks 4
+musectl telemetry off --delete
+musectl telemetry on
+```
+
+**Exit codes:** 0 on success; 2 for `--weeks` below 1 or an unreadable database or opt-out file.
+
+## `musectl config`
+
+Reads and changes the settings kept in the `.env` files that musectl loads; see
+[Configuration](CONFIGURATION.md#env-files) for the keys, the files and the precedence (flag, then
+environment variable, then `./.env`, then `<home>/.env`, then the built-in default). All
+subcommands run offline and take no lock. Keys are the environment variable names and are matched
+without regard to case. The origins are `env`, `./.env` (`env-file` when `--env-file` or `MUSECTL_ENV_FILE` names the file), `<home>/.env` and `default`.
+
+| Command | Does | Flags |
+|---|---|---|
+| `musectl config list` | Print the settings that are set, then unknown `MUSECTL_*` keys by file, then a count line | `--show-origin`, `--all` (also keys at their default), `--json` |
+| `musectl config get KEY` | Print the value in use alone on standard output; exit 1, printing nothing, when no value applies | `--show-origin`, `--json` (always exit 0, `effective` is `null` when none applies) |
+| `musectl config set KEY [VALUE]` | Validate and store a setting in `<home>/.env`; without `VALUE`, read it from a terminal prompt | `--local` (write `./.env`, or the `--env-file` file), `--stdin`, `--json` |
+| `musectl config unset KEY` | Remove a key from `<home>/.env` | `--local`, `--json` |
+| `musectl config path` | Print the file `config set` writes | `--local` (the `./.env` or `--env-file` file), `--json` |
+
+`config set` refuses an unknown key (with a "did you mean" hint), a value that is not allowed,
+a value containing CR, LF or NUL or a `${NAME}` reference, `MUSECTL_TELEMETRY` (use
+`musectl telemetry on` or `off`), `MUSECTL_MCP_SPEND` (environment only) and `MUSECTL_HOME`
+without `--local`. A value that starts with `-` is given after `--`. When a higher-precedence
+source still overrides the written value, it prints `warning: ...` on standard error.
+
+```sh
+musectl config set MUSECTL_TRANSPORT noise
+musectl config get MUSECTL_TRANSPORT --show-origin
+musectl config list --all
+musectl config set MUSECTL_HISTORY off --local
+musectl config unset MUSECTL_HISTORY --local
+musectl config path
+```
+
+**Exit codes:** 0 on success; 1 for `get` when no value applies; 2 for a refusal or an unreadable
+`.env` file.
 
 ## Timeouts
 

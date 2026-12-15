@@ -1,0 +1,114 @@
+"""SQLite connection and schema management for the conversation cache."""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+import time
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
+from pathlib import Path
+
+from musectl.domain.problem import busy, invalid_input, unexpected
+
+SCHEMA = (
+    """CREATE TABLE conversations(account_key TEXT NOT NULL, conversation_id TEXT NOT NULL, title TEXT, updated_at TEXT, removed_upstream_at TEXT, PRIMARY KEY(account_key, conversation_id));
+CREATE TABLE messages(account_key TEXT NOT NULL, conversation_id TEXT NOT NULL, message_id TEXT NOT NULL, turn_id TEXT, role TEXT NOT NULL, content TEXT, media_json TEXT NOT NULL, event_seq INTEGER, complete INTEGER NOT NULL, created_at TEXT, removed_upstream_at TEXT, PRIMARY KEY(account_key, conversation_id, message_id));
+CREATE TABLE chat_cursors(account_key TEXT NOT NULL, conversation_id TEXT NOT NULL, last_event_seq INTEGER NOT NULL DEFAULT 0, last_message_id TEXT, updated_at TEXT, PRIMARY KEY(account_key, conversation_id));
+CREATE TABLE run_links(run_id TEXT PRIMARY KEY, account_key TEXT NOT NULL, conversation_id TEXT NOT NULL, baseline_message_id TEXT, message_id TEXT, engine TEXT NOT NULL);""",
+)
+
+_UNUSABLE = "the cache database could not be used; delete it to start afresh"
+
+
+def _create_file(path: Path) -> None:
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if not path.exists():
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            os.close(fd)
+        except FileExistsError:
+            pass
+    if os.name == "posix":
+        os.chmod(path, 0o600)
+
+
+def _enable_wal(db: sqlite3.Connection) -> None:
+    deadline = time.monotonic() + 5
+    while True:
+        try:
+            db.execute("PRAGMA journal_mode=WAL")
+            return
+        except sqlite3.OperationalError as error:
+            if "locked" not in str(error).lower() or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.01)
+
+
+@contextmanager
+def _transaction(db: sqlite3.Connection) -> Iterator[None]:
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+        db.execute("COMMIT")
+    except BaseException:
+        if db.in_transaction:
+            db.execute("ROLLBACK")
+        raise
+
+
+def _migrate(db: sqlite3.Connection) -> None:
+    version = db.execute("PRAGMA user_version").fetchone()[0]
+    if version > 1:
+        raise unexpected(
+            f"cache database schema version {version} is newer than supported version 1"
+        )
+    if version == 0:
+        for statement in SCHEMA[0].split(";\n"):
+            db.execute(statement)
+        db.execute("PRAGMA user_version=1")
+    # Added after version 1 shipped to branches: created on demand, not versioned.
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+    )
+
+
+@contextmanager
+def _open(path: Path) -> Iterator[sqlite3.Connection]:
+    _create_file(path)
+    db = sqlite3.connect(path, isolation_level=None, timeout=5)
+    try:
+        _enable_wal(db)
+        db.execute("PRAGMA temp_store=MEMORY")
+        db.execute("PRAGMA foreign_keys=ON")
+        with _transaction(db):
+            _migrate(db)
+        with _transaction(db):
+            yield db
+    finally:
+        db.close()
+
+
+@contextmanager
+def connect(path: Path) -> Iterator[sqlite3.Connection]:
+    """``_open``, with a damaged database reported as an input problem and a held one as ``busy``."""
+    try:
+        with _open(path) as db:
+            yield db
+    except sqlite3.OperationalError as error:
+        text = str(error).lower()
+        if "locked" in text or "busy" in text:
+            # Another process holds the cache: neither damaged nor ours to delete.
+            raise busy("another musectl process is using the local cache") from None
+        raise invalid_input(_UNUSABLE) from None
+    except sqlite3.Error:
+        raise invalid_input(_UNUSABLE) from None
+
+
+def checkpoint_vacuum(path: Path) -> None:
+    """Truncate deleted cache pages, then reclaim the database file."""
+    with closing(sqlite3.connect(path, isolation_level=None, timeout=5)) as db:
+        db.execute("PRAGMA journal_mode=WAL")
+        db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        db.execute("VACUUM")
+        db.execute("PRAGMA wal_checkpoint(TRUNCATE)")

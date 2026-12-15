@@ -1,6 +1,6 @@
 [project]
 name = "musectl"
-version = "0.2.0"
+version = "0.3.0rc1"
 description = "Command line and MCP server for Meta Muse speech, image and video generation through a headless browser"
 keywords = [
     "muse", "meta-muse", "muse-ai", "mcp", "mcp-server", "model-context-protocol",
@@ -23,9 +23,11 @@ license = "MIT"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]  # ours; MIT notice of adapted code
 requires-python = ">=3.12"
 dependencies = [
+    "cryptography>=51,<52",
     "mcp>=2.3,<2.4",
     # Pinned: the browser install command in the errors and pages names this version.
     "playwright==1.65.3",
+    "websockets>=17,<18",
 ]
 
 [project.urls]
@@ -48,15 +50,15 @@ path = "hatch_build.py"
 # An allow list: an untracked folder of private notes must never reach PyPI.
 [tool.hatch.build.targets.sdist]
 only-include = ["src", "tests", "docs", "hatch_build.py", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "uv.lock"]
-exclude = ["/docs/okf", "/docs/assets/clips", "/tests/docs", "/tests/spike"]
+exclude = ["/docs/okf", "/docs/assets/clips", "/tests/docs", "/tools/inspect"]
 
 [build-system]
 requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
 
 [tool.pytest.ini_options]
-# tests/spike drives the live muse.ai site; run it by hand, never in the gate.
-addopts = "--ignore=tests/spike -m 'not e2e'"
+# tools/inspect drives the live muse.ai site; run it by hand, never in the gate.
+addopts = "--ignore=tools/inspect -m 'not e2e'"
 markers = [
     "e2e: live tests against muse.ai (opt in with MUSECTL_LIVE=1)",
     "e2e_auth: live authentication test; requires a person",
@@ -67,15 +69,20 @@ markers = [
 ]
 
 [tool.ruff.lint]
-extend-select = ["B", "I", "S", "SIM", "UP"]  # S: the bandit security rules
+extend-select = ["B", "C901", "I", "PT012", "PT018", "S", "SIM", "UP"]  # S: the bandit security rules
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
 
 [tool.ruff.lint.per-file-ignores]
-# Tests assert, and they run git and the command line itself.
-"tests/**" = ["S101", "S603", "S607"]
+# Tests assert, run git and the command line itself, and keep a scenario in one function.
+"tests/**" = ["S101", "S603", "S607", "C901"]
+# Hand-run probes of the live site: no test covers a split, so none is made.
+"tools/inspect/**" = ["C901"]
 
 [tool.pyright]
 include = ["src", "tests"]
-exclude = ["tests/spike"]
+exclude = ["tools/inspect"]
 venvPath = "."
 venv = ".venv"
 

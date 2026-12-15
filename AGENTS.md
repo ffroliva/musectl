@@ -23,7 +23,7 @@
 | `tests/e2e/test_live_commands.py` | Opt-in live tests against muse.ai; excluded by default and never run in CI |
 | `tests/e2e/test_coverage_gate.py` | Local live-coverage check; safe in the default suite |
 | `tests/docs/` | The tests that check the documentation and final-release live records |
-| `tests/spike/` | Live probes, run by hand only, excluded from the test run |
+| `tools/inspect/` | Live probes, run by hand only, excluded from the test run |
 | `docs/` | User and contributor pages; `docs/okf/` records how muse.ai behaves |
 
 ## Commands that verify a change
@@ -39,6 +39,8 @@ uv run zizmor .
 ```
 
 Coverage must stay at 90 % or above; the target is 95 %.
+SonarQube keeps zero open issues. ruff enforces the common ones at commit time: `PT012` and
+`PT018` for focused test assertions and `C901` with a complexity limit of 10.
 
 ## Never
 
@@ -46,7 +48,7 @@ Coverage must stay at 90 % or above; the target is 95 %.
   working on the code. `--help`, `--version` and `docs` are safe.
 - Only `tests/e2e/test_live_commands.py` contacts muse.ai; its marked tests require explicit
   opt-in and never run in CI. Other files under `tests/e2e/` are local checks. Never run
-  `tests/spike/` unasked.
+  `tools/inspect/` unasked.
 - **Never read session data**: `~/.musectl`, `MUSECTL_HOME`, `.auth/`, session files or
   HAR files.
 - **Never re-send a prompt** automatically, in code or by hand.

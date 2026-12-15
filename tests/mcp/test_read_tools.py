@@ -28,6 +28,8 @@ READ_TOOLS = {
     "musectl_list_voices",
     "musectl_docs",
     "musectl_history",
+    "musectl_list_conversations",
+    "musectl_show_transcript",
     "musectl_voice_tts",
     "musectl_generate_image",
     "musectl_generate_video",

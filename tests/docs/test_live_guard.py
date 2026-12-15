@@ -75,8 +75,9 @@ def test_opted_in_login_without_terminal_fails_with_run_instructions(
         node=SimpleNamespace(get_closest_marker=lambda name: pytest.mark.e2e),
         function=login_test,
     )
+    guard = cast(Any, require_live_opt_in).__wrapped__
     with pytest.raises(pytest.fail.Exception, match="requires -s"):
-        cast(Any, require_live_opt_in).__wrapped__(request)
+        guard(request)
 
 
 def test_live_coverage_gate_reports_a_removed_case() -> None:

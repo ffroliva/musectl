@@ -122,10 +122,12 @@ def test_a_bad_history_value_refuses_a_generation_before_it_is_sent(
 @pytest.mark.parametrize(
     "argv", [["auth", "logout"], ["history", "clear", "--yes"], ["history", "list"]]
 )
-def test_a_bad_history_value_does_not_refuse_what_writes_no_history(
-    argv, monkeypatch, tmp_path, deps
+def test_a_bad_history_value_stops_every_command_but_config(
+    argv, monkeypatch, tmp_path, deps, capsys
 ):
-    assert run(argv, _wired(monkeypatch, tmp_path, deps, "redact")) == 0
+    assert run(argv, _wired(monkeypatch, tmp_path, deps, "redact")) == 2
+    assert "shell environment" in capsys.readouterr().err
+    assert run(["config", "list"], _wired(monkeypatch, tmp_path, deps, "redact")) == 0
 
 
 def test_an_empty_history_value_means_unset(monkeypatch, tmp_path, deps):

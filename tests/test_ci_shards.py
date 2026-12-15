@@ -25,7 +25,7 @@ BUDGET_MINUTES = 3
 # repository is private.
 NOT_TESTS = {"security", "dependency-review"}
 # Excluded from the default run by pyproject.toml.
-NEVER_IN_CI = ("tests/spike/", "tests/e2e/test_live_commands.py")
+NEVER_IN_CI = ("tools/inspect/", "tests/e2e/test_live_commands.py")
 
 
 def _jobs() -> dict[str, str]:

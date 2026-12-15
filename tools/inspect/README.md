@@ -1,0 +1,28 @@
+# tools/inspect
+
+Research tools that a user runs by hand, on their own signed-in muse.ai session, to understand what that
+session does. They are not part of the `musectl` package: they are excluded from the wheel and the sdist,
+from the default test run and from continuous integration.
+
+## Rules that apply to every tool
+
+- Run by hand only, one tool at a time, on the user's own account.
+- A tool that reads writes only shapes: routes, key names and value types. Values, tokens, text and ids stay in
+  memory and are never written.
+- A tool states in its docstring whether it spends quota. The tools marked "read-only" below do not.
+- The saved session is read and never rewritten.
+
+## Tools
+
+| Tool | Reads | Spends quota |
+|---|---|---|
+| `inspect_traffic.py` | The RPCs the page sends over its encrypted WebSocket, while it visits read-only views | No |
+| `inspect_bootstrap.py` | Whether the Hatch bootstrap works over plain HTTPS with the session cookies | No |
+| `inspect_media.py` | How media is found over the Noise socket (library and chat history); its `--generate` phase sends one image prompt | Only with `--generate` |
+| `inspect_media_page.py` | The composer's attach buttons and the result viewers; sends nothing | No |
+| `headless_tts_test.py` | One headless voice generation, with a multi-speaker and an emotion variant | Yes |
+| `observe_playwright.py` | One multi-voice turn in headless Chromium and the audio card that follows | Yes |
+| `observe_turn.mjs` | A timeline of what the page shows during one turn, in a desktop browser | Yes |
+
+Usage lines are in each file's docstring, for example
+`uv run python tools/inspect/inspect_traffic.py --out FINDINGS.json`.

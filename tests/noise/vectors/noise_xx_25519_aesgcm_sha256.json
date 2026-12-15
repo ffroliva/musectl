@@ -1,0 +1,115 @@
+{
+  "_source": {
+    "tool": "noiseprotocol",
+    "version": "0.3.1",
+    "licence": "MIT",
+    "command": "uv run --no-project --with noiseprotocol==0.3.1 python tests/noise/vectors/generate_vectors.py"
+  },
+  "protocol_name": "Noise_XX_25519_AESGCM_SHA256",
+  "vectors": [
+    {
+      "name": "with prologue",
+      "prologue": "6d75736563746c206e6f69736520746573742070726f6c6f677565",
+      "initiator_ephemeral": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+      "initiator_static": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+      "responder_ephemeral": "8182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0",
+      "responder_static": "a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0",
+      "handshake": [
+        {
+          "payload": "0a20404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+          "ciphertext": "07a37cbc142093c8b755dc1b10e86cb426374ad16aa853ed0bdfc0b2b86d1c7c0a20404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f"
+        },
+        {
+          "payload": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445",
+          "ciphertext": "883186b800b41d5cf0429695da9b3cc4f328ebcd184a6e482fa578c103f06c77cb8f7b0f8798ccd98ead3d1d8ec71beaa0083f5b71e5165f8f382dfa48b4fc35666fcfd4c5f95e706162881f1cdf670cd7c5a5a4da44c5219062d3ece9e3ce68f9364f497509ebefe513f828fcf64e8a19d884cabc4af288f043f46021e52a502999b24fa9f051b01e40da895ccbf5d2f59dc9d9944c1604a1878f833fc81c5cdba19a60d0ec"
+        },
+        {
+          "payload": "",
+          "ciphertext": "7b29b24fa01c410b9edb41a5cb029b8a5f059c0ffef919e04232e3928b5e06260637fa060937376922cd1aa66e7517aaba2376d11cbbce3b59e66e93355cf3f9"
+        }
+      ],
+      "transport": {
+        "initiator_to_responder": [
+          {
+            "payload": "696e69746961746f725f746f5f726573706f6e6465722030",
+            "ciphertext": "4681b3edbd0c6fbe036e8b6015b64794da1edd02d501075b47cd1028e6ccbcb8676f3b92a5194b99"
+          },
+          {
+            "payload": "696e69746961746f725f746f5f726573706f6e6465722031",
+            "ciphertext": "d09982befe3d7458bd5bddbfb11699d22b193a2c1aaf9ffd283d5beccba8e9cdf3051ecc9e2ea6ee"
+          },
+          {
+            "payload": "696e69746961746f725f746f5f726573706f6e6465722032",
+            "ciphertext": "99de42d5c38590c1f899a18503d1c53c703ec4a4e28118980304b346520a8a3459d09511a1264bbf"
+          }
+        ],
+        "responder_to_initiator": [
+          {
+            "payload": "726573706f6e6465725f746f5f696e69746961746f722030",
+            "ciphertext": "f1f82580333d53c5253b1cd6f4185556fd328a161df1f6301e19a53262a36d2fd93a8fd958fe4262"
+          },
+          {
+            "payload": "726573706f6e6465725f746f5f696e69746961746f722031",
+            "ciphertext": "680338733a424124aa8859c08f913518828e5c0f73bd6af20841ca6d9809bcdee83c7c17fc7fc5c4"
+          },
+          {
+            "payload": "726573706f6e6465725f746f5f696e69746961746f722032",
+            "ciphertext": "fe01cb8a918e23858a75f7b1b990dc96fb42481005d80ed8d2f8cbe4747ae181d781c593ad529aeb"
+          }
+        ]
+      }
+    },
+    {
+      "name": "empty prologue",
+      "prologue": "",
+      "initiator_ephemeral": "1112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f30",
+      "initiator_static": "3132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f50",
+      "responder_ephemeral": "9192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0",
+      "responder_static": "b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0",
+      "handshake": [
+        {
+          "payload": "0a20404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+          "ciphertext": "4d27bcee3135c4944b28d27dd809b07be10c35160d20131caa7e85575498d07c0a20404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f"
+        },
+        {
+          "payload": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445",
+          "ciphertext": "9cced751b301bbd16c4fb8deddd82f18925d71ed90c844fa0158f845b0fa7f4b2971404ac02234a743d03a1680473f68bac984d54d0b1f9908bd4d7f80a521cdb74c34bb48295572c81a8f45fa95fd1da1ba5af437b07260892c69e457174caba3bc3c7653a459a912148f1ef6676e181851438bbe64dad5615d06ee4beef22b91fabd0f52898eb240f4fa81f32be9d39df2012f1fc5a9560cdc7392c7cc12b92a65e1ae4433"
+        },
+        {
+          "payload": "",
+          "ciphertext": "a0e92c2b6e7bafab451ec61934069edf734da569b3fbe435ce828f52c3677ffbfec80d25b4d93a8c34ecbfa7d6ac4132829860c9f0e467e84293c5c91766e59f"
+        }
+      ],
+      "transport": {
+        "initiator_to_responder": [
+          {
+            "payload": "696e69746961746f725f746f5f726573706f6e6465722030",
+            "ciphertext": "5af6aa41b82d0f5d0da01a2f60d5be5f7b458a8a90d6fc2e66ca16b435f1e6024c597e365d314990"
+          },
+          {
+            "payload": "696e69746961746f725f746f5f726573706f6e6465722031",
+            "ciphertext": "67af9c266c8ba769253910f1be9a86780d7f61ecda8460b4e8c60ca1510a29976bb5745ceaa556b2"
+          },
+          {
+            "payload": "696e69746961746f725f746f5f726573706f6e6465722032",
+            "ciphertext": "904ccf22918c5dae55737c806915b1cf57fc9c6561a6d2fb377f66cbea6a342e6c0e44b03629d76f"
+          }
+        ],
+        "responder_to_initiator": [
+          {
+            "payload": "726573706f6e6465725f746f5f696e69746961746f722030",
+            "ciphertext": "e9b16378a41fd575e7b929eec4de696065ce25a82ca89c45ae3abb95d00b4c00a5651d290cd0dc21"
+          },
+          {
+            "payload": "726573706f6e6465725f746f5f696e69746961746f722031",
+            "ciphertext": "a34303502196d1111735b10c92d6fc837e54c0128b425b92a9ea5aef8d0e3f3f90e61b63b5ce45e5"
+          },
+          {
+            "payload": "726573706f6e6465725f746f5f696e69746961746f722032",
+            "ciphertext": "ffad896a065b2e79986108126107951a3d9ade6fff0b959e1c25bb34799ea5794f4702e7a678946b"
+          }
+        ]
+      }
+    }
+  ]
+}

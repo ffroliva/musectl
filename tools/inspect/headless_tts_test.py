@@ -1,6 +1,6 @@
 """
 Headless Muse TTS spike — run with:
-  uv run python tests/spike/headless_tts_test.py
+  uv run python tools/inspect/headless_tts_test.py
 
 First run: opens a visible browser for manual login, saves auth state.
 Subsequent runs: headless, reuses saved auth.

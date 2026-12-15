@@ -7,7 +7,7 @@ from argparse import Namespace
 from mcp.server import MCPServer
 from mcp.types import CallToolResult
 
-from musectl.cli import Deps, Result, auth, credits, docs, history
+from musectl.cli import Deps, Result, auth, conversations, credits, docs, history
 from musectl.domain.problem import invalid_input
 from musectl.mcp.result import answer
 
@@ -23,7 +23,9 @@ def register(server: MCPServer, deps: Deps) -> None:
         ),
     )
     async def musectl_get_credits() -> CallToolResult:
-        return await answer(lambda: credits._credits(Namespace(), deps))
+        return await answer(
+            lambda: credits._credits(Namespace(), deps), tool="musectl_get_credits"
+        )
 
     @server.tool(
         name="musectl_auth_status",
@@ -34,7 +36,9 @@ def register(server: MCPServer, deps: Deps) -> None:
         ),
     )
     async def musectl_auth_status() -> CallToolResult:
-        return await answer(lambda: auth._status(Namespace(), deps))
+        return await answer(
+            lambda: auth._status(Namespace(), deps), tool="musectl_auth_status"
+        )
 
     @server.tool(
         name="musectl_list_voices",
@@ -45,7 +49,8 @@ def register(server: MCPServer, deps: Deps) -> None:
     )
     async def musectl_list_voices() -> CallToolResult:
         return await answer(
-            lambda: docs._docs(Namespace(topic="voice-list", search=None))
+            lambda: docs._docs(Namespace(topic="voice-list", search=None)),
+            tool="musectl_list_voices",
         )
 
     @server.tool(
@@ -64,7 +69,7 @@ def register(server: MCPServer, deps: Deps) -> None:
                 raise invalid_input("give topic or search, not both")
             return docs._docs(Namespace(topic=topic, search=search))
 
-        return await answer(work)
+        return await answer(work, tool="musectl_docs")
 
     @server.tool(
         name="musectl_history",
@@ -77,4 +82,41 @@ def register(server: MCPServer, deps: Deps) -> None:
     async def musectl_history(
         limit: int = 20, failed_only: bool = False
     ) -> CallToolResult:
-        return await answer(lambda: history.list_runs(deps.history, limit, failed_only))
+        return await answer(
+            lambda: history.list_runs(deps.history, limit, failed_only),
+            tool="musectl_history",
+        )
+
+    @server.tool(
+        name="musectl_list_conversations",
+        description=(
+            "The account's Muse conversations, main chat first. Spends no quota. With "
+            "`cached` reads only the local copy, with no network. Same object as "
+            "`musectl chat list [--limit N] [--cached] --json`."
+        ),
+    )
+    async def musectl_list_conversations(
+        limit: int = 20, cached: bool = False
+    ) -> CallToolResult:
+        return await answer(
+            lambda: conversations._list(Namespace(limit=limit, cached=cached), deps),
+            tool="musectl_list_conversations",
+        )
+
+    @server.tool(
+        name="musectl_show_transcript",
+        description=(
+            "The latest messages of a Muse conversation (the main chat when "
+            "`conversation` is omitted) and how far they are read. Spends no quota. "
+            "Same object as `musectl chat show [ID] [--limit N] [--cached] --json`."
+        ),
+    )
+    async def musectl_show_transcript(
+        conversation: str | None = None, limit: int = 20, cached: bool = False
+    ) -> CallToolResult:
+        return await answer(
+            lambda: conversations._show(
+                Namespace(id=conversation, limit=limit, cached=cached), deps
+            ),
+            tool="musectl_show_transcript",
+        )

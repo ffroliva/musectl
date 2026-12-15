@@ -19,6 +19,7 @@ from musectl.domain.history import (
     prompt_hash,
 )
 from musectl.domain.problem import MuseProblem, invalid_input
+from musectl.domain.settings import SETTINGS
 
 _SCHEMA = """CREATE TABLE IF NOT EXISTS runs (
     id INTEGER PRIMARY KEY,
@@ -208,7 +209,10 @@ class SqliteHistory(History):
         try:
             with self._connect() as connection:
                 cursor = connection.execute("DELETE FROM runs")
-                return cursor.rowcount
+                count = cursor.rowcount
+            with self._connect() as connection:
+                connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            return count
         except (MuseProblem, OSError, sqlite3.Error, ValueError, TypeError) as error:
             if isinstance(error, sqlite3.DatabaseError) and any(
                 marker in str(error).lower()
@@ -232,5 +236,7 @@ class SqliteHistory(History):
 
 
 def history_policy() -> str:
-    """``MUSECTL_HISTORY``; unset or empty means ``store``."""
-    return os.environ.get("MUSECTL_HISTORY") or "store"
+    """``MUSECTL_HISTORY`` from the environment or a ``.env`` file, else ``store``."""
+    from musectl.adapters.config_store import resolve
+
+    return resolve("MUSECTL_HISTORY") or SETTINGS["MUSECTL_HISTORY"].default or "store"

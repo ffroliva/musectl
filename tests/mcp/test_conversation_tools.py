@@ -1,0 +1,129 @@
+"""The conversation read tools return what ``musectl chat ... --json`` prints."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from contextlib import nullcontext
+from pathlib import Path
+from typing import Any
+
+import pytest
+from mcp import Client
+from mcp.types import CallToolResult
+
+from musectl.adapters.sqlite import CacheStore
+from musectl.cli import Deps, run
+from musectl.mcp.server import McpSettings, build_server
+from tests.conftest import FakeGateway
+from tests.fake_conversations import FakeConversations, message, row
+from tests.memory_history import MemoryHistory
+
+
+@pytest.fixture
+def chat_deps(tmp_path: Path, gateway: FakeGateway) -> Deps:
+    port = FakeConversations(
+        [row("s-1", "One", pinned=True)], (message("m1", 3), message("m2", 8))
+    )
+    store = CacheStore(tmp_path / "cache.db", "store")
+    return Deps(
+        gateway,
+        nullcontext,
+        MemoryHistory(),
+        conversations=port,
+        session=port,
+        cache=lambda: store,
+    )
+
+
+def _call(
+    tmp_path: Path, deps: Deps, name: str, arguments: dict[str, Any]
+) -> CallToolResult:
+    server = build_server(McpSettings(tmp_path / "out", no_spend=False), deps)
+
+    async def go() -> CallToolResult:
+        async with Client(server) as client:
+            return await client.call_tool(name, arguments)
+
+    return asyncio.run(go())
+
+
+def test_parameters_are_listed(tmp_path: Path, chat_deps: Deps) -> None:
+    server = build_server(McpSettings(tmp_path / "out", no_spend=False), chat_deps)
+
+    async def go() -> dict[str, set[str]]:
+        async with Client(server) as client:
+            return {
+                t.name: set(t.input_schema.get("properties", {}))
+                for t in (await client.list_tools()).tools
+            }
+
+    tools = asyncio.run(go())
+    assert tools["musectl_list_conversations"] == {"limit", "cached"}
+    assert tools["musectl_show_transcript"] == {"conversation", "limit", "cached"}
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "argv"),
+    [
+        ("musectl_list_conversations", {}, ["chat", "list"]),
+        ("musectl_list_conversations", {"limit": 1}, ["chat", "list", "--limit", "1"]),
+        ("musectl_show_transcript", {}, ["chat", "show"]),
+        (
+            "musectl_show_transcript",
+            {"conversation": "s-1", "limit": 1},
+            ["chat", "show", "s-1", "--limit", "1"],
+        ),
+    ],
+)
+def test_tools_return_the_cli_json(
+    tool: str,
+    arguments: dict[str, Any],
+    argv: list[str],
+    tmp_path: Path,
+    chat_deps: Deps,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    result = _call(tmp_path, chat_deps, tool, arguments)
+    assert not result.is_error
+    run([*argv, "--json"], chat_deps)
+    assert result.structured_content == json.loads(capsys.readouterr().out)
+
+
+def test_cached_reads_come_from_the_cache(tmp_path: Path, chat_deps: Deps) -> None:
+    _call(tmp_path, chat_deps, "musectl_show_transcript", {"conversation": "s-1"})
+    port = chat_deps.conversations
+    assert isinstance(port, FakeConversations)
+    seen = list(port.calls)
+    result = _call(
+        tmp_path,
+        chat_deps,
+        "musectl_show_transcript",
+        {"conversation": "s-1", "cached": True},
+    )
+    assert [m["id"] for m in (result.structured_content or {})["messages"]] == [
+        "m1",
+        "m2",
+    ]
+    assert port.calls == seen
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("musectl_list_conversations", {"limit": 0}),
+        ("musectl_show_transcript", {"conversation": "bad id!"}),
+    ],
+)
+def test_bad_arguments_are_invalid_input(
+    tool: str, arguments: dict[str, Any], tmp_path: Path, chat_deps: Deps
+) -> None:
+    result = _call(tmp_path, chat_deps, tool, arguments)
+    assert result.is_error
+    assert (result.structured_content or {})["error"]["type"].endswith("#invalid-input")
+
+
+def test_without_a_noise_port_the_tool_says_so(tmp_path: Path, deps: Deps) -> None:
+    result = _call(tmp_path, deps, "musectl_list_conversations", {})
+    assert result.is_error
+    assert "Noise transport" in (result.structured_content or {})["error"]["detail"]

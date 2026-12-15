@@ -2,11 +2,19 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from contextlib import AbstractContextManager
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
+from musectl.domain.conversation import (
+    ConversationId,
+    ConversationRow,
+    ConversationSummary,
+    Cursor,
+    Transcript,
+)
 from musectl.domain.history import RunOutcome, RunRecord, RunStart
 from musectl.domain.media import Turn
 from musectl.domain.usage import Usage
@@ -76,3 +84,60 @@ class History(Protocol):
         ...
 
     def clear(self) -> int: ...
+
+
+class SessionPort(Protocol):
+    """Whether the saved Muse session is still accepted."""
+
+    async def check_session(self) -> bool: ...
+
+
+class ConversationPort(Protocol):
+    """Reads of the logged-in account's conversations. Every failure is a MuseProblem."""
+
+    async def account_key(self) -> str:
+        """The key the local cache files this account under."""
+        ...
+
+    async def list_conversations(self, limit: int) -> list[ConversationRow]: ...
+
+    async def transcript(
+        self, conversation: ConversationId | None, limit: int
+    ) -> Transcript:
+        """The latest ``limit`` messages; ``None`` is the main chat."""
+        ...
+
+
+class CachePort(Protocol):
+    """The local copy of conversations, keyed by account."""
+
+    def save_conversations(
+        self, account_key: str, items: Sequence[ConversationSummary]
+    ) -> None: ...
+
+    def conversations(
+        self, account_key: str, limit: int
+    ) -> list[ConversationSummary]: ...
+
+    def transcript(
+        self, account_key: str, conversation: ConversationId | None, limit: int
+    ) -> Transcript: ...
+
+    def apply_transcript(
+        self,
+        account_key: str,
+        transcript: Transcript,
+        *,
+        full: bool = False,
+        since: int | None = None,
+    ) -> Cursor: ...
+
+    def last_account_key(self) -> str | None:
+        """The account of the latest successful read; ``None`` before any."""
+        ...
+
+    def remember_account_key(self, account_key: str) -> None: ...
+
+    def purge(self, account_key: str | None = None) -> None:
+        """Delete everything cached, or only ``account_key``'s."""
+        ...

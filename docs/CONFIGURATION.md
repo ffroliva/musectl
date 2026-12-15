@@ -1,6 +1,8 @@
 # Configuration
 
-musectl has environment variable settings. There is no configuration file.
+musectl reads settings from the environment and from `.env` files. A command-line flag wins over
+an environment variable, an environment variable over `./.env` in the working directory,
+`./.env` over `<home>/.env`, and `<home>/.env` over the built-in default.
 
 ## Install
 
@@ -21,8 +23,44 @@ Windows is the only platform measured. macOS and Linux are unverified.
 | Variable | Default | Meaning |
 |---|---|---|
 | `MUSECTL_HOME` | `~/.musectl` | Folder for the session, login profile and lock |
+| `MUSECTL_ENV_FILE` | `./.env` | `.env` file that takes the place of `./.env`; the `--env-file` flag wins. The file must exist |
 | `MUSECTL_HISTORY` | `store` | Prompt retention: `store`, `redacted` (hash only) or `off`; an empty value counts as unset. Any other value makes generation commands refuse before anything is sent |
+| `MUSECTL_TRANSPORT` | `auto` | How Muse is reached: `auto`, `noise` or `browser`; the `--transport` flag wins. Any other value exits 2 |
 | `MUSECTL_MCP_SPEND` | unset | Read by `mcp run`: when set, only `true`, `1` or `yes` keeps the [MCP](MCP.md#start) generation tools |
+| `MUSECTL_TELEMETRY` | unset | Set to `0`, `false`, `off` or `no` to disable local usage counters in `telemetry.db` |
+| `DO_NOT_TRACK` | unset | Any non-empty value other than `0` disables local usage counters in `telemetry.db` |
+
+## `.env` files
+
+The keys are the environment variable names. `musectl config` reads and writes two files:
+`<home>/.env` (the default target of `config set`) and `./.env` in the working directory (`--local`).
+A script that needs its own settings runs from its own folder with a `./.env`, or names a file with
+`--env-file PATH` or `MUSECTL_ENV_FILE`. The named file takes the place of `./.env` in the order
+above, `--local` then targets it, and a named file that does not exist or cannot be read makes the
+command exit 2 naming it: create an empty file to start one. The option works before or after the
+command.
+
+| Key | Values | Default | Set by `config set` |
+|---|---|---|---|
+| `MUSECTL_TRANSPORT` | `auto`, `noise`, `browser` | `auto` | yes (flag `--transport` wins) |
+| `MUSECTL_HISTORY` | `store`, `redacted`, `off` | `store` | yes |
+| `MUSECTL_HOME` | a folder | `~/.musectl` | only with `--local` |
+| `MUSECTL_TELEMETRY` | `on`, `off` | `on` | no: use `musectl telemetry on` or `off` |
+| `MUSECTL_MCP_SPEND` | environment only | unset | no |
+
+With `MUSECTL_TRANSPORT` at `auto`, a command tries the Noise transport first and uses the browser
+only when the Noise transport fails before anything is sent (`network` or `protocol-changed`).
+
+The home is resolved from the environment variable, else from `MUSECTL_HOME` in `./.env`, else from
+the default; a `MUSECTL_HOME` line in `<home>/.env` has no effect, and `config list` says so. A line
+in a file reads `KEY=value`; `#` starts a comment, single or double quotes keep spaces, and no
+`${NAME}` expansion happens. `config set` keeps every other line and comment, replaces the file
+atomically, makes it readable by its owner only and never writes through a symbolic link.
+
+A value that is not allowed makes every command except `config` and `docs` exit 2 with a problem
+that names the key, the source and the repair command. `config` keeps running so that the value can
+be fixed with `musectl config set KEY VALUE` or `musectl config unset KEY` (add `--local` for
+`./.env`). An empty value counts as unset. See [Usage](USAGE.md#musectl-config) for the commands.
 
 ## Files
 
@@ -32,7 +70,11 @@ Windows is the only platform measured. macOS and Linux are unverified.
 | `musectl-profile-*/` | home folder, only while `auth login` runs | `auth login` |
 | `login.lock` | home folder | `auth login`, `auth logout` |
 | `generate.lock` | home folder | every generation |
+| `.env` | home folder, and the working directory with `--local` | `config set`, `config unset` |
 | `history.db` | home folder | generations and `history clear` |
+| `cache.db` | home folder | `chat list`, `chat show`, `chat sync`; removed content by `auth logout` |
+| `telemetry.db` | home folder | local weekly usage counters (never uploaded) |
+| `telemetry.off` | home folder | `telemetry off` (keeps local telemetry disabled) |
 | `muse-<command>-<8 hex>.<ext>` | current directory, `--out-dir` or `--out` | generation commands |
 
 See [Authentication](AUTHENTICATION.md#session-storage) for what the home folder holds.

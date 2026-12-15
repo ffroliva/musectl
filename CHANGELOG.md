@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `--debug-wire` (accepted before or after the command) prints one stderr line per Noise request and
+  response with the route, status and the JSON body reduced to key names and value types; it never
+  prints a value, token, query value, cookie or text.
+- The disclaimer and the privacy and security pages describe both transports, the applicable Meta terms, prohibited uses and a takedown policy.
+- `--transport auto|noise|browser` (and `MUSECTL_TRANSPORT`), and `musectl chat list`, `show` and
+  `sync` to read conversations and keep a local copy in `cache.db` (`--cached` reads it with no
+  network). `auth status` reports its `transport`; `auth logout` also empties the cache. The
+  `musectl_list_conversations` and `musectl_show_transcript` MCP tools return the same objects.
+- Local-only weekly usage and failure counters stored in `telemetry.db` (never uploaded, 53-week
+  retention, fail-open on storage errors), with `musectl telemetry status`, `show`, `on` and
+  `off [--delete]`, and opt-out via `MUSECTL_TELEMETRY=0`, `DO_NOT_TRACK=1` or `telemetry.off`.
+- `musectl config list`, `get`, `set`, `unset` and `path` read and change `MUSECTL_TRANSPORT` and
+  `MUSECTL_HISTORY` in `<home>/.env` and `./.env`, as `gflow config` does for gflow-cli. A flag
+  overrides an environment variable, then `./.env`, then `<home>/.env`. A stored invalid value stops
+  every command except `config` and `docs` with a problem that names the repair.
+- `--env-file PATH` (and `MUSECTL_ENV_FILE`) names a `.env` file that takes the place of `./.env`.
+  `--transport` and `--env-file` are accepted before or after the command.
+
+### Fixed
+
+- Clearing run history truncates its SQLite write-ahead log.
+- `--transport noise` now exits 2 with nothing sent for `voice`, `image`, `video`, `credits` and
+  `auth login`, which only the browser transport can run; it was ignored before.
+
+## [0.3.0rc1] - 2026-12-14
+
 ## [0.2.0] - 2026-12-14
 
 ### Added

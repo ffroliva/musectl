@@ -16,7 +16,11 @@ chosen for each command.
 |---|---|---|---|
 | `session.json` | home folder | Unencrypted Playwright browser storage state limited to `muse.ai`: cookies whose domain is `muse.ai` or a subdomain of it, and the origin storage of origins on those hosts | `musectl auth login` |
 | `musectl-profile-*/` | home folder | Temporary Chromium browser profile used for interactive sign-in; deleted when the sign-in browser closes | `musectl auth login` |
+| `.env` | home folder; also the working directory with `--local` | Settings written by the user (`MUSECTL_TRANSPORT`, `MUSECTL_HISTORY`, `MUSECTL_HOME`); no credentials | `musectl config set`, `musectl config unset` |
 | `history.db` | home folder | SQLite database of generation runs, including prompt text by default | Generation commands, `musectl history list` (when not `off`), `musectl history clear --yes` |
+| `cache.db` | home folder | SQLite database of conversations and messages read with `musectl chat`; message text is kept when `MUSECTL_HISTORY` is `store` and dropped when it is `redacted`; nothing is written when it is `off` | `musectl chat list`, `show` and `sync`; emptied by `musectl auth logout` |
+| `telemetry.db` | home folder | SQLite database of weekly local usage and failure counters; never uploaded | CLI commands (except `--help`, `--version`, `musectl docs` and `musectl telemetry`) and MCP tool calls when enabled |
+| `telemetry.off` | home folder | Empty opt-out sentinel file that keeps local telemetry disabled even if `telemetry.db` is deleted | `musectl telemetry off` |
 | `generate.lock` | home folder | OS handle lock that allows one generation at a time | Generation commands |
 | `login.lock` | home folder | OS handle lock that allows one sign-in at a time; holds no account data | `musectl auth login`, `musectl auth logout` |
 | `muse-<subcommand>-<8 hex>.<ext>` | current directory or chosen output path | Generated MP3, WebP or MP4 output | Generation commands |
@@ -51,6 +55,8 @@ interrupted or killed:
 - `history.db-journal` created by SQLite as its rollback journal alongside `history.db` during
   transactions; a journal file can persist after an interrupted run. WAL mode is not set, so
   `history.db-wal` and `history.db-shm` files are not expected.
+- `telemetry.db-wal` and `telemetry.db-shm` created by SQLite in WAL mode alongside
+  `telemetry.db`; removed together with `telemetry.db` by `musectl telemetry off --delete`.
 - A temporary `.probe` file (or the requested `--out-file` path) created and deleted in the
   output folder before generation starts to verify write access.
 - Temporary browser data created by Playwright and Chromium during headless runs: `musectl`
@@ -95,10 +101,11 @@ chat, network or page errors, timeouts, capture failures or output mismatches) a
 | `musectl-profile-*/` | Created by `tempfile.mkdtemp` with mode `0700`; modes of individual files created inside by Chromium are unknown | On Python 3.12.4 and later, created with the same restricted access list for mode `0700` (measured on Python 3.12.11 and 3.13.7); earlier Python releases ignore the mode. Permissions of individual files created inside by Chromium are unknown |
 | `session.json` | Written to a `tempfile.mkstemp` file that is set to mode `0600` (owner read and write only) whatever the umask, then moved into place | Inherits NTFS permissions from the home folder |
 | `history.db` | Created with mode `0600` before SQLite opens it, and set to `0600` on each connection | Inherits NTFS permissions from the home folder |
+| `telemetry.db` | Created with mode `0600` before SQLite opens it, and set to `0600` on each write | Inherits NTFS permissions from the home folder |
 | `generate.lock`, `login.lock` | Created with default file permissions (subject to the process umask) | Inherits NTFS permissions from the home folder |
 | Generated output files | Created with default file permissions (subject to the process umask) | Follow inherited NTFS permissions of the chosen output folder |
 
-`musectl` does not encrypt `session.json` or `history.db`. It calls `os.chmod` on the home
+`musectl` does not encrypt `session.json`, `history.db` or `telemetry.db`. It calls `os.chmod` on the home
 folder on every platform; on Windows that call changes only the read-only attribute, not the
 access list. On Windows, the restricted access list on `0700` folders comes from Python's `mkdir`
 implementation in Python 3.12.4 and later and applies only when `musectl` creates a new folder.
@@ -107,17 +114,51 @@ and Linux have not been measured against `muse.ai`.
 
 ## What musectl sends and to whom
 
-`musectl` has no HTTP client, analytics or telemetry of its own. Its two runtime dependencies are
-Playwright and `mcp`, and the only URL configured in its browser driver is `https://muse.ai`.
+`musectl` sends no analytics or telemetry over the network. Local usage counters stay in
+`telemetry.db` on the machine and are never uploaded (see
+[Local usage telemetry](#local-usage-telemetry)). The only URL configured in its browser driver is
+`https://muse.ai`.
 
 These commands open no browser and make no network requests:
 
 - `musectl --help` and `musectl --version`
 - `musectl docs` (and `musectl documentation`)
 - `musectl history list` and `musectl history clear --yes`
+- `musectl telemetry status`, `musectl telemetry show`, `musectl telemetry on` and
+  `musectl telemetry off`
 - `musectl auth logout`
 
-Online commands launch Chromium and navigate to `https://muse.ai`:
+Online commands reach Muse in one of two ways, chosen by `--transport` or `MUSECTL_TRANSPORT`
+(see [Configuration](CONFIGURATION.md)): the browser transport, which launches Chromium, and the
+Noise transport, which makes no browser. With `auto`, the Noise transport is tried first and the
+browser is used only when it fails before anything is sent. `--debug-wire` prints the shape of the Noise
+traffic (routes, key names and value types) to stderr and never a value, token, cookie or text.
+
+### Noise transport
+
+`musectl auth status` and the `musectl chat` commands use the Noise transport; generation commands
+and `musectl credits` use the browser. The Noise transport sends, in order:
+
+1. Over HTTPS to `https://muse.ai`, with the cookie header built from `session.json`: `GET /`
+   (the page that names the gateway and the virtual machine), then `POST /api/auth/check`,
+   `POST /api/hatch/vm/wake` and `POST /api/hatch/token`. The last request carries the gateway
+   address and the virtual machine name.
+2. Over a TLS WebSocket to `wss://hatch.metaaivm.com/v1/noise`, secured with
+   `Noise_XX_25519_AESGCM_SHA256`. The admission token, the notary token (when Muse issues one)
+   and the virtual machine name are sent as query parameters of the WebSocket URL; the cookies
+   are not sent to this host.
+3. Inside that channel, requests to the routes `POST /api/ping`, `GET /api/session/list` and
+   `GET /chat/history`, which read the list and the content of the account's conversations.
+   Nothing is uploaded from the machine except the request parameters (the conversation
+   identifier and a limit).
+
+The session cookies, the tokens and the gateway address are held in memory and are never written
+to a log or an error message. What Muse stores or retains about these requests is unknown to
+`musectl`.
+
+### Browser transport
+
+Browser commands launch Chromium and navigate to `https://muse.ai`:
 
 | Command | Browser mode | Data sent via Chromium |
 |---|---|---|
@@ -225,6 +266,70 @@ is corrupt or not a valid SQLite database, the command removes `history.db` and 
 code 2 (`invalid-input`) instead of reporting success. Clearing history does not remove
 generated output files or `muse.ai` chat history.
 
+## Local usage telemetry
+
+`musectl` records aggregated weekly integer counters in `telemetry.db` inside the home folder
+(`~/.musectl` or `MUSECTL_HOME`), separate from `history.db`. Counters stay on the local machine
+and are never uploaded anywhere.
+
+### What is recorded and what is excluded
+
+Each row in the `counters` table holds an ISO-8601 week (`YYYY-Www` in UTC), a metric name, a
+bounded key and an integer count:
+
+- `command`: leaf command path from the parser (for example `history list`), or the MCP tool name.
+- `flag`: declared long option names passed on the command line (never option values or
+  positional arguments).
+- `exit`: `<exit code>:<problem slug or ok>`.
+- `duration`: coarse bucket (`<10s`, `<1m`, `<5m` or `5m+`).
+- `surface`: `cli` or `mcp`.
+- `transport`: `noise`, `browser` or `cache` when reported by a command; omitted otherwise.
+- `fallback`: `used` when an engine fallback occurs; omitted otherwise.
+- `crash`: for unexpected exceptions only, the exception class name and the innermost traceback
+  frame's function name when that frame's module starts with `musectl.` (otherwise `<external>`).
+
+Prompts, spoken text, option values, file paths, exception messages, cookies, tokens, URLs,
+account details and machine identifiers are never stored in `telemetry.db`.
+
+Recording is skipped without importing `sqlite3` or touching `telemetry.db` for `--help`,
+`--version`, `musectl docs` (and `musectl documentation`), `musectl telemetry` commands,
+command-line parse errors, and whenever telemetry is disabled. Recording is fail-open: SQLite
+waits at most 0.2 s and any storage error is ignored without changing command exit codes, stdout
+or stderr. Rows older than 53 ISO weeks are deleted on write.
+
+### Inspecting and disabling local telemetry
+
+Local telemetry can be inspected offline and disabled through environment variables or the
+`telemetry.off` sentinel file in the home folder:
+
+```sh
+musectl telemetry status
+musectl telemetry show --weeks 4
+musectl telemetry off
+musectl telemetry off --delete
+musectl telemetry on
+```
+
+Set `MUSECTL_TELEMETRY=0` (or `false`, `off` or `no`) or `DO_NOT_TRACK=1` (any non-empty value
+other than `0`) to disable recording in the shell environment:
+
+```sh
+export MUSECTL_TELEMETRY=0
+export DO_NOT_TRACK=1
+```
+
+In PowerShell:
+
+```powershell
+$env:MUSECTL_TELEMETRY = "0"
+$env:DO_NOT_TRACK = "1"
+```
+
+`musectl telemetry off` creates `telemetry.off` in the home folder. Passing `--delete` also
+removes `telemetry.db` and its `-wal` and `-shm` side files while keeping `telemetry.off` so
+recording stays off. `musectl telemetry on` removes `telemetry.off`; it does not override
+`MUSECTL_TELEMETRY` or `DO_NOT_TRACK` and reports if either keeps telemetry disabled.
+
 ## What `auth logout` removes
 
 ```sh
@@ -252,7 +357,7 @@ leaves any `session-*.tmp` files and `session.json` in place so a retry after cl
 browser still finds and removes the session. Likewise, if a `session-*.tmp` file or
 `session.json` cannot be removed, the command fails with exit code 11 (`busy`).
 
-It keeps `history.db`, `generate.lock`, `login.lock`, generated output files and any unrelated files in the
+It keeps `history.db`, `telemetry.db`, `telemetry.off`, `generate.lock`, `login.lock`, generated output files and any unrelated files in the
 home folder. It does not revoke the session on `muse.ai`: any copy of `session.json` made
 earlier may keep working until `muse.ai` ends the session.
 

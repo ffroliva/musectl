@@ -88,6 +88,69 @@ def test_history_clear_requires_yes(
     assert "requires --yes" in capsys.readouterr().err
 
 
+@covers("config set", "config get", "config unset", "config list", "config path")
+def test_config_commands_lifecycle_offline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    (tmp_path / "work").mkdir()
+    monkeypatch.chdir(tmp_path / "work")
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("MUSECTL_TRANSPORT", raising=False)
+    no_deps = lambda: pytest.fail("offline command requested deps")
+
+    assert (
+        run(["config", "set", "MUSECTL_TRANSPORT", "browser", "--json"], no_deps) == 0
+    )
+    assert run(["config", "get", "MUSECTL_TRANSPORT", "--json"], no_deps) == 0
+    assert run(["config", "list", "--json"], no_deps) == 0
+    assert run(["config", "path", "--json"], no_deps) == 0
+    assert run(["config", "unset", "MUSECTL_TRANSPORT", "--json"], no_deps) == 0
+    lines = [json.loads(x) for x in capsys.readouterr().out.splitlines()]
+    assert lines[1]["effective"] == "browser"
+    assert lines[3]["path"].endswith(".env")
+    assert lines[4] == {"key": "MUSECTL_TRANSPORT", "removed": True}
+    assert run(["config", "set", "MUSECTL_TRANSPORT", "carrier"], no_deps) == 2
+
+
+@covers("telemetry status", "telemetry show", "telemetry on", "telemetry off")
+def test_telemetry_commands_lifecycle_offline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    home = tmp_path / "home"
+    monkeypatch.setenv("MUSECTL_HOME", str(home))
+    monkeypatch.delenv("MUSECTL_TELEMETRY", raising=False)
+    monkeypatch.delenv("DO_NOT_TRACK", raising=False)
+    no_deps = lambda: pytest.fail("offline command requested deps")
+
+    assert run(["telemetry", "status", "--json"], no_deps) == 0
+    status = json.loads(capsys.readouterr().out)
+    assert status["enabled"] is True
+    assert status["weeks_stored"] == 0
+
+    # Running history list records local telemetry.
+    assert run(["history", "list", "--json"], no_deps) == 0
+    capsys.readouterr()
+
+    assert run(["telemetry", "show", "--weeks", "4", "--json"], no_deps) == 0
+    shown = json.loads(capsys.readouterr().out)
+    assert len(shown["weeks"]) == 1
+    week = next(iter(shown["weeks"].values()))
+    assert week["command"] == {"history list": 1}
+
+    assert run(["telemetry", "off", "--delete", "--json"], no_deps) == 0
+    off = json.loads(capsys.readouterr().out)
+    assert off["enabled"] is False
+    assert off["deleted"] is True
+    assert not (home / "telemetry.db").exists()
+    assert (home / "telemetry.off").is_file()
+
+    assert run(["telemetry", "on", "--json"], no_deps) == 0
+    on = json.loads(capsys.readouterr().out)
+    assert on["enabled"] is True
+    assert on["removed_sentinel"] is True
+    assert not (home / "telemetry.off").exists()
+
+
 @covers("mcp setup")
 def test_mcp_setup_merges_into_a_temporary_codex_config(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
@@ -289,7 +352,7 @@ def test_auth_login_status_logout_lifecycle(
         _pool,
     )
     assert code == 0
-    assert body == {"status": "ok", "logged_in": True}
+    assert body == {"status": "ok", "logged_in": True, "transport": "browser"}
     assert muse.authed_checks == 1
 
     code, body = _run_json(
@@ -426,7 +489,8 @@ def test_image_t2i(
     assert saved.parent == out_dir
     assert re.fullmatch(r"muse-t2i-[0-9a-f]{8}\.webp", saved.name)
     data = saved.read_bytes()
-    assert data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    assert data[:4] == b"RIFF"
+    assert data[8:12] == b"WEBP"
     assert data == DEFAULT_WEBP
     assert body["bytes"] == len(data)
     assert (muse.submissions, muse.files) == (1, 0)
@@ -467,7 +531,8 @@ def test_image_i2i(
     assert body["height"] == 648
     assert body["path"] == str(target)
     data = target.read_bytes()
-    assert data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    assert data[:4] == b"RIFF"
+    assert data[8:12] == b"WEBP"
     assert body["bytes"] == len(data)
     assert (muse.submissions, muse.files) == (1, 1)
     assert "add falling snow" in muse.prompts[0]
@@ -684,3 +749,260 @@ def test_docs(
     assert page["status"] == "ok"
     assert page["topic"] == "usage"
     assert page["content"].startswith("# Usage")
+
+
+def _noise_deps(tmp_path: Path) -> tuple[Deps, Any]:
+    """Deps whose Noise ports are in-memory fakes and whose cache is a real file."""
+    from contextlib import nullcontext
+
+    from musectl.adapters.sqlite import CacheStore
+    from tests.conftest import FakeGateway
+    from tests.fake_conversations import FakeConversations, message, row
+    from tests.memory_history import MemoryHistory
+
+    port = FakeConversations(
+        [row(None, "Main", primary=True), row("s-2", "Two")],
+        (message("m1", 4, "hi"), message("m2", 9, "there")),
+    )
+    store = CacheStore(tmp_path / "cache.db", "store")
+    return (
+        Deps(
+            FakeGateway(),
+            nullcontext,
+            MemoryHistory(),
+            conversations=port,
+            session=port,
+            cache=lambda: store,
+        ),
+        port,
+    )
+
+
+@covers("chat list")
+def test_chat_list_over_noise_then_from_the_cache(tmp_path: Path, capsys) -> None:
+    deps, port = _noise_deps(tmp_path)
+    assert run(["chat", "list", "--json"], deps) == 0
+    live = json.loads(capsys.readouterr().out)
+    assert [c["id"] for c in live["conversations"]] == [None, "s-2"]
+    seen = list(port.calls)
+    assert run(["chat", "list", "--cached", "--json"], deps) == 0
+    assert {c["id"] for c in json.loads(capsys.readouterr().out)["conversations"]} == {
+        None,
+        "s-2",
+    }
+    assert port.calls == seen
+
+
+@covers("chat show")
+def test_chat_show_over_noise_then_from_the_cache(tmp_path: Path, capsys) -> None:
+    deps, port = _noise_deps(tmp_path)
+    assert run(["chat", "show", "s-2", "--json"], deps) == 0
+    live = json.loads(capsys.readouterr().out)
+    assert live["cursor"] == {"chat_event_seq": 9, "last_message_id": "m2"}
+    assert run(["chat", "show", "s-2", "--cached", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out) == live
+    assert run(["chat", "show", "no good", "--json"], deps) == 2
+    assert not any(call[0] == "transcript" and call[1] is None for call in port.calls)
+
+
+@covers("chat sync")
+def test_chat_sync_is_idempotent(tmp_path: Path, capsys) -> None:
+    deps, _ = _noise_deps(tmp_path)
+    assert run(["chat", "sync", "--json"], deps) == 0
+    first = json.loads(capsys.readouterr().out)
+    assert run(["chat", "sync", "--from-beginning", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out) == first
+    assert first["messages_saved"] == 2
+    assert first["cursor"]["chat_event_seq"] == 9
+
+
+def test_commands_use_real_noise_gateway(tmp_path: Path, capsys) -> None:
+    import threading
+    from contextlib import nullcontext
+
+    from musectl.adapters.noise.bootstrap import HatchBootstrap
+    from musectl.adapters.noise.gateway import NoiseGateway
+    from musectl.adapters.noise.secret import Secret
+    from musectl.adapters.sqlite import CacheStore
+    from tests.conftest import FakeGateway
+    from tests.memory_history import MemoryHistory
+    from tests.noise.fake_hatch import FakeHatch
+
+    fake = FakeHatch()
+    loop = asyncio.new_event_loop()
+    thread = threading.Thread(target=loop.run_forever, daemon=True)
+    thread.start()
+    asyncio.run_coroutine_threadsafe(fake.start(), loop).result(timeout=5)
+    sid = "session-1"
+    fake.routes[("POST", "/api/ping")] = lambda _: (200, b'{"ok":true}')
+    fake.routes[("GET", "/api/session/list")] = lambda _: (
+        200,
+        json.dumps(
+            {
+                "ok": True,
+                "result": {
+                    "sessions": [
+                        {
+                            "session_id": sid,
+                            "title": "Main",
+                            "is_primary": True,
+                            "is_thread": False,
+                            "archived": False,
+                            "pinned": False,
+                            "unread_count": 0,
+                        }
+                    ]
+                },
+            }
+        ).encode(),
+    )
+    history = b'{"ok":true,"result":{"has_more":false,"transcript_revision":"r1","chat_events":[{"message_id":"m1\\u001b]0;x\\u0007","role":"assistant","display_text":"hello","display_text_ready":true,"payload":{"chat_event_seq":7}}]}}'
+    fake.routes[
+        (
+            "GET",
+            "/chat/history?limit=20&max_bytes=4000000&transcript_mode=messages&session_id=session-1",
+        )
+    ] = lambda _: (200, history)
+    fake.routes[
+        ("GET", "/chat/history?limit=500&max_bytes=4000000&transcript_mode=messages")
+    ] = lambda _: (200, history)
+    fake.routes[
+        (
+            "GET",
+            "/chat/history?limit=500&max_bytes=4000000&transcript_mode=messages&session_id=session-1",
+        )
+    ] = lambda _: (200, history)
+
+    async def boot(_cookies):
+        return HatchBootstrap(
+            Secret("vm"),
+            Secret(fake.url),
+            Secret("admission"),
+            None,
+            "en-US",
+            "account",
+        )
+
+    gateway = NoiseGateway("opaque", boot, endpoint=fake.endpoint)
+    cache = CacheStore(tmp_path / "cache.db", "store")
+    deps = Deps(
+        FakeGateway(),
+        nullcontext,
+        MemoryHistory(),
+        conversations=gateway,
+        session=gateway,
+        cache=lambda: cache,
+    )
+    try:
+        assert run(["--transport", "noise", "auth", "status", "--json"], deps) == 0
+        assert json.loads(capsys.readouterr().out)["transport"] == "noise"
+        assert run(["--transport", "noise", "chat", "list", "--json"], deps) == 0
+        assert (
+            json.loads(capsys.readouterr().out)["conversations"][0]["title"] == "Main"
+        )
+        assert run(["--transport", "noise", "chat", "show", sid, "--json"], deps) == 0
+        assert json.loads(capsys.readouterr().out)["messages"][0]["text"] == "hello"
+        assert run(["--transport", "noise", "chat", "show", sid], deps) == 0
+        assert (
+            "\x1b" not in capsys.readouterr().out
+        )  # a server-sent id cannot reach the terminal raw
+        assert run(["--transport", "noise", "chat", "sync", sid, "--json"], deps) == 0
+        assert json.loads(capsys.readouterr().out)["messages_saved"] == 1
+        fake.routes[("POST", "/api/ping")] = lambda _: (503, b"unavailable")
+        assert run(["auth", "status", "--json"], deps) == 0
+        fallback = capsys.readouterr()
+        assert (
+            fallback.err == "noise transport unavailable (network); using the browser\n"
+        )
+        assert json.loads(fallback.out)["transport"] == "browser"
+        assert run(["--transport", "noise", "auth", "status", "--json"], deps) == 42
+        explicit = json.loads(capsys.readouterr().out)
+        assert explicit["error"]["type"].endswith("#network")
+    finally:
+        asyncio.run_coroutine_threadsafe(fake.close(), loop).result(timeout=5)
+        loop.call_soon_threadsafe(loop.stop)
+        thread.join(timeout=5)
+        loop.close()
+
+
+def test_debug_wire_prints_only_the_shape_of_the_traffic(
+    tmp_path: Path, capsys
+) -> None:
+    import threading
+    from contextlib import nullcontext
+
+    from musectl.adapters.noise.bootstrap import HatchBootstrap
+    from musectl.adapters.noise.gateway import NoiseGateway
+    from musectl.adapters.noise.secret import Secret
+    from musectl.adapters.sqlite import CacheStore
+    from tests.conftest import FakeGateway
+    from tests.memory_history import MemoryHistory
+    from tests.noise.fake_hatch import FakeHatch
+
+    fake = FakeHatch()
+    loop = asyncio.new_event_loop()
+    thread = threading.Thread(target=loop.run_forever, daemon=True)
+    thread.start()
+    asyncio.run_coroutine_threadsafe(fake.start(), loop).result(timeout=5)
+    fake.routes[("POST", "/api/ping")] = lambda _: (200, b'{"ok":true}')
+    listing = {
+        "ok": True,
+        "result": {
+            "sessions": [
+                {
+                    "session_id": "session-1",
+                    "title": "Main",
+                    "is_primary": True,
+                    "is_thread": False,
+                    "archived": False,
+                    "pinned": False,
+                    "unread_count": 0,
+                }
+            ]
+        },
+    }
+    fake.routes[("GET", "/api/session/list")] = lambda _: (
+        200,
+        json.dumps(listing).encode(),
+    )
+
+    async def boot(_cookies):
+        return HatchBootstrap(
+            Secret("vm-token"),
+            Secret(fake.url),
+            Secret("admission-token"),
+            None,
+            "en-US",
+            "account",
+        )
+
+    gateway = NoiseGateway("opaque", boot, endpoint=fake.endpoint)
+    cache = CacheStore(tmp_path / "cache.db", "store")
+    deps = Deps(
+        FakeGateway(),
+        nullcontext,
+        MemoryHistory(),
+        conversations=gateway,
+        session=gateway,
+        cache=lambda: cache,
+    )
+    try:
+        assert (
+            run(
+                ["--debug-wire", "--transport", "noise", "chat", "list", "--json"], deps
+            )
+            == 0
+        )
+        captured = capsys.readouterr()
+        assert json.loads(captured.out)["conversations"][0]["title"] == "Main"
+        assert "<- 200 /api/session/list" in captured.err
+        assert '"sessions":[{' in captured.err
+        for private in ("session-1", "Main", "vm-token", "admission-token"):
+            assert private not in captured.err
+        assert run(["--transport", "noise", "chat", "list", "--json"], deps) == 0
+        assert capsys.readouterr().err == ""
+    finally:
+        asyncio.run_coroutine_threadsafe(fake.close(), loop).result(timeout=5)
+        loop.call_soon_threadsafe(loop.stop)
+        thread.join(timeout=5)
+        loop.close()

@@ -41,7 +41,8 @@ def _call(
 
 
 def _error(result: CallToolResult) -> dict[str, Any]:
-    assert result.is_error and result.structured_content
+    assert result.is_error
+    assert result.structured_content
     return result.structured_content["error"]
 
 
@@ -205,7 +206,8 @@ def test_duplicate_prompt_within_window_refused(
     )
     error = _error(result)
     assert error["type"].endswith("#duplicate-prompt")
-    assert str(row_id) in error["detail"] and "chat" in error["detail"]
+    assert str(row_id) in error["detail"]
+    assert "chat" in error["detail"]
     assert gateway.turns == []
 
 
@@ -476,3 +478,32 @@ def test_a_failing_progress_report_does_not_cancel_the_generation(
     result, _ = _progress_reports(tmp_path, deps, gateway, monkeypatch)
     assert not result.is_error
     assert len(gateway.turns) == 1
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "detail"),
+    [
+        ("musectl_generate_video", {"mode": "x2v"}, "mode must be t2v, i2v, or r2v"),
+        ("musectl_generate_video", {"mode": "i2v"}, "refs do not match"),
+        ("musectl_generate_video", {"mode": "r2v"}, "refs do not match"),
+        (
+            "musectl_voice_tts",
+            {"voice": "Ava", "speakers": ["Ava:Ben"]},
+            "give voice or speakers, not both",
+        ),
+    ],
+)
+def test_arguments_that_cannot_succeed_are_refused_before_sending(
+    tmp_path: Path,
+    deps: Deps,
+    gateway: FakeGateway,
+    tool: str,
+    arguments: dict[str, Any],
+    detail: str,
+) -> None:
+    prompt = {"text" if tool == "musectl_voice_tts" else "prompt": "scene"}
+    result = _call(_server(tmp_path / "root", deps), tool, prompt | arguments)
+    error = _error(result)
+    assert error["type"].endswith("#invalid-input")
+    assert detail in error["detail"]
+    assert gateway.turns == []

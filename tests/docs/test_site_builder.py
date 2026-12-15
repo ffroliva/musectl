@@ -994,7 +994,7 @@ def test_speech_builder_enforces_cli_domain_speech_rules(
         context.close()
 
 
-def test_no_leftover_website_probe_scripts() -> None:
+def test_no_leftover_website_check_scripts() -> None:
     assert not (WEBSITE / "check_controls.py").exists()
 
 
@@ -1022,9 +1022,11 @@ def test_copy_buttons_burst_confetti_for_install_and_emoji_elsewhere(
         if motion == "reduce":
             assert install == step == again == code == []
             return
-        assert len(install) >= 30 and not any(install)  # confetti is drawn, not written
+        assert len(install) >= 30
+        assert not any(install)
         for pieces in (step, again, code):
-            assert len(pieces) >= 10 and all(pieces)
+            assert len(pieces) >= 10
+            assert all(pieces)
         assert set(step) != set(again)  # each click brings the next set
         page.wait_for_selector(".nb-burst", state="detached", timeout=4000)
     finally:
@@ -1096,7 +1098,10 @@ def test_hovered_tab_rises_without_leaving_a_gap(
             tab.hover()
             page.wait_for_timeout(200)
             over, rail_over = tab.bounding_box(), rail.bounding_box()
-            assert rest and over and rail_rest and rail_over
+            assert rest
+            assert over
+            assert rail_rest
+            assert rail_over
             assert over["y"] <= rest["y"] - 1
             assert over["y"] + over["height"] == pytest.approx(
                 rest["y"] + rest["height"], abs=0.5
@@ -1115,7 +1120,8 @@ def test_the_tab_grid_does_not_touch_the_card_below_it(
         page.goto(f"{site_origin}/")
         rail = page.locator(".nb-tab-rail").bounding_box()
         panel = page.locator("#nb-panel-overview").bounding_box()
-        assert rail and panel
+        assert rail
+        assert panel
         assert panel["y"] - (rail["y"] + rail["height"]) >= 10
     finally:
         page.close()

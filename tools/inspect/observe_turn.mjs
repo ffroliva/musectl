@@ -2,7 +2,7 @@
 // shows until the turn settles. Spends Muse quota: one generation per run.
 //
 //   { printf 'const CFG = %s;\n' '{"space":10,"prompt":"...","seconds":120}'
-//     cat tests/spike/observe_turn.mjs; } | ego-browser nodejs
+//     cat tools/inspect/observe_turn.mjs; } | ego-browser nodejs
 //
 // CFG: space (ego task space id), prompt, seconds (deadline), files (optional
 // absolute paths to attach before sending).

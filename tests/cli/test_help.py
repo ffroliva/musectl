@@ -13,6 +13,9 @@ LEAVES = {
     "auth login",
     "auth status",
     "auth logout",
+    "chat list",
+    "chat show",
+    "chat sync",
     "credits",
     "voice tts",
     "image t2i",
@@ -25,6 +28,15 @@ LEAVES = {
     "history clear",
     "mcp run",
     "mcp setup",
+    "telemetry status",
+    "telemetry show",
+    "telemetry on",
+    "telemetry off",
+    "config set",
+    "config get",
+    "config unset",
+    "config list",
+    "config path",
 }
 
 

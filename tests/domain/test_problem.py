@@ -7,8 +7,12 @@ from musectl.domain.problem import (
     ALL_KINDS,
     NO_CHAT_DETAIL,
     PROBLEM_BASE,
+    NotSent,
     browser_unavailable,
     interrupted,
+    not_found,
+    protocol_changed,
+    write_unconfirmed,
 )
 
 DOC = Path(__file__).parents[2] / "docs" / "problems.md"
@@ -45,6 +49,26 @@ def test_a_kind_builds_a_problem_with_its_fixed_members():
     assert problem.type == PROBLEM_BASE + kind.slug
     assert (problem.detail, problem.exit_code) == ("why", kind.exit_code)
     assert problem.to_dict()["detail"] == "why"
+
+
+def test_new_kinds_and_not_sent():
+    assert [
+        (k.slug, k.title, k.status, k.exit_code, k.retryable)
+        for k in (protocol_changed, not_found, write_unconfirmed)
+    ] == [
+        (
+            "protocol-changed",
+            "Muse's service replied in an unexpected form",
+            502,
+            43,
+            False,
+        ),
+        ("not-found", "The conversation, file or item does not exist", 404, 2, False),
+        ("write-unconfirmed", "Muse did not confirm the change", 504, 44, False),
+    ]
+    exc = protocol_changed.not_sent("detail")
+    assert isinstance(exc, NotSent)
+    assert exc.problem.type == protocol_changed("detail").problem.type
 
 
 def test_a_missing_browser_has_its_own_exit_code():
@@ -204,6 +228,27 @@ def test_problem_kinds_contract_and_frozen_objects():
             2,
             False,
             "Start a new MCP server process to reset its generation limit.",
+        ),
+        "protocol-changed": (
+            "Muse's service replied in an unexpected form",
+            502,
+            43,
+            False,
+            "Muse may have changed its service. Run again with `--transport browser`, and report this with the detail.",
+        ),
+        "not-found": (
+            "The conversation, file or item does not exist",
+            404,
+            2,
+            False,
+            "Check the id or path with `musectl chat list` or `musectl files ls`.",
+        ),
+        "write-unconfirmed": (
+            "Muse did not confirm the change",
+            504,
+            44,
+            False,
+            "The change may have been applied. Check the muse.ai Library before running again.",
         ),
     }
     assert {

@@ -40,19 +40,18 @@ def test_speak_refuses_both_output_destinations(deps, tmp_path) -> None:
     from musectl.cli.voice import speak
     from musectl.domain.problem import MuseProblem
 
+    coro = speak(
+        "Hello.",
+        voice=None,
+        speakers=(),
+        out_file=tmp_path / "x.mp3",
+        out_dir=tmp_path,
+        cost=False,
+        source="mcp",
+        deps=deps,
+    )
     with pytest.raises(MuseProblem) as exc:
-        asyncio.run(
-            speak(
-                "Hello.",
-                voice=None,
-                speakers=(),
-                out_file=tmp_path / "x.mp3",
-                out_dir=tmp_path,
-                cost=False,
-                source="mcp",
-                deps=deps,
-            )
-        )
+        asyncio.run(coro)
     assert exc.value.problem.type.endswith("#invalid-input")
 
 

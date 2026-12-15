@@ -19,8 +19,10 @@ folder, and the security of muse.ai itself.
 ## What the tool does not do
 
 - It does not ask for, read or store a password.
-- It does not send telemetry; it has no network client of its own, and its traffic is that of
-  the browser it drives.
+- It does not send telemetry. The browser transport's traffic is that of the browser it drives.
+  The Noise transport is a network client of its own: it sends the saved session cookies to
+  `muse.ai` over HTTPS, then opens a TLS WebSocket to the Hatch endpoint (`hatch.metaaivm.com`)
+  secured with `Noise_XX_25519_AESGCM_SHA256`. See [Privacy](PRIVACY.md#noise-transport).
 - It does not revoke a session: `auth logout` deletes the local copy only.
 - It does not encrypt the saved session.
 - Local generation history is stored in `history.db`; prompt retention follows
@@ -84,7 +86,8 @@ is responsible for.
 
 ## Dependencies
 
-The two runtime dependencies are Playwright (pinned to `1.65.3`) and `mcp`. The documentation
+The four runtime dependencies are `cryptography` (`>=51,<52`), `mcp` (`>=2.3,<2.4`), Playwright
+(pinned to `1.65.3`) and `websockets` (`>=17,<18`). The documentation
 build pins its packages by hash in `website/requirements.txt`.
 
 ## Automated checks

@@ -2,8 +2,8 @@
 
 **Status:** Verified for one run of each mode
 **Date:** 2026-12-13
-**Method:** `tests/spike/observe_turn.mjs` (logged-in desktop browser) for the generations,
-`tests/spike/probe_media.py` (headless Playwright, sends nothing) for attachments and viewers.
+**Method:** `tools/inspect/observe_turn.mjs` (logged-in desktop browser) for the generations,
+`tools/inspect/inspect_media_page.py` (headless Playwright, sends nothing) for attachments and viewers.
 
 ## Measured runs
 

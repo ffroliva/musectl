@@ -1,0 +1,107 @@
+"""List, show and sync the account's conversations."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from musectl.application.ports import CachePort, ConversationPort
+from musectl.domain.conversation import (
+    ConversationId,
+    ConversationRow,
+    Cursor,
+    Transcript,
+    transcript_cursor,
+)
+from musectl.domain.problem import invalid_input
+
+LIST_MAX = 200
+SHOW_MAX = 500
+NOTHING_CACHED = "nothing cached yet; run musectl chat sync"
+
+
+@dataclass(frozen=True)
+class Shown:
+    transcript: Transcript
+    cursor: Cursor
+
+
+@dataclass(frozen=True)
+class SyncOutcome:
+    messages_saved: int
+    removed: int
+    cursor: Cursor
+
+
+def _limit(value: int, highest: int, what: str) -> None:
+    if not 1 <= value <= highest:
+        raise invalid_input(f"{what} limit must be between 1 and {highest}")
+
+
+def _cached_account(cache: CachePort) -> str:
+    account = cache.last_account_key()
+    if account is None:
+        raise invalid_input(NOTHING_CACHED)
+    return account
+
+
+async def list_conversations(
+    port: ConversationPort, cache: CachePort | None, limit: int
+) -> list[ConversationRow]:
+    _limit(limit, LIST_MAX, "chat list")
+    rows = await port.list_conversations(limit)
+    if cache is not None:
+        account = await port.account_key()
+        cache.save_conversations(account, [r.summary for r in rows])
+        cache.remember_account_key(account)
+    return rows
+
+
+def cached_conversations(cache: CachePort, limit: int) -> list[ConversationRow]:
+    _limit(limit, LIST_MAX, "chat list")
+    items = cache.conversations(_cached_account(cache), limit)
+    return [ConversationRow(item) for item in items]
+
+
+async def show_transcript(
+    port: ConversationPort,
+    cache: CachePort | None,
+    conversation: ConversationId | None,
+    limit: int,
+) -> Shown:
+    _limit(limit, SHOW_MAX, "chat show")
+    transcript = await port.transcript(conversation, limit)
+    if cache is not None:
+        account = await port.account_key()
+        cache.apply_transcript(account, transcript)
+        cache.remember_account_key(account)
+    return Shown(transcript, transcript_cursor(transcript))
+
+
+def cached_transcript(
+    cache: CachePort, conversation: ConversationId | None, limit: int
+) -> Shown:
+    _limit(limit, SHOW_MAX, "chat show")
+    transcript = cache.transcript(_cached_account(cache), conversation, limit)
+    return Shown(transcript, transcript_cursor(transcript))
+
+
+async def sync_conversation(
+    port: ConversationPort,
+    cache: CachePort,
+    conversation: ConversationId | None,
+    from_beginning: bool,
+) -> SyncOutcome:
+    """Re-read the latest window and upsert it. Re-running changes nothing."""
+    cache.last_account_key()  # refuses a cache that is off before anything is sent
+    transcript = await port.transcript(conversation, SHOW_MAX)
+    account = await port.account_key()
+    before = {m.id for m in cache.transcript(account, conversation, 10**6).messages}
+    # A full window may not reach the start of the chat: only absences inside it count.
+    seqs = [m.event_seq for m in transcript.messages if m.event_seq is not None]
+    since = min(seqs) if len(transcript.messages) >= SHOW_MAX and seqs else None
+    cursor = cache.apply_transcript(
+        account, transcript, full=from_beginning, since=since
+    )
+    cache.remember_account_key(account)
+    after = {m.id for m in cache.transcript(account, conversation, 10**6).messages}
+    return SyncOutcome(len(transcript.messages), len(before - after), cursor)

@@ -43,20 +43,19 @@ def test_make_image_refuses_invalid_command_and_both_destinations(
         ("t2v", None, tmp_path),
         ("t2i", tmp_path / "x.webp", tmp_path),
     ):
+        coro = make_image(
+            cast(Literal["t2i", "i2i"], command),
+            "fox",
+            refs=(),
+            aspect=None,
+            out_file=out_file,
+            out_dir=out_dir,
+            cost=False,
+            source="mcp",
+            deps=deps,
+        )
         with pytest.raises(MuseProblem):
-            asyncio.run(
-                make_image(
-                    cast(Literal["t2i", "i2i"], command),
-                    "fox",
-                    refs=(),
-                    aspect=None,
-                    out_file=out_file,
-                    out_dir=out_dir,
-                    cost=False,
-                    source="mcp",
-                    deps=deps,
-                )
-            )
+            asyncio.run(coro)
     assert deps.gateway.turns == []
 
 

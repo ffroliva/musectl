@@ -53,17 +53,16 @@ def test_failed_run_recorded_with_problem_type(tmp_path: Path, gateway) -> None:
 
     history = MemoryHistory()
     gateway.error = MuseProblem(invalid_input("bad").problem)
+    coro = generate(
+        Turn("prompt", MediaKind.AUDIO, 900),
+        gateway=gateway,
+        output=FileOutput(None, tmp_path, "clip"),
+        lock=nullcontext,
+        history=history,
+        run=RunStart("voice tts", MediaKind.AUDIO, "prompt", "cli"),
+    )
     with pytest.raises(MuseProblem) as exc:
-        asyncio.run(
-            generate(
-                Turn("prompt", MediaKind.AUDIO, 900),
-                gateway=gateway,
-                output=FileOutput(None, tmp_path, "clip"),
-                lock=nullcontext,
-                history=history,
-                run=RunStart("voice tts", MediaKind.AUDIO, "prompt", "cli"),
-            )
-        )
+        asyncio.run(coro)
     [record] = history.runs(20, True)
     assert record.problem_type == exc.value.problem.type.rsplit("#", 1)[-1]
 
@@ -92,6 +91,29 @@ def test_history_write_failure_never_fails_run(tmp_path: Path, gateway, capsys) 
     )
     assert artifact.path.is_file()
     assert capsys.readouterr().err.count("\n") == 1
+
+
+def test_history_finish_failure_warns_once(tmp_path: Path, gateway, capsys) -> None:
+    import sqlite3
+
+    from tests.memory_history import MemoryHistory
+
+    class UnfinishedHistory(MemoryHistory):
+        def finish(self, run_id, outcome):
+            raise sqlite3.OperationalError("private prompt leaked")
+
+    artifact = asyncio.run(
+        generate(
+            Turn("prompt", MediaKind.AUDIO, 900),
+            gateway=gateway,
+            output=FileOutput(None, tmp_path, "clip"),
+            lock=nullcontext,
+            history=UnfinishedHistory(),
+            run=RunStart("voice tts", MediaKind.AUDIO, "prompt", "cli"),
+        )
+    )
+    assert artifact.path.is_file()
+    assert capsys.readouterr().err == "could not write run history\n"
 
 
 def test_cost_reads_usage_before_and_after(tmp_path: Path, gateway) -> None:
@@ -137,16 +159,15 @@ def test_zero_point_cost_is_valid(tmp_path: Path, gateway) -> None:
 
 def test_failed_first_read_sends_no_prompt(tmp_path: Path, gateway) -> None:
     gateway.error = RuntimeError("usage unavailable")
+    coro = generate(
+        Turn("hello", MediaKind.AUDIO, 900),
+        gateway=gateway,
+        output=FileOutput(None, tmp_path, "clip"),
+        lock=nullcontext,
+        cost=True,
+    )
     with pytest.raises(RuntimeError, match="usage unavailable"):
-        asyncio.run(
-            generate(
-                Turn("hello", MediaKind.AUDIO, 900),
-                gateway=gateway,
-                output=FileOutput(None, tmp_path, "clip"),
-                lock=nullcontext,
-                cost=True,
-            )
-        )
+        asyncio.run(coro)
     assert gateway.turns == []
 
 
@@ -168,16 +189,15 @@ def test_cost_skips_second_usage_read_for_network_failure(
 
     gateway.read_usage = read_usage
     gateway.generate = fail_generate
+    coro = generate(
+        Turn("hello", MediaKind.AUDIO, 900),
+        gateway=gateway,
+        output=FileOutput(None, tmp_path, "clip"),
+        lock=nullcontext,
+        cost=True,
+    )
     with pytest.raises(MuseProblem) as exc:
-        asyncio.run(
-            generate(
-                Turn("hello", MediaKind.AUDIO, 900),
-                gateway=gateway,
-                output=FileOutput(None, tmp_path, "clip"),
-                lock=nullcontext,
-                cost=True,
-            )
-        )
+        asyncio.run(coro)
     assert exc.value.problem.type.endswith("#network")
     assert reads == 1
 
@@ -312,17 +332,16 @@ def test_mismatch_history_records_written_file(tmp_path: Path, gateway) -> None:
 
     history = MemoryHistory()
     gateway.media = b"unknown"
+    coro = generate(
+        Turn("hello", MediaKind.AUDIO, 900),
+        gateway=gateway,
+        output=FileOutput(None, tmp_path, "clip"),
+        lock=nullcontext,
+        history=history,
+        run=RunStart("voice tts", MediaKind.AUDIO, "hello", "cli"),
+    )
     with pytest.raises(MuseProblem):
-        asyncio.run(
-            generate(
-                Turn("hello", MediaKind.AUDIO, 900),
-                gateway=gateway,
-                output=FileOutput(None, tmp_path, "clip"),
-                lock=nullcontext,
-                history=history,
-                run=RunStart("voice tts", MediaKind.AUDIO, "hello", "cli"),
-            )
-        )
+        asyncio.run(coro)
     [record] = history.runs(1, True)
     assert record.path == str(tmp_path / "clip.bin")
     assert record.format is None
@@ -339,16 +358,15 @@ def test_nothing_sent_failure_skips_second_usage_read(tmp_path: Path, gateway) -
 
     gateway.read_usage = read_usage
     gateway.error = MuseProblem(invalid_input("bad").problem)
+    coro = generate(
+        Turn("hello", MediaKind.AUDIO, 900),
+        gateway=gateway,
+        output=FileOutput(None, tmp_path, "clip"),
+        lock=nullcontext,
+        cost=True,
+    )
     with pytest.raises(MuseProblem):
-        asyncio.run(
-            generate(
-                Turn("hello", MediaKind.AUDIO, 900),
-                gateway=gateway,
-                output=FileOutput(None, tmp_path, "clip"),
-                lock=nullcontext,
-                cost=True,
-            )
-        )
+        asyncio.run(coro)
     assert calls == 1
 
 
