@@ -18,6 +18,10 @@ NO_CHAT_DETAIL = (
     "no chat box: the saved session may have expired, "
     "the page may be slow to load, or Muse changed its page"
 )
+# The Noise transport opens no page, so its cause names only the session.
+NO_SESSION_DETAIL = (
+    "the saved Muse session is missing, cannot be read, or is no longer accepted"
+)
 
 
 @dataclass(frozen=True)

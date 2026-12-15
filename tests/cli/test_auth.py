@@ -8,7 +8,12 @@ import pytest
 
 from musectl.adapters.sqlite import CacheStore
 from musectl.cli import Deps, run
-from musectl.domain.problem import NO_CHAT_DETAIL, network, protocol_changed
+from musectl.domain.problem import (
+    NO_CHAT_DETAIL,
+    NO_SESSION_DETAIL,
+    network,
+    protocol_changed,
+)
 from tests.cli.test_telemetry_recording import _latest_counters
 from tests.fake_conversations import ACCOUNT, FakeConversations, row
 from tests.memory_history import MemoryHistory
@@ -122,6 +127,13 @@ def test_auth_status_over_noise_reports_not_logged_in(noise, capsys):
     port, deps = noise
     port.logged_in = False
     assert run(["auth", "status", "--json"], deps) == 3
+    detail = json.loads(capsys.readouterr().out)["error"]["detail"]
+    # The Noise transport opens no page, so the cause must not name the chat box.
+    assert "chat box" not in detail
+    assert detail == NO_SESSION_DETAIL
+    # The check cannot tell a missing, an unreadable and a refused session apart.
+    for cause in ("missing", "cannot be read", "no longer accepted"):
+        assert cause in detail
 
 
 def test_auth_status_falls_back_to_the_browser_with_one_stderr_line(noise, capsys):
