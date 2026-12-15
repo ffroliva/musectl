@@ -471,3 +471,61 @@ def test_sync_all_leaves_room_in_the_request_budget():
 
     # One session open, one list, one read per chat, plus the retries of a few reads.
     assert Pacer().budget >= SYNC_ALL_MAX + 2 + 3 * 10
+
+
+def test_policy_change_resyncs_marked_chats(tmp_path):
+    from musectl.application.search import search_messages
+
+    path = tmp_path / "cache.db"
+    store = CacheStore(path, "store")
+    redacted = CacheStore(path, "redacted")
+    rows = [row("s-2", "Secret")]
+    messages = (message("m1", 1, "zanzibar"),)
+
+    go(sync_all(FakeConversations(rows, messages), store, 100))
+    assert len(search_messages(store, "zanzibar", 20, None).hits) == 1
+
+    done = go(sync_all(FakeConversations(rows, messages), redacted, 100))
+    assert (done.synced, done.unchanged) == (1, 0)
+    assert search_messages(redacted, "zanzibar", 20, None).hits == []
+
+    restored = go(sync_all(FakeConversations(rows, messages), store, 100))
+    assert (restored.synced, restored.unchanged) == (1, 0)
+    assert [
+        h.message_id for h in search_messages(store, "zanzibar", 20, None).hits
+    ] == ["m1"]
+
+
+@pytest.mark.parametrize("policy", ["store", "redacted"])
+def test_same_policy_keeps_marks(tmp_path, policy):
+    cache = CacheStore(tmp_path / "cache.db", policy)
+    rows = [row("s-2", "A chat")]
+    messages = (message("m1", 1, "zanzibar"),)
+
+    first = go(sync_all(FakeConversations(rows, messages), cache, 100))
+    assert (first.synced, first.unchanged) == (1, 0)
+
+    port = FakeConversations(rows, messages)
+    second = go(sync_all(port, cache, 100))
+    assert (second.synced, second.unchanged) == (0, 1)
+    assert _read(port) == []
+
+
+def test_partial_sync_after_policy_change_finishes_remaining_chats(tmp_path):
+    from musectl.application.search import search_messages
+
+    path = tmp_path / "cache.db"
+    store = CacheStore(path, "store")
+    redacted = CacheStore(path, "redacted")
+    rows = [row("s-2", "One"), row("s-3", "Two")]
+    messages = (message("m1", 1, "zanzibar"),)
+
+    go(sync_all(FakeConversations(rows, messages), store, 100))
+    assert len(search_messages(store, "zanzibar", 20, None).hits) == 2
+
+    first = go(sync_all(FakeConversations(rows, messages), redacted, 1))
+    assert (first.synced, first.unchanged, first.remaining) == (1, 0, 1)
+
+    second = go(sync_all(FakeConversations(rows, messages), redacted, 1))
+    assert (second.synced, second.unchanged, second.remaining) == (1, 1, 0)
+    assert search_messages(redacted, "zanzibar", 20, None).hits == []

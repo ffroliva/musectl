@@ -109,8 +109,8 @@ class CacheStore:
     ) -> None:
         """Record the listed time ``conversation`` had when it was synced."""
         self._mark(
-            "INSERT INTO chat_cursors(account_key,conversation_id,synced_updated_at,sync_failed) VALUES(?,?,?,0) ON CONFLICT(account_key,conversation_id) DO UPDATE SET synced_updated_at=excluded.synced_updated_at,sync_failed=0",
-            (account_key, _cid(conversation), _date(updated_at) or ""),
+            "INSERT INTO chat_cursors(account_key,conversation_id,synced_updated_at,sync_failed,synced_policy) VALUES(?,?,?,0,?) ON CONFLICT(account_key,conversation_id) DO UPDATE SET synced_updated_at=excluded.synced_updated_at,sync_failed=0,synced_policy=excluded.synced_policy",
+            (account_key, _cid(conversation), _date(updated_at) or "", self.policy),
         )
 
     def mark_failed(
@@ -134,8 +134,8 @@ class CacheStore:
         self._check(True)
         with connect(self.path) as db:
             rows = db.execute(
-                "SELECT conversation_id,synced_updated_at,sync_failed FROM chat_cursors WHERE account_key=? AND (synced_updated_at IS NOT NULL OR sync_failed=1)",
-                (account_key,),
+                "SELECT conversation_id,CASE WHEN synced_policy=? THEN synced_updated_at END,sync_failed FROM chat_cursors WHERE account_key=? AND ((synced_updated_at IS NOT NULL AND synced_policy=?) OR sync_failed=1)",
+                (self.policy, account_key, self.policy),
             ).fetchall()
         return {
             (None if cid == MAIN_CHAT_KEY else ConversationId.parse(cid)): SyncMark(

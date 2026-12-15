@@ -58,6 +58,10 @@ _SYNC_MARK_COLUMNS = (
         "sync_failed",
         "ALTER TABLE chat_cursors ADD COLUMN sync_failed INTEGER NOT NULL DEFAULT 0",
     ),
+    (
+        "synced_policy",
+        "ALTER TABLE chat_cursors ADD COLUMN synced_policy TEXT",
+    ),
 )
 _UNUSABLE = "the cache database could not be used; delete it to start afresh"
 _LOG_HELD = (
