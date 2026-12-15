@@ -73,7 +73,7 @@ be fixed with `musectl config set KEY VALUE` or `musectl config unset KEY` (add 
 | `generate.lock` | home folder | every generation |
 | `.env` | home folder, and the working directory with `--local` | `config set`, `config unset` |
 | `history.db` | home folder | generations and `history clear` |
-| `cache.db` | home folder | `chat list`, `chat show`, `chat sync`; removed content by `auth logout` |
+| `cache.db` | home folder | `chat list`, `chat show`, `chat sync`, read by `search`; removed content by `auth logout` |
 | `telemetry.db` | home folder | local weekly usage counters, sent weekly ([Privacy](PRIVACY.md#weekly-upload)) |
 | `telemetry.consent` | home folder | `telemetry on` where consent to the weekly upload is required |
 | `telemetry.off` | home folder | `telemetry off` (keeps local telemetry disabled) |

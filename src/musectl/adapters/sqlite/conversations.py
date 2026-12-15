@@ -12,7 +12,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from musectl.adapters.history_sqlite import history_policy
-from musectl.adapters.sqlite.db import checkpoint_vacuum, connect
+from musectl.adapters.sqlite.db import (
+    OPTIMIZE_SEARCH_INDEX,
+    checkpoint,
+    checkpoint_vacuum,
+    connect,
+    has_search_index,
+)
 from musectl.adapters.sqlite.feed import FeedStore
 from musectl.domain.conversation import (
     MAIN_CHAT_KEY,
@@ -26,7 +32,8 @@ from musectl.domain.conversation import (
     Transcript,
     transcript_cursor,
 )
-from musectl.domain.problem import MuseProblem, invalid_input
+from musectl.domain.problem import MuseProblem, invalid_input, unexpected
+from musectl.domain.search import ChatScope, SearchHit, SearchQuery
 
 
 def account_key(stable_account_id: str) -> str:
@@ -43,6 +50,9 @@ def _date(value):
 
 def _parse_date(value):
     return datetime.fromisoformat(value) if value else None
+
+
+_COMPACTION_PENDING = "search_compaction_pending"
 
 
 class CacheStore:
@@ -103,8 +113,8 @@ class CacheStore:
     ) -> None:
         """Record the listed time ``conversation`` had when it was synced."""
         self._mark(
-            "INSERT INTO chat_cursors(account_key,conversation_id,synced_updated_at,sync_failed) VALUES(?,?,?,0) ON CONFLICT(account_key,conversation_id) DO UPDATE SET synced_updated_at=excluded.synced_updated_at,sync_failed=0",
-            (account_key, _cid(conversation), _date(updated_at) or ""),
+            "INSERT INTO chat_cursors(account_key,conversation_id,synced_updated_at,sync_failed,synced_policy) VALUES(?,?,?,0,?) ON CONFLICT(account_key,conversation_id) DO UPDATE SET synced_updated_at=excluded.synced_updated_at,sync_failed=0,synced_policy=excluded.synced_policy",
+            (account_key, _cid(conversation), _date(updated_at) or "", self.policy),
         )
 
     def mark_failed(
@@ -128,8 +138,8 @@ class CacheStore:
         self._check(True)
         with connect(self.path) as db:
             rows = db.execute(
-                "SELECT conversation_id,synced_updated_at,sync_failed FROM chat_cursors WHERE account_key=? AND (synced_updated_at IS NOT NULL OR sync_failed=1)",
-                (account_key,),
+                "SELECT conversation_id,CASE WHEN synced_policy=? THEN synced_updated_at END,sync_failed FROM chat_cursors WHERE account_key=? AND ((synced_updated_at IS NOT NULL AND synced_policy=?) OR sync_failed=1)",
+                (self.policy, account_key, self.policy),
             ).fetchall()
         return {
             (None if cid == MAIN_CHAT_KEY else ConversationId.parse(cid)): SyncMark(
@@ -165,6 +175,16 @@ class CacheStore:
         now = datetime.now(UTC).isoformat()
         ids = {m.id for m in transcript.messages}
         with connect(self.path) as db:
+            if self.policy == "redacted":
+                cleared = db.execute(
+                    "UPDATE messages SET content=NULL WHERE account_key=? AND conversation_id=? AND content IS NOT NULL",
+                    (account_key, cid),
+                )
+                if cleared.rowcount > 0:
+                    db.execute(
+                        "INSERT OR REPLACE INTO meta(key,value) VALUES(?,'1')",
+                        (_COMPACTION_PENDING,),
+                    )
             db.execute(
                 "INSERT INTO conversations(account_key,conversation_id) VALUES(?,?) ON CONFLICT DO NOTHING",
                 (account_key, cid),
@@ -189,25 +209,38 @@ class CacheStore:
                     ),
                 )
             if full:
-                rows = db.execute(
-                    "SELECT message_id,event_seq FROM messages WHERE account_key=? AND conversation_id=?",
-                    (account_key, cid),
-                ).fetchall()
-                for mid, seq in rows:
-                    if mid not in ids and (
-                        since is None or seq is None or seq >= since
-                    ):
-                        db.execute(
-                            "UPDATE messages SET removed_upstream_at=? WHERE account_key=? AND conversation_id=? AND message_id=?",
-                            (now, account_key, cid, mid),
-                        )
+                _mark_removed_upstream(db, account_key, cid, ids, since, now)
             cursor = transcript_cursor(transcript)
             boundary, last = cursor.event_seq, cursor.last_message_id
             db.execute(
                 "INSERT INTO chat_cursors(account_key,conversation_id,last_event_seq,last_message_id,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(account_key,conversation_id) DO UPDATE SET last_event_seq=MAX(last_event_seq,excluded.last_event_seq),last_message_id=CASE WHEN excluded.last_event_seq>=last_event_seq THEN excluded.last_message_id ELSE last_message_id END,updated_at=excluded.updated_at",
                 (account_key, cid, boundary, last, now),
             )
-            return _read_cursor(db, account_key, cid)
+            db.execute(
+                "UPDATE chat_cursors SET synced_updated_at=NULL WHERE account_key=? AND conversation_id=? AND synced_policy IS NOT ?",
+                (account_key, cid, self.policy),
+            )
+            stored = _read_cursor(db, account_key, cid)
+        return stored
+
+    def compact_search_index(self) -> None:
+        """Merge dropped words out of the search index and flush the cache log."""
+        self._check()
+        if self.policy == "off" or not self.path.exists():
+            return
+        with connect(self.path) as db:
+            pending = (
+                db.execute(
+                    "SELECT 1 FROM meta WHERE key=?", (_COMPACTION_PENDING,)
+                ).fetchone()
+                is not None
+            )
+            if pending:
+                if has_search_index(db):
+                    db.execute(OPTIMIZE_SEARCH_INDEX)
+                db.execute("DELETE FROM meta WHERE key=?", (_COMPACTION_PENDING,))
+        if pending:
+            checkpoint(self.path)
 
     def transcript(self, account_key, conversation, limit: int):
         self._check(True)
@@ -257,6 +290,40 @@ class CacheStore:
                 (run_id,),
             ).fetchone()
             return RunLink(*row) if row else None
+
+    def search(
+        self, account_key, query: SearchQuery, limit: int, conversation: ChatScope
+    ) -> list[SearchHit]:
+        self._check(True)
+        scope = None
+        if conversation is not None:
+            scope = MAIN_CHAT_KEY if conversation == "main" else _cid(conversation)
+        with connect(self.path) as db:
+            if not has_search_index(db):
+                raise unexpected("this Python's SQLite has no FTS5")
+            rows = _match(db, query.fts(), (account_key, scope, scope, max(0, limit)))
+        return [
+            SearchHit(
+                cid or None,
+                title,
+                mid,
+                MessageRole(role),
+                _parse_date(created),
+                snippet,
+                tuple(x["kind"] for x in json.loads(media)),
+                bool(removed),
+            )
+            for cid, title, mid, role, created, snippet, media, removed in rows
+        ]
+
+    def cached_chats(self, account_key) -> int:
+        """How many conversations have messages cached for ``account_key``."""
+        self._check(True)
+        with connect(self.path) as db:
+            return db.execute(
+                "SELECT COUNT(DISTINCT conversation_id) FROM messages WHERE account_key=?",
+                (account_key,),
+            ).fetchone()[0]
 
     def remember_account_key(self, account_key):
         self._check()
@@ -318,10 +385,20 @@ class CacheStore:
                 "DELETE FROM meta WHERE value=?",
                 "DELETE FROM feed_items WHERE account_key=?",
             )
+            indexed = has_search_index(db)
+            if indexed:
+                statements += ("DELETE FROM messages_fts", "DELETE FROM search_keys")
+                scoped += (
+                    "DELETE FROM messages_fts WHERE rowid IN (SELECT id FROM search_keys WHERE account_key=?)",
+                    "DELETE FROM search_keys WHERE account_key=?",
+                )
             for statement in statements if account_key is None else scoped:
                 db.execute(statement) if account_key is None else db.execute(
                     statement, (account_key,)
                 )
+            if indexed:
+                db.execute(OPTIMIZE_SEARCH_INDEX)
+            db.execute("DELETE FROM meta WHERE key=?", (_COMPACTION_PENDING,))
         with suppress(
             sqlite3.Error
         ):  # the rows are already gone; shrinking the file is best effort
@@ -336,6 +413,32 @@ class RunLink:
     baseline_message_id: str | None
     message_id: str | None
     engine: str
+
+
+_SEARCH = "SELECT m.conversation_id,c.title,m.message_id,m.role,m.created_at,snippet(messages_fts,0,'[',']','…',12),m.media_json,m.removed_upstream_at IS NOT NULL FROM messages_fts JOIN messages m ON m.account_key=messages_fts.account_key AND m.conversation_id=messages_fts.conversation_id AND m.message_id=messages_fts.message_id LEFT JOIN conversations c ON c.account_key=m.account_key AND c.conversation_id=m.conversation_id WHERE messages_fts MATCH ? AND messages_fts.account_key=? AND (? IS NULL OR messages_fts.conversation_id=?) ORDER BY bm25(messages_fts) LIMIT ?"
+
+
+def _match(db, fts: str, params: tuple[object, ...]) -> list[tuple]:
+    if not fts:  # only punctuation: no word to look for
+        return []
+    try:
+        return db.execute(_SEARCH, (fts, *params)).fetchall()
+    except sqlite3.OperationalError:
+        raise invalid_input("the search text could not be used") from None
+
+
+def _mark_removed_upstream(db, account_key, cid, ids, since, now) -> None:
+    """Mark cached messages absent from ``ids`` (at or after ``since``) as removed upstream."""
+    rows = db.execute(
+        "SELECT message_id,event_seq FROM messages WHERE account_key=? AND conversation_id=?",
+        (account_key, cid),
+    ).fetchall()
+    for mid, seq in rows:
+        if mid not in ids and (since is None or seq is None or seq >= since):
+            db.execute(
+                "UPDATE messages SET removed_upstream_at=? WHERE account_key=? AND conversation_id=? AND message_id=?",
+                (now, account_key, cid, mid),
+            )
 
 
 def _read_cursor(db, account_key, cid) -> Cursor:

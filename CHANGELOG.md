@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when the connection opens holds requests back too. The new
   [`rate-limited`](docs/problems.md#rate-limited) problem (exit 42) reports a 429 that persists or
   a used-up budget; a 503 that persists stays `network`.
+- `musectl search TEXT [--chat ID|main] [--limit N] [--json]` and the `musectl_search` MCP tool
+  find words in the cached conversations with no network. The cache moves to schema version 2
+  with a full-text index, built once the first time an older `cache.db` is opened; where
+  Python's SQLite lacks FTS5, only `search` is unavailable.
 - `musectl feed sync` stores the recent Muse Feed in `cache.db`; `musectl feed show` reads it
   offline as Markdown or JSON, and `musectl_show_feed` exposes the same JSON through MCP.
 

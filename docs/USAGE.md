@@ -15,6 +15,7 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--env-file PATH] 
 |   |-- list    [--limit N] [--cached] [--json]
 |   |-- show    [ID] [--limit N] [--cached] [--json]
 |   `-- sync    [ID [--from-beginning] | --all [--max-chats N]] [--json]
+|-- search      TEXT [--chat ID|main] [--limit N] [--json]
 |-- credits     [--json]
 |-- voice
 |   `-- tts     (TEXT | --text-file FILE) [--voice NAME | --speaker Name=Voice ...]
@@ -155,7 +156,8 @@ stops before a message that is still being written. `sync --all` takes `--max-ch
 400 (default 100) and cannot be combined with an `ID` or `--from-beginning`; the conversations
 beyond it are counted in `remaining`. It stores each conversation's title and time as it syncs
 it, and skips a conversation whose listed time equals the time it had when `sync --all` last
-synced it; a conversation listed without a time is synced on every run. Conversations it never
+synced it under the same `MUSECTL_HISTORY` setting; a `chat show` or `chat sync ID` under another
+setting clears that mark, and a conversation listed without a time is synced on every run. Conversations it never
 synced come first, then changed ones, then those whose last attempt failed. A conversation whose
 read fails on its own (it no longer exists, its reply cannot be read, Muse answers with an HTTP
 error, or the reply times out) while the connection still works is counted in `failed` and the
@@ -181,6 +183,38 @@ musectl chat sync --all --max-chats 50 --json
 
 Exit codes: 0; 2 (a wrong command line, or the transport is not available); the codes of a
 failed Muse connection are listed in [Error envelope reference](problems.md#exit-codes).
+
+## `musectl search`
+
+Finds cached messages that hold every word of `TEXT`, best match first, and prints each with the
+matched words in square brackets. It reads only `cache.db`, which `musectl chat show` and
+`musectl chat sync` fill; it never touches the network and spends no quota. Every character of
+`TEXT` is literal: quotes, `*`, `-`, `AND`, `NEAR` and `column:` act as plain words. A query made
+only of punctuation matches nothing; punctuation-only words are ignored. Matching ignores case and
+accents.
+
+| Option | Does |
+|---|---|
+| `--chat ID\|main` | searches only one conversation; `main` is the main chat |
+| `--limit N` | maximum matches, 1 to 200 (default 20) |
+| `--json` | prints `hits` (`conversation_id`, `conversation_title`, `message_id`, `role`, `created_at`, `snippet`, `media_kinds`, `removed`) and `cached_chats` |
+
+Text output is one line per match: conversation (`main` for the main chat), message id, role, time,
+`(removed)` for a message Muse no longer returns, the snippet and the media kinds. No match prints
+`No matches.` and exits 0; an empty cache prints `nothing cached yet; run musectl chat sync --all`.
+`TEXT` of 1 to 200 characters after trimming, with no control characters other than tabs and line
+breaks, a valid `--chat` and `--limit` are checked before the cache is opened. The first time a
+cache from an earlier version is opened, any command builds the search index once. Where Python's
+SQLite has no usable FTS5 module, `search` fails with
+[`unexpected`](problems.md#unexpected) and every other command keeps working. With
+`MUSECTL_HISTORY=redacted` no message text is stored, and syncing or showing a cached conversation
+clears every stored message text of that conversation; with `MUSECTL_HISTORY=off`, `search` is
+refused.
+
+```sh
+musectl search "red fox" --chat main --limit 5
+musectl search invoice --json
+```
 
 ## `musectl feed`
 

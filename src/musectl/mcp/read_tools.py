@@ -7,7 +7,17 @@ from argparse import Namespace
 from mcp.server import MCPServer
 from mcp.types import CallToolResult
 
-from musectl.cli import Deps, Result, auth, conversations, credits, docs, feed, history
+from musectl.cli import (
+    Deps,
+    Result,
+    auth,
+    conversations,
+    credits,
+    docs,
+    feed,
+    history,
+    search,
+)
 from musectl.domain.problem import invalid_input
 from musectl.mcp.result import answer
 
@@ -121,7 +131,27 @@ def register(server: MCPServer, deps: Deps) -> None:
             tool="musectl_show_transcript",
         )
 
+    _register_search(server, deps)
     _register_feed_tool(server)
+
+
+def _register_search(server: MCPServer, deps: Deps) -> None:
+    @server.tool(
+        name="musectl_search",
+        description=(
+            "Cached messages holding every word of `text`, best match first, with the "
+            "matched words in [brackets]; `chat` is a conversation id or main. Offline: "
+            "reads only the local cache filled by `musectl chat sync`. Same object as "
+            "`musectl search TEXT [--chat ID|main] [--limit N] --json`."
+        ),
+    )
+    async def musectl_search(
+        text: str, chat: str | None = None, limit: int = 20
+    ) -> CallToolResult:
+        return await answer(
+            lambda: search._search(Namespace(text=text, chat=chat, limit=limit), deps),
+            tool="musectl_search",
+        )
 
 
 def _register_feed_tool(server: MCPServer) -> None:

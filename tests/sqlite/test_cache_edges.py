@@ -126,7 +126,7 @@ def test_migration_error_without_active_transaction_skips_rollback(
     tmp_path, monkeypatch
 ):
     with sqlite3.connect(tmp_path / "cache.db") as db:
-        db.execute("PRAGMA user_version=2")
+        db.execute("PRAGMA user_version=3")
     connection = sqlite3.connect(tmp_path / "cache.db", isolation_level=None, timeout=5)
 
     class ConnectionProxy:
@@ -144,7 +144,7 @@ def test_migration_error_without_active_transaction_skips_rollback(
         cache_db.sqlite3, "connect", lambda *args, **kwargs: ConnectionProxy()
     )
     with (
-        pytest.raises(MuseProblem, match="newer than supported version 1"),
+        pytest.raises(MuseProblem, match="newer than supported version 2"),
         cache_db.connect(tmp_path / "cache.db"),
     ):
         pass

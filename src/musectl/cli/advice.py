@@ -20,6 +20,7 @@ EXAMPLES = {
     "chat list": "musectl chat list --limit 10 --json",
     "chat show": "musectl chat show --limit 10",
     "chat sync": "musectl chat sync --from-beginning",
+    "search": 'musectl search "red fox" --chat main --limit 5',
     "credits": "musectl credits --json",
     "voice tts": 'musectl voice tts "Hello there." --voice Helio --out-file hi.mp3',
     "image t2i": 'musectl image t2i "a red fox in snow" --aspect 16:9 --out art',

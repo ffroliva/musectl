@@ -471,3 +471,282 @@ def test_sync_all_leaves_room_in_the_request_budget():
 
     # One session open, one list, one read per chat, plus the retries of a few reads.
     assert Pacer().budget >= SYNC_ALL_MAX + 2 + 3 * 10
+
+
+def test_policy_change_resyncs_marked_chats(tmp_path):
+    from musectl.application.search import search_messages
+
+    path = tmp_path / "cache.db"
+    store = CacheStore(path, "store")
+    redacted = CacheStore(path, "redacted")
+    rows = [row("s-2", "Secret")]
+    messages = (message("m1", 1, "zanzibar"),)
+
+    go(sync_all(FakeConversations(rows, messages), store, 100))
+    assert len(search_messages(store, "zanzibar", 20, None).hits) == 1
+
+    done = go(sync_all(FakeConversations(rows, messages), redacted, 100))
+    assert (done.synced, done.unchanged) == (1, 0)
+    assert search_messages(redacted, "zanzibar", 20, None).hits == []
+
+    restored = go(sync_all(FakeConversations(rows, messages), store, 100))
+    assert (restored.synced, restored.unchanged) == (1, 0)
+    assert [
+        h.message_id for h in search_messages(store, "zanzibar", 20, None).hits
+    ] == ["m1"]
+
+
+@pytest.mark.parametrize("policy", ["store", "redacted"])
+def test_same_policy_keeps_marks(tmp_path, policy):
+    cache = CacheStore(tmp_path / "cache.db", policy)
+    rows = [row("s-2", "A chat")]
+    messages = (message("m1", 1, "zanzibar"),)
+
+    first = go(sync_all(FakeConversations(rows, messages), cache, 100))
+    assert (first.synced, first.unchanged) == (1, 0)
+
+    port = FakeConversations(rows, messages)
+    second = go(sync_all(port, cache, 100))
+    assert (second.synced, second.unchanged) == (0, 1)
+    assert _read(port) == []
+
+
+def test_partial_sync_after_policy_change_finishes_remaining_chats(tmp_path):
+    from musectl.application.search import search_messages
+
+    path = tmp_path / "cache.db"
+    store = CacheStore(path, "store")
+    redacted = CacheStore(path, "redacted")
+    rows = [row("s-2", "One"), row("s-3", "Two")]
+    messages = (message("m1", 1, "zanzibar"),)
+
+    go(sync_all(FakeConversations(rows, messages), store, 100))
+    assert len(search_messages(store, "zanzibar", 20, None).hits) == 2
+
+    first = go(sync_all(FakeConversations(rows, messages), redacted, 1))
+    assert (first.synced, first.unchanged, first.remaining) == (1, 0, 1)
+
+    second = go(sync_all(FakeConversations(rows, messages), redacted, 1))
+    assert (second.synced, second.unchanged, second.remaining) == (1, 1, 0)
+    assert search_messages(redacted, "zanzibar", 20, None).hits == []
+
+
+def test_redacted_sync_all_optimizes_the_search_index_once(tmp_path, monkeypatch):
+    import sqlite3
+
+    from musectl.adapters.sqlite import db as cache_db
+
+    path = tmp_path / "cache.db"
+    rows = [row("s-2", "One"), row("s-3", "Two"), row("s-4", "Three")]
+    messages = (message("m1", 1, "zanzibarword"),)
+    go(sync_all(FakeConversations(rows, messages), CacheStore(path, "store"), 100))
+
+    real_connect = sqlite3.connect
+    statements: list[str] = []
+
+    def traced(*args, **kwargs):
+        conn = real_connect(*args, **kwargs)
+        conn.set_trace_callback(statements.append)
+        return conn
+
+    monkeypatch.setattr(cache_db.sqlite3, "connect", traced)
+    redacted = CacheStore(path, "redacted")
+    done = go(sync_all(FakeConversations(rows, messages), redacted, 100))
+    assert (done.synced, done.unchanged) == (3, 0)
+    optimizes = [s for s in statements if s == cache_db.OPTIMIZE_SEARCH_INDEX]
+    assert len(optimizes) == 1
+    raw = b"".join(
+        p.read_bytes() for p in (path, path.with_name(path.name + "-wal")) if p.exists()
+    )
+    assert b"zanzibarword" not in raw
+
+
+def test_single_chat_sync_under_other_policy_invalidates_sync_all_mark(tmp_path):
+    from musectl.application.search import search_messages
+
+    path = tmp_path / "cache.db"
+    store = CacheStore(path, "store")
+    redacted = CacheStore(path, "redacted")
+    rows = [row("s-2", "Secret")]
+    messages = (message("m1", 1, "zanzibar"),)
+
+    go(sync_all(FakeConversations(rows, messages), redacted, 100))
+    go(
+        sync_conversation(
+            FakeConversations(rows, messages), store, ConversationId("s-2"), False
+        )
+    )
+    assert len(search_messages(store, "zanzibar", 20, None).hits) == 1
+
+    done = go(sync_all(FakeConversations(rows, messages), redacted, 100))
+    assert (done.synced, done.unchanged) == (1, 0)
+    assert search_messages(redacted, "zanzibar", 20, None).hits == []
+
+
+def test_show_under_other_policy_invalidates_mark_and_redacted_show_compacts(tmp_path):
+    from musectl.application.search import search_messages
+
+    path = tmp_path / "cache.db"
+    store = CacheStore(path, "store")
+    redacted = CacheStore(path, "redacted")
+    rows = [row("s-2", "Secret")]
+    messages = (message("m1", 1, "zanzibarword"),)
+
+    go(sync_all(FakeConversations(rows, messages), redacted, 100))
+    go(
+        show_transcript(
+            FakeConversations(rows, messages), store, ConversationId("s-2"), 20
+        )
+    )
+    assert len(search_messages(store, "zanzibarword", 20, None).hits) == 1
+
+    go(
+        show_transcript(
+            FakeConversations(rows, messages), redacted, ConversationId("s-2"), 20
+        )
+    )
+    assert search_messages(redacted, "zanzibarword", 20, None).hits == []
+    raw = b"".join(
+        p.read_bytes() for p in (path, path.with_name(path.name + "-wal")) if p.exists()
+    )
+    assert b"zanzibarword" not in raw
+
+    done = go(sync_all(FakeConversations(rows, messages), redacted, 100))
+    assert (done.synced, done.unchanged) == (1, 0)
+
+
+def test_redacted_sync_all_compacts_when_stopped_early(tmp_path):
+    path = tmp_path / "cache.db"
+    rows = [row("s-2", "One"), row("s-3", "Two")]
+    go(
+        sync_conversation(
+            FakeConversations(messages=(message("m1", 1, "firstsecret"),)),
+            CacheStore(path, "store"),
+            ConversationId("s-2"),
+            False,
+        )
+    )
+    port = _Refusing(
+        {ConversationId("s-3"): _LIMIT},
+        rows=rows,
+        messages=(message("m1", 1, "firstsecret"),),
+    )
+    done = go(sync_all(port, CacheStore(path, "redacted"), 100))
+    assert (done.synced, done.remaining, done.stopped) == (1, 1, True)
+    raw = b"".join(
+        p.read_bytes() for p in (path, path.with_name(path.name + "-wal")) if p.exists()
+    )
+    assert b"firstsecret" not in raw
+
+
+def _raw_cache(path):
+    return b"".join(
+        p.read_bytes() for p in (path, path.with_name(path.name + "-wal")) if p.exists()
+    )
+
+
+def test_redacted_sync_all_compacts_on_cancellation(tmp_path):
+    class _Cancelling(FakeConversations):
+        async def transcript(self, conversation, limit):
+            if conversation == ConversationId("s-3"):
+                raise asyncio.CancelledError
+            return await super().transcript(conversation, limit)
+
+    path = tmp_path / "cache.db"
+    rows = [row("s-2", "One"), row("s-3", "Two")]
+    go(
+        sync_conversation(
+            FakeConversations(messages=(message("m1", 1, "firstsecret"),)),
+            CacheStore(path, "store"),
+            ConversationId("s-2"),
+            False,
+        )
+    )
+    port = _Cancelling(rows=rows, messages=(message("m1", 1, "firstsecret"),))
+    pending = sync_all(port, CacheStore(path, "redacted"), 100)
+    with pytest.raises(asyncio.CancelledError):
+        go(pending)
+    assert b"firstsecret" not in _raw_cache(path)
+
+
+def test_redacted_sync_conversation_compacts_when_post_apply_fails(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "cache.db"
+    messages = (message("m1", 1, "zanzibarword"),)
+    go(
+        sync_conversation(
+            FakeConversations(messages=messages),
+            CacheStore(path, "store"),
+            CHAT,
+            False,
+        )
+    )
+    redacted = CacheStore(path, "redacted")
+
+    def boom(_account):
+        raise RuntimeError("meta write failed")
+
+    monkeypatch.setattr(redacted, "remember_account_key", boom)
+    pending = sync_conversation(
+        FakeConversations(messages=messages), redacted, CHAT, False
+    )
+    with pytest.raises(RuntimeError, match="meta write failed"):
+        go(pending)
+    assert b"zanzibarword" not in _raw_cache(path)
+
+
+def test_redacted_show_compacts_when_post_apply_fails(tmp_path, monkeypatch):
+    path = tmp_path / "cache.db"
+    messages = (message("m1", 1, "zanzibarword"),)
+    go(
+        sync_conversation(
+            FakeConversations(messages=messages),
+            CacheStore(path, "store"),
+            CHAT,
+            False,
+        )
+    )
+    redacted = CacheStore(path, "redacted")
+
+    def boom(_account):
+        raise RuntimeError("meta write failed")
+
+    monkeypatch.setattr(redacted, "remember_account_key", boom)
+    pending = show_transcript(FakeConversations(messages=messages), redacted, CHAT, 20)
+    with pytest.raises(RuntimeError, match="meta write failed"):
+        go(pending)
+    assert b"zanzibarword" not in _raw_cache(path)
+
+
+def test_failed_compaction_keeps_the_original_error(tmp_path, monkeypatch):
+    redacted = CacheStore(tmp_path / "cache.db", "redacted")
+
+    def held_lock() -> None:
+        raise busy("another musectl process is using the local cache")
+
+    class _SignedOut(FakeConversations):
+        async def transcript(self, conversation, limit):
+            raise not_logged_in("the session has expired")
+
+    monkeypatch.setattr(redacted, "compact_search_index", held_lock)
+    pending = sync_conversation(_SignedOut(), redacted, CHAT, False)
+    with pytest.raises(MuseProblem) as exc:
+        go(pending)
+    assert exc.value.problem.type.endswith("#not-logged-in")
+
+
+def test_failed_compaction_keeps_a_cancellation(tmp_path, monkeypatch):
+    class _Cancelling(FakeConversations):
+        async def transcript(self, conversation, limit):
+            raise asyncio.CancelledError
+
+    redacted = CacheStore(tmp_path / "cache.db", "redacted")
+
+    def held_lock() -> None:
+        raise busy("another musectl process is using the local cache")
+
+    monkeypatch.setattr(redacted, "compact_search_index", held_lock)
+    pending = sync_all(_Cancelling(rows=[row("s-2", "One")]), redacted, 100)
+    with pytest.raises(asyncio.CancelledError):
+        go(pending)

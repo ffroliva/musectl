@@ -27,6 +27,7 @@ from musectl.domain.library import (
 )
 from musectl.domain.media import Turn
 from musectl.domain.problem import MuseProblem
+from musectl.domain.search import ChatScope, SearchHit, SearchQuery
 from musectl.domain.usage import Usage
 
 
@@ -183,6 +184,10 @@ class CachePort(Protocol):
         since: int | None = None,
     ) -> Cursor: ...
 
+    def compact_search_index(self) -> None:
+        """Merge dropped words out of the search index and flush the cache log if text was cleared."""
+        ...
+
     def last_account_key(self) -> str | None:
         """The account of the latest successful read; ``None`` before any."""
         ...
@@ -197,6 +202,16 @@ class CachePort(Protocol):
 
     def purge(self, account_key: str | None = None) -> None:
         """Delete everything cached, or only ``account_key``'s."""
+        ...
+
+    def search(
+        self, account_key: str, query: SearchQuery, limit: int, conversation: ChatScope
+    ) -> list[SearchHit]:
+        """Cached messages of ``account_key`` holding every word, best match first."""
+        ...
+
+    def cached_chats(self, account_key: str) -> int:
+        """How many conversations have messages cached for ``account_key``."""
         ...
 
 
