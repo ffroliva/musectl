@@ -1,5 +1,7 @@
+import errno
 import os
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -101,10 +103,24 @@ def test_overlong_folder_is_reported_as_invalid_input(
         FolderOutput(tmp_path / ("a" * 300), overwrite=False).check()
 
 
-def test_folder_extension_pattern_is_shared_with_domain() -> None:
-    from musectl.domain.media_filter import EXTENSION
+def test_every_domain_media_extension_keeps_its_extension_when_saved(
+    tmp_path: Path,
+) -> None:
+    from musectl.domain import media_filter
 
-    assert output_module.EXTENSION is EXTENSION
+    expected = frozenset(
+        ext
+        for ext, kind in media_filter._EXT_TYPES.items()
+        if kind in media_filter.MEDIA_TYPES
+    )
+    assert expected == media_filter.MEDIA_EXTENSIONS
+    assert not hasattr(output_module, "EXTENSION")
+    out = FolderOutput(tmp_path, overwrite=False)
+    for ext in sorted(media_filter.MEDIA_EXTENSIONS):
+        name = out.name_for(f"clip.{ext}", ID, ext)
+        assert name.endswith(f".{ext}")
+        path = written(out.write_named(name, b"data"))
+        assert path.suffix == f".{ext}"
 
 
 @pytest.mark.parametrize(
@@ -467,3 +483,151 @@ def test_check_name_without_skip_by_size_always_downloads(tmp_path: Path) -> Non
     (tmp_path / "dir.md").mkdir()
     with pytest.raises(MuseProblem):
         out.check_name("dir.md", 3, skip_by_size=False)
+
+
+def test_without_hard_links_publishes_only_complete_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_link(_src: object, _dst: object) -> None:
+        raise OSError(errno.EPERM, "Operation not permitted")
+
+    monkeypatch.setattr(output_module.os, "link", no_link)
+    real_open = Path.open
+    target = tmp_path / "a.png"
+    opened_for_write: list[Path] = []
+    target_existed_during_write: list[bool] = []
+
+    class WatchingStream:
+        def __init__(self, stream) -> None:
+            self.stream = stream
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            self.stream.close()
+
+        def write(self, data: bytes) -> int:
+            target_existed_during_write.append(target.exists())
+            return self.stream.write(data)
+
+    def tracking_open(self: Path, mode: str = "r", *args: Any, **kwargs: Any):
+        stream = real_open(self, mode, *args, **kwargs)
+        if "x" in mode or "w" in mode:
+            opened_for_write.append(self)
+            return WatchingStream(stream)
+        return stream
+
+    monkeypatch.setattr(Path, "open", tracking_open)
+    out = FolderOutput(tmp_path, overwrite=False)
+    assert written(out.write_named("a.png", b"complete")).read_bytes() == b"complete"
+    if os.name == "nt":
+        assert target not in opened_for_write
+        assert target_existed_during_write == [False]
+    assert [p.name for p in tmp_path.iterdir()] == ["a.png"]
+
+
+def test_without_hard_links_write_failure_leaves_no_target(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_link(_src: object, _dst: object) -> None:
+        raise OSError(errno.EPERM, "Operation not permitted")
+
+    monkeypatch.setattr(output_module.os, "link", no_link)
+    real_open = Path.open
+
+    class FailingWrite:
+        def __init__(self, stream) -> None:
+            self.stream = stream
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            self.stream.close()
+
+        def write(self, data: bytes) -> int:
+            self.stream.write(data[:2])
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(
+        Path, "open", lambda self, *a, **kw: FailingWrite(real_open(self, *a, **kw))
+    )
+    out = FolderOutput(tmp_path, overwrite=False)
+    with pytest.raises(MuseProblem) as exc:
+        out.write_named("a.png", b"complete")
+    assert exc.value.problem.type.endswith(CAPTURE_FAILED)
+    assert not (tmp_path / "a.png").exists()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_without_hard_links_posix_fallback_writes_and_handles_conflict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_link(_src: object, _dst: object) -> None:
+        raise OSError(errno.EPERM, "Operation not permitted")
+
+    monkeypatch.setattr(output_module, "_RENAME_REFUSES_EXISTING", False)
+    monkeypatch.setattr(output_module.os, "link", no_link)
+    out = FolderOutput(tmp_path, overwrite=False)
+    assert written(out.write_named("a.png", b"complete")).read_bytes() == b"complete"
+
+    def racing_no_link(_src: object, dst: object) -> None:
+        Path(str(dst)).write_bytes(b"theirs")
+        raise OSError(errno.EPERM, "Operation not permitted")
+
+    monkeypatch.setattr(output_module.os, "link", racing_no_link)
+    with pytest.raises(FileConflict):
+        out.write_named("b.png", b"mine")
+    assert (tmp_path / "b.png").read_bytes() == b"theirs"
+
+
+def test_without_hard_links_rename_branch_publishes_without_opening_target(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_link(_src: object, _dst: object) -> None:
+        raise OSError(errno.EPERM, "Operation not permitted")
+
+    monkeypatch.setattr(output_module, "_RENAME_REFUSES_EXISTING", True)
+    monkeypatch.setattr(output_module.os, "link", no_link)
+    real_open = Path.open
+    opened: list[Path] = []
+
+    def tracking_open(self: Path, mode: str = "r", *args: Any, **kwargs: Any):
+        if "x" in mode or "w" in mode:
+            opened.append(self)
+        return real_open(self, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", tracking_open)
+    out = FolderOutput(tmp_path, overwrite=False)
+    assert written(out.write_named("a.png", b"complete")).read_bytes() == b"complete"
+    assert (tmp_path / "a.png") not in opened
+
+
+def test_target_path_resolution_runtime_error_is_invalid_input(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def loop_error(*_args: object, **_kwargs: object) -> str:
+        raise RuntimeError("Symlink loop")
+
+    monkeypatch.setattr(output_module.os.path, "realpath", loop_error)
+    out = FolderOutput(tmp_path, overwrite=False)
+    with pytest.raises(MuseProblem) as exc:
+        out.check_name("a.png", 3)
+    assert exc.value.problem.type.endswith("#invalid-input")
+    with pytest.raises(MuseProblem) as write_exc:
+        out.write_named("a.png", b"abc")
+    assert write_exc.value.problem.type.endswith("#invalid-input")
+
+
+def test_target_path_resolution_os_error_is_invalid_input(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def os_error(*_args: object, **_kwargs: object) -> str:
+        raise OSError(errno.ELOOP, "Too many levels of symbolic links")
+
+    monkeypatch.setattr(output_module.os.path, "realpath", os_error)
+    out = FolderOutput(tmp_path, overwrite=False)
+    with pytest.raises(MuseProblem) as exc:
+        out.check_name("a.png", 3)
+    assert exc.value.problem.type.endswith("#invalid-input")

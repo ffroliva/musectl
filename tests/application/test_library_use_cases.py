@@ -432,3 +432,55 @@ def test_three_item_save_with_conflict_in_middle_saves_first_and_third(
     assert first_path.read_bytes() == b"abc"
     assert middle_path.read_bytes() == b"different size"
     assert third_path.read_bytes() == b"abc"
+
+
+def test_video_in_documents_view_same_size_skips_with_zero_requests(
+    tmp_path: Path,
+) -> None:
+    video = item(
+        "workspace/m/clip.mp4",
+        size=3,
+        view=LibraryView.DOCUMENTS,
+        mime_type="video/mp4",
+    )
+    out = FolderOutput(tmp_path, overwrite=False)
+    taken = tmp_path / out.name_for(video.title, video.id, "mp4")
+    taken.write_bytes(b"xyz")
+    port = FakeLibrary([video], {"workspace/m/clip.mp4": b"abc"})
+    report = go(save_items(port, [video], out))
+    assert port.calls == []
+    assert port.sessions == 0
+    assert report == SaveReport(saved=(), skipped=(taken.name,), conflicts=())
+    assert taken.read_bytes() == b"xyz"
+
+
+@pytest.mark.parametrize(
+    ("view", "filter_type", "path"),
+    [
+        (LibraryView.AUDIO, "audio", "workspace/m/voice.mp4"),
+        (LibraryView.AUDIO, "audio", "workspace/m/voice"),
+        (LibraryView.PODCASTS, "audio", "workspace/m/episode"),
+        (LibraryView.IMAGES, "image", "workspace/m/frame"),
+        (LibraryView.VIDEOS, "video", "workspace/m/clip"),
+    ],
+)
+def test_list_items_uses_view_kind_for_media_filter(
+    view: LibraryView, filter_type: str, path: str
+) -> None:
+    entry = item(path, view=view, mime_type=None)
+    port = FakeLibrary([entry])
+    found = go(list_items(port, view, 10, MediaFilter.parse([filter_type], [])))
+    assert found.items == (entry,)
+
+
+@pytest.mark.parametrize("view", [LibraryView.DOCUMENTS, LibraryView.FILES])
+def test_list_items_classifies_mixed_views_without_forcing_kind(
+    view: LibraryView,
+) -> None:
+    doc = item("workspace/m/notes.md", view=view, mime_type=None)
+    video = item("workspace/m/clip.mp4", view=view, mime_type="video/mp4")
+    port = FakeLibrary([doc, video])
+    docs = go(list_items(port, view, 10, MediaFilter.parse(["document"], [])))
+    videos = go(list_items(port, view, 10, MediaFilter.parse(["video"], [])))
+    assert docs.items == (doc,)
+    assert videos.items == (video,)

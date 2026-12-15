@@ -27,6 +27,9 @@ _EXT_TYPES = {
     **dict.fromkeys(_DOCUMENT_EXTS, DOCUMENT),
 }
 MEDIA_TYPES = frozenset({IMAGE, VIDEO, AUDIO})
+MEDIA_EXTENSIONS = frozenset(
+    ext for ext, kind in _EXT_TYPES.items() if kind in MEDIA_TYPES
+)
 
 
 def extension_of(name: str) -> str:

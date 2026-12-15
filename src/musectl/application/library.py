@@ -9,7 +9,10 @@ from pathlib import Path
 from musectl.application.ports import FileConflict, FolderPort, LibraryPort
 from musectl.domain.library import LibraryItem, LibraryPage, LibraryView, MediaRef
 from musectl.domain.media_filter import (
+    AUDIO,
+    IMAGE,
     MEDIA_TYPES,
+    VIDEO,
     MediaFilter,
     extension_of,
     media_type,
@@ -21,9 +24,12 @@ PAGE_SIZE = 100
 MAX_PAGES = 10
 # shortcut: whole file in memory; upgrade to ranged reads when a real file exceeds it.
 MAX_DOWNLOAD_BYTES = 256 * 1024 * 1024
-_MEDIA_VIEWS = frozenset(
-    {LibraryView.IMAGES, LibraryView.VIDEOS, LibraryView.AUDIO, LibraryView.PODCASTS}
-)
+_VIEW_KIND: dict[LibraryView, str] = {
+    LibraryView.IMAGES: IMAGE,
+    LibraryView.VIDEOS: VIDEO,
+    LibraryView.AUDIO: AUDIO,
+    LibraryView.PODCASTS: AUDIO,
+}
 
 
 @dataclass(frozen=True)
@@ -57,9 +63,7 @@ async def _pages(
         page = await port.list_library(view, PAGE_SIZE, offset)
         yield page
         offset += page.raw_count
-        if page.has_more and page.raw_count == 0:
-            return
-        if not page.has_more or offset >= page.total:
+        if not page.has_more or page.raw_count == 0 or offset >= page.total:
             return
 
 
@@ -75,11 +79,12 @@ async def list_items(
         raise invalid_input(f"--limit must be between 1 and {LIST_MAX}")
     found: dict[str, LibraryItem] = {}
     more = False
+    kind = _VIEW_KIND.get(view)
     async with port.session():
         async for page in _pages(port, view, MAX_PAGES):
             for item in page.items:
                 if item.id not in found and ext_filter.matches(
-                    _name(item), None, item.mime_type
+                    _name(item), kind, item.mime_type
                 ):
                     found[item.id] = item
             more = page.has_more
@@ -173,11 +178,10 @@ def _plan(
 
 
 def _is_media(item: LibraryItem) -> bool:
-    if item.view in _MEDIA_VIEWS:
-        return True
-    if item.view is LibraryView.DOCUMENTS:
-        return False
-    return media_type(_name(item), None, item.mime_type) in MEDIA_TYPES
+    return (
+        media_type(_name(item), _VIEW_KIND.get(item.view), item.mime_type)
+        in MEDIA_TYPES
+    )
 
 
 def _name(item: LibraryItem) -> str:

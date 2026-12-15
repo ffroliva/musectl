@@ -12,7 +12,7 @@ from pathlib import Path
 
 from musectl.adapters.noise.terminal import terminal_safe
 from musectl.application.ports import FileConflict
-from musectl.domain.media_filter import EXTENSION
+from musectl.domain.media_filter import MEDIA_EXTENSIONS
 from musectl.domain.problem import capture_failed, invalid_input
 
 _WEBP = ".webp"
@@ -164,32 +164,8 @@ _RESERVED_STEM = re.compile(
     r"con|prn|aux|nul|conin\$|conout\$|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3]",
     re.IGNORECASE,
 )
-_SAFE_EXTENSIONS = frozenset(
-    {
-        "png",
-        "jpg",
-        "jpeg",
-        "webp",
-        "gif",
-        "heic",
-        "mp4",
-        "mov",
-        "webm",
-        "mkv",
-        "mp3",
-        "wav",
-        "m4a",
-        "ogg",
-        "aac",
-        "flac",
-        "opus",
-        "pdf",
-        "md",
-        "txt",
-        "csv",
-        "json",
-    }
-)
+_SAFE_EXTENSIONS = MEDIA_EXTENSIONS | {"pdf", "md", "txt", "csv", "json"}
+_RENAME_REFUSES_EXISTING = os.name == "nt"
 # 100, not more: a deep folder on Windows still has to stay under 260 characters.
 _MAX_STEM_BYTES = 100
 # The longest name write_named creates: stem, digest, extension, part suffix.
@@ -235,7 +211,7 @@ class FolderOutput:
             stem = "_" + stem
         stem = stem.encode()[:_MAX_STEM_BYTES].decode(errors="ignore") or "item"
         ext = ext.lower()
-        if not EXTENSION.fullmatch(ext) or ext not in _SAFE_EXTENSIONS:
+        if ext not in _SAFE_EXTENSIONS:
             ext = "bin"
         digest = hashlib.sha256(item_id.encode(errors="surrogatepass")).hexdigest()
         return f"{stem}-{digest[:8]}.{ext}"
@@ -309,11 +285,20 @@ class FolderOutput:
             os.link(part, target)  # fails, never replaces, when the name is taken
         except FileExistsError:
             return self._written_meanwhile(target, data)
-        except OSError:  # no hard links on this file system: an exclusive create
-            try:
+        except OSError:
+            return self._publish_without_link(part, target, data)
+        return True
+
+    def _publish_without_link(self, part: Path, target: Path, data: bytes) -> bool:
+        try:
+            if _RENAME_REFUSES_EXISTING:
+                os.rename(part, target)  # Windows refuses an existing target
+            else:
+                # shortcut: POSIX os.rename replaces an existing target and stdlib
+                # has no RENAME_NOREPLACE, so exclusive create is the remaining option.
                 _create(target, data)
-            except FileExistsError:
-                return self._written_meanwhile(target, data)
+        except FileExistsError:
+            return self._written_meanwhile(target, data)
         return True
 
     def _written_meanwhile(self, target: Path, data: bytes) -> bool:
@@ -325,7 +310,13 @@ class FolderOutput:
         if name in ("", ".", "..") or any(c in name for c in "/\\:"):
             raise invalid_input(f"not a plain file name: {name!r}")
         target = self.folder / name
-        if target.is_symlink() or target.resolve().parent != self.folder.resolve():
+        try:
+            is_link = os.path.islink(target) or os.path.isjunction(target)
+            target_dir = os.path.dirname(os.path.realpath(target))
+            folder_real = os.path.realpath(self.folder)
+        except (OSError, RuntimeError):
+            raise invalid_input(f"cannot resolve output path: {target}") from None
+        if is_link or target_dir != folder_real:
             raise invalid_input(f"refusing to write through a symbolic link: {target}")
         return target
 
