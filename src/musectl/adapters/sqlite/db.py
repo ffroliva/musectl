@@ -43,9 +43,8 @@ SEARCH_INDEX = (
 )
 SCHEMA_VERSION = 2
 _TRIGGERS = ("messages_fts_insert", "messages_fts_update")
-# The tables of the index that hold words; ``_config`` (a format number) stays so that a later
-# open with FTS5 can still drop the index and build it afresh.
-_SHADOWS = ("data", "idx", "content", "docsize")
+# Every table behind the index; its words are in all but ``_config``.
+_SHADOWS = ("data", "idx", "content", "docsize", "config")
 # Merges the index so that the words of deleted rows leave its pages, which VACUUM then frees.
 OPTIMIZE_SEARCH_INDEX = "INSERT INTO messages_fts(messages_fts) VALUES('optimize')"
 
@@ -136,13 +135,21 @@ def _migrate(db: sqlite3.Connection) -> None:
 
 
 def _drop_search_shadows(db: sqlite3.Connection) -> None:
-    """Drop the plain tables that hold an unusable index's words.
+    """Remove an unusable index: its plain tables, which hold the words, and its schema entry.
 
-    Without FTS5 the index itself cannot be dropped, but its text lives in these ordinary tables.
+    Without FTS5, ``DROP TABLE messages_fts`` fails, and SQLite 3.45 cannot drop it later either
+    once its tables are gone; the entry is removed from the schema instead.
     """
     for suffix in _SHADOWS:
         db.execute(f"DROP TABLE IF EXISTS messages_fts_{suffix}")
     db.execute("DROP TABLE IF EXISTS search_keys")
+    db.execute("PRAGMA writable_schema=ON")
+    try:
+        db.execute(
+            "DELETE FROM sqlite_master WHERE type='table' AND name='messages_fts'"
+        )
+    finally:
+        db.execute("PRAGMA writable_schema=OFF")
 
 
 def _search_index_usable(db: sqlite3.Connection) -> bool:

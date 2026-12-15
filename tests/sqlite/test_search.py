@@ -211,8 +211,17 @@ def test_v2_cache_without_fts5_still_writes_then_recovers(store, monkeypatch):
         assert len(store.transcript(ONE, CHAT, 5).messages) == 2
         with pytest.raises(MuseProblem, match="has no FTS5"):
             find(store, ONE, "fox")
+        # SQLite 3.45 cannot drop an index whose word tables are gone, so none is left behind.
+        assert (
+            _schema_names(store.path) & {"messages_fts", "messages_fts_config"} == set()
+        )
     assert [h.message_id for h in find(store, ONE, "fox")] == ["m2"]
     assert [h.message_id for h in find(store, ONE, "wolf")] == ["m1"]
+
+
+def _schema_names(path) -> set[str]:
+    with closing(sqlite3.connect(path)) as db:
+        return {row[0] for row in db.execute("SELECT name FROM sqlite_master")}
 
 
 def test_match_failure_is_a_search_input_problem(store, monkeypatch):
