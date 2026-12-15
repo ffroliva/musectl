@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime
 
 import pytest
@@ -342,3 +343,51 @@ def test_cache_statements_need_no_json1(tmp_path, monkeypatch):
     )
     assert statements
     assert not [s for s in statements if "json_" in s.lower()]
+
+
+def test_redacted_sync_clears_text_of_messages_removed_upstream(tmp_path):
+    path = tmp_path / "cache.db"
+    CacheStore(path, "store").apply_transcript(
+        ONE,
+        Transcript(CHAT, (msg("m1", "removedword", 1), msg("m2", "keptword", 2))),
+    )
+    redacted = CacheStore(path, "redacted")
+    redacted.apply_transcript(
+        ONE, Transcript(CHAT, (msg("m2", "keptword", 2),)), full=True
+    )
+    assert find(redacted, ONE, "removedword") == []
+    with closing(sqlite3.connect(path)) as db:
+        row = db.execute(
+            "SELECT content, removed_upstream_at FROM messages WHERE account_key=? AND conversation_id=? AND message_id=?",
+            (ONE, "s-1", "m1"),
+        ).fetchone()
+    assert row[0] is None
+    assert row[1] is not None
+    assert b"removedword" not in _bytes(path)
+
+
+def test_redacted_removal_checkpoints_only_when_it_clears_text(tmp_path, monkeypatch):
+    from musectl.adapters.sqlite import conversations
+
+    real_checkpoint = conversations.checkpoint
+    calls = []
+
+    def spy(db_path):
+        calls.append(db_path)
+        real_checkpoint(db_path)
+
+    monkeypatch.setattr(conversations, "checkpoint", spy)
+    path = tmp_path / "cache.db"
+    CacheStore(path, "store").apply_transcript(
+        ONE, Transcript(CHAT, (msg("m1", "zanzibarword", 1),))
+    )
+    redacted = CacheStore(path, "redacted")
+    redacted.apply_transcript(
+        ONE, Transcript(CHAT, (msg("m2", "fresh", 2),)), full=True
+    )
+    assert len(calls) == 1
+    assert b"zanzibarword" not in _bytes(path)
+    redacted.apply_transcript(
+        ONE, Transcript(CHAT, (msg("m2", "fresh", 2),)), full=True
+    )
+    assert len(calls) == 1

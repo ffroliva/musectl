@@ -154,7 +154,15 @@ class CacheStore:
                     ),
                 )
             if full:
-                _mark_removed_upstream(db, account_key, cid, ids, since, now)
+                redacting |= _mark_removed_upstream(
+                    db,
+                    account_key,
+                    cid,
+                    ids,
+                    since,
+                    now,
+                    redact=self.policy == "redacted",
+                )
             if redacting and has_search_index(db):
                 db.execute(OPTIMIZE_SEARCH_INDEX)
             cursor = transcript_cursor(transcript)
@@ -341,18 +349,28 @@ def _match(db, fts: str, params: tuple[object, ...]) -> list[tuple]:
         raise invalid_input("the search text could not be used") from None
 
 
-def _mark_removed_upstream(db, account_key, cid, ids, since, now) -> None:
-    """Mark cached messages absent from ``ids`` (at or after ``since``) as removed upstream."""
+def _mark_removed_upstream(
+    db, account_key, cid, ids, since, now, *, redact: bool = False
+) -> bool:
+    """Mark cached messages absent from ``ids`` (at or after ``since``) as removed upstream.
+
+    With ``redact``, also clear their stored text and report whether any row lost text.
+    """
     rows = db.execute(
-        "SELECT message_id,event_seq FROM messages WHERE account_key=? AND conversation_id=?",
+        "SELECT message_id,event_seq,content IS NOT NULL FROM messages WHERE account_key=? AND conversation_id=?",
         (account_key, cid),
     ).fetchall()
-    for mid, seq in rows:
+    sql = (
+        "UPDATE messages SET removed_upstream_at=?,content=NULL WHERE account_key=? AND conversation_id=? AND message_id=?"
+        if redact
+        else "UPDATE messages SET removed_upstream_at=? WHERE account_key=? AND conversation_id=? AND message_id=?"
+    )
+    cleared = False
+    for mid, seq, has_text in rows:
         if mid not in ids and (since is None or seq is None or seq >= since):
-            db.execute(
-                "UPDATE messages SET removed_upstream_at=? WHERE account_key=? AND conversation_id=? AND message_id=?",
-                (now, account_key, cid, mid),
-            )
+            db.execute(sql, (now, account_key, cid, mid))
+            cleared |= redact and bool(has_text)
+    return cleared
 
 
 def _holds_text(db, account_key, cid, ids) -> bool:
