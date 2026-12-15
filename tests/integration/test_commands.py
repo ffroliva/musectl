@@ -32,6 +32,8 @@ from tests.adapters.fake_muse import (
 )
 
 F = TypeVar("F", bound=Callable[..., Any])
+
+
 PNG_REF = b"\x89PNG\r\n\x1a\n"
 
 
@@ -43,6 +45,111 @@ def covers(*commands: str) -> Callable[[F], F]:
         return fn
 
     return decorate
+
+
+@covers("feed show")
+def test_feed_show_reads_offline_json(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    from datetime import UTC, datetime
+
+    from musectl.adapters.session_store import default_home
+    from musectl.adapters.sqlite.conversations import CacheStore
+    from musectl.domain.feed import FeedItem
+
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path / "home"))
+    cache = CacheStore(default_home() / "cache.db", "store")
+    cache.remember_account_key("account")
+    cache.save_feed(
+        "account",
+        [FeedItem("id", "daily", "Title", "Body", datetime.now(UTC), None, ())],
+    )
+    assert (
+        run(
+            ["feed", "show", "--json"],
+            lambda: pytest.fail("offline command requested deps"),
+        )
+        == 0
+    )
+    assert json.loads(capsys.readouterr().out)["items"][0]["id"] == "id"
+    output = tmp_path / "feed.json"
+    assert (
+        run(
+            ["feed", "show", "--json", "--out-file", str(output)],
+            lambda: pytest.fail("offline command requested deps"),
+        )
+        == 0
+    )
+    assert json.loads(output.read_text(encoding="utf-8"))["items"][0]["id"] == "id"
+    assert capsys.readouterr().out.strip() == json.dumps({"message": f"Wrote {output}"})
+
+
+@covers("feed sync")
+def test_feed_sync_makes_one_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    from contextlib import nullcontext
+    from datetime import UTC, datetime
+
+    from musectl.adapters.session_store import default_home
+    from musectl.adapters.sqlite.conversations import CacheStore
+    from musectl.domain.feed import FeedItem
+    from tests.conftest import FakeGateway
+    from tests.memory_history import MemoryHistory
+
+    class Port:
+        calls = 0
+
+        async def read_feed(self, timezone: str):
+            self.calls += 1
+            return [
+                FeedItem("id", "daily", "Title", "Body", datetime.now(UTC), None, ())
+            ]
+
+        async def account_key(self):
+            return "account"
+
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path / "home"))
+    cache = CacheStore(default_home() / "cache.db", "store")
+    port = Port()
+    deps = Deps(
+        FakeGateway(),
+        nullcontext,
+        MemoryHistory(),
+        feed=port,
+        cache=lambda: cache,
+    )
+    assert run(["feed", "sync", "--json"], lambda: deps) == 0
+    assert port.calls == 1
+    assert json.loads(capsys.readouterr().out)["new"] == 1
+
+
+@covers("feed sync")
+def test_feed_sync_refuses_cache_off_before_port_calls(tmp_path: Path, capsys) -> None:
+    from contextlib import nullcontext
+
+    from musectl.adapters.sqlite import CacheStore
+    from tests.conftest import FakeGateway
+    from tests.memory_history import MemoryHistory
+
+    class Port:
+        calls = 0
+
+        async def read_feed(self, timezone: str):
+            self.calls += 1
+            return []
+
+        async def account_key(self):
+            self.calls += 1
+            return "account"
+
+    port = Port()
+    cache = CacheStore(tmp_path / "cache.db", "off")
+    deps = Deps(
+        FakeGateway(), nullcontext, MemoryHistory(), feed=port, cache=lambda: cache
+    )
+    assert run(["--transport", "noise", "feed", "sync"], lambda: deps) != 0
+    assert port.calls == 0
 
 
 @covers("history list")

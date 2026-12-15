@@ -14,6 +14,7 @@ from musectl.cli import (
     conversations,
     credits,
     docs,
+    feed,
     history,
     search,
 )
@@ -131,6 +132,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         )
 
     _register_search(server, deps)
+    _register_feed_tool(server)
 
 
 def _register_search(server: MCPServer, deps: Deps) -> None:
@@ -149,4 +151,20 @@ def _register_search(server: MCPServer, deps: Deps) -> None:
         return await answer(
             lambda: search._search(Namespace(text=text, chat=chat, limit=limit), deps),
             tool="musectl_search",
+        )
+
+
+def _register_feed_tool(server: MCPServer) -> None:
+    @server.tool(
+        name="musectl_show_feed",
+        description="Cached Muse Feed items, newest first. Offline. Same objects as `musectl feed show --json`.",
+    )
+    async def musectl_show_feed(
+        since: str | None = None, limit: int = 20
+    ) -> CallToolResult:
+        return await answer(
+            lambda: feed._show(
+                Namespace(since=since, limit=limit, json=True, out_file=None)
+            ),
+            tool="musectl_show_feed",
         )

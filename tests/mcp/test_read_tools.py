@@ -31,6 +31,7 @@ READ_TOOLS = {
     "musectl_list_conversations",
     "musectl_show_transcript",
     "musectl_search",
+    "musectl_show_feed",
     "musectl_voice_tts",
     "musectl_generate_image",
     "musectl_generate_video",

@@ -27,6 +27,8 @@ LEAVES = {
     "docs",
     "history list",
     "history clear",
+    "feed sync",
+    "feed show",
     "mcp run",
     "mcp setup",
     "telemetry status",

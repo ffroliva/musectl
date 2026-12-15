@@ -216,6 +216,25 @@ musectl search "red fox" --chat main --limit 5
 musectl search invoice --json
 ```
 
+## `musectl feed`
+
+`feed sync` makes one read request and stores Muse's recent Feed window in `cache.db`.
+`feed show` reads the local copy without connecting and prints Markdown by default; `--json`
+prints items with `id`, `kind`, `title`, `text`, `created_at`, `updated_at` and media `kind`
+and basename. `--since DATE` filters by date in UTC; a value without a zone is treated as UTC,
+and an aware value is converted to UTC. `--limit` accepts 1 to 200 (default 20), and
+`--out-file FILE` writes output to a new file without replacing an existing file. With `--json`,
+the file contains the same `{"items": [...]}` object as stdout. Feed media is not downloaded.
+`feed sync --timezone ZONE` sends an IANA-shaped timezone name for server validation. The accepted
+syntax is `UTC` or one to three slash-separated segments containing ASCII letters, digits, `_`, `+`
+or `-`, with each segment no longer than 30 characters. The request carries `UTC` unless
+`--timezone` is given.
+
+```sh
+musectl feed sync
+musectl feed show --since 2026-01-01 --limit 20
+```
+
 ## `musectl credits`
 
 Shows plan usage and the additional-token balance. It sends no prompt.

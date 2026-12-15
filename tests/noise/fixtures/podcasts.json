@@ -1,0 +1,5 @@
+{
+  "feeds": {"ok": true, "result": {"feeds": []}},
+  "feed": {"ok": true, "result": {"feed": null}},
+  "episodes": {"ok": true, "result": {"episodes": []}}
+}

@@ -550,6 +550,7 @@ def test_privacy_permission_modes_and_output_options_match_code(
         ("video", "t2v"): {"--out-file", "--out-dir"},
         ("video", "i2v"): {"--out-file", "--out-dir"},
         ("video", "r2v"): {"--out-file", "--out-dir"},
+        ("feed", "show"): {"--out-file"},
     }
     assert (
         "`musectl image t2i` and `musectl image i2i` accept `--out-dir` (or its alias `--out`)"
@@ -734,3 +735,16 @@ def test_no_page_claims_that_telemetry_is_never_uploaded() -> None:
         if claim.search(line)
     ]
     assert stale == []
+
+
+def test_privacy_page_documents_feed_sync_request():
+    markdown = PRIVACY_MD.read_text(encoding="utf-8")
+    noise = markdown.split("### Noise transport", 1)[1].split(
+        "### Browser transport", 1
+    )[0]
+    assert "musectl feed sync" in noise
+    assert "GET /api/feed" in noise
+    assert "timezone" in noise
+    assert "--timezone" in noise
+    assert "UTC" in noise
+    assert "unless `--timezone` is given" in noise

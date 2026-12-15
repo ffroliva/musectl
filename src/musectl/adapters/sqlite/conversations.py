@@ -19,6 +19,7 @@ from musectl.adapters.sqlite.db import (
     connect,
     has_search_index,
 )
+from musectl.adapters.sqlite.feed import FeedStore
 from musectl.domain.conversation import (
     MAIN_CHAT_KEY,
     ConversationId,
@@ -344,6 +345,16 @@ class CacheStore:
             ).fetchone()
             return row[0] if row else None
 
+    def save_feed(self, account_key, items):
+        self._check()
+        if self.policy == "off":
+            return 0, 0
+        return FeedStore(self.path, self.policy).save_feed(account_key, items)
+
+    def feed(self, account_key, since, limit):
+        self._check(True)
+        return FeedStore(self.path, self.policy).feed(account_key, since, limit)
+
     def purge(self, account_key: str | None = None):
         if not self.path.exists():
             return
@@ -364,6 +375,7 @@ class CacheStore:
                 "DELETE FROM chat_cursors",
                 "DELETE FROM run_links",
                 "DELETE FROM meta",
+                "DELETE FROM feed_items",
             )
             scoped = (
                 "DELETE FROM conversations WHERE account_key=?",
@@ -371,6 +383,7 @@ class CacheStore:
                 "DELETE FROM chat_cursors WHERE account_key=?",
                 "DELETE FROM run_links WHERE account_key=?",
                 "DELETE FROM meta WHERE value=?",
+                "DELETE FROM feed_items WHERE account_key=?",
             )
             indexed = has_search_index(db)
             if indexed:

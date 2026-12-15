@@ -42,7 +42,7 @@ def test_two_openers_migrate_once(tmp_path):
             ).fetchone()[0]
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        assert list(pool.map(open_and_check, range(2))) == [(2, 12), (2, 12)]
+        assert list(pool.map(open_and_check, range(2))) == [(2, 13), (2, 13)]
 
 
 def test_newer_schema_is_refused(tmp_path):
