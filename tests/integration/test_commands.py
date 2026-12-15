@@ -124,6 +124,34 @@ def test_feed_sync_makes_one_request(
     assert json.loads(capsys.readouterr().out)["new"] == 1
 
 
+@covers("feed sync")
+def test_feed_sync_refuses_cache_off_before_port_calls(tmp_path: Path, capsys) -> None:
+    from contextlib import nullcontext
+
+    from musectl.adapters.sqlite import CacheStore
+    from tests.conftest import FakeGateway
+    from tests.memory_history import MemoryHistory
+
+    class Port:
+        calls = 0
+
+        async def read_feed(self, timezone: str):
+            self.calls += 1
+            return []
+
+        async def account_key(self):
+            self.calls += 1
+            return "account"
+
+    port = Port()
+    cache = CacheStore(tmp_path / "cache.db", "off")
+    deps = Deps(
+        FakeGateway(), nullcontext, MemoryHistory(), feed=port, cache=lambda: cache
+    )
+    assert run(["--transport", "noise", "feed", "sync"], lambda: deps) != 0
+    assert port.calls == 0
+
+
 @covers("history list")
 def test_history_list_json_shape(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys

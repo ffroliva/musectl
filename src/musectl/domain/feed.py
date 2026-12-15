@@ -22,15 +22,13 @@ class FeedItem:
 
 
 def render_markdown(items: list[FeedItem]) -> str:
-    from musectl.domain.terminal import terminal_safe
-
     blocks = []
     for item in items:
-        title = terminal_safe(item.title or item.kind, 500)
-        text = terminal_safe(item.text, 100_000)
-        lines = [f"## {title} — {item.created_at.isoformat()}", "", text]
-        lines.extend(
-            f"- media: {m.kind} {terminal_safe(m.name, 300)}" for m in item.media
-        )
+        lines = [
+            f"## {item.title or item.kind} — {item.created_at.isoformat()}",
+            "",
+            item.text,
+        ]
+        lines.extend(f"- media: {m.kind} {m.name}" for m in item.media)
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks)

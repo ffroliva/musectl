@@ -7,7 +7,6 @@ from pathlib import Path
 from musectl.adapters.history_sqlite import history_policy
 from musectl.adapters.sqlite.db import connect
 from musectl.domain.feed import FeedItem, FeedMedia
-from musectl.domain.problem import invalid_input
 
 
 class FeedStore:
@@ -16,8 +15,6 @@ class FeedStore:
         self.policy = policy if policy is not None else history_policy()
 
     def save_feed(self, account: str, items: list[FeedItem]) -> tuple[int, int]:
-        if self.policy == "off":
-            raise invalid_input("the local cache is off (MUSECTL_HISTORY=off)")
         new = updated = 0
         with connect(self.path) as db:
             for item in items:
@@ -55,8 +52,6 @@ class FeedStore:
         return new, updated
 
     def feed(self, account: str, since: datetime | None, limit: int) -> list[FeedItem]:
-        if self.policy == "off":
-            raise invalid_input("the local cache is off (MUSECTL_HISTORY=off)")
         if not self.path.exists():
             return []
         query = "SELECT item_id,kind,title,text,created_at,updated_at,media_json FROM feed_items WHERE account_key=?"

@@ -13,6 +13,7 @@ from pathlib import Path
 
 from musectl.adapters.history_sqlite import history_policy
 from musectl.adapters.sqlite.db import checkpoint_vacuum, connect
+from musectl.adapters.sqlite.feed import FeedStore
 from musectl.domain.conversation import (
     MAIN_CHAT_KEY,
     ConversationId,
@@ -234,13 +235,9 @@ class CacheStore:
             return row[0] if row else None
 
     def save_feed(self, account_key, items):
-        from musectl.adapters.sqlite.feed import FeedStore
-
         return FeedStore(self.path, self.policy).save_feed(account_key, items)
 
     def feed(self, account_key, since, limit):
-        from musectl.adapters.sqlite.feed import FeedStore
-
         return FeedStore(self.path, self.policy).feed(account_key, since, limit)
 
     def purge(self, account_key: str | None = None):

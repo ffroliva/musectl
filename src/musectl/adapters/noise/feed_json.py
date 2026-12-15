@@ -21,41 +21,18 @@ def parse_feed(payload: object) -> list[FeedItem]:
     days = payload["result"].get("days")
     if not isinstance(days, list):
         raise protocol_changed("Feed reply has an unexpected shape")
-    items: list[FeedItem] = []
-    units = 0
-    for day in days:
-        if isinstance(day, dict):
-            for edition in (
-                day.get("editions", [])
-                if isinstance(day.get("editions", []), list)
-                else []
-            ):
-                if isinstance(edition, dict) and isinstance(
-                    edition.get("units", []), list
-                ):
-                    units += len(edition.get("units", []))
-        items.extend(_day_items(day))
-    if units and not items:
+    pairs = [
+        (unit, edition)
+        for day in days
+        if isinstance(day, dict) and isinstance(day.get("editions", []), list)
+        for edition in day.get("editions", [])
+        if isinstance(edition, dict) and isinstance(edition.get("units", []), list)
+        for unit in edition.get("units", [])
+    ]
+    items = [item for unit, edition in pairs if (item := _unit_item(unit, edition))]
+    if pairs and not items:
         raise protocol_changed("Feed reply contains no valid items")
     return items
-
-
-def _day_items(day: object) -> list[FeedItem]:
-    if not isinstance(day, dict) or not isinstance(day.get("editions", []), list):
-        return []
-    return [
-        item for edition in day.get("editions", []) for item in _edition_items(edition)
-    ]
-
-
-def _edition_items(edition: object) -> list[FeedItem]:
-    if not isinstance(edition, dict) or not isinstance(edition.get("units", []), list):
-        return []
-    return [
-        item
-        for unit in edition.get("units", [])
-        if (item := _unit_item(unit, edition)) is not None
-    ]
 
 
 def _unit_item(unit: object, edition: dict) -> FeedItem | None:

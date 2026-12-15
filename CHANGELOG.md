@@ -7,10 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-
-- Feed parsing sanitizes server text, honors redacted history, and handles UTC date filters.
-
 ### Added
 
 - `musectl feed sync` stores the recent Muse Feed in `cache.db`; `musectl feed show` reads it

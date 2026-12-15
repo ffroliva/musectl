@@ -163,8 +163,10 @@ and basename. `--since DATE` filters by date in UTC; a value without a zone is t
 and an aware value is converted to UTC. `--limit` accepts 1 to 200 (default 20), and
 `--out-file FILE` writes output to a new file without replacing an existing file. With `--json`,
 the file contains the same `{"items": [...]}` object as stdout. Feed media is not downloaded.
-`feed sync --timezone ZONE` sends a valid IANA timezone; the default is a valid IANA `TZ` value
-or UTC.
+`feed sync --timezone ZONE` sends an IANA-shaped timezone name for server validation. The accepted
+syntax is `UTC` or one to three slash-separated segments containing ASCII letters, digits, `_`, `+`
+or `-`, with each segment no longer than 30 characters. The default is `TZ` when it matches this
+syntax, otherwise `UTC`.
 
 ```sh
 musectl feed sync
