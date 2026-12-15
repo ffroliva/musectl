@@ -102,6 +102,18 @@ def test_arch_name(machine: str, expected: str) -> None:
         (None, True),
         ("America/New_York", False),
         ("Asia/Tokyo", False),
+        ("America/Argentina/Buenos_Aires", False),
+        ("Tokyo Standard Time", False),
+        (":Europe/Berlin", True),
+        (":America/New_York", False),
+        ("Europe/Nicosia", True),
+        ("Atlantic/Jan_Mayen", True),
+        ("UTC", True),
+        ("Etc/UTC", True),
+        ("Etc/GMT+1", True),
+        ("CET-1CEST,M3.5.0,M10.5.0/3", True),
+        ("EST5EDT", True),
+        ("", True),
     ],
 )
 def test_consent_required_for_eu_eea_or_unknown_zones(

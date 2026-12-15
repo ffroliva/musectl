@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -40,6 +41,7 @@ _EU_EEA_ZONES = frozenset(
         "Arctic/Longyearbyen",
         "Asia/Famagusta",
         "Asia/Nicosia",
+        "Atlantic/Jan_Mayen",
         "Atlantic/Azores",
         "Atlantic/Canary",
         "Atlantic/Madeira",
@@ -61,6 +63,7 @@ _EU_EEA_ZONES = frozenset(
         "Europe/Madrid",
         "Europe/Malta",
         "Europe/Mariehamn",
+        "Europe/Nicosia",
         "Europe/Oslo",
         "Europe/Paris",
         "Europe/Prague",
@@ -76,14 +79,6 @@ _EU_EEA_ZONES = frozenset(
         "Europe/Zagreb",
         "Indian/Reunion",
         "Indian/Mayotte",
-        "CET",
-        "EET",
-        "MET",
-        "WET",
-        "Poland",
-        "Portugal",
-        "Eire",
-        "Iceland",
         # Windows zone keys; over-inclusive: a key spanning any EU/EEA country counts.
         "Azores Standard Time",
         "Central Europe Standard Time",
@@ -97,6 +92,9 @@ _EU_EEA_ZONES = frozenset(
         "W. Europe Standard Time",
     }
 )
+
+# IANA ``Area/City`` names; ``Etc/`` zones, bare abbreviations and POSIX rules are not.
+_AREA_CITY = re.compile(r"(?!Etc/)[A-Za-z_]+(/[A-Za-z0-9_+-]+)+")
 
 
 @dataclass(frozen=True)
@@ -153,7 +151,11 @@ def arch_name(machine: str) -> str:
 
 def consent_required(zone: str | None) -> bool:
     """Whether uploads need explicit consent: an EU/EEA zone, or a zone that is unknown."""
-    return zone is None or zone in _EU_EEA_ZONES
+    if zone is None:
+        return True
+    zone = zone.removeprefix(":")
+    known = _AREA_CITY.fullmatch(zone) or zone.endswith(" Standard Time")
+    return not known or zone in _EU_EEA_ZONES
 
 
 def week_start(week: str) -> datetime:
