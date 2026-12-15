@@ -79,3 +79,14 @@ def test_purge_removes_cached_text_whatever_the_policy(tmp_path):
     )
     CacheStore(path, "off").purge()
     assert CacheStore(path, "store").transcript(account, chat, 10).messages == ()
+
+
+def test_a_message_without_a_sequence_is_the_newest_in_a_limited_read(tmp_path):
+    store = CacheStore(tmp_path / "cache.db", "store")
+    account = account_key("one")
+    chat = ConversationId.parse("chat")
+    store.apply_transcript(
+        account, Transcript(chat, (msg("1", 1), msg("2", 2), msg("pending", None)))
+    )
+    shown = store.transcript(account, chat, 2).messages
+    assert [m.id for m in shown] == ["2", "pending"]

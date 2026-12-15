@@ -167,7 +167,7 @@ class CacheStore:
         self._check(True)
         with connect(self.path) as db:
             rows = db.execute(
-                "SELECT * FROM (SELECT message_id,role,content,media_json,created_at,complete,event_seq FROM messages WHERE account_key=? AND conversation_id=? AND removed_upstream_at IS NULL ORDER BY event_seq DESC,created_at DESC LIMIT ?) ORDER BY event_seq,created_at",
+                "SELECT * FROM (SELECT message_id,role,content,media_json,created_at,complete,event_seq FROM messages WHERE account_key=? AND conversation_id=? AND removed_upstream_at IS NULL ORDER BY event_seq IS NULL DESC,event_seq DESC,created_at DESC LIMIT ?) ORDER BY event_seq IS NULL,event_seq,created_at",
                 (account_key, _cid(conversation), max(0, limit)),
             ).fetchall()
             messages = tuple(
