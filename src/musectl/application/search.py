@@ -27,4 +27,4 @@ def search_messages(
     if account is None:
         return SearchResult([], 0)
     hits = cache.search(account, query, limit, conversation)
-    return SearchResult(hits, len(cache.conversations(account, 10**6)))
+    return SearchResult(hits, cache.cached_chats(account))

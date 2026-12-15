@@ -146,3 +146,9 @@ def test_search_tool_returns_the_cli_json_offline(
     expected = json.loads(capsys.readouterr().out)
     assert result.structured_content == expected
     assert [hit["message_id"] for hit in expected["hits"]] == ["m1", "m2"]
+
+
+def test_search_tool_refuses_a_nul_in_the_text(tmp_path: Path, chat_deps: Deps) -> None:
+    result = _call(tmp_path, chat_deps, "musectl_search", {"text": "fox\x00"})
+    assert result.is_error
+    assert "control characters" in json.dumps(result.structured_content)

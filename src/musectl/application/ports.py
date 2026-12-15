@@ -148,3 +148,7 @@ class CachePort(Protocol):
     ) -> list[SearchHit]:
         """Cached messages of ``account_key`` holding every word, best match first."""
         ...
+
+    def cached_chats(self, account_key: str) -> int:
+        """How many conversations have messages cached for ``account_key``."""
+        ...

@@ -12,7 +12,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from musectl.adapters.history_sqlite import history_policy
-from musectl.adapters.sqlite.db import checkpoint_vacuum, connect, has_search_index
+from musectl.adapters.sqlite.db import (
+    OPTIMIZE_SEARCH_INDEX,
+    checkpoint_vacuum,
+    connect,
+    has_search_index,
+)
 from musectl.domain.conversation import (
     MAIN_CHAT_KEY,
     ConversationId,
@@ -121,6 +126,7 @@ class CacheStore:
         now = datetime.now(UTC).isoformat()
         ids = {m.id for m in transcript.messages}
         with connect(self.path) as db:
+            redacting = self.policy == "redacted" and _holds_text(db, account_key, cid)
             db.execute(
                 "INSERT INTO conversations(account_key,conversation_id) VALUES(?,?) ON CONFLICT DO NOTHING",
                 (account_key, cid),
@@ -157,6 +163,8 @@ class CacheStore:
                             "UPDATE messages SET removed_upstream_at=? WHERE account_key=? AND conversation_id=? AND message_id=?",
                             (now, account_key, cid, mid),
                         )
+            if redacting and has_search_index(db):
+                db.execute(OPTIMIZE_SEARCH_INDEX)
             cursor = transcript_cursor(transcript)
             boundary, last = cursor.event_seq, cursor.last_message_id
             db.execute(
@@ -224,10 +232,7 @@ class CacheStore:
         with connect(self.path) as db:
             if not has_search_index(db):
                 raise unexpected("this Python's SQLite has no FTS5")
-            rows = db.execute(
-                _SEARCH,
-                (query.fts(), account_key, scope, scope, max(0, limit)),
-            ).fetchall()
+            rows = _match(db, query.fts(), (account_key, scope, scope, max(0, limit)))
         return [
             SearchHit(
                 cid or None,
@@ -241,6 +246,15 @@ class CacheStore:
             )
             for cid, title, mid, role, created, snippet, media, removed in rows
         ]
+
+    def cached_chats(self, account_key) -> int:
+        """How many conversations have messages cached for ``account_key``."""
+        self._check(True)
+        with connect(self.path) as db:
+            return db.execute(
+                "SELECT COUNT(DISTINCT conversation_id) FROM messages WHERE account_key=?",
+                (account_key,),
+            ).fetchone()[0]
 
     def remember_account_key(self, account_key):
         self._check()
@@ -297,6 +311,8 @@ class CacheStore:
                 db.execute(statement) if account_key is None else db.execute(
                     statement, (account_key,)
                 )
+            if has_search_index(db):
+                db.execute(OPTIMIZE_SEARCH_INDEX)
         with suppress(
             sqlite3.Error
         ):  # the rows are already gone; shrinking the file is best effort
@@ -314,6 +330,25 @@ class RunLink:
 
 
 _SEARCH = "SELECT m.conversation_id,c.title,m.message_id,m.role,m.created_at,snippet(messages_fts,0,'[',']','…',12),m.media_json,m.removed_upstream_at IS NOT NULL FROM messages_fts JOIN messages m ON m.account_key=messages_fts.account_key AND m.conversation_id=messages_fts.conversation_id AND m.message_id=messages_fts.message_id LEFT JOIN conversations c ON c.account_key=m.account_key AND c.conversation_id=m.conversation_id WHERE messages_fts MATCH ? AND messages_fts.account_key=? AND (? IS NULL OR messages_fts.conversation_id=?) ORDER BY bm25(messages_fts) LIMIT ?"
+
+
+def _match(db, fts: str, params: tuple[object, ...]) -> list[tuple]:
+    if not fts:  # only punctuation: no word to look for
+        return []
+    try:
+        return db.execute(_SEARCH, (fts, *params)).fetchall()
+    except sqlite3.OperationalError:
+        raise invalid_input("the search text could not be used") from None
+
+
+def _holds_text(db, account_key, cid) -> bool:
+    return (
+        db.execute(
+            "SELECT 1 FROM messages WHERE account_key=? AND conversation_id=? AND content IS NOT NULL LIMIT 1",
+            (account_key, cid),
+        ).fetchone()
+        is not None
+    )
 
 
 def _read_cursor(db, account_key, cid) -> Cursor:

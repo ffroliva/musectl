@@ -113,3 +113,18 @@ def test_without_fts5_other_commands_work(deps, store, monkeypatch, capsys):
     assert [m["id"] for m in json.loads(capsys.readouterr().out)["messages"]] == ["m1"]
     assert run(["search", "fox", "--json"], deps) != 0
     assert "has no FTS5" in capsys.readouterr().out
+
+
+def test_listed_chats_without_messages_still_give_the_hint(deps, store, capsys):
+    from musectl.domain.conversation import ConversationSummary
+
+    store.save_conversations(ACCOUNT, (ConversationSummary(None, "Main", None),))
+    store.remember_account_key(ACCOUNT)
+    assert run(["search", "fox"], deps) == 0
+    assert "nothing cached yet; run musectl chat sync --all" in capsys.readouterr().out
+
+
+def test_control_characters_are_refused_offline(deps, store, port):
+    assert run(["search", "fox\x00"], deps) == 2
+    assert port.calls == []
+    assert not store.path.exists()

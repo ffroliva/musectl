@@ -160,8 +160,9 @@ failed Muse connection are listed in [Error envelope reference](problems.md#exit
 Finds cached messages that hold every word of `TEXT`, best match first, and prints each with the
 matched words in square brackets. It reads only `cache.db`, which `musectl chat show` and
 `musectl chat sync` fill; it never touches the network and spends no quota. Every character of
-`TEXT` is literal: quotes, `*`, `-`, `AND`, `NEAR` and `column:` act as plain words, and a word
-made only of punctuation matches nothing. Matching ignores case and accents.
+`TEXT` is literal: quotes, `*`, `-`, `AND`, `NEAR` and `column:` act as plain words. A query made
+only of punctuation matches nothing; punctuation-only words are ignored. Matching ignores case and
+accents.
 
 | Option | Does |
 |---|---|
@@ -172,9 +173,10 @@ made only of punctuation matches nothing. Matching ignores case and accents.
 Text output is one line per match: conversation (`main` for the main chat), message id, role, time,
 `(removed)` for a message Muse no longer returns, the snippet and the media kinds. No match prints
 `No matches.` and exits 0; an empty cache prints `nothing cached yet; run musectl chat sync --all`.
-`TEXT` of 1 to 200 characters after trimming, a valid `--chat` and `--limit` are checked before
-the cache is opened. The first time a cache from an earlier version is opened, any command builds
-the search index once. Where Python's SQLite has no FTS5 module, `search` fails with
+`TEXT` of 1 to 200 characters after trimming, with no control characters other than tabs and line
+breaks, a valid `--chat` and `--limit` are checked before the cache is opened. The first time a
+cache from an earlier version is opened, any command builds the search index once. Where Python's
+SQLite has no usable FTS5 module, `search` fails with
 [`unexpected`](problems.md#unexpected) and every other command keeps working. With
 `MUSECTL_HISTORY=redacted` no message text is stored, so nothing matches; with
 `MUSECTL_HISTORY=off`, `search` is refused.

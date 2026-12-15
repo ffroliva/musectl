@@ -13,6 +13,7 @@ from musectl.domain.conversation import (
     MessageRole,
     Transcript,
 )
+from musectl.domain.problem import MuseProblem
 from musectl.domain.search import SearchHit, SearchQuery
 
 STAMP = datetime(2026, 12, 1, 9, 30, tzinfo=UTC)
@@ -64,12 +65,15 @@ def test_hit_carries_chat_role_date_snippet_and_media(store):
         ('"quoted', 1),
         ("cafe", 1),
         ("a OR b", 0),
+        ("fox !", 1),
     ],
 )
 def test_search_treats_fts_syntax_as_literal_text(store, text, found):
     store.apply_transcript(
         ONE,
-        Transcript(None, (msg("m1", 'Café NEAR the river, col:x AND -x "quoted"'),)),
+        Transcript(
+            None, (msg("m1", 'Café NEAR the river fox, col:x AND -x "quoted"'),)
+        ),
     )
     assert len(find(store, ONE, text)) == found
 
@@ -150,3 +154,75 @@ def test_search_is_refused_when_the_cache_is_off(tmp_path):
 
     with pytest.raises(MuseProblem, match="cache is off"):
         find(CacheStore(tmp_path / "cache.db", "off"), ONE, "fox")
+
+
+def _bytes(path):
+    return b"".join(
+        p.read_bytes() for p in (path, path.with_name(path.name + "-wal")) if p.exists()
+    )
+
+
+def test_purge_leaves_no_indexed_word_in_the_file(store):
+    store.apply_transcript(ONE, Transcript(CHAT, (msg("m1", "zanzibarword"),)))
+    store.apply_transcript(TWO, Transcript(CHAT, (msg("m1", "keepme"),)))
+    store.purge(ONE)
+    assert b"zanzibarword" not in _bytes(store.path)
+    assert [h.message_id for h in find(store, TWO, "keepme")] == ["m1"]
+
+
+def test_redacting_drops_the_words_from_the_index(tmp_path):
+    path = tmp_path / "cache.db"
+    CacheStore(path, "store").apply_transcript(
+        ONE, Transcript(CHAT, (msg("m1", "zanzibarword"),))
+    )
+    redacted = CacheStore(path, "redacted")
+    redacted.apply_transcript(ONE, Transcript(CHAT, (msg("m1", "zanzibarword"),)))
+    cache_db.checkpoint_vacuum(path)
+    assert b"zanzibarword" not in _bytes(path)
+
+
+def test_any_index_create_failure_keeps_the_cache_usable(store, monkeypatch):
+    monkeypatch.setattr(
+        cache_db,
+        "SEARCH_INDEX",
+        ("CREATE VIRTUAL TABLE messages_fts USING fts5(content, tokenize='nosuch')",),
+    )
+    store.apply_transcript(ONE, Transcript(CHAT, (msg("m1", "a fox"),)))
+    assert [m.id for m in store.transcript(ONE, CHAT, 5).messages] == ["m1"]
+    with pytest.raises(MuseProblem, match="has no FTS5"):
+        find(store, ONE, "fox")
+
+
+def test_v2_cache_without_fts5_still_writes_then_recovers(store, monkeypatch):
+    store.apply_transcript(ONE, Transcript(CHAT, (msg("m1", "old fox", 1),)))
+    with monkeypatch.context() as patch:
+        patch.setattr(cache_db, "_search_index_usable", lambda db: False)
+        patch.setattr(
+            cache_db,
+            "SEARCH_INDEX",
+            ("CREATE VIRTUAL TABLE messages_fts USING no_fts5_here(content)",),
+        )
+        store.apply_transcript(
+            ONE, Transcript(CHAT, (msg("m1", "old wolf", 1), msg("m2", "new fox", 2)))
+        )
+        assert len(store.transcript(ONE, CHAT, 5).messages) == 2
+        with pytest.raises(MuseProblem, match="has no FTS5"):
+            find(store, ONE, "fox")
+    assert [h.message_id for h in find(store, ONE, "fox")] == ["m2"]
+    assert [h.message_id for h in find(store, ONE, "wolf")] == ["m1"]
+
+
+def test_match_failure_is_a_search_input_problem(store, monkeypatch):
+    store.apply_transcript(ONE, Transcript(CHAT, (msg("m1", "a fox"),)))
+    monkeypatch.setattr(SearchQuery, "fts", lambda self: "AND AND")
+    with pytest.raises(MuseProblem, match="search text could not be used"):
+        find(store, ONE, "fox")
+
+
+def test_cached_chats_counts_chats_with_messages(store):
+    store.save_conversations(ONE, (ConversationSummary(CHAT, "Listed", STAMP),))
+    assert store.cached_chats(ONE) == 0
+    store.apply_transcript(ONE, Transcript(None, (msg("m1", "a fox"),)))
+    store.apply_transcript(ONE, Transcript(CHAT, (msg("m2", "a fox"),)))
+    store.apply_transcript(TWO, Transcript(CHAT, (msg("m3", "a fox"),)))
+    assert store.cached_chats(ONE) == 2
