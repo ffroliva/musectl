@@ -17,7 +17,6 @@ from musectl.adapters.sqlite.db import (
     checkpoint,
     checkpoint_vacuum,
     connect,
-    drop_search_shadows,
     has_search_index,
 )
 from musectl.domain.conversation import (
@@ -128,7 +127,9 @@ class CacheStore:
         now = datetime.now(UTC).isoformat()
         ids = {m.id for m in transcript.messages}
         with connect(self.path) as db:
-            redacting = self.policy == "redacted" and _holds_text(db, account_key, cid)
+            redacting = self.policy == "redacted" and _holds_text(
+                db, account_key, cid, ids
+            )
             db.execute(
                 "INSERT INTO conversations(account_key,conversation_id) VALUES(?,?) ON CONFLICT DO NOTHING",
                 (account_key, cid),
@@ -310,17 +311,19 @@ class CacheStore:
                 "DELETE FROM run_links WHERE account_key=?",
                 "DELETE FROM meta WHERE value=?",
             )
-            if has_search_index(db):
-                statements += ("DELETE FROM messages_fts",)
-                scoped += ("DELETE FROM messages_fts WHERE account_key=?",)
+            indexed = has_search_index(db)
+            if indexed:
+                statements += ("DELETE FROM messages_fts", "DELETE FROM search_keys")
+                scoped += (
+                    "DELETE FROM messages_fts WHERE rowid IN (SELECT id FROM search_keys WHERE account_key=?)",
+                    "DELETE FROM search_keys WHERE account_key=?",
+                )
             for statement in statements if account_key is None else scoped:
                 db.execute(statement) if account_key is None else db.execute(
                     statement, (account_key,)
                 )
-            if has_search_index(db):
+            if indexed:
                 db.execute(OPTIMIZE_SEARCH_INDEX)
-            else:
-                drop_search_shadows(db)
         with suppress(
             sqlite3.Error
         ):  # the rows are already gone; shrinking the file is best effort
@@ -349,11 +352,12 @@ def _match(db, fts: str, params: tuple[object, ...]) -> list[tuple]:
         raise invalid_input("the search text could not be used") from None
 
 
-def _holds_text(db, account_key, cid) -> bool:
+def _holds_text(db, account_key, cid, ids) -> bool:
+    """Whether any of the messages ``ids`` still holds stored text."""
     return (
         db.execute(
-            "SELECT 1 FROM messages WHERE account_key=? AND conversation_id=? AND content IS NOT NULL LIMIT 1",
-            (account_key, cid),
+            "SELECT 1 FROM messages WHERE account_key=? AND conversation_id=? AND content IS NOT NULL AND message_id IN (SELECT value FROM json_each(?)) LIMIT 1",
+            (account_key, cid, json.dumps(sorted(ids))),
         ).fetchone()
         is not None
     )

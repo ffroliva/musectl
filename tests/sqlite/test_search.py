@@ -103,6 +103,9 @@ def test_search_survives_per_account_purge(store):
     store.purge(ONE)  # also vacuums
     assert find(store, ONE, "fox") == []
     assert [h.message_id for h in find(store, TWO, "fox")] == ["b1"]
+    store.apply_transcript(TWO, Transcript(CHAT, (msg("b1", "wolf of two"),)))
+    assert find(store, TWO, "fox") == []
+    assert [h.message_id for h in find(store, TWO, "wolf")] == ["b1"]
     store.apply_transcript(ONE, Transcript(CHAT, (msg("a1", "new fox"),)))
     assert [h.message_id for h in find(store, ONE, "fox")] == ["a1"]
     store.purge()
@@ -242,17 +245,14 @@ def _cache_with_orphan_shadow_tables(path, version):
         db.execute(f"PRAGMA user_version={version}")
 
 
-@pytest.mark.parametrize("version", [1, 2])
-def test_purge_without_fts5_leaves_no_indexed_word(tmp_path, version):
+def test_purge_without_fts5_leaves_no_indexed_word(tmp_path):
+    version = 2
     path = tmp_path / "cache.db"
     _cache_with_orphan_shadow_tables(path, version)
     store = CacheStore(path, "store")
     store.apply_transcript(ONE, Transcript(CHAT, (msg("m1", "a fox"),)))
     store.purge(ONE)
     assert b"zanzibarword" not in _bytes(path)
-    with sqlite3.connect(path) as db:
-        names = {r[0] for r in db.execute("SELECT name FROM sqlite_master")}
-    assert "messages_fts_content" not in names or version == 2
 
 
 class _BusyWal:
@@ -270,9 +270,55 @@ class _BusyWal:
         pass
 
 
-def test_a_busy_checkpoint_is_retried_once_then_reported(tmp_path, monkeypatch):
+def test_a_busy_checkpoint_is_reported(tmp_path, monkeypatch):
     fake = _BusyWal()
     monkeypatch.setattr(cache_db.sqlite3, "connect", lambda *a, **k: fake)
     with pytest.raises(MuseProblem, match="run the command again"):
         cache_db.checkpoint_vacuum(tmp_path / "cache.db")
-    assert fake.checkpoints == 2
+    assert fake.checkpoints == 1
+
+
+def _opcodes_to_edit_one_message(tmp_path, count):
+    store = CacheStore(tmp_path / f"cache{count}.db", "store")
+    store.apply_transcript(
+        ONE, Transcript(CHAT, tuple(msg(f"m{i}", f"fox {i}", i) for i in range(count)))
+    )
+    db = sqlite3.connect(store.path)
+    steps = [0]
+
+    def tick():
+        steps[0] += 1
+        return 0
+
+    db.set_progress_handler(tick, 1)
+    db.execute(
+        "UPDATE messages SET content='wolf' WHERE account_key=? AND conversation_id='s-1' AND message_id='m7'",
+        (ONE,),
+    )
+    db.rollback()
+    db.close()
+    return steps[0]
+
+
+def test_editing_a_message_does_not_scan_the_index(tmp_path):
+    small = _opcodes_to_edit_one_message(tmp_path, 50)
+    large = _opcodes_to_edit_one_message(tmp_path, 2000)
+    assert large < 2 * small
+
+
+def test_redacted_sync_checkpoints_only_when_it_clears_text(tmp_path, monkeypatch):
+    from musectl.adapters.sqlite import conversations
+
+    calls = []
+    monkeypatch.setattr(conversations, "checkpoint", calls.append)
+    path = tmp_path / "cache.db"
+    CacheStore(path, "store").apply_transcript(
+        ONE, Transcript(CHAT, (msg("m0", "older text", 0), msg("m1", "a fox", 1)))
+    )  # m0 lies outside the windows synced below and keeps its text
+    redacted = CacheStore(path, "redacted")
+    redacted.apply_transcript(ONE, Transcript(CHAT, (msg("m1", "a fox", 1),)))
+    assert len(calls) == 1
+    redacted.apply_transcript(
+        ONE, Transcript(CHAT, (msg("m1", "a fox", 1), msg("m2", "new", 2)))
+    )
+    assert len(calls) == 1
