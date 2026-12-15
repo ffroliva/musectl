@@ -29,3 +29,17 @@ def test_default_timezone_uses_valid_tz_shape(monkeypatch):
 def test_default_timezone_uses_single_segment_tz(monkeypatch):
     monkeypatch.setenv("TZ", "Japan")
     assert _default_timezone() == "Japan"
+
+
+@pytest.mark.parametrize("value", ["JST-9", "CET-1CEST", "UTC0", "GMT+3"])
+def test_default_timezone_falls_back_to_utc_for_posix_rules(monkeypatch, value):
+    monkeypatch.setenv("TZ", value)
+    assert _default_timezone() == "UTC"
+
+
+@pytest.mark.parametrize(
+    "value", ["Japan", "EST5EDT", "CST6CDT", "MST7MDT", "PST8PDT", "Europe/London"]
+)
+def test_default_timezone_keeps_valid_iana_names(monkeypatch, value):
+    monkeypatch.setenv("TZ", value)
+    assert _default_timezone() == value

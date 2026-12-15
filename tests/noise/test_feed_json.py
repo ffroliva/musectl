@@ -191,3 +191,27 @@ def test_edition_without_units_is_a_protocol_change(edition):
 
 def test_empty_days_are_a_valid_empty_feed():
     assert parse_feed({"result": {"days": []}}) == []
+
+
+@pytest.mark.parametrize("bad_edition", ["unexpected", {}, {"units": None}])
+def test_invalid_edition_is_skipped_when_another_edition_has_units(bad_edition):
+    payload = {
+        "result": {
+            "days": [
+                {
+                    "editions": [
+                        bad_edition,
+                        {"units": [{"unit_id": "kept", "created_at_ms": 1}]},
+                    ]
+                }
+            ]
+        }
+    }
+    [item] = parse_feed(payload)
+    assert item.id == "kept"
+
+
+def test_all_editions_without_units_is_a_protocol_change():
+    payload = {"result": {"days": [{"editions": [{"units": None}, "unexpected"]}]}}
+    with pytest.raises(MuseProblem, match="Feed reply has an unexpected shape"):
+        parse_feed(payload)
