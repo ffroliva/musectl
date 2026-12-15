@@ -91,4 +91,4 @@ def test_a_deeply_nested_body_does_not_fail_the_request() -> None:
 
 
 def test_key_names_outside_ascii_are_not_printed() -> None:
-    assert list(shape({"café_name": 1, "ok_key": 2})) == ["<key>", "ok_key"]
+    assert shape({"café_name": 1, "ok_key": 2}) == {"<key>": "int", "ok_key": "int"}
