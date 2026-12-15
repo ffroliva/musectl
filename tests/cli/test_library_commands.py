@@ -103,7 +103,7 @@ def test_files_get_stats_each_file_once(tmp_path: Path, capsys) -> None:
 
 
 @pytest.mark.parametrize("command", ["files", "library"])
-def test_get_json_reports_conflicts_and_returns_failure(
+def test_get_json_reports_conflicts_and_leaves_them_untouched(
     command: str, tmp_path: Path, capsys
 ) -> None:
     from musectl.domain.library import LibraryView
@@ -120,12 +120,13 @@ def test_get_json_reports_conflicts_and_returns_failure(
         else ["library", "get", name, "--view", "documents"]
     )
     argv.extend(["-o", str(output), "--json"])
-    assert run(argv, _deps(tmp_path, port)) == 1
+    assert run(argv, _deps(tmp_path, port)) == 0
     assert json.loads(capsys.readouterr().out) == {
         "saved": [],
         "skipped": [],
         "conflicts": ["a-18b7cb09.txt"],
     }
+    assert (output / "a-18b7cb09.txt").read_bytes() == b"old"
 
 
 def test_invalid_library_and_file_inputs_open_no_session(

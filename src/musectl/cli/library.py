@@ -150,4 +150,4 @@ def _saved(report: use_cases.SaveReport, label: str) -> Result:
         f"{len(report.saved)} saved, {len(report.skipped)} skipped; "
         f"conflicts: {conflicts} ({label})."
     )
-    return Result(data, text, exit_code=1 if report.conflicts else 0, transport="noise")
+    return Result(data, text, transport="noise")

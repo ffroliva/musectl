@@ -70,8 +70,8 @@ musectl library list --view audio --ext mp3 --json
 
 `musectl library get ID...` downloads matching library items into `musectl-output` by default.
 `-o` chooses another folder and `--overwrite` replaces different existing files. JSON has exactly
-the `saved`, `skipped`, and `conflicts` fields. A non-empty `conflicts` list returns exit code 1;
-text output names the conflicting files.
+the `saved`, `skipped`, and `conflicts` fields. A conflicting file is left untouched and the command
+still exits 0, so a script checks `conflicts`; text output names the conflicting files.
 
 ```sh
 musectl library get workspace/imagine_media/image.webp --view images --json
@@ -90,8 +90,8 @@ musectl files ls workspace --json
 
 `musectl files get PATH...` downloads workspace files into `musectl-output` by default.
 `-o` chooses another folder and `--overwrite` replaces different existing files. JSON has exactly
-the `saved`, `skipped`, and `conflicts` fields. A non-empty `conflicts` list returns exit code 1;
-text output names the conflicting files.
+the `saved`, `skipped`, and `conflicts` fields. A conflicting file is left untouched and the command
+still exits 0, so a script checks `conflicts`; text output names the conflicting files.
 
 ```sh
 musectl files get workspace/notes/readme.txt --json

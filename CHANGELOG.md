@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Library listings report whether the result is truncated, and library and workspace downloads
-  exit with status 1 when files conflict.
+  list the files they left untouched under `conflicts`.
 
 ### Added
 
