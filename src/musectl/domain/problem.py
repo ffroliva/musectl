@@ -233,7 +233,7 @@ not_found = ProblemKind(
     404,
     2,
     False,
-    "Check the id or path with `musectl chat list` or `musectl files ls`.",
+    "Check the conversation id with `musectl chat list`.",
 )
 write_unconfirmed = ProblemKind(
     "write-unconfirmed",
