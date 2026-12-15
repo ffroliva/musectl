@@ -158,8 +158,10 @@ it, and skips a conversation whose listed time equals the time it had when `sync
 synced it; a conversation listed without a time is synced on every run. Conversations it never
 synced come first, then changed ones, then those whose last attempt failed. A conversation whose
 read fails on its own (it no longer exists, its reply cannot be read, Muse answers with an HTTP
-error, or the reply times out) is counted in `failed` and the others still sync; a closed
-connection or an expired session stops the command. When Muse limits the requests, or the request budget runs out, part way, it keeps what it
+error, or the reply times out) while the connection still works is counted in `failed` and the
+others still sync. A broken or closed connection, an expired session, or a 503 that outlasts the
+retries stops the command: it prints the counts so far with the problem (with `--json`, the counts
+and an `error` object) and exits with that problem's code. When Muse limits the requests, or the request budget runs out, part way, it keeps what it
 saved, sets `stopped`, reports the conversations left in `remaining`, prints `Stopped early to stay
 within the request limit; run the command again to continue.` and exits 0; running it again starts
 with the conversations left. With `MUSECTL_HISTORY=off` nothing is stored

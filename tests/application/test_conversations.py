@@ -383,14 +383,22 @@ def test_one_failed_read_is_counted_and_the_run_goes_on(cache, kind):
     assert (done.synced, done.failed) == (3, 1)
 
 
-@pytest.mark.parametrize("kind", [not_logged_in, network])
-def test_a_lost_session_or_connection_still_stops_the_run(cache, kind):
-    error = _one_read_failed(kind) if kind is not_logged_in else network("closed")
+@pytest.mark.parametrize(
+    "error",
+    [
+        _one_read_failed(not_logged_in),
+        network("closed while communicating with Muse"),
+        protocol_changed("malformed while communicating with Muse"),
+    ],
+    ids=["session-expired", "connection-closed", "connection-broken"],
+)
+def test_a_lost_session_or_connection_stops_the_run_with_counts(cache, error):
     port = _Refusing(
         {ConversationId("s-2"): error}, rows=list(_ROWS), messages=_MESSAGES
     )
-    with pytest.raises(MuseProblem):
-        go(sync_all(port, cache, 100))
+    done = go(sync_all(port, cache, 100))
+    assert _counts(done) == (1, 0, 0, 3, 2, True)
+    assert done.problem == error.problem
 
 
 def test_a_failed_chat_comes_last_on_the_next_run(cache):
@@ -406,18 +414,12 @@ def test_a_failed_chat_comes_last_on_the_next_run(cache):
     ]
 
 
-@pytest.mark.parametrize("bad", [not_found("gone"), protocol_changed("odd reply")])
-def test_one_bad_chat_is_counted_and_the_run_goes_on(cache, bad):
+@pytest.mark.parametrize("kind", [not_found, protocol_changed])
+def test_one_bad_chat_is_counted_and_the_run_goes_on(cache, kind):
+    bad = _one_read_failed(kind)
     port = _Refusing({ConversationId("s-2"): bad}, rows=list(_ROWS), messages=_MESSAGES)
     done = go(sync_all(port, cache, 100))
     assert _counts(done) == (3, 0, 1, 0, 6, False)
-
-
-def test_sync_all_raises_any_other_problem(cache):
-    port = _Refusing({None: network("down")}, rows=list(_ROWS), messages=_MESSAGES)
-    with pytest.raises(MuseProblem) as raised:
-        go(sync_all(port, cache, 100))
-    assert raised.value.problem.type.endswith("#network")
 
 
 def test_a_rate_limit_before_the_list_stops_cleanly(cache):
@@ -425,6 +427,7 @@ def test_a_rate_limit_before_the_list_stops_cleanly(cache):
     port.list_error = _LIMIT
     done = go(sync_all(port, cache, 100))
     assert _counts(done) == (0, 0, 0, 0, 0, True)
+    assert done.problem is None  # a rate limit is a clean stop
 
 
 @pytest.mark.parametrize("max_chats", [0, SYNC_ALL_MAX + 1])

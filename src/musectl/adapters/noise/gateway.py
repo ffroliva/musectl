@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
 from contextvars import ContextVar
-from functools import partial
 
 from musectl.adapters.noise.bootstrap import HatchBootstrap, UrllibBootstrap, bootstrap
 from musectl.adapters.noise.connection import Endpoint, HatchConnection
@@ -71,6 +70,17 @@ async def _call(
     return result, connection._flow
 
 
+@contextmanager
+def _one_request(connection: HatchConnection) -> Iterator[None]:
+    """A failure while ``connection`` still works concerns this request alone."""
+    try:
+        yield
+    except MuseProblem as error:
+        if connection._closed or isinstance(error, RequestFailed):
+            raise
+        raise RequestFailed(error.problem) from error
+
+
 class NoiseGateway:
     """One bootstrap and WebSocket connection per read, or one for a whole ``session()``.
 
@@ -119,7 +129,11 @@ class NoiseGateway:
 
     async def _request(self, name: str, params: Mapping[str, object] | None = None):
         with self._fallback_allowed():
-            return (await self._with_retries(name, params, _JSON_MAX)).json()
+            result = await self._with_retries(name, params, _JSON_MAX)
+            try:
+                return result.json()
+            except MuseProblem as error:  # an unreadable reply fails that request alone
+                raise RequestFailed(error.problem) from error
 
     async def _request_bytes(
         self, name: str, params: Mapping[str, object] | None, max_bytes: int
@@ -145,48 +159,39 @@ class NoiseGateway:
     async def _with_retries(
         self, name: str, params: Mapping[str, object] | None, max_bytes: int
     ) -> RpcResult:
-        """Send, retrying a read Muse throttles; every attempt uses one connection."""
+        """Send, retrying a read Muse throttles; every attempt uses one connection.
+
+        A failure of the request alone, on a connection that still works, is
+        ``RequestFailed``; a refusal that outlasts the retries is not.
+        """
         route = ROUTES[name]
-        session = self._session.get()
-        if session is not None and route.effect != Effect.READ:
+        connection = self._session.get()
+        if connection is not None and route.effect != Effect.READ:
             raise unexpected(f"a read-only session cannot send {route.path}")
         retriable = route.effect == Effect.READ
+        delays = iter(self._pacer.backoff_s)
         async with AsyncExitStack() as owned:
-            held = [] if session is None else [session]
-            send = partial(self._send_once, owned, held, name, params, max_bytes)
-            result, flow = await send()
-            for delay in self._pacer.backoff_s:
-                if not retriable or result.status not in _RETRIED:
+            while True:
+                await self._pacer.wait_turn()
+                try:
+                    if connection is None:
+                        connection = await owned.enter_async_context(await self._open())
+                    with _one_request(connection):
+                        result, flow = await _call(connection, name, params, max_bytes)
+                finally:
+                    self._pacer.mark_done()
+                delay = next(delays, None)
+                if not retriable or result.status not in _RETRIED or delay is None:
                     break
                 self._pacer.back_off(delay)
-                result, flow = await send()
         if retriable and result.status == _TOO_MANY:
             raise rate_limited(f"Muse kept refusing requests at {route.path}")
-        try:
+        if retriable and result.status in _RETRIED:
+            return result.ok(
+                flow, route
+            )  # an outage outlasted the retries: not one request's
+        with _one_request(connection):
             return result.ok(flow, route)
-        except MuseProblem as error:
-            raise RequestFailed(error.problem) from error
-
-    async def _send_once(
-        self,
-        owned: AsyncExitStack,
-        held: list[HatchConnection],
-        name: str,
-        params: Mapping[str, object] | None,
-        max_bytes: int,
-    ) -> tuple[RpcResult, Flow]:
-        """One paced attempt on ``held``'s connection, opened on first use."""
-        await self._pacer.wait_turn()
-        try:
-            if not held:
-                held.append(await owned.enter_async_context(await self._open()))
-            return await _call(held[0], name, params, max_bytes)
-        except MuseProblem as error:
-            if held and not held[0]._closed and not isinstance(error, RequestFailed):
-                raise RequestFailed(error.problem) from error
-            raise
-        finally:
-            self._pacer.mark_done()
 
     @asynccontextmanager
     async def session(self) -> AsyncIterator[NoiseGateway]:
@@ -243,7 +248,10 @@ class NoiseGateway:
         self, conversation: ConversationId | None, limit: int
     ) -> Transcript:
         payload = await self._request("history", history_query(limit, conversation))
-        page = parse_history(payload, conversation)
+        try:
+            page = parse_history(payload, conversation)
+        except MuseProblem as error:  # an unreadable reply fails that request alone
+            raise RequestFailed(error.problem) from error
         transcript = page.transcript
         return Transcript(
             transcript.conversation,

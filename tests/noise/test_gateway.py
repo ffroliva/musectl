@@ -278,8 +278,9 @@ def test_429_retries_with_backoff_then_rate_limited(fake_hatch, status, slug) ->
     clock = FakeClock()
     sent = _replies(fake_hatch, _SESSIONS, status)
     gateway = _counting_gateway(fake_hatch, clocked_pacer(clock))
+    pending = gateway.list_conversations(5)
     with pytest.raises(MuseProblem) as raised:
-        asyncio.run(gateway.list_conversations(5))
+        asyncio.run(pending)
     assert raised.value.problem.type.endswith("#" + slug)
     assert len(sent) == 4
     assert clock.slept == [pytest.approx(d) for d in (2.0, 5.0, 15.0)]
@@ -291,8 +292,9 @@ def test_503_retries_run_out_into_the_browser_fallback(fake_hatch, status) -> No
 
     _replies(fake_hatch, _SESSIONS, status)
     gateway = _counting_gateway(fake_hatch, quiet_pacer())
+    pending = gateway.list_conversations(5)
     with pytest.raises(NotSent):
-        asyncio.run(gateway.list_conversations(5))
+        asyncio.run(pending)
 
 
 def test_429_then_200_returns_the_body(fake_hatch) -> None:
@@ -305,8 +307,9 @@ def test_429_then_200_returns_the_body(fake_hatch) -> None:
 def test_409_is_busy_without_retry(fake_hatch) -> None:
     sent = _replies(fake_hatch, _SESSIONS, 409)
     gateway = _counting_gateway(fake_hatch, quiet_pacer())
+    pending = gateway.list_conversations(5)
     with pytest.raises(MuseProblem) as raised:
-        asyncio.run(gateway.list_conversations(5))
+        asyncio.run(pending)
     assert raised.value.problem.type.endswith("#busy")
     assert sent == [409]
 
@@ -314,8 +317,9 @@ def test_409_is_busy_without_retry(fake_hatch) -> None:
 def test_a_rate_limited_write_is_not_retried(fake_hatch) -> None:
     sent = _replies(fake_hatch, ("POST", "/fs/write"), 429)
     gateway = _counting_gateway(fake_hatch, quiet_pacer())
+    pending = gateway._request("fs_write", {"path": "a"})
     with pytest.raises(MuseProblem) as raised:
-        asyncio.run(gateway._request("fs_write", {"path": "a"}))
+        asyncio.run(pending)
     assert raised.value.problem.type.endswith("#write-unconfirmed")
     assert sent == [429]
 
@@ -327,8 +331,9 @@ def test_retries_consume_budget_and_obey_gap(fake_hatch) -> None:
     sent = _replies(fake_hatch, _SESSIONS, 429)
     pacer = clocked_pacer(clock, budget=2, backoff_s=(0.0, 0.0, 0.0))
     gateway = _counting_gateway(fake_hatch, pacer)
+    pending = gateway.list_conversations(5)
     with pytest.raises(MuseProblem) as raised:
-        asyncio.run(gateway.list_conversations(5))
+        asyncio.run(pending)
     assert raised.value.problem.detail.startswith("request budget of 2 used up")
     assert len(sent) == 2
     assert clock.slept == [pytest.approx(0.7)]
@@ -356,8 +361,9 @@ def test_session_refuses_a_non_read_route(fake_hatch) -> None:
         async with gateway.session():
             await gateway._request("fs_write", {"path": "a"})
 
+    pending = write()
     with pytest.raises(MuseProblem) as raised:
-        asyncio.run(write())
+        asyncio.run(pending)
     assert raised.value.problem.type.endswith("#unexpected")
     assert sent == []
 
@@ -372,12 +378,14 @@ def test_session_failure_is_not_notsent(fake_hatch) -> None:
         async with gateway.session():
             await gateway.list_conversations(5)
 
+    pending = read_in_session()
     with pytest.raises(MuseProblem) as inside:
-        asyncio.run(read_in_session())
+        asyncio.run(pending)
     assert inside.value.problem.type.endswith("#network")
     assert not isinstance(inside.value, NotSent)
+    pending = gateway.list_conversations(5)
     with pytest.raises(NotSent):  # outside a session the browser may take over
-        asyncio.run(gateway.list_conversations(5))
+        asyncio.run(pending)
 
 
 def test_request_bytes_returns_the_body_within_max_bytes(fake_hatch) -> None:
@@ -455,8 +463,9 @@ def test_a_rate_limited_bootstrap_makes_the_next_request_wait(fake_hatch) -> Non
         )
 
     gateway = NoiseGateway("cookies", boot, open_connection, pacer=clocked_pacer(clock))
+    pending = gateway.list_conversations(5)
     with pytest.raises(MuseProblem):
-        asyncio.run(gateway.list_conversations(5))
+        asyncio.run(pending)
     asyncio.run(gateway.list_conversations(5))
     assert clock.slept == [pytest.approx(2.0)]
 
@@ -478,8 +487,9 @@ def test_a_session_refuses_a_write_without_waiting_or_spending(fake_hatch) -> No
         async with gateway.session():  # opening takes the only unit of budget
             await gateway._request("fs_write", {"path": "a"})
 
+    pending = write()
     with pytest.raises(MuseProblem) as raised:
-        asyncio.run(write())
+        asyncio.run(pending)
     assert raised.value.problem.type.endswith("#unexpected")
 
 
@@ -493,8 +503,9 @@ def test_a_failed_read_in_a_session_is_one_request_failure(fake_hatch) -> None:
         async with gateway.session():
             await gateway.list_conversations(5)
 
+    pending = read_in_session()
     with pytest.raises(RequestFailed) as raised:
-        asyncio.run(read_in_session())
+        asyncio.run(pending)
     assert raised.value.problem.type.endswith("#network")
 
 
@@ -513,3 +524,78 @@ def test_an_oversized_reply_leaves_the_session_usable(fake_hatch) -> None:
             return await same.list_conversations(5)
 
     assert asyncio.run(big_then_small()) == []
+
+
+def _three_chats(fake_hatch, history_status: int) -> list[int]:
+    """Three chats listed; every history read answers ``history_status``."""
+    sessions = [
+        {
+            "session_id": f"s-{i}",
+            "title": f"Chat {i}",
+            "is_primary": i == 1,
+            "is_thread": False,
+            "archived": False,
+            "pinned": False,
+            "unread_count": 0,
+        }
+        for i in (1, 2, 3)
+    ]
+    body = json.dumps({"ok": True, "result": {"sessions": sessions}}).encode()
+    fake_hatch.routes[_SESSIONS] = lambda _: (200, body)
+    sent: list[int] = []
+
+    def reply(_):
+        sent.append(history_status)
+        return history_status, b"{}"
+
+    query = "/chat/history?limit=500&max_bytes=4000000&transcript_mode=messages"
+    for suffix in ("", "&session_id=s-2", "&session_id=s-3"):
+        fake_hatch.routes[("GET", query + suffix)] = reply
+    return sent
+
+
+def test_an_outage_that_outlasts_the_retries_stops_sync_all(fake_hatch, tmp_path):
+    from musectl.adapters.sqlite import CacheStore
+    from musectl.application.conversations import sync_all
+
+    sent = _three_chats(fake_hatch, 503)
+    cache = CacheStore(tmp_path / "cache.db", "store")
+    gateway = _counting_gateway(fake_hatch, quiet_pacer())
+    done = asyncio.run(sync_all(gateway, cache, 100))
+    assert (done.synced, done.failed, done.remaining, done.stopped) == (0, 0, 3, True)
+    assert done.problem is not None
+    assert done.problem.type.endswith("#network")
+    assert len(sent) == 4  # the first chat's attempts, and no other chat's
+
+
+def test_an_unreadable_reply_in_a_session_is_one_request_failure(fake_hatch) -> None:
+    from musectl.domain.problem import RequestFailed
+
+    fake_hatch.routes[_SESSIONS] = lambda _: (200, b"not json")
+    gateway = _counting_gateway(fake_hatch, quiet_pacer())
+
+    async def read_in_session() -> None:
+        async with gateway.session():
+            await gateway.list_conversations(5)
+
+    pending = read_in_session()
+    with pytest.raises(RequestFailed) as raised:
+        asyncio.run(pending)
+    assert raised.value.problem.type.endswith("#protocol-changed")
+
+
+def test_a_broken_connection_is_not_one_request_failure(fake_hatch) -> None:
+    from musectl.domain.problem import RequestFailed
+
+    _replies(fake_hatch, _SESSIONS, 200)
+    gateway = _counting_gateway(fake_hatch, quiet_pacer())
+
+    async def read_in_session() -> None:
+        async with gateway.session():
+            fake_hatch.corrupt_next = True
+            await gateway.list_conversations(5)
+
+    pending = read_in_session()
+    with pytest.raises(MuseProblem) as raised:
+        asyncio.run(pending)
+    assert not isinstance(raised.value, RequestFailed)

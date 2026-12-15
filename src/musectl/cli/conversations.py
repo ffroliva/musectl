@@ -282,6 +282,10 @@ async def _sync_all(args: argparse.Namespace, deps: Deps) -> Result:
         f"{done.failed} failed, {done.remaining} left; "
         f"{done.messages_saved} messages saved."
     )
+    if done.problem is not None:
+        data["error"] = done.problem.to_dict()
+        text += f" Stopped: {done.problem.title}: {done.problem.detail}"
+        return Result(data, text, done.problem.exit_code, transport="noise")
     if done.stopped:
         text += f" {_STOPPED}"
     return Result(data, text, transport="noise")

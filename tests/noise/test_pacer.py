@@ -66,8 +66,9 @@ def test_budget_exhausted_raises_rate_limited() -> None:
         await _turn(pacer)
         await _turn(pacer)
 
+    pending = three_requests()
     with pytest.raises(MuseProblem) as raised:
-        asyncio.run(three_requests())
+        asyncio.run(pending)
     problem = raised.value.problem
     assert problem.type == PROBLEM_BASE + "rate-limited"
     assert problem.detail == (
@@ -78,8 +79,9 @@ def test_budget_exhausted_raises_rate_limited() -> None:
     async def again() -> None:  # the refusal released the turn
         await asyncio.wait_for(pacer.wait_turn(), 1)
 
+    pending = again()
     with pytest.raises(MuseProblem):
-        asyncio.run(again())
+        asyncio.run(pending)
 
 
 def test_a_run_has_its_own_budget() -> None:
@@ -87,8 +89,9 @@ def test_a_run_has_its_own_budget() -> None:
     asyncio.run(_turn(pacer))
     with pacer.run():
         asyncio.run(_turn(pacer))
+    pending = _turn(pacer)
     with pytest.raises(MuseProblem):  # the default budget stays used up
-        asyncio.run(_turn(pacer))
+        asyncio.run(pending)
 
 
 def test_concurrent_runs_neither_share_nor_refill_a_budget() -> None:

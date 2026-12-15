@@ -243,5 +243,6 @@ def test_mcp_tool_call_resets_budget(tmp_path: Path, deps: Deps) -> None:
             return [(await client.call_tool("probe", {})).is_error for _ in range(2)]
 
     assert asyncio.run(two_calls()) == [False, False]
+    pending = one_request()
     with pytest.raises(MuseProblem):  # no call refilled the process-wide budget
-        asyncio.run(one_request())
+        asyncio.run(pending)

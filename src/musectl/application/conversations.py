@@ -16,6 +16,7 @@ from musectl.domain.conversation import (
 from musectl.domain.problem import (
     PROBLEM_BASE,
     MuseProblem,
+    ProblemDetails,
     ProblemKind,
     RequestFailed,
     busy,
@@ -58,6 +59,8 @@ class SyncAllOutcome:
     remaining: int = 0
     messages_saved: int = 0
     stopped: bool = False
+    # Why it stopped, unless Muse's or musectl's request limit is the reason.
+    problem: ProblemDetails | None = None
 
 
 def _limit(value: int, highest: int, what: str) -> None:
@@ -165,8 +168,8 @@ def _plan(
 
 def _one_chat_failed(error: MuseProblem) -> bool:
     """A failure that concerns one conversation, not the session or the connection."""
-    return _is(error, not_found, protocol_changed) or (
-        isinstance(error, RequestFailed) and _is(error, network, busy)
+    return isinstance(error, RequestFailed) and _is(
+        error, not_found, protocol_changed, network, busy
     )
 
 
@@ -175,8 +178,9 @@ async def sync_all(
 ) -> SyncAllOutcome:
     """Sync up to ``max_chats`` new or changed chats in one session.
 
-    A rate limit or a used-up request budget stops it cleanly with the rest counted;
-    a chat whose read fails on its own is counted as failed and the run goes on.
+    A chat whose read fails on its own is counted as failed and the run goes on. Any
+    other problem stops it with the counts so far: a rate limit or a used-up request
+    budget cleanly, anything else with ``problem`` set.
     """
     if not 1 <= max_chats <= SYNC_ALL_MAX:
         raise invalid_input(f"--max-chats must be between 1 and {SYNC_ALL_MAX}")
@@ -186,9 +190,9 @@ async def sync_all(
         async with conversations.session():
             await _sync_listed(conversations, cache, max_chats, outcome)
     except MuseProblem as error:
-        if not _is(error, rate_limited):
-            raise
         outcome.stopped = True
+        if not _is(error, rate_limited):
+            outcome.problem = error.problem
     return outcome
 
 

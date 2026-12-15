@@ -12,7 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `musectl chat sync --all [--max-chats N]` lists every conversation and syncs, over one
   connection, up to `--max-chats` of those that are new or changed since their last sync:
   never-synced ones first, failed ones last. It stores each one's title and time. A conversation
-  whose read fails on its own is counted as failed without stopping the run.
+  whose read fails on its own is counted as failed without stopping the run; a lost connection,
+  an expired session or a lasting outage stops it with the counts so far and that problem's exit
+  code.
   When Muse limits the requests or the request budget runs out, it keeps what it saved, reports
   the conversations left and exits 0; running it again continues with them.
 - Noise requests are paced: one at a time, 0.4 s plus a random 0 to 0.6 s apart, at most 500 per

@@ -307,3 +307,22 @@ def test_sync_all_reports_what_is_left_after_a_rate_limit(chat_deps, port, capsy
 def test_sync_all_with_id_is_usage_error(chat_deps, port, argv):
     assert run(["chat", "sync", *argv, "--json"], chat_deps) == 2
     assert port.calls == []
+
+
+def test_sync_all_stopped_by_a_lost_connection_prints_counts_and_fails(
+    chat_deps, port, capsys
+):
+    from musectl.domain.problem import network
+
+    real = port.transcript
+
+    async def lose_the_second(conversation, limit):
+        if sum(c[0] == "transcript" for c in port.calls) == 1:
+            raise network("closed while communicating with Muse")
+        return await real(conversation, limit)
+
+    port.transcript = lose_the_second
+    assert run(["chat", "sync", "--all", "--json"], chat_deps) == 42
+    body = out(capsys)
+    assert (body["synced"], body["remaining"], body["stopped"]) == (1, 1, True)
+    assert body["error"]["type"].endswith("#network")

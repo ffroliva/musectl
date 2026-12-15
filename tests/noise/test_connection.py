@@ -73,8 +73,9 @@ def test_upgrade_429_is_rate_limited_and_not_sent(fake_hatch) -> None:
 
     async def run() -> None:
         fake_hatch.upgrade_status = 429
+        flow = Flow()
         with pytest.raises(NotSent) as caught:
-            await HatchConnection.open({}, flow=Flow(), endpoint=fake_hatch.endpoint)
+            await HatchConnection.open({}, flow=flow, endpoint=fake_hatch.endpoint)
         assert caught.value.problem.type.endswith("#rate-limited")
 
     asyncio.run(run())

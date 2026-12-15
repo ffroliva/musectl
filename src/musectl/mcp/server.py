@@ -7,6 +7,7 @@ transport holds the real stdout, ``sys.stdout`` points at stderr.
 from __future__ import annotations
 
 import sys
+from contextlib import nullcontext
 from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
@@ -62,9 +63,7 @@ class _PacedServer(MCPServer):
         self._pacer = pacer
 
     async def call_tool(self, *args: Any, **kwargs: Any) -> Any:
-        if self._pacer is None:
-            return await super().call_tool(*args, **kwargs)
-        with self._pacer.run():
+        with self._pacer.run() if self._pacer else nullcontext():
             return await super().call_tool(*args, **kwargs)
 
 
