@@ -139,6 +139,15 @@ def test_sync_keeps_messages_that_left_the_window_unless_from_beginning(cache):
     assert [m.id for m in cache.transcript(ACCOUNT, CHAT, 50).messages] == ["m2"]
 
 
+def test_sync_from_beginning_keeps_older_messages_when_history_has_more(cache):
+    port = FakeConversations(messages=(message("m1", 4), message("m2", 9)))
+    go(sync_conversation(port, cache, CHAT, False))
+    port.messages, port.more = (message("m2", 9),), True
+    outcome = go(sync_conversation(port, cache, CHAT, True))
+    assert outcome.removed == 0
+    assert len(cache.transcript(ACCOUNT, CHAT, 50).messages) == 2
+
+
 def test_sync_never_moves_the_cursor_back(cache):
     port = FakeConversations(messages=(message("m1", 4), message("m2", 9)))
     go(sync_conversation(port, cache, CHAT, False))

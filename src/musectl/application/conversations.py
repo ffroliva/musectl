@@ -96,9 +96,10 @@ async def sync_conversation(
     transcript = await port.transcript(conversation, SHOW_MAX)
     account = await port.account_key()
     before = {m.id for m in cache.transcript(account, conversation, 10**6).messages}
-    # A full window may not reach the start of the chat: only absences inside it count.
+    # A window that stops short of the start (full, or reported by has_more) counts only absences inside it.
     seqs = [m.event_seq for m in transcript.messages if m.event_seq is not None]
-    since = min(seqs) if len(transcript.messages) >= SHOW_MAX and seqs else None
+    partial = transcript.more or len(transcript.messages) >= SHOW_MAX
+    since = min(seqs) if partial and seqs else None
     cursor = cache.apply_transcript(
         account, transcript, full=from_beginning, since=since
     )
