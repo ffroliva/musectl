@@ -31,10 +31,17 @@ SEARCH_INDEX = (
 )
 SCHEMA_VERSION = 2
 _TRIGGERS = ("messages_fts_insert", "messages_fts_update")
+# The tables of the index that hold words; ``_config`` (a format number) stays so that a later
+# open with FTS5 can still drop the index and build it afresh.
+_SHADOWS = ("data", "idx", "content", "docsize")
 # Merges the index so that the words of deleted rows leave its pages, which VACUUM then frees.
 OPTIMIZE_SEARCH_INDEX = "INSERT INTO messages_fts(messages_fts) VALUES('optimize')"
 
 _UNUSABLE = "the cache database could not be used; delete it to start afresh"
+_LOG_HELD = (
+    "another musectl process is reading the local cache, so deleted text may remain in its log; "
+    "run the command again once it ends"
+)
 
 
 def _create_file(path: Path) -> None:
@@ -91,10 +98,20 @@ def _migrate(db: sqlite3.Connection) -> None:
         # The triggers would make every message write fail; search waits for FTS5 again.
         for trigger in _TRIGGERS:
             db.execute(f"DROP TRIGGER IF EXISTS {trigger}")
+        drop_search_shadows(db)
         db.execute("PRAGMA user_version=1")
         version = 1
     if version < SCHEMA_VERSION:
         _add_search_index(db)
+
+
+def drop_search_shadows(db: sqlite3.Connection) -> None:
+    """Drop the plain tables that hold an unusable index's words.
+
+    Without FTS5 the index itself cannot be dropped, but its text lives in these ordinary tables.
+    """
+    for suffix in _SHADOWS:
+        db.execute(f"DROP TABLE IF EXISTS messages_fts_{suffix}")
 
 
 def _search_index_usable(db: sqlite3.Connection) -> bool:
@@ -131,6 +148,8 @@ def _open(path: Path) -> Iterator[sqlite3.Connection]:
     try:
         _enable_wal(db)
         db.execute("PRAGMA temp_store=MEMORY")
+        # Deleted message text is overwritten, not left in free pages.
+        db.execute("PRAGMA secure_delete=ON")
         db.execute("PRAGMA foreign_keys=ON")
         with _transaction(db):
             _migrate(db)
@@ -156,10 +175,31 @@ def connect(path: Path) -> Iterator[sqlite3.Connection]:
         raise invalid_input(_UNUSABLE) from None
 
 
+def _truncate_wal(db: sqlite3.Connection) -> bool:
+    """Empty the write-ahead log; False while another connection still reads from it."""
+    for attempt in range(2):
+        if attempt:
+            time.sleep(0.05)
+        if db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0] == 0:
+            return True
+    return False
+
+
+def checkpoint(path: Path) -> bool:
+    """Move the log into the database file and empty it; False if a reader prevents that."""
+    with closing(sqlite3.connect(path, isolation_level=None, timeout=5)) as db:
+        return _truncate_wal(db)
+
+
 def checkpoint_vacuum(path: Path) -> None:
-    """Truncate deleted cache pages, then reclaim the database file."""
+    """Truncate deleted cache pages, then reclaim the database file.
+
+    Raises ``busy`` when another process keeps the log, which may still hold deleted text.
+    """
     with closing(sqlite3.connect(path, isolation_level=None, timeout=5)) as db:
         db.execute("PRAGMA journal_mode=WAL")
-        db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        if not _truncate_wal(db):
+            raise busy(_LOG_HELD)
         db.execute("VACUUM")
-        db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        if not _truncate_wal(db):
+            raise busy(_LOG_HELD)

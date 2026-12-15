@@ -14,8 +14,10 @@ from pathlib import Path
 from musectl.adapters.history_sqlite import history_policy
 from musectl.adapters.sqlite.db import (
     OPTIMIZE_SEARCH_INDEX,
+    checkpoint,
     checkpoint_vacuum,
     connect,
+    drop_search_shadows,
     has_search_index,
 )
 from musectl.domain.conversation import (
@@ -171,7 +173,11 @@ class CacheStore:
                 "INSERT INTO chat_cursors(account_key,conversation_id,last_event_seq,last_message_id,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(account_key,conversation_id) DO UPDATE SET last_event_seq=MAX(last_event_seq,excluded.last_event_seq),last_message_id=CASE WHEN excluded.last_event_seq>=last_event_seq THEN excluded.last_message_id ELSE last_message_id END,updated_at=excluded.updated_at",
                 (account_key, cid, boundary, last, now),
             )
-            return _read_cursor(db, account_key, cid)
+            stored = _read_cursor(db, account_key, cid)
+        if redacting:
+            # Best effort: the log may still hold the dropped text until a later checkpoint.
+            checkpoint(self.path)
+        return stored
 
     def transcript(self, account_key, conversation, limit: int):
         self._check(True)
@@ -313,6 +319,8 @@ class CacheStore:
                 )
             if has_search_index(db):
                 db.execute(OPTIMIZE_SEARCH_INDEX)
+            else:
+                drop_search_shadows(db)
         with suppress(
             sqlite3.Error
         ):  # the rows are already gone; shrinking the file is best effort

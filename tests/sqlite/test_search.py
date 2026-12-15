@@ -177,7 +177,6 @@ def test_redacting_drops_the_words_from_the_index(tmp_path):
     )
     redacted = CacheStore(path, "redacted")
     redacted.apply_transcript(ONE, Transcript(CHAT, (msg("m1", "zanzibarword"),)))
-    cache_db.checkpoint_vacuum(path)
     assert b"zanzibarword" not in _bytes(path)
 
 
@@ -226,3 +225,54 @@ def test_cached_chats_counts_chats_with_messages(store):
     store.apply_transcript(ONE, Transcript(CHAT, (msg("m2", "a fox"),)))
     store.apply_transcript(TWO, Transcript(CHAT, (msg("m3", "a fox"),)))
     assert store.cached_chats(ONE) == 2
+
+
+_SHADOWS = ("data", "idx", "content", "docsize", "config")
+
+
+def _cache_with_orphan_shadow_tables(path, version):
+    """The index's plain shadow tables, as a SQLite without FTS5 sees them."""
+    with sqlite3.connect(path) as db:
+        for statement in cache_db.SCHEMA[0].split(";\n"):
+            db.execute(statement)
+        for name in _SHADOWS:
+            db.execute(f"CREATE TABLE messages_fts_{name}(id, block)")
+            word = "version" if name == "config" else "zanzibarword"
+            db.execute(f"INSERT INTO messages_fts_{name} VALUES(1, ?)", (word,))
+        db.execute(f"PRAGMA user_version={version}")
+
+
+@pytest.mark.parametrize("version", [1, 2])
+def test_purge_without_fts5_leaves_no_indexed_word(tmp_path, version):
+    path = tmp_path / "cache.db"
+    _cache_with_orphan_shadow_tables(path, version)
+    store = CacheStore(path, "store")
+    store.apply_transcript(ONE, Transcript(CHAT, (msg("m1", "a fox"),)))
+    store.purge(ONE)
+    assert b"zanzibarword" not in _bytes(path)
+    with sqlite3.connect(path) as db:
+        names = {r[0] for r in db.execute("SELECT name FROM sqlite_master")}
+    assert "messages_fts_content" not in names or version == 2
+
+
+class _BusyWal:
+    def __init__(self):
+        self.checkpoints = 0
+
+    def execute(self, sql, *args):
+        self.checkpoints += "wal_checkpoint" in sql
+        return self
+
+    def fetchone(self):
+        return (1, 0, 0)  # busy: a reader holds the log
+
+    def close(self):
+        pass
+
+
+def test_a_busy_checkpoint_is_retried_once_then_reported(tmp_path, monkeypatch):
+    fake = _BusyWal()
+    monkeypatch.setattr(cache_db.sqlite3, "connect", lambda *a, **k: fake)
+    with pytest.raises(MuseProblem, match="run the command again"):
+        cache_db.checkpoint_vacuum(tmp_path / "cache.db")
+    assert fake.checkpoints == 2
