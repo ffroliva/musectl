@@ -11,7 +11,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from musectl.application.ports import History, Lock, MuseGateway, Output
-from musectl.domain.history import NOTHING_SENT, RunOutcome, RunStart
+from musectl.domain.history import NOTHING_SENT, OutcomeStatus, RunOutcome, RunStart
 from musectl.domain.inspect import Info, inspect
 from musectl.domain.media import MediaKind, Turn, audio_format, extension_of
 from musectl.domain.problem import MuseProblem, invalid_input, output_mismatch
@@ -43,94 +43,147 @@ async def generate(
 ) -> Artifact:
     # Parsed before the prompt goes out: a bad value must not cost quota.
     ratio = None if aspect is None else _ratio(aspect)
-    if history is not None and run is not None:
-        history.check()
+    log = _RunLog(history if run is not None else None, run)
+    log.check()
     output.check()
     with lock():
-        run_id = None
-        history_started = False
-        history_warned = False
+        record = _Record()
         started = time.monotonic()
-        status = "fail"
-        problem_type = None
-        artifact = None
-        written_path: Path | None = None
-        written_format: str | None = None
-        written_size: int | None = None
-        written_info: Info | None = None
-        usage_before: int | None = None
-        usage_after: int | None = None
         has_usage_before = False
         try:
-            usage_before = (await gateway.read_usage()).percent_used if cost else None
-            has_usage_before = True
-            if history is not None and run is not None:
-                try:
-                    run_id = history.start(run)
-                except Exception:  # noqa: BLE001 - history must not fail generation
-                    print("could not write run history", file=sys.stderr)
-                    history_warned = True
-                history_started = True
-            data = await gateway.generate(turn)
-            info = None
-            if turn.kind is MediaKind.AUDIO:
-                detected = audio_format(data)
-            else:
-                info = inspect(turn.kind, data)
-                detected = info.format if info else None
-            extension = extension_of(detected)
-            path = output.write(data, extension)
-            written_path, written_format, written_size = path, detected, len(data)
-            written_info = info
-            wrong_audio = turn.kind is MediaKind.AUDIO and detected != "mp3"
-            if detected is None or wrong_audio or output.suffix_mismatch(extension):
-                raise output_mismatch(f"saved file: {path}")
-            if ratio and info:
-                wide, high = ratio
-                if (
-                    50 * abs(info.width * high - info.height * wide)
-                    > info.height * wide
-                ):
-                    raise output_mismatch(
-                        f"asked for aspect ratio {aspect}, got {info.width}x{info.height}; "
-                        f"saved file: {path}"
-                    )
-            usage_after = await _read_usage(gateway) if cost else None
-            artifact = Artifact(
-                path, detected, len(data), info, usage_before, usage_after
+            record.usage_before = (
+                (await gateway.read_usage()).percent_used if cost else None
             )
-            status = "ok"
+            has_usage_before = True
+            log.start()
+            artifact = await _save(turn, gateway, output, aspect, ratio, record)
+            record.usage_after = await _read_usage(gateway) if cost else None
+            record.status = "ok"
+            return replace(
+                artifact,
+                usage_before=record.usage_before,
+                usage_after=record.usage_after,
+            )
         except Exception as exc:
             if isinstance(exc, MuseProblem):
-                problem_type = exc.problem.type.rsplit("#", 1)[-1]
-            if cost and has_usage_before and problem_type not in NOTHING_SENT:
-                usage_after = await _read_usage(gateway)
-                _add_usage(exc, usage_before, usage_after)
+                record.problem_type = exc.problem.type.rsplit("#", 1)[-1]
+            if cost and has_usage_before and record.problem_type not in NOTHING_SENT:
+                record.usage_after = await _read_usage(gateway)
+                _add_usage(exc, record.usage_before, record.usage_after)
             raise
         finally:
-            if history is not None and run is not None and history_started:
-                outcome = RunOutcome(
-                    status,
-                    problem_type,
-                    None,  # detail: recorded by no command
-                    None if written_path is None else str(written_path),
-                    written_format,
-                    written_size,
-                    written_info.width if written_info else None,
-                    written_info.height if written_info else None,
-                    written_info.duration_seconds if written_info else None,
-                    time.monotonic() - started,
-                    usage_before,
-                    usage_after,
-                )
-                try:
-                    history.finish(run_id, outcome)
-                except Exception:  # noqa: BLE001 - history must not fail generation
-                    if not history_warned:
-                        print("could not write run history", file=sys.stderr)
-    if artifact is None:  # only reachable if control flow above is changed
-        raise RuntimeError("generation returned without an artifact")
-    return artifact
+            log.finish(record, time.monotonic() - started)
+
+
+async def _save(
+    turn: Turn,
+    gateway: MuseGateway,
+    output: Output,
+    aspect: str | None,
+    ratio: tuple[int, int] | None,
+    record: _Record,
+) -> Artifact:
+    """Send ``turn``, save the media it returns, and check the saved bytes.
+
+    ``record`` learns the saved file before a check can refuse it.
+    """
+    data = await gateway.generate(turn)
+    info = None
+    if turn.kind is MediaKind.AUDIO:
+        detected = audio_format(data)
+    else:
+        info = inspect(turn.kind, data)
+        detected = info.format if info else None
+    extension = extension_of(detected)
+    path = output.write(data, extension)
+    record.path, record.format, record.size = path, detected, len(data)
+    record.info = info
+    wrong_audio = turn.kind is MediaKind.AUDIO and detected != "mp3"
+    if detected is None or wrong_audio or output.suffix_mismatch(extension):
+        raise output_mismatch(f"saved file: {path}")
+    if ratio and info:
+        _check_aspect(info, ratio, aspect, path)
+    return Artifact(path, detected, len(data), info)
+
+
+def _check_aspect(
+    info: Info, ratio: tuple[int, int], aspect: str | None, path: Path
+) -> None:
+    """Refuse media whose shape is more than 2 % away from ``ratio``."""
+    wide, high = ratio
+    if 50 * abs(info.width * high - info.height * wide) > info.height * wide:
+        raise output_mismatch(
+            f"asked for aspect ratio {aspect}, got {info.width}x{info.height}; "
+            f"saved file: {path}"
+        )
+
+
+@dataclass
+class _Record:
+    """What the run history learns about one run as it goes."""
+
+    status: OutcomeStatus = "fail"
+    problem_type: str | None = None
+    path: Path | None = None
+    format: str | None = None
+    size: int | None = None
+    info: Info | None = None
+    usage_before: int | None = None
+    usage_after: int | None = None
+
+    def outcome(self, seconds: float) -> RunOutcome:
+        info = self.info
+        return RunOutcome(
+            self.status,
+            self.problem_type,
+            None,  # detail: recorded by no command
+            None if self.path is None else str(self.path),
+            self.format,
+            self.size,
+            info.width if info else None,
+            info.height if info else None,
+            info.duration_seconds if info else None,
+            seconds,
+            self.usage_before,
+            self.usage_after,
+        )
+
+
+class _RunLog:
+    """The run history of one generation; failing to write it only warns."""
+
+    def __init__(self, history: History | None, run: RunStart | None) -> None:
+        self._history = history
+        self._run = run
+        self._run_id: int | None = None
+        self._started = False
+        self._warned = False
+
+    def check(self) -> None:
+        if self._history is not None:
+            self._history.check()
+
+    def start(self) -> None:
+        if self._history is None or self._run is None:
+            return
+        try:
+            self._run_id = self._history.start(self._run)
+        except Exception:  # noqa: BLE001 - history must not fail generation
+            self._warn()
+        self._started = True
+
+    def finish(self, record: _Record, seconds: float) -> None:
+        if self._history is None or not self._started:
+            return
+        try:
+            self._history.finish(self._run_id, record.outcome(seconds))
+        except Exception:  # noqa: BLE001 - history must not fail generation
+            if not self._warned:
+                self._warn()
+
+    def _warn(self) -> None:
+        print("could not write run history", file=sys.stderr)
+        self._warned = True
 
 
 # A reading loads the chat and Settings; the gateway allows 20 s for each step.
@@ -142,7 +195,7 @@ async def _read_usage(gateway: MuseGateway) -> int | None:
         return (
             await asyncio.wait_for(gateway.read_usage(), timeout=USAGE_TIMEOUT_S)
         ).percent_used
-    except BaseException:  # noqa: BLE001 - Ctrl+C and cancellation cannot lose the file
+    except BaseException:  # noqa: BLE001 - Ctrl+C and cancellation cannot lose the file # NOSONAR
         return None
 
 

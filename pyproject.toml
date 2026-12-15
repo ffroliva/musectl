@@ -69,11 +69,16 @@ markers = [
 ]
 
 [tool.ruff.lint]
-extend-select = ["B", "I", "PT012", "PT018", "S", "SIM", "UP"]  # S: the bandit security rules
+extend-select = ["B", "C901", "I", "PT012", "PT018", "S", "SIM", "UP"]  # S: the bandit security rules
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
 
 [tool.ruff.lint.per-file-ignores]
-# Tests assert, and they run git and the command line itself.
-"tests/**" = ["S101", "S603", "S607"]
+# Tests assert, run git and the command line itself, and keep a scenario in one function.
+"tests/**" = ["S101", "S603", "S607", "C901"]
+# Hand-run probes of the live site: no test covers a split, so none is made.
+"tools/inspect/**" = ["C901"]
 
 [tool.pyright]
 include = ["src", "tests"]
