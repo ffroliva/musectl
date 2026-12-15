@@ -354,13 +354,13 @@ def _chats(count: int) -> list[ConversationRow]:
 
 
 def test_max_chats_caps_the_chats_synced_not_listed(cache):
-    first = FakeConversations(_chats(150), _MESSAGES)
-    done = go(sync_all(first, cache, 100))
-    assert (done.synced, done.unchanged, done.remaining) == (100, 0, 50)
-    second = FakeConversations(_chats(150), _MESSAGES)
-    done = go(sync_all(second, cache, 100))
-    assert (done.synced, done.unchanged, done.remaining) == (50, 100, 0)
-    assert _read(second) == [ConversationId(f"c-{i:03}") for i in range(100, 150)]
+    first = FakeConversations(_chats(6), _MESSAGES)
+    done = go(sync_all(first, cache, 4))
+    assert (done.synced, done.unchanged, done.remaining) == (4, 0, 2)
+    second = FakeConversations(_chats(6), _MESSAGES)
+    done = go(sync_all(second, cache, 4))
+    assert (done.synced, done.unchanged, done.remaining) == (2, 4, 0)
+    assert _read(second) == [ConversationId(f"c-{i:03}") for i in range(4, 6)]
 
 
 def test_a_chat_without_a_listed_time_is_synced_every_run(cache):

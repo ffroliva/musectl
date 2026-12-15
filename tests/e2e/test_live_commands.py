@@ -570,6 +570,8 @@ def test_chat_sync_all_live(capsys: pytest.CaptureFixture[str]) -> None:
             "messages_saved",
             "stopped",
         }
-        assert body["synced"] + body["unchanged"] + body["failed"] <= 3
+        assert body["synced"] + body["failed"] <= 3
+        assert isinstance(body["unchanged"], int)
+        assert body["unchanged"] >= 0
     else:
         assert code in (2, 3)
