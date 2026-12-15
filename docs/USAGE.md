@@ -154,6 +154,19 @@ musectl chat sync --from-beginning
 Exit codes: 0; 2 (a wrong command line, or the transport is not available); the codes of a
 failed Muse connection are listed in [Error envelope reference](problems.md#exit-codes).
 
+## `musectl feed`
+
+`feed sync` makes one read request and stores Muse's recent Feed window in `cache.db`.
+`feed show` reads the local copy without connecting and prints Markdown by default; `--json`
+prints items with `id`, `kind`, `title`, `text`, `created_at`, `updated_at` and media `kind`
+and basename. `--since DATE` filters by date, `--limit` accepts 1 to 200 (default 20), and
+`-o FILE` (`--output FILE`) writes to a new file without replacing an existing file. Feed media is not downloaded.
+
+```sh
+musectl feed sync
+musectl feed show --since 2026-01-01 --limit 20
+```
+
 ## `musectl credits`
 
 Shows plan usage and the additional-token balance. It sends no prompt.

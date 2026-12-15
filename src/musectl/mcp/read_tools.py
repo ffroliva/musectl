@@ -7,7 +7,7 @@ from argparse import Namespace
 from mcp.server import MCPServer
 from mcp.types import CallToolResult
 
-from musectl.cli import Deps, Result, auth, conversations, credits, docs, history
+from musectl.cli import Deps, Result, auth, conversations, credits, docs, feed, history
 from musectl.domain.problem import invalid_input
 from musectl.mcp.result import answer
 
@@ -119,4 +119,22 @@ def register(server: MCPServer, deps: Deps) -> None:
                 Namespace(id=conversation, limit=limit, cached=cached), deps
             ),
             tool="musectl_show_transcript",
+        )
+
+    _register_feed_tool(server)
+
+
+def _register_feed_tool(server: MCPServer) -> None:
+    @server.tool(
+        name="musectl_show_feed",
+        description="Cached Muse Feed items, newest first. Offline. Same objects as `musectl feed show --json`.",
+    )
+    async def musectl_show_feed(
+        since: str | None = None, limit: int = 20
+    ) -> CallToolResult:
+        return await answer(
+            lambda: feed._show(
+                Namespace(since=since, limit=limit, json=True, output=None)
+            ),
+            tool="musectl_show_feed",
         )

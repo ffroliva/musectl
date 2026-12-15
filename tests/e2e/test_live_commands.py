@@ -54,6 +54,24 @@ def invoke(
 
 
 @pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("feed show")
+def test_feed_show_offline(capsys: pytest.CaptureFixture[str]) -> None:
+    code, body = invoke(["feed", "show"], capsys)
+    assert code == 0
+    assert set(body) == {"items"}
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("feed sync")
+def test_feed_sync(capsys: pytest.CaptureFixture[str]) -> None:
+    code, body = invoke(["feed", "sync"], capsys)
+    assert code == 0
+    assert set(body) == {"new", "updated", "total"}
+
+
+@pytest.mark.e2e
 @pytest.mark.e2e_auth
 @covers("auth login")
 def test_auth_login(capsys: pytest.CaptureFixture[str]) -> None:

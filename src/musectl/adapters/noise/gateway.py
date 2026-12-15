@@ -12,6 +12,7 @@ from musectl.adapters.noise.conversation_json import (
     parse_sessions,
     primary_session,
 )
+from musectl.adapters.noise.feed_json import parse_feed
 from musectl.adapters.noise.mapping import Flow
 from musectl.adapters.noise.rpc import ROUTES, call
 from musectl.adapters.noise.terminal import terminal_safe
@@ -149,3 +150,6 @@ class NoiseGateway:
             ),
             page.has_more,
         )
+
+    async def read_feed(self, timezone: str):
+        return parse_feed(await self._request("feed", {"timezone": timezone}))

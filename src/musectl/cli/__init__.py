@@ -22,6 +22,7 @@ from typing import Literal, NoReturn
 from musectl.application.ports import (
     CachePort,
     ConversationPort,
+    FeedPort,
     History,
     Lock,
     MuseGateway,
@@ -51,6 +52,7 @@ class Deps:
     transport_flag: str | None = (
         None  # only what --transport carried on the command line
     )
+    feed: FeedPort | None = None
 
 
 def require_transport(deps: Deps, capability: Capability) -> None:
@@ -105,6 +107,7 @@ def build_parser() -> argparse.ArgumentParser:
         conversations,
         credits,
         docs,
+        feed,
         history,
         image,
         mcp,
@@ -133,6 +136,7 @@ def build_parser() -> argparse.ArgumentParser:
         image,
         video,
         docs,
+        feed,
         history,
         mcp,
         telemetry,
@@ -423,6 +427,7 @@ def _default_deps() -> Deps:
         lambda: FileLock(store.lock_path),
         SqliteHistory(store.home / "history.db", history_policy()),
         conversations=noise,
+        feed=noise,
         session=noise,
         cache=lambda: CacheStore(store.home / "cache.db", history_policy()),
     )
