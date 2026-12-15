@@ -16,6 +16,7 @@ from typing import Any
 from musectl.domain.library import (
     EntryKind,
     LibraryItem,
+    LibraryPage,
     LibraryView,
     WorkspaceEntry,
     WorkspaceFile,
@@ -42,15 +43,6 @@ _MEDIA_KINDS = {
     LibraryView.AUDIO: "audio",
 }
 _NOT_FOUND_CODE = re.compile(r"not_found|enoent|no_such", re.IGNORECASE)
-
-
-@dataclass(frozen=True)
-class LibraryPage:
-    """One page of library items with the paging markers of the reply."""
-
-    items: tuple[LibraryItem, ...]
-    has_more: bool
-    total: int
 
 
 @dataclass(frozen=True)

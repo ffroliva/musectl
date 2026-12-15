@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from contextlib import AbstractContextManager
+from contextlib import AbstractAsyncContextManager, AbstractContextManager
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
@@ -16,6 +16,13 @@ from musectl.domain.conversation import (
     Transcript,
 )
 from musectl.domain.history import RunOutcome, RunRecord, RunStart
+from musectl.domain.library import (
+    LibraryPage,
+    LibraryView,
+    MediaRef,
+    WorkspaceEntry,
+    WorkspacePath,
+)
 from musectl.domain.media import Turn
 from musectl.domain.usage import Usage
 
@@ -141,3 +148,40 @@ class CachePort(Protocol):
     def purge(self, account_key: str | None = None) -> None:
         """Delete everything cached, or only ``account_key``'s."""
         ...
+
+
+class LibraryPort(Protocol):
+    """Reads of the account's library and workspace. Every failure is a MuseProblem."""
+
+    async def list_library(
+        self, view: LibraryView, limit: int, offset: int
+    ) -> LibraryPage: ...
+
+    async def list_folder(self, path: WorkspacePath) -> tuple[WorkspaceEntry, ...]: ...
+
+    async def stat(self, path: WorkspacePath) -> WorkspaceEntry: ...
+
+    async def read_bytes(self, ref: MediaRef, max_bytes: int) -> bytes:
+        """The whole file; refused above ``max_bytes``."""
+        ...
+
+    def session(self) -> AbstractAsyncContextManager[None]:
+        """Keep one connection open for every call made inside it."""
+        ...
+
+
+class FolderPort(Protocol):
+    """A folder that receives downloaded files under safe names."""
+
+    def check(self) -> None:
+        """Raise before anything is sent if the folder cannot be written."""
+        ...
+
+    def name_for(self, title: str | None, item_id: str, ext: str) -> str: ...
+
+    def existing_same(self, name: str, size: int | None) -> bool:
+        """True if ``name`` already holds ``size`` bytes; raises if it may not be
+        replaced."""
+        ...
+
+    def write_named(self, name: str, data: bytes) -> Path: ...

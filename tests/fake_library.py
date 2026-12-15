@@ -1,0 +1,79 @@
+"""In-memory stand-in for the library port."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from musectl.domain.library import (
+    LibraryItem,
+    LibraryPage,
+    LibraryView,
+    MediaRef,
+    WorkspaceEntry,
+    WorkspaceFile,
+    WorkspacePath,
+)
+
+
+def item(path: str, title: str | None = None, size: int = 3) -> LibraryItem:
+    return LibraryItem(
+        id=path,
+        view=LibraryView.IMAGES,
+        title=title if title is not None else path.rsplit("/", 1)[-1],
+        created_at=None,
+        size=size,
+        mime_type=None,
+        ref=WorkspaceFile(WorkspacePath.parse(path)),
+    )
+
+
+class FakeLibrary:
+    """Serves ``items`` in pages of the requested size; records every call."""
+
+    def __init__(
+        self,
+        items: list[LibraryItem] | None = None,
+        data: dict[str, bytes] | None = None,
+        fail_on: str | None = None,
+    ) -> None:
+        self.items = items or []
+        self.data = data or {}
+        self.fail_on = fail_on
+        self.calls: list[tuple[object, ...]] = []
+        self.sessions = 0
+        self.in_session = False
+
+    async def list_library(
+        self, view: LibraryView, limit: int, offset: int
+    ) -> LibraryPage:
+        self.calls.append(("list_library", view, limit, offset))
+        chunk = self.items[offset : offset + limit]
+        return LibraryPage(
+            items=tuple(chunk),
+            has_more=offset + limit < len(self.items),
+            total=len(self.items),
+        )
+
+    async def list_folder(self, path: WorkspacePath) -> tuple[WorkspaceEntry, ...]:
+        self.calls.append(("list_folder", path))
+        return ()
+
+    async def stat(self, path: WorkspacePath) -> WorkspaceEntry:
+        raise NotImplementedError
+
+    async def read_bytes(self, ref: MediaRef, max_bytes: int) -> bytes:
+        assert isinstance(ref, WorkspaceFile)
+        self.calls.append(("read_bytes", ref.path.text, self.in_session))
+        if ref.path.text == self.fail_on:
+            raise OSError("transport failed")
+        return self.data.get(ref.path.text, b"abc")
+
+    @asynccontextmanager
+    async def session(self) -> AsyncIterator[None]:
+        self.sessions += 1
+        self.in_session = True
+        try:
+            yield
+        finally:
+            self.in_session = False
