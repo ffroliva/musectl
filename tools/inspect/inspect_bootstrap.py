@@ -34,12 +34,17 @@ AGENT = (
 )
 
 
+def _is_muse(domain: str) -> bool:
+    host = domain.lstrip(".")
+    return host == "muse.ai" or host.endswith(".muse.ai")
+
+
 def cookie_header(state_path: Path) -> str:
     state = json.loads(state_path.read_text(encoding="utf-8"))
     pairs = [
         f"{c['name']}={c['value']}"
         for c in state.get("cookies", [])
-        if str(c.get("domain", "")).lstrip(".").endswith("muse.ai")
+        if _is_muse(str(c.get("domain", "")))
     ]
     return "; ".join(pairs)
 
