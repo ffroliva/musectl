@@ -64,5 +64,5 @@ def response(
 def _json_detail(body: bytes) -> str:
     try:
         return _dump(json.loads(body))
-    except (UnicodeDecodeError, ValueError, RecursionError):
+    except (ValueError, RecursionError):
         return f"(not JSON, {len(body)} bytes)"
