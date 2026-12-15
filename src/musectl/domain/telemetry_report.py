@@ -98,9 +98,10 @@ _EU_EEA_ZONES = frozenset(
 )
 
 # IANA ``Area/City`` names; ``Etc/`` zones, bare abbreviations and POSIX rules are not.
-_AREA_CITY = re.compile(r"(?!Etc/)[A-Za-z_]+(/[A-Za-z0-9_+-]+)+", re.IGNORECASE)
+_AREA_CITY = re.compile(r"(?!Etc/)[a-z_]+(/[a-z0-9_+-]+)+", re.IGNORECASE)
 _EU_EEA_FOLDED = frozenset(zone.casefold() for zone in _EU_EEA_ZONES)
 _WINDOWS_SUFFIX = " standard time"
+_ZONEINFO = "zoneinfo/"
 
 
 @dataclass(frozen=True)
@@ -159,8 +160,8 @@ def _zone_key(zone: str) -> str:
     """``zone`` without a leading ``:``, a path up to ``zoneinfo/``, or ``posix/``/``right/``."""
     name = zone.strip().removeprefix(":")
     folded = name.casefold()
-    if "zoneinfo/" in folded:
-        name = name[folded.index("zoneinfo/") + len("zoneinfo/") :]
+    if _ZONEINFO in folded:
+        name = name[folded.index(_ZONEINFO) + len(_ZONEINFO) :]
     for prefix in ("posix/", "right/"):
         if name.casefold().startswith(prefix):
             name = name[len(prefix) :]

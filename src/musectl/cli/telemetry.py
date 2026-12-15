@@ -90,6 +90,35 @@ def _status(args: argparse.Namespace) -> Result:
     return Result(data, text)
 
 
+def _counter_text(grouped: dict[str, dict[str, dict[str, int]]]) -> str:
+    lines: list[str] = []
+    for week, metrics in grouped.items():
+        lines.append(week)
+        for metric, entries in metrics.items():
+            lines.append(f"  {metric}")
+            lines.extend(f"    {key}: {count}" for key, count in entries.items())
+    return "\n".join(lines) or "No telemetry recorded."
+
+
+def _report_text(
+    report: dict[str, object] | None,
+    reason: str | None,
+    preview: dict[str, object] | None,
+) -> str:
+    if report is not None:
+        return f"\nNext report:\n{json.dumps(report, indent=2)}"
+    if reason is None:
+        return "\nNo report is due for upload."
+    text = f"\nNo report will be sent: {reason}."
+    if preview is not None:
+        text += (
+            "\nPreview: a report like this will be sent only after `musectl telemetry on`,"
+            " for weeks that start after it:\n"
+            f"{json.dumps(preview, indent=2)}"
+        )
+    return text
+
+
 def _show(args: argparse.Namespace) -> Result:
     import sqlite3
     from datetime import UTC, datetime
@@ -117,26 +146,7 @@ def _show(args: argparse.Namespace) -> Result:
         raise invalid_input(
             "telemetry.db could not be read, so no report can be read from it"
         ) from None
-    lines: list[str] = []
-    for week, metrics in grouped.items():
-        lines.append(week)
-        for metric, entries in metrics.items():
-            lines.append(f"  {metric}")
-            for key, count in entries.items():
-                lines.append(f"    {key}: {count}")
-    text = "\n".join(lines) or "No telemetry recorded."
-    if report is not None:
-        text += f"\nNext report:\n{json.dumps(report, indent=2)}"
-    elif reason is not None:
-        text += f"\nNo report will be sent: {reason}."
-        if preview is not None:
-            text += (
-                "\nPreview: a report like this will be sent only after `musectl telemetry on`,"
-                " for weeks that start after it:\n"
-                f"{json.dumps(preview, indent=2)}"
-            )
-    else:
-        text += "\nNo report is due for upload."
+    text = _counter_text(grouped) + _report_text(report, reason, preview)
     data: dict[str, object] = {
         "status": "ok",
         "weeks": grouped,
