@@ -34,8 +34,6 @@ class WorkspacePath:
             return cls.ROOT
         if _CONTROL_CHARS.search(normalised):
             raise invalid_input("workspace path must not contain control characters")
-        if "?" in normalised or "#" in normalised:
-            raise invalid_input("workspace path must not contain '?' or '#'")
         if _URL_SCHEME.match(normalised):
             raise invalid_input(
                 "workspace path must not start with a URL scheme or drive prefix"

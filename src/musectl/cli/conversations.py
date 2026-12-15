@@ -262,18 +262,26 @@ async def _media(args: argparse.Namespace, deps: Deps) -> Result:
         "saved": [str(path) for path in report.saved],
         "skipped": list(report.skipped),
         "conflicts": list(report.conflicts),
+        "failed": list(report.failed),
         "unknown": report.unknown,
         "truncated": report.truncated,
     }
     text = (
         "\n".join(
-            f"{item['message_id']} {item['kind']} {terminal_safe(str(item['name']), 300, True)}"
+            f"{_safe(str(item['message_id']), 200)} {_safe(str(item['kind']), 20)} {terminal_safe(str(item['name']), 300, True)}"
             for item in report.media
         )
         or "No media."
     )
     if report.truncated:
         text += "\nOnly the latest 500 messages were searched; earlier media may be omitted."
+    if not args.list:
+        failed = ", ".join(item["name"] for item in report.failed) or "none"
+        conflicts = ", ".join(report.conflicts) or "none"
+        text += (
+            f"\n{len(report.saved)} saved, {len(report.skipped)} skipped; "
+            f"conflicts: {conflicts}; failed: {failed}."
+        )
     return Result(data, text, transport="cache" if args.cached else "noise")
 
 

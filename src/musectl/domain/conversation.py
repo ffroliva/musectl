@@ -35,6 +35,7 @@ class MessageRole(StrEnum):
 class MediaLink:
     kind: str
     source: str
+    missing: bool = False
 
 
 @dataclass(frozen=True)

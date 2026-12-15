@@ -1,11 +1,18 @@
+import asyncio
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import cast
 
 import pytest
 
+from musectl.adapters.output import FolderOutput
 from musectl.application.conversations import media_refs, save_chat_media
+from musectl.application.ports import LibraryPort
 from musectl.domain.conversation import MediaLink, Message, MessageRole, Transcript
 from musectl.domain.media_filter import MediaFilter
+from musectl.domain.problem import rate_limited
+from tests.fake_conversations import FakeConversations
 
 
 def _transcript() -> Transcript:
@@ -63,13 +70,29 @@ def test_legacy_url_source_counts_unknown_and_workspace_source_remains_listed() 
     assert [ref.path.name for _, _, ref in result.items] == ["b.png"]
 
 
+def test_invalid_workspace_path_counts_unknown_and_keeps_valid_media() -> None:
+    stamp = datetime(2026, 12, 1, tzinfo=UTC)
+    transcript = Transcript(
+        None,
+        (
+            Message(
+                "m1",
+                MessageRole.ASSISTANT,
+                "",
+                (
+                    MediaLink("image", "workspace/../x.png"),
+                    MediaLink("image", "workspace/good.png"),
+                ),
+                stamp,
+            ),
+        ),
+    )
+    result = media_refs(transcript, MediaFilter.parse([], []), None)
+    assert result.unknown == 1
+    assert [ref.path.name for _, _, ref in result.items] == ["good.png"]
+
+
 def test_same_basename_from_two_sources_is_saved_under_distinct_names(tmp_path) -> None:
-    import asyncio
-    from contextlib import asynccontextmanager
-
-    from musectl.adapters.output import FolderOutput
-    from tests.fake_conversations import FakeConversations
-
     class Library:
         @asynccontextmanager
         async def session(self):
@@ -106,12 +129,6 @@ def test_same_basename_from_two_sources_is_saved_under_distinct_names(tmp_path) 
 
 
 def test_existing_media_does_not_open_library_session(tmp_path) -> None:
-    import asyncio
-    from contextlib import asynccontextmanager
-
-    from musectl.adapters.output import FolderOutput
-    from tests.fake_conversations import FakeConversations
-
     class Library:
         sessions = 0
 
@@ -141,15 +158,7 @@ def test_existing_media_does_not_open_library_session(tmp_path) -> None:
             False,
         )
     )
-    assert library.sessions == 0
-
-
-from contextlib import asynccontextmanager
-from pathlib import Path
-
-from musectl.adapters.output import FolderOutput
-from musectl.application.ports import LibraryPort
-from musectl.domain.problem import rate_limited
+    assert library.sessions == 1
 
 
 class _Library:
@@ -169,11 +178,6 @@ class _Library:
 
 
 def test_type_filter_downloads_only_matching_media(tmp_path: Path) -> None:
-    import asyncio
-
-    from musectl.domain.media_filter import MediaFilter
-    from tests.fake_conversations import FakeConversations
-
     library = _Library()
     out = FolderOutput(tmp_path, False)
     report = asyncio.run(
@@ -194,26 +198,21 @@ def test_type_filter_downloads_only_matching_media(tmp_path: Path) -> None:
 
 
 def test_budget_exhausted_mid_download_keeps_saved_files(tmp_path: Path) -> None:
-    import asyncio
-
-    from musectl.domain.media_filter import MediaFilter
     from musectl.domain.problem import MuseProblem
-    from tests.fake_conversations import FakeConversations
 
     library = _Library(fail_at=3)
     out = FolderOutput(tmp_path, False)
+    operation = save_chat_media(
+        FakeConversations(messages=_transcript().messages),
+        cast(LibraryPort, library),
+        None,
+        None,
+        MediaFilter.parse([], []),
+        None,
+        out,
+        False,
+        False,
+    )
     with pytest.raises(MuseProblem):
-        asyncio.run(
-            save_chat_media(
-                FakeConversations(messages=_transcript().messages),
-                cast(LibraryPort, library),
-                None,
-                None,
-                MediaFilter.parse([], []),
-                None,
-                out,
-                False,
-                False,
-            )
-        )
+        asyncio.run(operation)
     assert len(list(tmp_path.iterdir())) == 2

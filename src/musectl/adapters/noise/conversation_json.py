@@ -16,7 +16,7 @@ from musectl.domain.conversation import (
     MessageRole,
     Transcript,
 )
-from musectl.domain.library import millis_to_datetime
+from musectl.domain.library import WorkspacePath, millis_to_datetime
 from musectl.domain.problem import MuseProblem, not_found, protocol_changed
 
 _SESSIONS = "session list"
@@ -26,6 +26,7 @@ _MISSING_CODES = ("not_found", "no_such", "unknown_session")
 _BUSY = frozenset({"active", "running", "pending"})
 _MEDIA_KINDS = ("image", "video", "audio")
 _URL_TAIL = re.compile(r"[?#]")
+_HTTP_PREFIX = re.compile(r"https?://", re.IGNORECASE | re.ASCII)
 
 
 @dataclass(frozen=True)
@@ -144,8 +145,8 @@ def history_query(
     return query
 
 
-def _resource_media(resources: list[Any]) -> list[tuple[str, object, str]]:
-    candidates: list[tuple[str, object, str]] = []
+def _resource_media(resources: list[Any]) -> list[tuple[str, object, str, bool]]:
+    candidates: list[tuple[str, object, str, bool]] = []
     for item in resources:
         if isinstance(item, dict):
             label = item.get("kind") or item.get("mime_type") or "file"
@@ -154,52 +155,57 @@ def _resource_media(resources: list[Any]) -> list[tuple[str, object, str]]:
                     str(label).split("/")[0],
                     item.get("uri") or item.get("path"),
                     "resource",
+                    bool(item.get("missing")),
                 )
             )
         else:
-            candidates.append(("file", None, "unknown"))
+            candidates.append(("file", None, "unknown", False))
     return candidates
 
 
-def _data_media(data: object) -> list[tuple[str, object, str]]:
-    candidates: list[tuple[str, object, str]] = []
+def _data_media(data: object) -> list[tuple[str, object, str, bool]]:
+    candidates: list[tuple[str, object, str, bool]] = []
     if not isinstance(data, dict):
-        return [("file", data, "unknown")] if data else []
+        return [("file", data, "unknown", False)] if data else []
     for key, kind in (("images", "image"), ("videos", "video")):
         rows = data.get(key, [])
         if isinstance(rows, list):
             candidates.extend(
-                (kind, row.get("path"), "generated")
+                (kind, row.get("path"), "generated", bool(row.get("missing")))
                 if isinstance(row, dict)
-                else (kind, row, "unknown")
+                else (kind, row, "unknown", False)
                 for row in rows
             )
         elif key in data:
-            candidates.append((kind, rows, "unknown"))
+            candidates.append((kind, rows, "unknown", False))
     for key, kind in (("audio", "audio"), ("file", "file")):
         row = data.get(key)
         if isinstance(row, dict):
-            candidates.append((kind, row.get("path"), "generated"))
+            candidates.append(
+                (kind, row.get("path"), "generated", bool(row.get("missing")))
+            )
         elif key in data:
-            candidates.append((kind, row, "unknown"))
+            candidates.append((kind, row, "unknown", False))
     known = {"images", "videos", "audio", "file", "fallback_text"}
     candidates.extend(
-        ("file", value, "unknown")
+        ("file", value, "unknown", False)
         for key, value in data.items()
         if key not in known and _contains_media_path(value)
     )
     return candidates
 
 
-def _payload_media(payload: Mapping[str, Any]) -> list[tuple[str, object, str]]:
+def _payload_media(payload: Mapping[str, Any]) -> list[tuple[str, object, str, bool]]:
     candidates = _data_media(payload.get("data", {}))
     image_path = payload.get("image_path")
     if image_path:
-        candidates.insert(0, ("image", image_path, "generated"))
+        candidates.insert(0, ("image", image_path, "generated", False))
     return candidates
 
 
-def _media_candidates(event: Mapping[str, Any]) -> list[tuple[str, object, str]] | None:
+def _media_candidates(
+    event: Mapping[str, Any],
+) -> list[tuple[str, object, str, bool]] | None:
     resources = event.get("resources", [])
     payload = event.get("payload", {})
     if not isinstance(resources, list) or not isinstance(payload, dict):
@@ -220,7 +226,7 @@ def _media(event: Mapping[str, Any]) -> tuple[tuple[MediaLink, ...], int]:
     links: list[MediaLink] = []
     unknown = 0
     seen: set[str] = set()
-    for kind, raw, source_kind in candidates:
+    for kind, raw, source_kind, missing in candidates:
         if source_kind == "unknown":
             unknown += 1
             continue
@@ -230,16 +236,22 @@ def _media(event: Mapping[str, Any]) -> tuple[tuple[MediaLink, ...], int]:
         if source_kind == "resource" and kind not in _MEDIA_KINDS:
             unknown += 1
             continue
-        source = _URL_TAIL.split(raw.removeprefix("sandbox:"), maxsplit=1)[0].lstrip(
-            "/"
-        )
+        value = raw.removeprefix("sandbox:")
+        if _HTTP_PREFIX.match(value):
+            value = _URL_TAIL.split(value, maxsplit=1)[0]
+        source = value.lstrip("/")
         if not source.startswith("workspace/"):
             unknown += 1
             continue
         if source in seen:
             continue
         seen.add(source)
-        links.append(MediaLink(kind.split("/")[0], source))
+        try:
+            WorkspacePath.parse(source)
+        except MuseProblem:
+            unknown += 1
+            continue
+        links.append(MediaLink(kind.split("/")[0], source, missing))
     return tuple(links), unknown
 
 
@@ -277,7 +289,26 @@ def parse_history(payload: object, conversation: ConversationId | None) -> Histo
     if not (_is(revision, int) or isinstance(revision, str)):
         raise _shape(_HISTORY)
     events = _req(result, "chat_events", list, _HISTORY)
-    unique = {m.id: m for m in map(_message, events)}
+    unique: dict[str, Message] = {}
+    for event in events:
+        message = _message(event)
+        previous = unique.get(message.id)
+        if previous is not None:
+            sources = {link.source for link in previous.media}
+            media = previous.media + tuple(
+                link for link in message.media if link.source not in sources
+            )
+            message = Message(
+                message.id,
+                message.role,
+                message.text,
+                media,
+                message.created_at,
+                message.complete,
+                message.event_seq,
+                previous.unknown_media + message.unknown_media,
+            )
+        unique[message.id] = message
     ordered = sorted(
         unique.values(), key=lambda m: (m.event_seq is None, m.event_seq or 0)
     )

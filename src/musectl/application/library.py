@@ -56,6 +56,7 @@ class SaveReport:
     media: tuple[dict[str, object], ...] = ()
     unknown: int | None = 0
     truncated: bool = False
+    failed: tuple[dict[str, str], ...] = ()
 
 
 async def _pages(

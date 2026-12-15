@@ -62,12 +62,94 @@ def test_media_json_has_frozen_keys_and_lists_without_reading(tmp_path, capsys) 
         "saved",
         "skipped",
         "conflicts",
+        "failed",
         "unknown",
         "truncated",
     }
     assert body["media"][0]["message_id"] == "m1"
     assert ("transcript", None, 500) in chat.calls
     assert library.reads == 0
+
+
+def test_media_json_download_collects_per_item_failure_and_continues(tmp_path, capsys):
+    from musectl.domain.problem import not_found
+
+    class FailingLibrary(Library):
+        async def read_bytes(self, ref, max_bytes):
+            self.reads += 1
+            if ref.path.name == "b.png":
+                raise not_found("missing")
+            return b"media"
+
+    deps, chat, _ = _deps(tmp_path)
+    stamp = datetime(2026, 12, 1, tzinfo=UTC)
+    chat.messages = (
+        Message(
+            "m1",
+            MessageRole.ASSISTANT,
+            "",
+            tuple(MediaLink("image", f"workspace/{name}.png") for name in "abcde"),
+            stamp,
+        ),
+    )
+    failing = FailingLibrary()
+    from dataclasses import replace
+
+    deps = replace(deps, library=cast(LibraryPort, failing))
+    assert run(["chat", "media", "--json", "-o", str(tmp_path)], deps) == 0
+    body = json.loads(capsys.readouterr().out)
+    assert len(body["saved"]) == 4
+    assert body["failed"] == [
+        {
+            "name": "b-14466f4f.png",
+            "type": "https://github.com/ffroliva/musectl/blob/main/docs/problems.md#not-found",
+        }
+    ]
+
+
+def test_bad_output_path_is_refused_before_transcript_connection(tmp_path):
+    deps, chat, _ = _deps(tmp_path)
+    bad = tmp_path / "file"
+    bad.write_text("x")
+    result = run(["chat", "media", "-o", str(bad)], deps)
+    assert result == 2
+    assert chat.calls == []
+
+
+def test_media_download_uses_one_library_session(tmp_path, capsys):
+    deps, _, library = _deps(tmp_path)
+    sessions = 0
+    original = library.session
+
+    from contextlib import asynccontextmanager
+
+    @asynccontextmanager
+    async def counted_session():
+        nonlocal sessions
+        sessions += 1
+        async with original():
+            yield library
+
+    library.session = counted_session
+    assert run(["chat", "media", "-o", str(tmp_path)], deps) == 0
+    assert sessions == 1
+    assert "1 saved, 0 skipped" in capsys.readouterr().out
+
+
+def test_media_list_escapes_terminal_controls_in_message_id(tmp_path, capsys):
+    deps, chat, _ = _deps(tmp_path)
+    stamp = datetime(2026, 12, 1, tzinfo=UTC)
+    chat.messages = (
+        Message(
+            "\x1b]52;c;x\x07",
+            MessageRole.ASSISTANT,
+            "",
+            (MediaLink("image", "workspace/a.png"),),
+            stamp,
+        ),
+    )
+    assert run(["chat", "media", "--list"], deps) == 0
+    assert "\x1b" not in capsys.readouterr().out
 
 
 def test_no_match_is_success_with_empty_list(tmp_path, capsys) -> None:

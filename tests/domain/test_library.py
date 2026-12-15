@@ -28,8 +28,6 @@ from musectl.domain.problem import MuseProblem
         ("a\nb", "\n"),
         ("a\x7fb", "\x7f"),
         ("a\x85b", "\x85"),
-        ("a?b", "a?b"),
-        ("a#b", "a#b"),
         ("file:///etc/passwd", "etc/passwd"),
         ("http://example.com/a", "example.com"),
         ("C:\\x", "C:"),
@@ -68,14 +66,9 @@ def test_workspace_path_normalises(raw: str, expected: str) -> None:
     assert parsed.text == expected
 
 
-def test_url_path_encodes_spaces_and_unicode() -> None:
-    with pytest.raises(MuseProblem) as exc_info:
-        WorkspacePath.parse("my dir/é#.png")
-    assert exc_info.value.problem.type.endswith("#invalid-input")
-    assert "my dir" not in exc_info.value.problem.detail
-
-    path = WorkspacePath.parse("my dir/é.png")
-    assert path.url_path() == "my%20dir/%C3%A9.png"
+def test_url_path_encodes_spaces_unicode_and_filename_punctuation() -> None:
+    path = WorkspacePath.parse("my dir/é#?.png")
+    assert path.url_path() == "my%20dir/%C3%A9%23%3F.png"
     assert WorkspacePath.ROOT.url_path() == ""
 
 
@@ -107,8 +100,6 @@ def test_workspace_path_parent_child_and_name() -> None:
         ".",
         "..",
         "a\x00b",
-        "a?b",
-        "a#b",
         "a" * 256,
     ],
 )
