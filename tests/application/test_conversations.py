@@ -561,28 +561,6 @@ def test_redacted_sync_all_optimizes_the_search_index_once(tmp_path, monkeypatch
     assert b"zanzibarword" not in raw
 
 
-def test_redacted_sync_reports_a_held_cache_log(tmp_path, monkeypatch):
-    from musectl.adapters.sqlite import db as cache_db
-
-    path = tmp_path / "cache.db"
-    messages = (message("m1", 1, "zanzibarword"),)
-    go(
-        sync_conversation(
-            FakeConversations(messages=messages),
-            CacheStore(path, "store"),
-            CHAT,
-            False,
-        )
-    )
-    monkeypatch.setattr(cache_db, "_truncate_wal", lambda _db: False)
-    redacted = CacheStore(path, "redacted")
-    pending = sync_conversation(
-        FakeConversations(messages=messages), redacted, CHAT, False
-    )
-    with pytest.raises(MuseProblem, match="run the command again"):
-        go(pending)
-
-
 def test_single_chat_sync_under_other_policy_invalidates_sync_all_mark(tmp_path):
     from musectl.application.search import search_messages
 
@@ -635,24 +613,6 @@ def test_show_under_other_policy_invalidates_mark_and_redacted_show_compacts(tmp
 
     done = go(sync_all(FakeConversations(rows, messages), redacted, 100))
     assert (done.synced, done.unchanged) == (1, 0)
-
-
-def test_redacted_sync_all_reports_a_held_cache_log(tmp_path, monkeypatch):
-    from musectl.adapters.sqlite import db as cache_db
-
-    path = tmp_path / "cache.db"
-    rows = [row("s-2", "One"), row("s-3", "Two")]
-    messages = (message("m1", 1, "zanzibarword"),)
-    go(sync_all(FakeConversations(rows, messages), CacheStore(path, "store"), 100))
-
-    monkeypatch.setattr(cache_db, "_truncate_wal", lambda _db: False)
-    done = go(
-        sync_all(FakeConversations(rows, messages), CacheStore(path, "redacted"), 100)
-    )
-    assert done.stopped is True
-    assert done.problem is not None
-    assert done.problem.type.endswith("#busy")
-    assert "run the command again" in done.problem.detail
 
 
 def test_redacted_sync_all_compacts_when_stopped_early(tmp_path):

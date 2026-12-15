@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 from musectl.application.ports import CachePort, ConversationPort
@@ -102,11 +102,8 @@ def cached_conversations(cache: CachePort, limit: int) -> list[ConversationRow]:
 def _compacting(cache: CachePort) -> Iterator[None]:
     try:
         yield
-    except BaseException:
-        with suppress(MuseProblem):
-            cache.compact_search_index()
-        raise
-    cache.compact_search_index()
+    finally:
+        cache.compact_search_index()
 
 
 async def show_transcript(

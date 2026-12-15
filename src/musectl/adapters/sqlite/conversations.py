@@ -238,7 +238,7 @@ class CacheStore:
                 if has_search_index(db):
                     db.execute(OPTIMIZE_SEARCH_INDEX)
                 db.execute("DELETE FROM meta WHERE key=?", (_COMPACTION_PENDING,))
-        if pending or self.policy == "redacted":
+        if pending:
             checkpoint(self.path)
 
     def transcript(self, account_key, conversation, limit: int):

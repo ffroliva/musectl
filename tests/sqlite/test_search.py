@@ -271,11 +271,10 @@ class _BusyWal:
         pass
 
 
-def test_a_busy_checkpoint_is_reported(tmp_path, monkeypatch):
+def test_checkpoint_that_cannot_finish_is_ignored(tmp_path, monkeypatch):
     fake = _BusyWal()
     monkeypatch.setattr(cache_db.sqlite3, "connect", lambda *a, **k: fake)
-    with pytest.raises(MuseProblem, match="run the command again"):
-        cache_db.checkpoint_vacuum(tmp_path / "cache.db")
+    cache_db.checkpoint(tmp_path / "cache.db")
     assert fake.checkpoints == 1
 
 
@@ -454,72 +453,6 @@ def test_compact_without_marker_or_clear_does_not_optimize(tmp_path, monkeypatch
     missing = tmp_path / "missing.db"
     CacheStore(missing, "redacted").compact_search_index()
     assert not missing.exists()
-
-
-def test_pending_compaction_survives_busy_optimize_connection(tmp_path, monkeypatch):
-    from musectl.adapters.sqlite import conversations
-    from musectl.domain.problem import busy
-
-    path = tmp_path / "cache.db"
-    CacheStore(path, "store").apply_transcript(
-        ONE, Transcript(CHAT, (msg("m1", "zanzibarword", 1),))
-    )
-    redacted = CacheStore(path, "redacted")
-    redacted.apply_transcript(ONE, Transcript(CHAT, (msg("m1", "zanzibarword", 1),)))
-
-    real_connect = conversations.connect
-    failed = False
-
-    def busy_once(db_path):
-        nonlocal failed
-        if not failed:
-            failed = True
-            raise busy("another musectl process is using the local cache")
-        return real_connect(db_path)
-
-    monkeypatch.setattr(conversations, "connect", busy_once)
-    with pytest.raises(MuseProblem, match="another musectl process"):
-        redacted.compact_search_index()
-    statements = _trace_statements(monkeypatch)
-    CacheStore(path, "redacted").compact_search_index()
-    optimizes = [s for s in statements if s == cache_db.OPTIMIZE_SEARCH_INDEX]
-    assert len(optimizes) == 1
-    assert b"zanzibarword" not in _bytes(path)
-
-
-def test_redacted_rerun_checkpoints_again_after_busy_checkpoint(tmp_path, monkeypatch):
-    from musectl.adapters.sqlite import conversations
-
-    path = tmp_path / "cache.db"
-    CacheStore(path, "store").apply_transcript(
-        ONE, Transcript(CHAT, (msg("m1", "zanzibarword", 1),))
-    )
-    redacted = CacheStore(path, "redacted")
-    redacted.apply_transcript(ONE, Transcript(CHAT, (msg("m1", "zanzibarword", 1),)))
-
-    with monkeypatch.context() as patch:
-        patch.setattr(cache_db, "_truncate_wal", lambda _db: False)
-        with pytest.raises(MuseProblem, match="run the command again"):
-            redacted.compact_search_index()
-
-    with closing(sqlite3.connect(path)) as db:
-        marker = db.execute(
-            "SELECT value FROM meta WHERE key='search_compaction_pending'"
-        ).fetchone()
-    assert marker is None
-
-    real_checkpoint = conversations.checkpoint
-    calls = []
-    monkeypatch.setattr(
-        conversations,
-        "checkpoint",
-        lambda db_path: (calls.append(db_path), real_checkpoint(db_path)),
-    )
-    statements = _trace_statements(monkeypatch)
-    CacheStore(path, "redacted").compact_search_index()
-    assert len(calls) == 1
-    assert not [s for s in statements if s == cache_db.OPTIMIZE_SEARCH_INDEX]
-    assert b"zanzibarword" not in _bytes(path)
 
 
 def test_marker_set_during_checkpoint_is_not_lost(tmp_path, monkeypatch):

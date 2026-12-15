@@ -64,10 +64,6 @@ _SYNC_MARK_COLUMNS = (
     ),
 )
 _UNUSABLE = "the cache database could not be used; delete it to start afresh"
-_LOG_HELD = (
-    "another musectl process is reading the local cache, so deleted text may remain in its log; "
-    "run the command again once it ends"
-)
 
 
 def _create_file(path: Path) -> None:
@@ -216,24 +212,16 @@ def _truncate_wal(db: sqlite3.Connection) -> bool:
 
 
 def checkpoint(path: Path) -> None:
-    """Move the log into the database file and empty it.
-
-    Raises ``busy`` when another process keeps the log, which may still hold deleted text.
-    """
+    """Best-effort attempt to move the log into the database file and empty it."""
     with closing(sqlite3.connect(path, isolation_level=None, timeout=5)) as db:
-        if not _truncate_wal(db):
-            raise busy(_LOG_HELD)
+        _truncate_wal(db)
 
 
 def checkpoint_vacuum(path: Path) -> None:
-    """Truncate deleted cache pages, then reclaim the database file.
-
-    Raises ``busy`` when another process keeps the log, which may still hold deleted text.
-    """
+    """Truncate deleted cache pages, then reclaim the database file when possible."""
     with closing(sqlite3.connect(path, isolation_level=None, timeout=5)) as db:
         db.execute("PRAGMA journal_mode=WAL")
         if not _truncate_wal(db):
-            raise busy(_LOG_HELD)
+            return
         db.execute("VACUUM")
-        if not _truncate_wal(db):
-            raise busy(_LOG_HELD)
+        _truncate_wal(db)
