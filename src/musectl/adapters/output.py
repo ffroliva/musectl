@@ -5,11 +5,14 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import secrets
 import uuid
+from contextlib import suppress
 from pathlib import Path
 
 from musectl.adapters.noise.terminal import terminal_safe
-from musectl.domain.problem import capture_failed, invalid_input
+from musectl.domain.media_filter import KNOWN_EXTENSIONS
+from musectl.domain.problem import MuseProblem, capture_failed, invalid_input
 
 _WEBP = ".webp"
 # Images may arrive in another format than the usual WebP.
@@ -36,7 +39,7 @@ class FileOutput:
         self._check_names()
         target = self._free_target()
         directory = self._directory()
-        self._probe(target or directory / f"{self.stem}-{uuid.uuid4().hex}.probe")
+        _probe(target or directory / f"{self.stem}-{uuid.uuid4().hex}.probe")
 
     def _check_names(self) -> None:
         """Refuse a directory named like a file and a file suffix that would lie."""
@@ -82,9 +85,6 @@ class FileOutput:
             directory = self.out_dir or Path(".")
         _make_directory(directory)
         return directory
-
-    def _probe(self, probe: Path) -> None:
-        _probe(probe)
 
     def write(self, data: bytes, extension: str) -> Path:
         target = self.out_file or (
@@ -162,7 +162,6 @@ _UNSAFE_CHARS = re.compile(r'[\x00-\x1f<>:"/\\|?*]')
 _RESERVED_STEM = re.compile(
     r"(con|prn|aux|nul|com\d|lpt\d)(\..*)?", re.IGNORECASE | re.ASCII
 )
-_SAFE_EXT = re.compile(r"[a-z0-9]{1,8}", re.ASCII)
 # 100, not more: a deep folder on Windows still has to stay under 260 characters.
 _MAX_STEM_BYTES = 100
 
@@ -185,8 +184,11 @@ class FolderOutput:
         _probe(self.folder / f"musectl-{uuid.uuid4().hex}.probe")
 
     def name_for(self, title: str | None, item_id: str, ext: str) -> str:
-        """``<safe-stem>-<id digest>.<ext>``: distinct per item, safe on every OS."""
-        base = re.split(r"[\\/]", title or "")[-1]
+        """``<safe-stem>-<id digest>.<ext>``: distinct per item, safe on every OS.
+
+        An extension outside the known media and document types becomes ``bin``.
+        """
+        base = re.split(r"[\\/]", _no_surrogates(title or ""))[-1]
         stem = base.rpartition(".")[0] if "." in base.lstrip(".") else base
         stem = _UNSAFE_CHARS.sub(
             "_", terminal_safe(stem, max_len=1000, single_line=True)
@@ -195,37 +197,71 @@ class FolderOutput:
         if _RESERVED_STEM.fullmatch(stem):
             stem = "_" + stem
         stem = stem.encode()[:_MAX_STEM_BYTES].decode(errors="ignore") or "item"
-        ext = ext.lower() if _SAFE_EXT.fullmatch(ext.lower()) else "bin"
-        digest = hashlib.sha256(item_id.encode()).hexdigest()[:8]
-        return f"{stem}-{digest}.{ext}"
+        ext = ext.lower() if ext.lower() in KNOWN_EXTENSIONS else "bin"
+        digest = hashlib.sha256(item_id.encode(errors="surrogatepass")).hexdigest()
+        return f"{stem}-{digest[:8]}.{ext}"
 
-    def existing_same(self, name: str, size: int | None) -> bool:
+    def check_name(self, name: str, size: int | None) -> None:
+        """Refuse, before any download, a name taken by a non-file or by a file
+        whose known size differs while ``overwrite`` is off."""
         target = self._target(name)
+        try:
+            if not os.path.lexists(target):
+                return
+            _require_file(target)
+            if size is not None and size != target.stat().st_size:
+                self._refuse_other_content(target)
+        except OSError:
+            raise invalid_input(f"cannot read the existing file {target}") from None
+
+    def write_named(self, name: str, data: bytes) -> Path | None:
+        """Write ``data`` as ``name``; ``None`` when that file already holds it.
+
+        A file with other content is replaced only with ``overwrite``; without
+        it, a file created meanwhile by someone else is never replaced.
+        """
+        target = self._target(name)
+        try:
+            if self._holds(target, data):
+                return None
+            part = self.folder / f"{name}.{secrets.token_hex(4)}.part"
+            stream = part.open("xb")  # outside: a part not created here is not removed
+            try:
+                with stream:
+                    stream.write(data)
+                self._publish(part, target, data)
+            finally:
+                with suppress(OSError):
+                    part.unlink()
+        except OSError:
+            raise capture_failed(f"could not write {target}") from None
+        return target
+
+    def _holds(self, target: Path, data: bytes) -> bool:
         if not os.path.lexists(target):
             return False
-        same = size == target.stat().st_size
-        self._refuse_replacing(target, same=same)
-        return same
+        _require_file(target)
+        if target.stat().st_size == len(data) and target.read_bytes() == data:
+            return True
+        self._refuse_other_content(target)
+        return False
 
-    def write_named(self, name: str, data: bytes) -> Path:
-        target = self._target(name)
-        if os.path.lexists(target):
-            same = target.is_file() and target.stat().st_size == len(data)
-            if same and target.read_bytes() == data:
-                return target
-            self._refuse_replacing(target, same=False)
-        part = target.with_name(f"{name}.part")
-        try:
-            part.unlink(missing_ok=True)  # a stale part, or a link put in its place
-            with part.open("xb") as stream:
-                stream.write(data)
+    def _publish(self, part: Path, target: Path, data: bytes) -> None:
+        if self.overwrite:
             os.replace(part, target)
-        except BaseException as error:
-            part.unlink(missing_ok=True)
-            if isinstance(error, OSError):
-                raise capture_failed(f"could not write {target}") from None
-            raise
-        return target
+            return
+        try:
+            os.link(part, target)  # fails, never replaces, when the name is taken
+        except FileExistsError:
+            raise self._taken(target) from None
+        except OSError:
+            self._create_exclusive(target, data)  # no hard links on this file system
+
+    def _create_exclusive(self, target: Path, data: bytes) -> None:
+        try:
+            _create(target, data)
+        except FileExistsError:
+            raise self._taken(target) from None
 
     def _target(self, name: str) -> Path:
         if name in ("", ".", "..") or any(c in name for c in "/\\:"):
@@ -235,10 +271,21 @@ class FolderOutput:
             raise invalid_input(f"refusing to write through a symbolic link: {target}")
         return target
 
-    def _refuse_replacing(self, target: Path, *, same: bool) -> None:
-        if not target.is_file():
-            raise invalid_input(f"output path is not a file: {target}")
-        if not same and not self.overwrite:
-            raise invalid_input(
-                f"{target} already exists with other content; pass --overwrite to replace it"
-            )
+    def _refuse_other_content(self, target: Path) -> None:
+        if not self.overwrite:
+            raise self._taken(target)
+
+    @staticmethod
+    def _taken(target: Path) -> MuseProblem:
+        return invalid_input(
+            f"{target} already exists with other content; pass --overwrite to replace it"
+        )
+
+
+def _require_file(target: Path) -> None:
+    if target.is_symlink() or not target.is_file():
+        raise invalid_input(f"output path is not a regular file: {target}")
+
+
+def _no_surrogates(text: str) -> str:
+    return text.encode(errors="replace").decode()

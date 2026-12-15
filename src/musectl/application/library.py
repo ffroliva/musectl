@@ -13,9 +13,9 @@ from musectl.domain.problem import invalid_input, not_found
 
 LIST_MAX = 200
 PAGE_SIZE = 100
+MAX_PAGES = 10
 # shortcut: whole file in memory; upgrade to ranged reads when a real file exceeds it.
 MAX_DOWNLOAD_BYTES = 256 * 1024 * 1024
-_FALLBACK_EXT = "bin"
 
 
 @dataclass(frozen=True)
@@ -27,11 +27,11 @@ class SaveReport:
 
 
 async def _pages(
-    port: LibraryPort, view: LibraryView, max_pages: int | None = None
+    port: LibraryPort, view: LibraryView, max_pages: int
 ) -> AsyncIterator[tuple[LibraryItem, ...]]:
     offset = 0
     pages = 0
-    while max_pages is None or pages < max_pages:
+    while pages < max_pages:
         page = await port.list_library(view, PAGE_SIZE, offset)
         pages += 1
         yield page.items
@@ -47,7 +47,7 @@ async def list_items(
     if not 1 <= limit <= LIST_MAX:
         raise invalid_input(f"--limit must be between 1 and {LIST_MAX}")
     found: list[LibraryItem] = []
-    async for items in _pages(port, view):
+    async for items in _pages(port, view, MAX_PAGES):
         found += [i for i in items if ext_filter.matches(_name(i), None, i.mime_type)]
         if len(found) >= limit:
             break
@@ -55,7 +55,7 @@ async def list_items(
 
 
 async def resolve_items(
-    port: LibraryPort, view: LibraryView, ids: Sequence[str], max_pages: int = 10
+    port: LibraryPort, view: LibraryView, ids: Sequence[str], max_pages: int = MAX_PAGES
 ) -> list[LibraryItem]:
     """The items of ``view`` with ``ids``, in that order, duplicates once."""
     wanted = dict.fromkeys(ids)
@@ -78,28 +78,40 @@ async def save_items(
 ) -> SaveReport:
     """Download ``items`` one after another into ``out`` over one connection.
 
-    Every name is checked before anything is sent, so a taken name costs no request.
+    Every item and name is checked before anything is sent. A file already
+    holding the same bytes is reported as skipped once its bytes are compared.
     """
     out.check()
-    todo: dict[str, MediaRef] = {}
-    skipped: list[str] = []
-    for item in items:
-        if item.ref is None:
-            raise invalid_input(f"{item.view.value} item {item.id!r} has no file")
-        name = out.name_for(
-            item.title, item.id, extension_of(_name(item)) or _FALLBACK_EXT
-        )
-        if out.existing_same(name, item.size):
-            skipped.append(name)
-        else:
-            todo[name] = item.ref
+    todo = _plan(items, out)
     saved: list[Path] = []
+    skipped: list[str] = []
     if todo:
         async with port.session():
             for name, ref in todo.items():
-                data = await port.read_bytes(ref, MAX_DOWNLOAD_BYTES)
-                saved.append(out.write_named(name, data))
+                path = out.write_named(
+                    name, await port.read_bytes(ref, MAX_DOWNLOAD_BYTES)
+                )
+                if path is None:
+                    skipped.append(name)
+                else:
+                    saved.append(path)
     return SaveReport(tuple(saved), tuple(skipped))
+
+
+def _plan(items: Sequence[LibraryItem], out: FolderPort) -> dict[str, MediaRef]:
+    todo: dict[str, MediaRef] = {}
+    for item in items:
+        if item.ref is None:
+            raise invalid_input(f"{item.view.value} item {item.id!r} has no file")
+        if item.size is not None and item.size > MAX_DOWNLOAD_BYTES:
+            raise invalid_input(
+                f"{item.id!r} is {item.size} bytes; downloads are limited to "
+                f"{MAX_DOWNLOAD_BYTES} bytes"
+            )
+        name = out.name_for(item.title, item.id, extension_of(_name(item)))
+        out.check_name(name, item.size)
+        todo[name] = item.ref
+    return todo
 
 
 def _name(item: LibraryItem) -> str:

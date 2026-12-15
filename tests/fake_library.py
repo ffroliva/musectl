@@ -16,7 +16,7 @@ from musectl.domain.library import (
 )
 
 
-def item(path: str, title: str | None = None, size: int = 3) -> LibraryItem:
+def item(path: str, title: str | None = None, size: int | None = 3) -> LibraryItem:
     return LibraryItem(
         id=path,
         view=LibraryView.IMAGES,
@@ -36,10 +36,14 @@ class FakeLibrary:
         items: list[LibraryItem] | None = None,
         data: dict[str, bytes] | None = None,
         fail_on: str | None = None,
+        short: int | None = None,
     ) -> None:
         self.items = items or []
         self.data = data or {}
         self.fail_on = fail_on
+        self.short = (
+            short  # serve only this many items per page, as a filtered page does
+        )
         self.calls: list[tuple[object, ...]] = []
         self.sessions = 0
         self.in_session = False
@@ -50,7 +54,7 @@ class FakeLibrary:
         self.calls.append(("list_library", view, limit, offset))
         chunk = self.items[offset : offset + limit]
         return LibraryPage(
-            items=tuple(chunk),
+            items=tuple(chunk[: self.short]),
             has_more=offset + limit < len(self.items),
             total=len(self.items),
         )

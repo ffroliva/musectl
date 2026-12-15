@@ -179,9 +179,10 @@ class FolderPort(Protocol):
 
     def name_for(self, title: str | None, item_id: str, ext: str) -> str: ...
 
-    def existing_same(self, name: str, size: int | None) -> bool:
-        """True if ``name`` already holds ``size`` bytes; raises if it may not be
-        replaced."""
+    def check_name(self, name: str, size: int | None) -> None:
+        """Raise before any download if ``name`` may not receive a file of ``size``."""
         ...
 
-    def write_named(self, name: str, data: bytes) -> Path: ...
+    def write_named(self, name: str, data: bytes) -> Path | None:
+        """The path written, or ``None`` when ``name`` already holds ``data``."""
+        ...

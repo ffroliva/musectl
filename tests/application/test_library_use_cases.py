@@ -6,6 +6,8 @@ import pytest
 from musectl.adapters.output import FolderOutput
 from musectl.application.library import (
     LIST_MAX,
+    MAX_DOWNLOAD_BYTES,
+    MAX_PAGES,
     PAGE_SIZE,
     list_items,
     resolve_items,
@@ -42,6 +44,19 @@ def test_list_stops_when_nothing_more() -> None:
         == []
     )
     assert len(port.calls) == 1
+
+
+def test_list_without_a_match_stops_after_max_pages() -> None:
+    port = FakeLibrary(many(PAGE_SIZE * 12))
+    found = go(list_items(port, LibraryView.IMAGES, 5, MediaFilter.parse([], ["mp4"])))
+    assert found == []
+    assert len(port.calls) == MAX_PAGES
+
+
+def test_offset_steps_by_page_size_even_after_a_short_page() -> None:
+    port = FakeLibrary(many(PAGE_SIZE * 3), short=3)
+    go(list_items(port, LibraryView.IMAGES, 5, MediaFilter.parse([], ["mp4"])))
+    assert [c[3] for c in port.calls] == [0, PAGE_SIZE, 2 * PAGE_SIZE]
 
 
 @pytest.mark.parametrize("limit", [0, LIST_MAX + 1])
@@ -148,3 +163,48 @@ def test_item_without_a_file_is_refused_before_the_port(tmp_path: Path) -> None:
     with pytest.raises(MuseProblem):
         go(save_items(port, items, FolderOutput(tmp_path, overwrite=False)))
     assert port.sessions == 0
+
+
+def test_item_over_the_download_limit_is_refused_before_the_port(
+    tmp_path: Path,
+) -> None:
+    items = [item("workspace/m/big.mp4", size=MAX_DOWNLOAD_BYTES + 1)]
+    port = FakeLibrary(items)
+    with pytest.raises(MuseProblem) as exc:
+        go(save_items(port, items, FolderOutput(tmp_path, overwrite=False)))
+    assert exc.value.problem.exit_code == 2
+    assert port.calls == []
+
+
+def test_same_size_different_file_is_refused_after_download(tmp_path: Path) -> None:
+    items = many(1)
+    out = FolderOutput(tmp_path, overwrite=False)
+    taken = tmp_path / out.name_for(items[0].title, items[0].id, "png")
+    taken.write_bytes(b"xyz")
+    with pytest.raises(MuseProblem):
+        go(save_items(FakeLibrary(items), items, out))
+    assert taken.read_bytes() == b"xyz"
+
+
+def test_overwrite_never_skips_a_same_size_different_file(tmp_path: Path) -> None:
+    items = many(1)
+    out = FolderOutput(tmp_path, overwrite=True)
+    taken = tmp_path / out.name_for(items[0].title, items[0].id, "png")
+    taken.write_bytes(b"xyz")
+    report = go(save_items(FakeLibrary(items), items, out))
+    assert report.saved == (taken,)
+    assert taken.read_bytes() == b"abc"
+
+
+def test_unknown_size_compares_bytes_after_download(tmp_path: Path) -> None:
+    items = [item("workspace/m/a.png", size=None), item("workspace/m/b.png", size=None)]
+    out = FolderOutput(tmp_path, overwrite=False)
+    same = tmp_path / out.name_for("a.png", items[0].id, "png")
+    same.write_bytes(b"abc")
+    report = go(save_items(FakeLibrary(items[:1]), items[:1], out))
+    assert report.skipped == (same.name,)
+    other = tmp_path / out.name_for("b.png", items[1].id, "png")
+    other.write_bytes(b"other content")
+    with pytest.raises(MuseProblem):
+        go(save_items(FakeLibrary(items[1:]), items[1:], out))
+    assert other.read_bytes() == b"other content"
