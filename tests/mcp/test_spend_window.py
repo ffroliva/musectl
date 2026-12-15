@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import sqlite3
-import time
 from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -128,20 +127,30 @@ def test_history_blocks_for_the_window_after_a_run_ends(
 def test_memory_blocks_for_the_window_after_an_attempt_ends(
     tmp_path: Path, gateway: FakeGateway, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(spend_tools, "DUPLICATE_WINDOW_S", 0.2)
+    now = [datetime(2026, 1, 1, tzinfo=UTC)]
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            return now[0]
+
+    monkeypatch.setattr(spend_tools, "datetime", Clock)
+    window = spend_tools.DUPLICATE_WINDOW_S
 
     async def slow(turn: Any) -> bytes:
         gateway.turns.append(turn)
-        await asyncio.sleep(0.4)  # outlasts the window
+        await asyncio.sleep(0)
+        now[0] += timedelta(seconds=window + 1)  # outlasts the window
         raise generation_timeout("late")
 
     gateway.generate = slow
     deps = Deps(gateway, nullcontext, MemoryHistory("off"))
     server = _server(tmp_path / "root", deps)
     assert _type(_call(server, "musectl_voice_tts", VOICE)) == "generation-timeout"
+    now[0] += timedelta(seconds=window - 1)  # still inside the window after the end
     assert _type(_call(server, "musectl_voice_tts", VOICE)) == "duplicate-prompt"
     assert len(gateway.turns) == 1
-    time.sleep(0.3)  # past the window after the end: sent again
+    now[0] += timedelta(seconds=2)  # past the window after the end: sent again
     assert _type(_call(server, "musectl_voice_tts", VOICE)) == "generation-timeout"
     assert len(gateway.turns) == 2
 
