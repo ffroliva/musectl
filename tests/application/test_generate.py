@@ -94,6 +94,29 @@ def test_history_write_failure_never_fails_run(tmp_path: Path, gateway, capsys) 
     assert capsys.readouterr().err.count("\n") == 1
 
 
+def test_history_finish_failure_warns_once(tmp_path: Path, gateway, capsys) -> None:
+    import sqlite3
+
+    from tests.memory_history import MemoryHistory
+
+    class UnfinishedHistory(MemoryHistory):
+        def finish(self, run_id, outcome):
+            raise sqlite3.OperationalError("private prompt leaked")
+
+    artifact = asyncio.run(
+        generate(
+            Turn("prompt", MediaKind.AUDIO, 900),
+            gateway=gateway,
+            output=FileOutput(None, tmp_path, "clip"),
+            lock=nullcontext,
+            history=UnfinishedHistory(),
+            run=RunStart("voice tts", MediaKind.AUDIO, "prompt", "cli"),
+        )
+    )
+    assert artifact.path.is_file()
+    assert capsys.readouterr().err == "could not write run history\n"
+
+
 def test_cost_reads_usage_before_and_after(tmp_path: Path, gateway) -> None:
     usage = Usage("plan", 20, datetime.now(UTC), "ok", None, None, None)
     readings = iter([usage, Usage("plan", 23, usage.resets_at, "ok", None, None, None)])
