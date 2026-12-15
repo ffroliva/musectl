@@ -228,16 +228,18 @@ class CacheStore:
         if self.policy == "off" or not self.path.exists():
             return
         with connect(self.path) as db:
-            pending = db.execute(
-                "SELECT 1 FROM meta WHERE key=?", (_COMPACTION_PENDING,)
-            ).fetchone()
-            if pending is None:
-                return
-            if has_search_index(db):
-                db.execute(OPTIMIZE_SEARCH_INDEX)
-        checkpoint(self.path)
-        with connect(self.path) as db:
-            db.execute("DELETE FROM meta WHERE key=?", (_COMPACTION_PENDING,))
+            pending = (
+                db.execute(
+                    "SELECT 1 FROM meta WHERE key=?", (_COMPACTION_PENDING,)
+                ).fetchone()
+                is not None
+            )
+            if pending:
+                if has_search_index(db):
+                    db.execute(OPTIMIZE_SEARCH_INDEX)
+                db.execute("DELETE FROM meta WHERE key=?", (_COMPACTION_PENDING,))
+        if pending or self.policy == "redacted":
+            checkpoint(self.path)
 
     def transcript(self, account_key, conversation, limit: int):
         self._check(True)

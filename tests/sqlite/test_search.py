@@ -307,24 +307,21 @@ def test_editing_a_message_does_not_scan_the_index(tmp_path):
     assert large < 2 * small
 
 
-def test_redacted_sync_checkpoints_only_when_it_clears_text(tmp_path, monkeypatch):
-    from musectl.adapters.sqlite import conversations
-
-    calls = []
-    monkeypatch.setattr(conversations, "checkpoint", calls.append)
+def test_redacted_sync_optimizes_only_when_it_clears_text(tmp_path, monkeypatch):
     path = tmp_path / "cache.db"
     CacheStore(path, "store").apply_transcript(
         ONE, Transcript(CHAT, (msg("m0", "older text", 0), msg("m1", "a fox", 1)))
     )
+    statements = _trace_statements(monkeypatch)
     redacted = CacheStore(path, "redacted")
     redacted.apply_transcript(ONE, Transcript(CHAT, (msg("m1", "a fox", 1),)))
     redacted.compact_search_index()
-    assert len(calls) == 1
+    assert statements.count(cache_db.OPTIMIZE_SEARCH_INDEX) == 1
     redacted.apply_transcript(
         ONE, Transcript(CHAT, (msg("m1", "a fox", 1), msg("m2", "new", 2)))
     )
     redacted.compact_search_index()
-    assert len(calls) == 1
+    assert statements.count(cache_db.OPTIMIZE_SEARCH_INDEX) == 1
 
 
 def test_cache_statements_need_no_json1(tmp_path, monkeypatch):
@@ -370,33 +367,24 @@ def test_redacted_sync_clears_text_of_messages_removed_upstream(tmp_path):
     assert b"removedword" not in _bytes(path)
 
 
-def test_redacted_removal_checkpoints_only_when_it_clears_text(tmp_path, monkeypatch):
-    from musectl.adapters.sqlite import conversations
-
-    real_checkpoint = conversations.checkpoint
-    calls = []
-
-    def spy(db_path):
-        calls.append(db_path)
-        real_checkpoint(db_path)
-
-    monkeypatch.setattr(conversations, "checkpoint", spy)
+def test_redacted_removal_optimizes_only_when_it_clears_text(tmp_path, monkeypatch):
     path = tmp_path / "cache.db"
     CacheStore(path, "store").apply_transcript(
         ONE, Transcript(CHAT, (msg("m1", "zanzibarword", 1),))
     )
+    statements = _trace_statements(monkeypatch)
     redacted = CacheStore(path, "redacted")
     redacted.apply_transcript(
         ONE, Transcript(CHAT, (msg("m2", "fresh", 2),)), full=True
     )
     redacted.compact_search_index()
-    assert len(calls) == 1
+    assert statements.count(cache_db.OPTIMIZE_SEARCH_INDEX) == 1
     assert b"zanzibarword" not in _bytes(path)
     redacted.apply_transcript(
         ONE, Transcript(CHAT, (msg("m2", "fresh", 2),)), full=True
     )
     redacted.compact_search_index()
-    assert len(calls) == 1
+    assert statements.count(cache_db.OPTIMIZE_SEARCH_INDEX) == 1
 
 
 def test_redacted_partial_sync_clears_text_outside_the_window(tmp_path):
@@ -499,7 +487,9 @@ def test_pending_compaction_survives_busy_optimize_connection(tmp_path, monkeypa
     assert b"zanzibarword" not in _bytes(path)
 
 
-def test_pending_compaction_survives_busy_checkpoint(tmp_path, monkeypatch):
+def test_redacted_rerun_checkpoints_again_after_busy_checkpoint(tmp_path, monkeypatch):
+    from musectl.adapters.sqlite import conversations
+
     path = tmp_path / "cache.db"
     CacheStore(path, "store").apply_transcript(
         ONE, Transcript(CHAT, (msg("m1", "zanzibarword", 1),))
@@ -516,15 +506,52 @@ def test_pending_compaction_survives_busy_checkpoint(tmp_path, monkeypatch):
         marker = db.execute(
             "SELECT value FROM meta WHERE key='search_compaction_pending'"
         ).fetchone()
+    assert marker is None
+
+    real_checkpoint = conversations.checkpoint
+    calls = []
+    monkeypatch.setattr(
+        conversations,
+        "checkpoint",
+        lambda db_path: (calls.append(db_path), real_checkpoint(db_path)),
+    )
+    statements = _trace_statements(monkeypatch)
+    CacheStore(path, "redacted").compact_search_index()
+    assert len(calls) == 1
+    assert not [s for s in statements if s == cache_db.OPTIMIZE_SEARCH_INDEX]
+    assert b"zanzibarword" not in _bytes(path)
+
+
+def test_marker_set_during_checkpoint_is_not_lost(tmp_path, monkeypatch):
+    from musectl.adapters.sqlite import conversations
+
+    path = tmp_path / "cache.db"
+    other = ConversationId.parse("s-2")
+    store = CacheStore(path, "store")
+    store.apply_transcript(ONE, Transcript(CHAT, (msg("m1", "firstsecret", 1),)))
+    store.apply_transcript(ONE, Transcript(other, (msg("m2", "secondsecret", 1),)))
+    redacted = CacheStore(path, "redacted")
+    redacted.apply_transcript(ONE, Transcript(CHAT, (msg("m1", "firstsecret", 1),)))
+
+    real_checkpoint = conversations.checkpoint
+
+    def checkpoint_while_another_writes(db_path):
+        real_checkpoint(db_path)
+        CacheStore(db_path, "redacted").apply_transcript(
+            ONE, Transcript(other, (msg("m2", "secondsecret", 1),))
+        )
+
+    with monkeypatch.context() as patch:
+        patch.setattr(conversations, "checkpoint", checkpoint_while_another_writes)
+        redacted.compact_search_index()
+
+    with closing(sqlite3.connect(path)) as db:
+        marker = db.execute(
+            "SELECT value FROM meta WHERE key='search_compaction_pending'"
+        ).fetchone()
     assert marker == ("1",)
 
     statements = _trace_statements(monkeypatch)
     CacheStore(path, "redacted").compact_search_index()
-    optimizes = [s for s in statements if s == cache_db.OPTIMIZE_SEARCH_INDEX]
-    assert len(optimizes) == 1
-    assert b"zanzibarword" not in _bytes(path)
-    with closing(sqlite3.connect(path)) as db:
-        cleared = db.execute(
-            "SELECT value FROM meta WHERE key='search_compaction_pending'"
-        ).fetchone()
-    assert cleared is None
+    assert statements.count(cache_db.OPTIMIZE_SEARCH_INDEX) == 1
+    assert b"secondsecret" not in _bytes(path)
