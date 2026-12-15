@@ -1,11 +1,11 @@
 import os
-from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
 from musectl.adapters import output as output_module
 from musectl.adapters.output import FolderOutput
+from musectl.application.ports import FileConflict
 from musectl.domain.problem import MuseProblem
 
 ID = "workspace/imagine_media/abc.png"
@@ -149,7 +149,7 @@ def test_check_name_skips_same_size_and_refuses_a_known_different_size(
     assert out.check_name("b.png", 3) is False
     assert out.check_name("a.png", 4) is True
     assert out.check_name("a.png", None) is True
-    with pytest.raises(MuseProblem) as exc:
+    with pytest.raises(FileConflict) as exc:
         out.check_name("a.png", 3)
     assert "--overwrite" in exc.value.problem.detail
     overwrite = FolderOutput(tmp_path, overwrite=True)
@@ -166,7 +166,7 @@ def test_identical_bytes_are_skipped_without_overwrite(tmp_path: Path) -> None:
 def test_same_size_different_content_refused_without_overwrite(tmp_path: Path) -> None:
     (tmp_path / "a.png").write_bytes(b"abc")
     output = FolderOutput(tmp_path, overwrite=False)
-    with pytest.raises(MuseProblem) as exc:
+    with pytest.raises(FileConflict) as exc:
         output.write_named("a.png", b"xyz")
     assert "--overwrite" in exc.value.problem.detail
     assert (tmp_path / "a.png").read_bytes() == b"abc"
@@ -447,13 +447,23 @@ def test_plain_document_extensions_are_kept(tmp_path: Path, ext: str) -> None:
     assert out.name_for(f"notes.{ext}", ID, ext).endswith(f".{ext}")
 
 
-def test_check_name_requires_matching_mtime_when_known(tmp_path: Path) -> None:
-    t1 = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
-    t2 = datetime(2026, 6, 1, 12, 1, 0, tzinfo=UTC)
+def test_mtime_helpers_are_absent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for symbol in ("_set_mtime", "_same_mtime", "_MTIME_TOLERANCE_NS", "_timestamp_ns"):
+        assert not hasattr(output_module, symbol)
+    utime_calls: list[object] = []
+    monkeypatch.setattr(os, "utime", lambda *args, **kwargs: utime_calls.append(args))
+    written(FolderOutput(tmp_path, overwrite=False).write_named("a.md", b"abcd"))
+    assert utime_calls == []
+
+
+def test_check_name_without_skip_by_size_always_downloads(tmp_path: Path) -> None:
+    (tmp_path / "a.md").write_bytes(b"abcd")
     out = FolderOutput(tmp_path, overwrite=False)
-    path = written(out.write_named("a.md", b"abcd", t1))
-    assert abs(path.stat().st_mtime - t1.timestamp()) < 0.001
-    assert out.check_name("a.md", 4, t1) is True
-    assert out.check_name("a.md", 4, t2) is False
-    assert out.check_name("a.md", None, t1) is True
-    assert out.check_name("a.md", None, t2) is False
+    assert out.check_name("a.md", 4, skip_by_size=False) is False
+    assert out.check_name("a.md", 3, skip_by_size=False) is False
+    assert out.check_name("a.md", None, skip_by_size=False) is False
+    (tmp_path / "dir.md").mkdir()
+    with pytest.raises(MuseProblem):
+        out.check_name("dir.md", 3, skip_by_size=False)

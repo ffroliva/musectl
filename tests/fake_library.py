@@ -22,14 +22,16 @@ def item(
     title: str | None = None,
     size: int | None = 3,
     created_at: datetime | None = None,
+    view: LibraryView = LibraryView.IMAGES,
+    mime_type: str | None = None,
 ) -> LibraryItem:
     return LibraryItem(
         id=path,
-        view=LibraryView.IMAGES,
+        view=view,
         title=title if title is not None else path.rsplit("/", 1)[-1],
         created_at=created_at,
         size=size,
-        mime_type=None,
+        mime_type=mime_type,
         ref=WorkspaceFile(WorkspacePath.parse(path)),
     )
 

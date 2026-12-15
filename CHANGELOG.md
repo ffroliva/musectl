@@ -35,9 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Library listing removes repeated item identifiers across pages; library downloads set each saved
-  file's modification time from the server so items edited in place are downloaded again, and save
-  active document extensions (`html`, `htm`, `doc`, `docx`, `odt`, `rtf`) as `.bin`.
+- Library listing removes repeated item identifiers across pages; library downloads skip existing
+  media files by size, download documents to compare bytes, report conflicting files per item
+  without stopping the remaining downloads, and save active document extensions (`html`, `htm`,
+  `doc`, `docx`, `odt`, `rtf`) as `.bin`.
 - `MUSECTL_HOME` expands a leading `~` whether it comes from the environment or a `.env` file.
 - `chat sync --from-beginning` no longer marks cached messages as removed when the history read
   reports earlier messages it did not return.

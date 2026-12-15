@@ -4,12 +4,16 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 
-from musectl.application.ports import FolderPort, LibraryPort
+from musectl.application.ports import FileConflict, FolderPort, LibraryPort
 from musectl.domain.library import LibraryItem, LibraryPage, LibraryView, MediaRef
-from musectl.domain.media_filter import MediaFilter, extension_of
+from musectl.domain.media_filter import (
+    MEDIA_TYPES,
+    MediaFilter,
+    extension_of,
+    media_type,
+)
 from musectl.domain.problem import invalid_input, not_found
 
 LIST_MAX = 200
@@ -17,6 +21,9 @@ PAGE_SIZE = 100
 MAX_PAGES = 10
 # shortcut: whole file in memory; upgrade to ranged reads when a real file exceeds it.
 MAX_DOWNLOAD_BYTES = 256 * 1024 * 1024
+_MEDIA_VIEWS = frozenset(
+    {LibraryView.IMAGES, LibraryView.VIDEOS, LibraryView.AUDIO, LibraryView.PODCASTS}
+)
 
 
 @dataclass(frozen=True)
@@ -29,18 +36,17 @@ class ListResult:
 
 @dataclass(frozen=True)
 class SaveReport:
-    """Files written, and names skipped without replacing an existing file.
+    """Outcome of saving library items into a folder.
 
-    Without ``--overwrite``, a name is skipped before any request when an
-    existing file matches the item's size (or the item has no size) and its
-    server modification time (or the item has none). A name that is downloaded
-    -- because ``--overwrite`` is set, the modification time differs, or a file
-    appeared meanwhile -- is also skipped when the existing file holds the
-    exact downloaded bytes.
+    ``saved`` holds paths written in this run, ``skipped`` holds file names that
+    already held the item, and ``conflicts`` holds file names that exist with
+    other content and were left untouched. A non-empty ``conflicts`` tuple means
+    those files were not replaced; pass ``--overwrite`` to replace them.
     """
 
     saved: tuple[Path, ...]
     skipped: tuple[str, ...]
+    conflicts: tuple[str, ...] = ()
 
 
 async def _pages(
@@ -109,36 +115,40 @@ async def save_items(
 ) -> SaveReport:
     """Download ``items`` one after another into ``out`` over one connection.
 
-    Every item and name is checked before anything is sent. Without
-    ``--overwrite``, an existing file skips the download when its size matches
-    (or the item's size is unknown) and its modification time matches the
-    item's server modification time (or the item carries none). When the
-    modification time differs, the item is downloaded and compared by bytes;
-    ``--overwrite`` always downloads it again.
+    Each item's file reference, size limit and target path are checked before
+    anything is sent. Without ``--overwrite``, media items (image, video, audio)
+    skip the download when an existing file has the same size (or the item's
+    size is unknown), and a known different size is recorded in ``conflicts``.
+    Document items are always downloaded and compared byte for byte: identical
+    bytes are recorded in ``skipped``, while differing bytes without
+    ``--overwrite`` are recorded in ``conflicts`` and the remaining items still
+    run. ``--overwrite`` replaces differing files.
     """
     out.check()
-    todo, skipped = _plan(items, out)
+    todo, skipped, conflicts = _plan(items, out)
     saved: list[Path] = []
     if todo:
         async with port.session():
-            for name, (ref, modified_at) in todo.items():
-                path = out.write_named(
-                    name,
-                    await port.read_bytes(ref, MAX_DOWNLOAD_BYTES),
-                    modified_at,
-                )
+            for name, ref in todo.items():
+                data = await port.read_bytes(ref, MAX_DOWNLOAD_BYTES)
+                try:
+                    path = out.write_named(name, data)
+                except FileConflict:
+                    conflicts.append(name)
+                    continue
                 if path is None:
                     skipped.append(name)
                 else:
                     saved.append(path)
-    return SaveReport(tuple(saved), tuple(skipped))
+    return SaveReport(tuple(saved), tuple(skipped), tuple(conflicts))
 
 
 def _plan(
     items: Sequence[LibraryItem], out: FolderPort
-) -> tuple[dict[str, tuple[MediaRef, datetime | None]], list[str]]:
-    todo: dict[str, tuple[MediaRef, datetime | None]] = {}
+) -> tuple[dict[str, MediaRef], list[str], list[str]]:
+    todo: dict[str, MediaRef] = {}
     skipped: list[str] = []
+    conflicts: list[str] = []
     for item in items:
         if item.ref is None:
             raise invalid_input(f"{item.view.value} item {item.id!r} has no file")
@@ -148,11 +158,26 @@ def _plan(
                 f"{MAX_DOWNLOAD_BYTES} bytes"
             )
         name = out.name_for(item.title, item.id, extension_of(_name(item)))
-        if out.check_name(name, item.size, item.created_at):
+        try:
+            already_saved = out.check_name(
+                name, item.size, skip_by_size=_is_media(item)
+            )
+        except FileConflict:
+            conflicts.append(name)
+            continue
+        if already_saved:
             skipped.append(name)
         else:
-            todo[name] = (item.ref, item.created_at)
-    return todo, skipped
+            todo[name] = item.ref
+    return todo, skipped, conflicts
+
+
+def _is_media(item: LibraryItem) -> bool:
+    if item.view in _MEDIA_VIEWS:
+        return True
+    if item.view is LibraryView.DOCUMENTS:
+        return False
+    return media_type(_name(item), None, item.mime_type) in MEDIA_TYPES
 
 
 def _name(item: LibraryItem) -> str:

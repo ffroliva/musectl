@@ -8,12 +8,12 @@ import re
 import secrets
 import uuid
 from contextlib import suppress
-from datetime import UTC, datetime
 from pathlib import Path
 
 from musectl.adapters.noise.terminal import terminal_safe
+from musectl.application.ports import FileConflict
 from musectl.domain.media_filter import EXTENSION
-from musectl.domain.problem import MuseProblem, capture_failed, invalid_input
+from musectl.domain.problem import capture_failed, invalid_input
 
 _WEBP = ".webp"
 # Images may arrive in another format than the usual WebP.
@@ -190,8 +190,6 @@ _SAFE_EXTENSIONS = frozenset(
         "json",
     }
 )
-_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
-_MTIME_TOLERANCE_NS = 500_000
 # 100, not more: a deep folder on Windows still has to stay under 260 characters.
 _MAX_STEM_BYTES = 100
 # The longest name write_named creates: stem, digest, extension, part suffix.
@@ -243,41 +241,36 @@ class FolderOutput:
         return f"{stem}-{digest[:8]}.{ext}"
 
     def check_name(
-        self, name: str, size: int | None, modified_at: datetime | None = None
+        self, name: str, size: int | None, *, skip_by_size: bool = True
     ) -> bool:
         """Whether ``name`` already holds the item, checked before any download.
 
-        The name carries a digest of the item id, so without ``overwrite`` a
-        file of that name counts as already saved when its size matches (or the
-        item's size is unknown) and its modification time matches
-        ``modified_at`` (or ``modified_at`` is ``None``). A known different size
-        is refused; a differing modification time downloads the item again for a
-        byte comparison. ``overwrite`` downloads it again. A name taken by a
-        non-file is always refused.
+        The name carries a digest of the item id, so without ``overwrite``, when
+        ``skip_by_size`` is true, a file of that name counts as already saved
+        when its size matches or the item's size is unknown; a known different
+        size raises ``FileConflict``. When ``skip_by_size`` is false or
+        ``overwrite`` is set, the item is downloaded for a byte comparison. A
+        name taken by a non-file is always refused.
         """
         target = self._target(name)
         try:
             if not os.path.lexists(target):
                 return False
             _require_file(target)
-            if self.overwrite:
+            if self.overwrite or not skip_by_size:
                 return False
-            stat = target.stat()
-            if size is not None and size != stat.st_size:
-                raise self._taken(target)
-            return modified_at is None or _same_mtime(stat, modified_at)
+            if size is None or size == target.stat().st_size:
+                return True
+            raise self._taken(target)
         except OSError:
             raise invalid_input(f"cannot read the existing file {target}") from None
 
-    def write_named(
-        self, name: str, data: bytes, modified_at: datetime | None = None
-    ) -> Path | None:
+    def write_named(self, name: str, data: bytes) -> Path | None:
         """Write ``data`` as ``name``; ``None`` when that file already holds it.
 
-        A file with other content is replaced only with ``overwrite``; without
-        it, a file created meanwhile by someone else is never replaced. When
-        ``modified_at`` is given, the published file's modification time is set
-        to it.
+        A file with other content raises ``FileConflict`` unless ``overwrite``
+        is set; without it, a file created meanwhile by someone else is never
+        replaced.
         """
         target = self._target(name)
         try:
@@ -290,7 +283,6 @@ class FolderOutput:
                     stream.write(data)
                 if not self._publish(part, target, data):
                     return None
-                _set_mtime(target, modified_at)
             finally:
                 with suppress(OSError):
                     part.unlink()
@@ -338,9 +330,11 @@ class FolderOutput:
         return target
 
     @staticmethod
-    def _taken(target: Path) -> MuseProblem:
-        return invalid_input(
-            f"{target} already exists with other content; pass --overwrite to replace it"
+    def _taken(target: Path) -> FileConflict:
+        return FileConflict(
+            invalid_input(
+                f"{target} already exists with other content; pass --overwrite to replace it"
+            ).problem
         )
 
 
@@ -351,27 +345,3 @@ def _require_file(target: Path) -> None:
 
 def _no_surrogates(text: str) -> str:
     return text.encode(errors="replace").decode()
-
-
-def _timestamp_ns(instant: datetime) -> int:
-    utc = (
-        instant.astimezone(UTC)
-        if instant.tzinfo is not None
-        else instant.replace(tzinfo=UTC)
-    )
-    delta = utc - _EPOCH
-    return (
-        delta.days * 86_400 + delta.seconds
-    ) * 1_000_000_000 + delta.microseconds * 1_000
-
-
-def _same_mtime(stat: os.stat_result, modified_at: datetime) -> bool:
-    return abs(stat.st_mtime_ns - _timestamp_ns(modified_at)) < _MTIME_TOLERANCE_NS
-
-
-def _set_mtime(target: Path, modified_at: datetime | None) -> None:
-    if modified_at is None:
-        return
-    ns = _timestamp_ns(modified_at)
-    with suppress(OSError):
-        os.utime(target, ns=(ns, ns))

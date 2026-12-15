@@ -26,7 +26,7 @@ _EXT_TYPES = {
     **dict.fromkeys(("mp3", "wav", "m4a", "ogg", "aac", "flac", "opus"), AUDIO),
     **dict.fromkeys(_DOCUMENT_EXTS, DOCUMENT),
 }
-_MIME_MAJORS = frozenset({IMAGE, VIDEO, AUDIO})
+MEDIA_TYPES = frozenset({IMAGE, VIDEO, AUDIO})
 
 
 def extension_of(name: str) -> str:
@@ -36,10 +36,10 @@ def extension_of(name: str) -> str:
 
 def media_type(name: str, kind: str | None, mime: str | None) -> str | None:
     """Classify an item as one of ``TYPES``, or ``None`` when nothing tells."""
-    if kind in _MIME_MAJORS:
+    if kind in MEDIA_TYPES:
         return kind
     major = (mime or "").partition("/")[0].lower()
-    if major in _MIME_MAJORS:
+    if major in MEDIA_TYPES:
         return major
     if mime and _is_document_mime(mime.lower()):
         return DOCUMENT

@@ -139,18 +139,34 @@ def test_same_title_items_both_saved(tmp_path: Path) -> None:
     assert sorted(p.read_bytes() for p in report.saved) == [b"one", b"two"]
 
 
-def test_existing_different_file_refused_before_any_download(tmp_path: Path) -> None:
+def test_existing_different_media_file_reports_conflict_and_saves_other(
+    tmp_path: Path,
+) -> None:
     items = many(2)
     out = FolderOutput(tmp_path, overwrite=False)
+    first_path = tmp_path / out.name_for(items[0].title, items[0].id, "png")
     taken = tmp_path / out.name_for(items[1].title, items[1].id, "png")
     taken.write_bytes(b"different size")
+    port = FakeLibrary(items)
+    report = go(save_items(port, items, out))
+    assert report == SaveReport(
+        saved=(first_path,), skipped=(), conflicts=(taken.name,)
+    )
+    assert [c[1] for c in port.calls] == [items[0].id]
+    assert first_path.read_bytes() == b"abc"
+    assert taken.read_bytes() == b"different size"
+
+
+def test_directory_in_the_way_fails_before_any_download(tmp_path: Path) -> None:
+    items = many(2)
+    out = FolderOutput(tmp_path, overwrite=False)
+    (tmp_path / out.name_for(items[1].title, items[1].id, "png")).mkdir()
     port = FakeLibrary(items)
     pending = save_items(port, items, out)
     with pytest.raises(MuseProblem) as exc:
         go(pending)
     assert exc.value.problem.exit_code == 2
     assert port.calls == []
-    assert taken.read_bytes() == b"different size"
 
 
 def test_overwrite_replaces_a_different_file(tmp_path: Path) -> None:
@@ -316,42 +332,103 @@ def test_list_drops_repeated_ids_across_pages() -> None:
     assert not found.truncated
 
 
-def test_same_size_and_same_mtime_skips_without_a_request(tmp_path: Path) -> None:
-    mtime = datetime(2026, 6, 1, 12, 0, 0, 123000, tzinfo=UTC)
-    items = [item("workspace/m/doc.md", size=3, created_at=mtime)]
+@pytest.mark.parametrize(
+    ("view", "path"),
+    [
+        (LibraryView.IMAGES, "workspace/m/pic.png"),
+        (LibraryView.VIDEOS, "workspace/m/clip.mp4"),
+        (LibraryView.AUDIO, "workspace/m/voice.mp3"),
+        (LibraryView.FILES, "workspace/m/photo.webp"),
+    ],
+)
+def test_media_same_size_skips_with_zero_requests(
+    tmp_path: Path, view: LibraryView, path: str
+) -> None:
+    server_time = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
+    items = [item(path, size=3, created_at=server_time, view=view)]
     out = FolderOutput(tmp_path, overwrite=False)
-    first = go(
-        save_items(FakeLibrary(items, {"workspace/m/doc.md": b"abc"}), items, out)
-    )
-    assert len(first.saved) == 1
-    assert abs(first.saved[0].stat().st_mtime - mtime.timestamp()) < 0.001
-    port = FakeLibrary(items, {"workspace/m/doc.md": b"abc"})
-    second = go(save_items(port, items, out))
-    assert second == SaveReport(saved=(), skipped=(first.saved[0].name,))
+    ext = path.rsplit(".", 1)[-1]
+    taken = tmp_path / out.name_for(items[0].title, items[0].id, ext)
+    taken.write_bytes(b"xyz")
+    port = FakeLibrary(items, {path: b"abc"})
+    report = go(save_items(port, items, out))
     assert port.calls == []
     assert port.sessions == 0
+    assert report == SaveReport(saved=(), skipped=(taken.name,), conflicts=())
+    assert taken.read_bytes() == b"xyz"
 
 
-def test_same_size_and_different_mtime_downloads_again(tmp_path: Path) -> None:
-    t1 = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
-    t2 = datetime(2026, 6, 1, 12, 5, 0, tzinfo=UTC)
-    initial = [item("workspace/m/doc.md", size=3, created_at=t1)]
+def test_document_same_size_different_bytes_conflicts_and_saves_following(
+    tmp_path: Path,
+) -> None:
+    doc1 = item("workspace/m/doc1.md", size=3, view=LibraryView.DOCUMENTS)
+    doc2 = item("workspace/m/doc2.md", size=3, view=LibraryView.DOCUMENTS)
     out = FolderOutput(tmp_path, overwrite=False)
-    first = go(
-        save_items(FakeLibrary(initial, {"workspace/m/doc.md": b"abc"}), initial, out)
+    taken = tmp_path / out.name_for(doc1.title, doc1.id, "md")
+    taken.write_bytes(b"old")
+    second = tmp_path / out.name_for(doc2.title, doc2.id, "md")
+    port = FakeLibrary(
+        [doc1, doc2],
+        {"workspace/m/doc1.md": b"new", "workspace/m/doc2.md": b"two"},
     )
-    assert len(first.saved) == 1
+    report = go(save_items(port, [doc1, doc2], out))
+    assert sum(c[0] == "read_bytes" for c in port.calls) == 2
+    assert report == SaveReport(saved=(second,), skipped=(), conflicts=(taken.name,))
+    assert taken.read_bytes() == b"old"
+    assert second.read_bytes() == b"two"
 
-    touched = [item("workspace/m/doc.md", size=3, created_at=t2)]
-    same_bytes_port = FakeLibrary(touched, {"workspace/m/doc.md": b"abc"})
-    report = go(save_items(same_bytes_port, touched, out))
-    assert report == SaveReport(saved=(), skipped=(first.saved[0].name,))
-    assert len(same_bytes_port.calls) == 1
 
-    edited_port = FakeLibrary(touched, {"workspace/m/doc.md": b"xyz"})
-    pending = save_items(edited_port, touched, out)
-    with pytest.raises(MuseProblem) as exc:
-        go(pending)
-    assert "--overwrite" in exc.value.problem.detail
-    assert len(edited_port.calls) == 1
-    assert first.saved[0].read_bytes() == b"abc"
+@pytest.mark.parametrize("view", [LibraryView.DOCUMENTS, LibraryView.FILES])
+def test_document_identical_bytes_downloads_and_skips(
+    tmp_path: Path, view: LibraryView
+) -> None:
+    doc = item("workspace/m/doc.md", size=3, view=view)
+    out = FolderOutput(tmp_path, overwrite=False)
+    same = tmp_path / out.name_for(doc.title, doc.id, "md")
+    same.write_bytes(b"abc")
+    port = FakeLibrary([doc], {"workspace/m/doc.md": b"abc"})
+    report = go(save_items(port, [doc], out))
+    assert len(port.calls) == 1
+    assert report == SaveReport(saved=(), skipped=(same.name,), conflicts=())
+    assert same.read_bytes() == b"abc"
+
+
+def test_overwrite_replaces_conflicting_document(tmp_path: Path) -> None:
+    doc = item("workspace/m/doc.md", size=3, view=LibraryView.DOCUMENTS)
+    out = FolderOutput(tmp_path, overwrite=False)
+    taken = tmp_path / out.name_for(doc.title, doc.id, "md")
+    taken.write_bytes(b"old")
+    conflict_port = FakeLibrary([doc], {"workspace/m/doc.md": b"new"})
+    first = go(save_items(conflict_port, [doc], out))
+    assert len(conflict_port.calls) == 1
+    assert first == SaveReport(saved=(), skipped=(), conflicts=(taken.name,))
+    assert taken.read_bytes() == b"old"
+
+    overwrite_port = FakeLibrary([doc], {"workspace/m/doc.md": b"new"})
+    second = go(
+        save_items(overwrite_port, [doc], FolderOutput(tmp_path, overwrite=True))
+    )
+    assert second == SaveReport(saved=(taken,), skipped=(), conflicts=())
+    assert taken.read_bytes() == b"new"
+
+
+def test_three_item_save_with_conflict_in_middle_saves_first_and_third(
+    tmp_path: Path,
+) -> None:
+    items = many(3)
+    out = FolderOutput(tmp_path, overwrite=False)
+    first_path = tmp_path / out.name_for(items[0].title, items[0].id, "png")
+    middle_path = tmp_path / out.name_for(items[1].title, items[1].id, "png")
+    third_path = tmp_path / out.name_for(items[2].title, items[2].id, "png")
+    middle_path.write_bytes(b"different size")
+    port = FakeLibrary(items)
+    report = go(save_items(port, items, out))
+    assert report == SaveReport(
+        saved=(first_path, third_path),
+        skipped=(),
+        conflicts=(middle_path.name,),
+    )
+    assert [c[1] for c in port.calls] == [items[0].id, items[2].id]
+    assert first_path.read_bytes() == b"abc"
+    assert middle_path.read_bytes() == b"different size"
+    assert third_path.read_bytes() == b"abc"

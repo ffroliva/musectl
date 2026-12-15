@@ -24,6 +24,7 @@ from musectl.domain.library import (
     WorkspacePath,
 )
 from musectl.domain.media import Turn
+from musectl.domain.problem import MuseProblem
 from musectl.domain.usage import Usage
 
 
@@ -174,6 +175,10 @@ class LibraryPort(Protocol):
         ...
 
 
+class FileConflict(MuseProblem):
+    """An existing file holds other content and ``overwrite`` is off."""
+
+
 class FolderPort(Protocol):
     """A folder that receives downloaded files under safe names."""
 
@@ -184,14 +189,14 @@ class FolderPort(Protocol):
     def name_for(self, title: str | None, item_id: str, ext: str) -> str: ...
 
     def check_name(
-        self, name: str, size: int | None, modified_at: datetime | None = None
+        self, name: str, size: int | None, *, skip_by_size: bool = True
     ) -> bool:
         """True if ``name`` already holds the item, so no download is needed;
-        raises before any download if ``name`` may not receive it."""
+        raises ``FileConflict`` if ``name`` holds other content when
+        ``skip_by_size`` is true, or ``MuseProblem`` if ``name`` cannot be used."""
         ...
 
-    def write_named(
-        self, name: str, data: bytes, modified_at: datetime | None = None
-    ) -> Path | None:
-        """The path written, or ``None`` when ``name`` already holds ``data``."""
+    def write_named(self, name: str, data: bytes) -> Path | None:
+        """The path written, or ``None`` when ``name`` already holds ``data``;
+        raises ``FileConflict`` if ``name`` holds other content without overwrite."""
         ...
