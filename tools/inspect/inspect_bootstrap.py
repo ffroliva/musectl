@@ -111,7 +111,7 @@ def run(state_path: Path) -> dict[str, Any]:
     host = urlsplit(gateway).hostname or ""
     out["gateway"] = {
         "scheme": urlsplit(gateway).scheme,
-        "metaaivm_host": host.endswith("metaaivm.com"),
+        "metaaivm_host": host == "metaaivm.com" or host.endswith(".metaaivm.com"),
     }
     return out
 
