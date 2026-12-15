@@ -27,6 +27,7 @@ Every other row below ran on the final release source.
 | `feed sync`, `feed show` | CLI, MCP | Yes | none |
 | `auth status` wording over Noise with no session | CLI | Yes | none |
 | Plain generation (step 0): `image t2i`, file opened | CLI | Yes | under 1 point |
+| Generation tools | MCP | Yes, after the release | 3 points |
 | Other generation commands | CLI | Yes | 8 points in all |
 | `auth login` | CLI | No: needs a person to sign in | none |
 
@@ -87,13 +88,22 @@ tools. Each read tool was called once: `musectl_auth_status`, `musectl_get_credi
 `musectl_list_voices`, `musectl_docs`, `musectl_history`, `musectl_list_conversations` (live and
 cached), `musectl_show_transcript` (live and cached), `musectl_list_chat_media`,
 `musectl_list_library`, `musectl_list_files`, `musectl_show_feed` and `musectl_search`. All 14
-calls returned without an error; the slowest, `musectl_get_credits`, took 9.3 s. The three
-generation tools were not called; the commands they share were run from the command line.
+calls returned without an error; the slowest, `musectl_get_credits`, took 9.3 s.
+
+After the release, the three generation tools were called once each on the released source, in a
+second session with a temporary output folder:
+
+| Tool | Seconds | Result |
+|---|---|---|
+| `musectl_voice_tts` | 16.8 | MP3, 3.56 s of speech, 78,308 bytes |
+| `musectl_generate_image` | 22.1 | WebP 2048x1152, 627,248 bytes |
+| `musectl_generate_video` | 62.5 | MP4, H.264 + AAC, 1280x720, 10.0 s, 13,280,287 bytes |
 
 ## Quota
 
 The session moved the weekly usage percentage from 59% to 67% on the Free plan; the additional
-tokens did not change. The six generation commands account for the change.
+tokens did not change. The six generation commands account for the change. The three MCP
+generation calls moved it from 67% to 70%.
 
 ## Known issues found
 
@@ -107,7 +117,6 @@ tokens did not change. The six generation commands account for the change.
 ## Not verified
 
 - `auth login` and a run of the whole live suite after it.
-- The three MCP generation tools.
 - Two-speaker `voice tts`.
 - The rate-limit stop of `chat media` and `chat sync --all`: Muse did not limit any request.
 - The cause of the difference between the live (86) and cached (92) `chat media` lists.
