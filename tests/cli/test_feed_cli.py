@@ -2,7 +2,8 @@ import argparse
 
 import pytest
 
-from musectl.cli.feed import _default_timezone, _timezone
+from musectl.cli import build_parser
+from musectl.cli.feed import _timezone
 
 
 @pytest.mark.parametrize("value", ["UTC", "Europe/London", "GMT", "Japan", "EST5EDT"])
@@ -21,4 +22,4 @@ def test_timezone_rejects_invalid_shape(value):
 
 def test_default_timezone_is_utc_even_when_tz_is_set(monkeypatch):
     monkeypatch.setenv("TZ", "Europe/London")
-    assert _default_timezone() == "UTC"
+    assert build_parser().parse_args(["feed", "sync"]).timezone == "UTC"

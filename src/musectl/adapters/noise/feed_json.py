@@ -8,6 +8,8 @@ from musectl.domain.feed import FeedItem, FeedMedia
 from musectl.domain.problem import protocol_changed
 from musectl.domain.terminal import terminal_safe
 
+_UNEXPECTED_SHAPE = "Feed reply has an unexpected shape"
+
 
 def _date(value: object) -> datetime:
     if isinstance(value, bool) or not isinstance(value, int):
@@ -17,20 +19,20 @@ def _date(value: object) -> datetime:
 
 def parse_feed(payload: object) -> list[FeedItem]:
     if not isinstance(payload, dict) or not isinstance(payload.get("result"), dict):
-        raise protocol_changed("Feed reply has an unexpected shape")
+        raise protocol_changed(_UNEXPECTED_SHAPE)
     days = payload["result"].get("days")
     if not isinstance(days, list):
-        raise protocol_changed("Feed reply has an unexpected shape")
+        raise protocol_changed(_UNEXPECTED_SHAPE)
     day_editions = [
         day["editions"]
         for day in days
         if isinstance(day, dict) and isinstance(day.get("editions"), list)
     ]
     if days and not day_editions:
-        raise protocol_changed("Feed reply has an unexpected shape")
-    editions = _valid_editions(days)
+        raise protocol_changed(_UNEXPECTED_SHAPE)
+    editions = _valid_editions(day_editions)
     if any(day_editions) and not editions:
-        raise protocol_changed("Feed reply has an unexpected shape")
+        raise protocol_changed(_UNEXPECTED_SHAPE)
     pairs = [(unit, edition) for edition in editions for unit in edition["units"]]
     items = [item for unit, edition in pairs if (item := _unit_item(unit, edition))]
     if pairs and not items:
@@ -38,12 +40,11 @@ def parse_feed(payload: object) -> list[FeedItem]:
     return items
 
 
-def _valid_editions(days: list[object]) -> list[dict]:
+def _valid_editions(day_editions: list[list[object]]) -> list[dict]:
     return [
         edition
-        for day in days
-        if isinstance(day, dict) and isinstance(day.get("editions"), list)
-        for edition in day["editions"]
+        for editions in day_editions
+        for edition in editions
         if isinstance(edition, dict) and isinstance(edition.get("units"), list)
     ]
 

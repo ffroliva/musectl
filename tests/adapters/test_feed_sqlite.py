@@ -99,5 +99,6 @@ def test_cache_store_feed_rejects_invalid_policy(tmp_path: Path):
     from musectl.domain.problem import MuseProblem
 
     cache = CacheStore(tmp_path / "invalid.db", "invalid")
+    items = [_item()]
     with pytest.raises(MuseProblem, match="MUSECTL_HISTORY must be"):
-        cache.save_feed("account", [_item()])
+        cache.save_feed("account", items)

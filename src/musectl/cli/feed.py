@@ -21,7 +21,10 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     sync = commands.add_parser("sync", help="copy the Feed into the local cache")
     sync.add_argument("--json", action="store_true", help="print JSON")
     sync.add_argument(
-        "--timezone", type=_timezone, help="IANA timezone for the Feed request"
+        "--timezone",
+        type=_timezone,
+        default="UTC",
+        help="IANA timezone for the Feed request (default UTC)",
     )
     sync.set_defaults(handler=_sync)
     show = commands.add_parser("show", help="show cached Feed items")
@@ -44,8 +47,7 @@ async def _sync(args: argparse.Namespace, deps: Deps) -> Result:
     )
     if deps.feed is None:
         raise invalid_input("Feed sync needs the Noise transport")
-    timezone = args.timezone or _default_timezone()
-    outcome = await use_cases.sync_feed(deps.feed, _cache(deps), timezone)
+    outcome = await use_cases.sync_feed(deps.feed, _cache(deps), args.timezone)
     return Result(
         {"new": outcome.new, "updated": outcome.updated, "total": outcome.total},
         f"Synced {outcome.total} Feed items ({outcome.new} new, {outcome.updated} updated).",
@@ -104,7 +106,3 @@ def _timezone(value: str) -> str:
     if not re.fullmatch(rf"(?:UTC|{segment}(?:/{segment}){{0,2}})", value, re.ASCII):
         raise argparse.ArgumentTypeError("timezone must be an IANA name")
     return value
-
-
-def _default_timezone() -> str:
-    return "UTC"
