@@ -39,6 +39,8 @@ uv run zizmor .
 ```
 
 Coverage must stay at 90 % or above; the target is 95 %.
+SonarQube keeps zero open issues. ruff enforces the common ones at commit time: `PT012` and
+`PT018` for focused test assertions and `C901` with a complexity limit of 10.
 
 ## Never
 
