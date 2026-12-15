@@ -198,7 +198,7 @@ def test_next_report_is_none_when_off_or_nothing_recorded(
     assert upload.next_report(home, NOW) is None
 
 
-@pytest.mark.parametrize("status", [204, 400, 413])
+@pytest.mark.parametrize("status", [200, 202, 204, 302, 400, 404, 405, 413])
 def test_closing_replies_mark_the_week_sent(home: Path, status: int) -> None:
     _noticed(home)
     _record(home, IN_W45, IN_W46)
@@ -207,13 +207,26 @@ def test_closing_replies_mark_the_week_sent(home: Path, status: int) -> None:
     assert upload.claim_due_week(home, NOW + timedelta(days=1)) == "2026-W46"
 
 
-@pytest.mark.parametrize("status", [429, 500])
-def test_other_replies_leave_the_week_for_a_later_day(home: Path, status: int) -> None:
+@pytest.mark.parametrize("status", [408, 429, 500, 503])
+def test_retryable_replies_leave_the_week_for_a_later_day(
+    home: Path, status: int
+) -> None:
     _noticed(home)
     _record(home, IN_W45)
     upload.send(home, str(upload.claim_due_week(home, NOW)), post=lambda _: status)
 
     assert upload.claim_due_week(home, NOW + timedelta(days=1)) == "2026-W45"
+
+
+def test_weeks_the_endpoint_would_refuse_as_too_old_are_closed_unsent(
+    home: Path,
+) -> None:
+    _noticed(home)
+    _record(home, IN_W45, IN_W46)
+    later = NOW + timedelta(weeks=7)  # W45 is now 9 weeks back, W46 is 8
+
+    assert upload.claim_due_week(home, later) == "2026-W46"
+    assert upload.claim_due_week(home, later + timedelta(weeks=1, days=1)) is None
 
 
 def test_gone_stops_uploads_for_good(home: Path) -> None:

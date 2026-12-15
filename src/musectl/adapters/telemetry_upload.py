@@ -26,6 +26,7 @@ from musectl.adapters.telemetry_sqlite import (
     SqliteTelemetry,
     telemetry_status,
 )
+from musectl.domain.telemetry import iso_week
 from musectl.domain.telemetry_report import (
     Platform,
     arch_name,
@@ -42,8 +43,9 @@ TIMEOUT_S = 5.0
 _DAY = timedelta(days=1)
 _WEEK = timedelta(days=7)
 _WEEK_PATTERN = re.compile(r"\d{4}-W\d{2}")
-_SENT_STATUSES = frozenset({204, 400, 413})
+_RETRY_STATUSES = frozenset({408, 429})
 _STOPPED_STATUS = 410
+_MAX_WEEKS_BACK = 8  # the endpoint refuses older weeks
 _LOCALTIME = "/etc/localtime"
 _TIMEZONE_FILE = Path("/etc/timezone")
 
@@ -260,16 +262,26 @@ def _cutoff(home: Path, meta: dict[str, str], *, need_consent: bool) -> datetime
 def _due_week(
     connection: sqlite3.Connection, now: datetime, cutoff: datetime
 ) -> tuple[str, str] | None:
-    """The oldest unsent completed week after ``cutoff`` and its stable report id."""
+    """The oldest unsent completed week after ``cutoff`` and its stable report id.
+
+    Weeks the endpoint would refuse as too old are closed without being sent.
+    """
     rows = connection.execute(
         "SELECT DISTINCT counters.week FROM counters "
         "LEFT JOIN reports ON reports.week = counters.week "
         "WHERE reports.sent_at IS NULL ORDER BY counters.week"
     ).fetchall()
+    oldest = week_start(iso_week(now)) - _MAX_WEEKS_BACK * _WEEK
     for (raw_week,) in rows:
         week = str(raw_week)
         start = week_start(week)
-        if start > cutoff and start + _WEEK <= now:
+        if start < oldest:
+            connection.execute(
+                "INSERT INTO reports (week, report_id, sent_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(week) DO UPDATE SET sent_at = excluded.sent_at",
+                (week, str(uuid4()), now.isoformat()),
+            )
+        elif start > cutoff and start + _WEEK <= now:
             connection.execute(
                 "INSERT OR IGNORE INTO reports (week, report_id) VALUES (?, ?)",
                 (week, str(uuid4())),
@@ -378,20 +390,20 @@ def post_report(body: bytes, *, endpoint: str = ENDPOINT) -> int:
 
 def _apply_reply(home: Path, week: str, status: int, now: datetime) -> None:
     with closing(_open(home)) as connection:
-        if status in _SENT_STATUSES:
+        if status == _STOPPED_STATUS:
+            connection.execute(_SET_META, ("stopped", "1"))
+        elif status not in _RETRY_STATUSES and status < 500:
             connection.execute(
                 "UPDATE reports SET sent_at = ? WHERE week = ?", (now.isoformat(), week)
             )
-        elif status == _STOPPED_STATUS:
-            connection.execute(_SET_META, ("stopped", "1"))
         connection.execute("COMMIT")
 
 
 def send(home: Path, week: str, *, post: Post = post_report) -> None:
     """Send the report for a claimed ``week`` and record the endpoint's reply. Never raises.
 
-    204, 400 and 413 close the week; 410 stops uploads for good; anything else (429, a
-    network error) leaves the week for a later day.
+    410 stops uploads for good; 408, 429, 5xx and network errors leave the week for a
+    later day; any other reply (2xx, 400, 413, ...) closes the week.
     """
     try:
         if upload_disabled_reason(home) is not None:
