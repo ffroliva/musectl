@@ -10,10 +10,10 @@ import uuid
 from contextlib import suppress
 from pathlib import Path
 
-from musectl.adapters.noise.terminal import terminal_safe
 from musectl.application.ports import FileConflict
 from musectl.domain.media_filter import MEDIA_EXTENSIONS
 from musectl.domain.problem import capture_failed, invalid_input
+from musectl.domain.terminal import terminal_safe
 
 _WEBP = ".webp"
 # Images may arrive in another format than the usual WebP.

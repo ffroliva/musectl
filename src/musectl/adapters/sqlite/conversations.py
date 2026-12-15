@@ -13,6 +13,7 @@ from pathlib import Path
 
 from musectl.adapters.history_sqlite import history_policy
 from musectl.adapters.sqlite.db import checkpoint_vacuum, connect
+from musectl.adapters.sqlite.feed import FeedStore
 from musectl.domain.conversation import (
     MAIN_CHAT_KEY,
     ConversationId,
@@ -21,6 +22,7 @@ from musectl.domain.conversation import (
     MediaLink,
     Message,
     MessageRole,
+    SyncMark,
     Transcript,
     transcript_cursor,
 )
@@ -92,6 +94,49 @@ class CacheStore:
                     (account_key, max(0, limit)),
                 )
             ]
+
+    def mark_synced(
+        self,
+        account_key: str,
+        conversation: ConversationId | None,
+        updated_at: datetime | None,
+    ) -> None:
+        """Record the listed time ``conversation`` had when it was synced."""
+        self._mark(
+            "INSERT INTO chat_cursors(account_key,conversation_id,synced_updated_at,sync_failed) VALUES(?,?,?,0) ON CONFLICT(account_key,conversation_id) DO UPDATE SET synced_updated_at=excluded.synced_updated_at,sync_failed=0",
+            (account_key, _cid(conversation), _date(updated_at) or ""),
+        )
+
+    def mark_failed(
+        self, account_key: str, conversation: ConversationId | None
+    ) -> None:
+        """Record that syncing ``conversation`` failed; its last sync time stays."""
+        self._mark(
+            "INSERT INTO chat_cursors(account_key,conversation_id,sync_failed) VALUES(?,?,1) ON CONFLICT(account_key,conversation_id) DO UPDATE SET sync_failed=1",
+            (account_key, _cid(conversation)),
+        )
+
+    def _mark(self, statement: str, values: tuple[str, ...]) -> None:
+        self._check()
+        if self.policy == "off":
+            return
+        with connect(self.path) as db:
+            db.execute(statement, values)
+
+    def sync_marks(self, account_key: str) -> dict[ConversationId | None, SyncMark]:
+        """What ``chat sync --all`` recorded for each conversation it tried."""
+        self._check(True)
+        with connect(self.path) as db:
+            rows = db.execute(
+                "SELECT conversation_id,synced_updated_at,sync_failed FROM chat_cursors WHERE account_key=? AND (synced_updated_at IS NOT NULL OR sync_failed=1)",
+                (account_key,),
+            ).fetchall()
+        return {
+            (None if cid == MAIN_CHAT_KEY else ConversationId.parse(cid)): SyncMark(
+                _parse_date(when), bool(failed)
+            )
+            for cid, when, failed in rows
+        }
 
     def cursor(self, account_key, conversation):
         self._check(True)
@@ -233,6 +278,16 @@ class CacheStore:
             ).fetchone()
             return row[0] if row else None
 
+    def save_feed(self, account_key, items):
+        self._check()
+        if self.policy == "off":
+            return 0, 0
+        return FeedStore(self.path, self.policy).save_feed(account_key, items)
+
+    def feed(self, account_key, since, limit):
+        self._check(True)
+        return FeedStore(self.path, self.policy).feed(account_key, since, limit)
+
     def purge(self, account_key: str | None = None):
         if not self.path.exists():
             return
@@ -253,6 +308,7 @@ class CacheStore:
                 "DELETE FROM chat_cursors",
                 "DELETE FROM run_links",
                 "DELETE FROM meta",
+                "DELETE FROM feed_items",
             )
             scoped = (
                 "DELETE FROM conversations WHERE account_key=?",
@@ -260,6 +316,7 @@ class CacheStore:
                 "DELETE FROM chat_cursors WHERE account_key=?",
                 "DELETE FROM run_links WHERE account_key=?",
                 "DELETE FROM meta WHERE value=?",
+                "DELETE FROM feed_items WHERE account_key=?",
             )
             for statement in statements if account_key is None else scoped:
                 db.execute(statement) if account_key is None else db.execute(

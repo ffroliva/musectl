@@ -13,8 +13,10 @@ from musectl.domain.conversation import (
     ConversationRow,
     ConversationSummary,
     Cursor,
+    SyncMark,
     Transcript,
 )
+from musectl.domain.feed import FeedItem
 from musectl.domain.history import RunOutcome, RunRecord, RunStart
 from musectl.domain.library import (
     LibraryPage,
@@ -107,6 +109,10 @@ class ConversationPort(Protocol):
         """The key the local cache files this account under."""
         ...
 
+    def session(self) -> AbstractAsyncContextManager[object]:
+        """One connection for the reads made inside; nothing but reads may be sent."""
+        ...
+
     async def list_conversations(self, limit: int) -> list[ConversationRow]: ...
 
     async def transcript(
@@ -114,6 +120,24 @@ class ConversationPort(Protocol):
     ) -> Transcript:
         """The latest ``limit`` messages; ``None`` is the main chat."""
         ...
+
+
+class FeedPort(Protocol):
+    async def account_key(self) -> str: ...
+
+    async def read_feed(self, timezone: str) -> list[FeedItem]: ...
+
+
+class FeedCachePort(Protocol):
+    def last_account_key(self) -> str | None: ...
+
+    def save_feed(self, account_key: str, items: list[FeedItem]) -> tuple[int, int]: ...
+
+    def remember_account_key(self, account_key: str) -> None: ...
+
+    def feed(
+        self, account_key: str, since: datetime | None, limit: int
+    ) -> list[FeedItem]: ...
 
 
 class CachePort(Protocol):
@@ -131,6 +155,25 @@ class CachePort(Protocol):
         self, account_key: str, conversation: ConversationId | None, limit: int
     ) -> Transcript: ...
 
+    def mark_synced(
+        self,
+        account_key: str,
+        conversation: ConversationId | None,
+        updated_at: datetime | None,
+    ) -> None:
+        """Record the listed time ``conversation`` had when ``chat sync --all`` synced it."""
+        ...
+
+    def mark_failed(
+        self, account_key: str, conversation: ConversationId | None
+    ) -> None:
+        """Record that ``chat sync --all`` could not sync ``conversation``."""
+        ...
+
+    def sync_marks(self, account_key: str) -> dict[ConversationId | None, SyncMark]:
+        """What ``mark_synced`` and ``mark_failed`` recorded, per conversation."""
+        ...
+
     def apply_transcript(
         self,
         account_key: str,
@@ -145,6 +188,12 @@ class CachePort(Protocol):
         ...
 
     def remember_account_key(self, account_key: str) -> None: ...
+
+    def save_feed(self, account_key: str, items: list[FeedItem]) -> tuple[int, int]: ...
+
+    def feed(
+        self, account_key: str, since: datetime | None, limit: int
+    ) -> list[FeedItem]: ...
 
     def purge(self, account_key: str | None = None) -> None:
         """Delete everything cached, or only ``account_key``'s."""

@@ -56,6 +56,22 @@ def _receive_failure(error: Exception) -> FailureKind:
     return FailureKind.MALFORMED if bad or too_big else FailureKind.CLOSED
 
 
+def _open_failure(error: Exception) -> FailureKind:
+    """The failure kind of a connection that could not be opened."""
+    status = getattr(getattr(error, "response", None), "status_code", None)
+    if status in (401, 403):
+        return FailureKind.AUTH_REJECTED
+    if status == 429:
+        return FailureKind.RATE_LIMITED
+    if status is not None:
+        return FailureKind.UNREACHABLE
+    if isinstance(error, (HandshakeError, DecryptError, WireError, ValueError)):
+        return FailureKind.MALFORMED
+    if isinstance(error, TimeoutError):
+        return FailureKind.TIMEOUT
+    return FailureKind.UNREACHABLE
+
+
 @dataclass
 class _Stream:
     effect: Effect
@@ -86,6 +102,10 @@ class StreamHandle:
             raise item
         return item
 
+    def discard(self) -> None:
+        """Forget the stream: frames that still arrive for it are dropped."""
+        self._conn._streams.pop(self.stream_id, None)
+
 
 class HatchConnection:
     def __init__(
@@ -101,6 +121,7 @@ class HatchConnection:
         self._unknown_frames = 0
         self._receiver = asyncio.create_task(self._receive_loop())
         self._closed = False
+        self._send_failed = False
 
     @classmethod
     async def open(
@@ -160,24 +181,7 @@ class HatchConnection:
                 FailureKind.INTERRUPTED, Stage.BEFORE_DISPATCH, Effect.READ, _PATH
             ) from None
         except Exception as error:  # noqa: BLE001 - transport and handshake failures are mapped without their messages
-            if getattr(getattr(error, "response", None), "status_code", None) in (
-                401,
-                403,
-            ):
-                kind = FailureKind.AUTH_REJECTED
-            elif (
-                getattr(getattr(error, "response", None), "status_code", None)
-                is not None
-            ):
-                kind = FailureKind.UNREACHABLE
-            elif isinstance(
-                error, (HandshakeError, DecryptError, WireError, ValueError)
-            ):
-                kind = FailureKind.MALFORMED
-            elif isinstance(error, TimeoutError):
-                kind = FailureKind.TIMEOUT
-            else:
-                kind = FailureKind.UNREACHABLE
+            kind = _open_failure(error)
             raise flow.problem(
                 kind, Stage.BEFORE_DISPATCH, Effect.READ, _PATH
             ) from None
@@ -191,8 +195,13 @@ class HatchConnection:
     ) -> MuseProblem:
         return self._flow.problem(kind, stage, effect, route)
 
+    @property
+    def broken(self) -> bool:
+        """True once the connection can no longer carry a request."""
+        return self._closed or self._send_failed
+
     async def send(self, request: AppRequest, effect: Effect) -> StreamHandle:
-        if self._closed:
+        if self.broken:
             raise self._problem(
                 FailureKind.CLOSED, Stage.AFTER_DISPATCH, effect, request.path
             )
@@ -231,6 +240,8 @@ class HatchConnection:
                 FailureKind.INTERRUPTED, Stage.AFTER_DISPATCH, effect, request.path
             ) from None
         except Exception as error:  # noqa: BLE001 - every send failure uses the command dispatch latch
+            # A half-sent frame leaves the cipher state unknown, so the connection is unusable.
+            self._send_failed = True
             if isinstance(error, TimeoutError):
                 kind = FailureKind.TIMEOUT
             else:

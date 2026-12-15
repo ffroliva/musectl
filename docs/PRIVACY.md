@@ -18,7 +18,7 @@ chosen for each command.
 | `musectl-profile-*/` | home folder | Temporary Chromium browser profile used for interactive sign-in; deleted when the sign-in browser closes | `musectl auth login` |
 | `.env` | home folder; also the working directory with `--local` | Settings written by the user (`MUSECTL_TRANSPORT`, `MUSECTL_HISTORY`, `MUSECTL_HOME`); no credentials | `musectl config set`, `musectl config unset` |
 | `history.db` | home folder | SQLite database of generation runs, including prompt text by default | Generation commands, `musectl history list` (when not `off`), `musectl history clear --yes` |
-| `cache.db` | home folder | SQLite database of conversations and messages read with `musectl chat`; message text is kept when `MUSECTL_HISTORY` is `store` and dropped when it is `redacted`; nothing is written when it is `off` | `musectl chat list`, `show` and `sync`; emptied by `musectl auth logout` |
+| `cache.db` | home folder | SQLite database of conversations, messages and Feed items read with `musectl`; Feed titles, text and media names are kept when `MUSECTL_HISTORY` is `store` and omitted when it is `redacted`; nothing is written when it is `off` | `musectl chat` and `musectl feed`; emptied by `musectl auth logout` |
 | `telemetry.db` | home folder | SQLite database of weekly local usage and failure counters, and the state of the weekly upload (notice shown, reports sent, last attempt) | CLI commands (except `--help`, `--version`, `musectl docs` and `musectl telemetry`) and MCP tool calls when enabled |
 | `telemetry.consent` | home folder | Time and notice version of the consent to the weekly upload, where consent is required | `musectl telemetry on`; deleted by `musectl telemetry off` |
 | `telemetry.off` | home folder | Empty opt-out sentinel file that keeps local telemetry disabled even if `telemetry.db` is deleted | `musectl telemetry off` |
@@ -152,10 +152,15 @@ and `musectl credits` use the browser. The Noise transport sends, in order:
    `Noise_XX_25519_AESGCM_SHA256`. The admission token, the notary token (when Muse issues one)
    and the virtual machine name are sent as query parameters of the WebSocket URL; the cookies
    are not sent to this host.
-3. Inside that channel, requests to the routes `POST /api/ping`, `GET /api/session/list` and
-   `GET /chat/history`, which read the list and the content of the account's conversations.
-   Nothing is uploaded from the machine except the request parameters (the conversation
-   identifier and a limit).
+3. Inside that channel, requests to the routes `POST /api/ping`, `GET /api/session/list`,
+   `GET /chat/history` and `GET /api/feed`. The first two read account metadata;
+   `/chat/history` reads conversations and `/api/feed` reads Feed items. The Feed request sends
+   `UTC` as the `timezone` parameter unless `--timezone` is given.
+   Nothing is uploaded from the machine except request parameters, including a conversation
+   identifier and limit for history and the timezone for Feed.
+
+`musectl feed sync` uses the Noise transport and sends the request to `GET /api/feed` with the
+`timezone` parameter described above.
 
 The session cookies, the tokens and the gateway address are held in memory and are never written
 to a log or an error message. What Muse stores or retains about these requests is unknown to

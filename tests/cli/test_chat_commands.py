@@ -259,3 +259,83 @@ def test_commands_report_their_transport(chat_deps, capsys):
     capsys.readouterr()
     counters = _latest_counters(Path(os.environ["MUSECTL_HOME"]))
     assert counters["transport"] == {"noise": 1, "cache": 1}
+
+
+def test_sync_all_json_shape(chat_deps, port, capsys):
+    assert run(["chat", "sync", "--all", "--max-chats", "1", "--json"], chat_deps) == 0
+    assert out(capsys) == {
+        "synced": 1,
+        "unchanged": 0,
+        "failed": 0,
+        "remaining": 1,
+        "messages_saved": 2,
+        "stopped": False,
+    }
+
+
+def test_sync_all_reports_what_is_left_after_a_rate_limit(chat_deps, port, capsys):
+    from musectl.domain.problem import rate_limited
+
+    real = port.transcript
+
+    async def refuse_the_second(conversation, limit):
+        if sum(c[0] == "transcript" for c in port.calls) == 1:
+            raise rate_limited("request budget of 500 used up")
+        return await real(conversation, limit)
+
+    port.transcript = refuse_the_second
+    assert run(["chat", "sync", "--all"], chat_deps) == 0
+    text = capsys.readouterr().out
+    assert "1 chats synced, 0 unchanged, 0 failed, 1 left" in text
+    assert text.rstrip().endswith(
+        "Stopped early to stay within the request limit; "
+        "run the command again to continue."
+    )
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["s-1", "--all"],
+        ["--max-chats", "5"],
+        ["--all", "--from-beginning"],
+        ["--all", "--max-chats", "0"],
+        ["--all", "--max-chats", "401"],
+    ],
+    ids=["id", "max-without-all", "from-beginning", "zero", "too-many"],
+)
+def test_sync_all_with_id_is_usage_error(chat_deps, port, argv):
+    assert run(["chat", "sync", *argv, "--json"], chat_deps) == 2
+    assert port.calls == []
+
+
+def test_sync_all_stopped_by_a_lost_connection_prints_counts_and_fails(
+    chat_deps, port, capsys
+):
+    from musectl.domain.problem import network
+
+    real = port.transcript
+
+    async def lose_the_second(conversation, limit):
+        if sum(c[0] == "transcript" for c in port.calls) == 1:
+            raise network("closed while communicating with Muse")
+        return await real(conversation, limit)
+
+    port.transcript = lose_the_second
+    assert run(["chat", "sync", "--all", "--json"], chat_deps) == 42
+    body = out(capsys)
+    assert (body["synced"], body["remaining"], body["stopped"]) == (1, 1, True)
+    assert body["error"]["type"].endswith("#network")
+
+
+def test_sync_all_stopped_before_the_list_says_so(chat_deps, port, capsys):
+    from musectl.domain.problem import rate_limited
+
+    port.list_error = rate_limited("HTTP status 429 from Muse at /api/session/list")
+    assert run(["chat", "sync", "--all"], chat_deps) == 0
+    assert capsys.readouterr().out.strip() == (
+        "Stopped before the chat list was read; run the command again."
+    )
+    assert run(["chat", "sync", "--all", "--json"], chat_deps) == 0
+    body = out(capsys)
+    assert (body["remaining"], body["stopped"]) == (None, True)

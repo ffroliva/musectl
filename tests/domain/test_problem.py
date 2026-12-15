@@ -253,6 +253,13 @@ def test_problem_kinds_contract_and_frozen_objects():
             False,
             "The change may have been applied. Check the muse.ai Library before running again.",
         ),
+        "rate-limited": (
+            "Muse limited the requests",
+            429,
+            42,
+            True,
+            "Wait a few minutes, then run the command again.",
+        ),
     }
     assert {
         k.slug: (k.title, k.status, k.exit_code, k.retryable, k.remediation)

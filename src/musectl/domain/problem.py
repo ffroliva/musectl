@@ -44,6 +44,10 @@ class NotSent(MuseProblem):
     """A failure known to have occurred before a request was dispatched."""
 
 
+class RequestFailed(MuseProblem):
+    """A failure of one request; the connection that carried it still works."""
+
+
 @dataclass(frozen=True)
 class ProblemKind:
     """One class of failure; calling it with a detail builds the exception."""
@@ -123,6 +127,14 @@ page_changed = ProblemKind(
     43,
     False,
     "Muse may have changed its page. Report this with the detail.",
+)
+rate_limited = ProblemKind(
+    "rate-limited",
+    "Muse limited the requests",
+    429,
+    42,
+    True,
+    "Wait a few minutes, then run the command again.",
 )
 usage_unavailable = ProblemKind(
     "usage-unavailable",
@@ -250,6 +262,7 @@ ALL_KINDS: tuple[ProblemKind, ...] = (
     busy,
     login_timeout,
     network,
+    rate_limited,
     page_changed,
     usage_unavailable,
     submit_unconfirmed,

@@ -21,6 +21,11 @@ from musectl.domain.transport import Capability, Transport, engines_for
 _NEEDS_NOISE = "chat commands need the Noise transport"
 _LIST_DEFAULT = 20
 _SHOW_DEFAULT = 20
+_SYNC_ALL_DEFAULT = 100
+_BEFORE_LIST = "Stopped before the chat list was read; run the command again."
+_STOPPED = (
+    "Stopped early to stay within the request limit; run the command again to continue."
+)
 _Via = Literal["noise", "cache"]
 
 
@@ -52,8 +57,23 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     _cached(show)
     show.set_defaults(handler=_show)
 
-    sync = commands.add_parser("sync", help="copy a conversation into the local cache")
-    _target(sync)
+    sync = commands.add_parser(
+        "sync", help="copy a conversation, or every conversation, into the local cache"
+    )
+    which = sync.add_mutually_exclusive_group()
+    _target(which)
+    which.add_argument(
+        "--all",
+        action="store_true",
+        help="sync every conversation changed since its last sync",
+    )
+    sync.add_argument(
+        "--max-chats",
+        type=int,
+        metavar="N",
+        help=f"with --all: most conversations to sync, 1 to {use_cases.SYNC_ALL_MAX} "
+        f"(default: {_SYNC_ALL_DEFAULT})",
+    )
     sync.add_argument(
         "--from-beginning",
         action="store_true",
@@ -63,7 +83,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     sync.set_defaults(handler=_sync)
 
 
-def _target(parser: argparse.ArgumentParser) -> None:
+def _target(parser: argparse.ArgumentParser | argparse._MutuallyExclusiveGroup) -> None:
     parser.add_argument(
         "id", nargs="?", help="conversation id (default: the main chat)"
     )
@@ -108,7 +128,7 @@ def _offline_cache(deps: Deps) -> CachePort:
 
 def _safe(text: str | None, longest: int = 500) -> str:
     # Server text: the terminal must not act on escape sequences inside it.
-    from musectl.adapters.noise.terminal import terminal_safe
+    from musectl.domain.terminal import terminal_safe
 
     return terminal_safe((text or "").replace("\n", " "), longest, True)
 
@@ -218,6 +238,10 @@ async def _show(args: argparse.Namespace, deps: Deps) -> Result:
 
 
 async def _sync(args: argparse.Namespace, deps: Deps) -> Result:
+    if args.all:
+        return await _sync_all(args, deps)
+    if args.max_chats is not None:
+        raise invalid_input("--max-chats needs --all")
     conversation = _conversation(args)
     port = _port(deps, Capability.SYNC_CONVERSATION)
     cache = _cache(deps, required=True)
@@ -235,4 +259,38 @@ async def _sync(args: argparse.Namespace, deps: Deps) -> Result:
         f"{done.messages_saved} messages saved, {done.removed} removed; "
         f"read up to event {done.cursor.event_seq}."
     )
+    return Result(data, text, transport="noise")
+
+
+async def _sync_all(args: argparse.Namespace, deps: Deps) -> Result:
+    if args.from_beginning:
+        raise invalid_input("--from-beginning cannot be combined with --all")
+    max_chats = _SYNC_ALL_DEFAULT if args.max_chats is None else args.max_chats
+    port = _port(deps, Capability.SYNC_CONVERSATION)
+    cache = _cache(deps, required=True)
+    assert cache is not None  # noqa: S101 - required above
+    done = await use_cases.sync_all(port, cache, max_chats)
+    data: dict[str, object] = {
+        "synced": done.synced,
+        "unchanged": done.unchanged,
+        "failed": done.failed,
+        "remaining": done.remaining,
+        "messages_saved": done.messages_saved,
+        "stopped": done.stopped,
+    }
+    text = (
+        _BEFORE_LIST
+        if done.remaining is None
+        else (
+            f"{done.synced} chats synced, {done.unchanged} unchanged, "
+            f"{done.failed} failed, {done.remaining} left; "
+            f"{done.messages_saved} messages saved."
+        )
+    )
+    if done.problem is not None:
+        data["error"] = done.problem.to_dict()
+        text += f" Stopped: {done.problem.title}: {done.problem.detail}"
+        return Result(data, text, done.problem.exit_code, transport="noise")
+    if done.stopped and done.remaining is not None:
+        text += f" {_STOPPED}"
     return Result(data, text, transport="noise")

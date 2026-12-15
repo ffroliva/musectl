@@ -30,6 +30,7 @@ READ_TOOLS = {
     "musectl_history",
     "musectl_list_conversations",
     "musectl_show_transcript",
+    "musectl_show_feed",
     "musectl_voice_tts",
     "musectl_generate_image",
     "musectl_generate_video",
@@ -215,3 +216,34 @@ def test_unexpected_error_names_class_only(
     wire = result.model_dump_json()
     assert "secret" not in wire
     assert ".musectl" not in wire
+
+
+def test_mcp_tool_call_resets_budget(tmp_path: Path, deps: Deps) -> None:
+    from dataclasses import replace
+
+    from musectl.domain.problem import MuseProblem
+    from tests.pacing import quiet_pacer
+
+    pacer = quiet_pacer(budget=2)
+
+    async def one_request() -> None:
+        await pacer.wait_turn()
+        pacer.mark_done()
+
+    for _ in range(2):  # the process-wide budget is used up
+        asyncio.run(one_request())
+    server = _server(tmp_path, replace(deps, pacer=pacer))
+
+    @server.tool(name="probe")
+    async def probe() -> str:
+        await one_request()
+        return "sent"
+
+    async def two_calls() -> list[bool]:
+        async with Client(server) as client:
+            return [(await client.call_tool("probe", {})).is_error for _ in range(2)]
+
+    assert asyncio.run(two_calls()) == [False, False]
+    pending = one_request()
+    with pytest.raises(MuseProblem):  # no call refilled the process-wide budget
+        asyncio.run(pending)
