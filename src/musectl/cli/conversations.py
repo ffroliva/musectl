@@ -145,7 +145,7 @@ def _cached(parser: argparse.ArgumentParser) -> None:
 
 
 def _conversation(args: argparse.Namespace) -> ConversationId | None:
-    # `chat list` prints `main` for the main chat; it is never sent as an id.
+    # `main` names the main chat (the row `chat list` marks primary); never sent as an id.
     return None if args.id in (None, "main") else ConversationId.parse(args.id)
 
 
