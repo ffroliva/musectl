@@ -408,7 +408,7 @@ take no lock and are not counted themselves.
 | Command | Does | Flags |
 |---|---|---|
 | `musectl telemetry status` | Show whether local telemetry is enabled, why, the database path, weeks stored, and whether the weekly upload is on and why | `--json` |
-| `musectl telemetry show` | Print counters grouped by ISO week and metric (default: latest 4 weeks), then the exact JSON of the next report to upload, or that none is due | `--weeks N`, `--json` |
+| `musectl telemetry show` | Print counters grouped by ISO week and metric (default: latest 4 weeks), then the exact JSON of the next report to upload, or why none will be sent | `--weeks N`, `--json` |
 | `musectl telemetry on` | Remove the `telemetry.off` sentinel file (does not override `MUSECTL_TELEMETRY` or `DO_NOT_TRACK`); in the EU/EEA, also record consent to the weekly upload | `--json` |
 | `musectl telemetry off` | Create `telemetry.off` to disable local counting and the upload, and delete any upload consent; `--delete` also removes `telemetry.db` and its `-wal`/`-shm` files | `--delete`, `--json` |
 

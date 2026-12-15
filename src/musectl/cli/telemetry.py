@@ -91,13 +91,21 @@ def _status(args: argparse.Namespace) -> Result:
 
 
 def _show(args: argparse.Namespace) -> Result:
+    import sqlite3
     from datetime import UTC, datetime
 
-    from musectl.adapters.telemetry_upload import next_report
+    from musectl.adapters.telemetry_upload import next_report, upload_disabled_reason
+    from musectl.domain.problem import invalid_input
 
     store = _store()
     grouped = store.counters(args.weeks)
-    report = next_report(store.home, datetime.now(UTC))
+    try:
+        report = next_report(store.home, datetime.now(UTC))
+    except (sqlite3.Error, ValueError):
+        raise invalid_input(
+            "telemetry.db could not be read, so no report can be read from it"
+        ) from None
+    reason = upload_disabled_reason(store.home)
     lines: list[str] = []
     for week, metrics in grouped.items():
         lines.append(week)
@@ -106,11 +114,19 @@ def _show(args: argparse.Namespace) -> Result:
             for key, count in entries.items():
                 lines.append(f"    {key}: {count}")
     text = "\n".join(lines) or "No telemetry recorded."
-    if report is None:
-        text += "\nNo report is due for upload."
-    else:
+    if report is not None:
         text += f"\nNext report:\n{json.dumps(report, indent=2)}"
-    return Result({"status": "ok", "weeks": grouped, "next_report": report}, text)
+    elif reason is not None:
+        text += f"\nNo report will be sent: {reason}."
+    else:
+        text += "\nNo report is due for upload."
+    data: dict[str, object] = {
+        "status": "ok",
+        "weeks": grouped,
+        "next_report": report,
+        "upload_reason": reason or "enabled",
+    }
+    return Result(data, text)
 
 
 def _on(args: argparse.Namespace) -> Result:

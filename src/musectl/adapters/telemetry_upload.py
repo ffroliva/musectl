@@ -40,6 +40,7 @@ ENDPOINT = "https://musectl-telemetry.ffroliva.workers.dev/v1/report"
 CONSENT_FILE = "telemetry.consent"
 NOTICE_VERSION = 1
 TIMEOUT_S = 5.0
+REPORT_ID_PLACEHOLDER = "<assigned when sent>"
 _DAY = timedelta(days=1)
 _WEEK = timedelta(days=7)
 _WEEK_PATTERN = re.compile(r"\d{4}-W\d{2}")
@@ -245,13 +246,13 @@ def maybe_show_notice(
 # --- due weeks ------------------------------------------------------------------------
 
 
-def _cutoff(home: Path, meta: dict[str, str], *, need_consent: bool) -> datetime | None:
+def _cutoff(home: Path, meta: dict[str, str]) -> datetime | None:
     """Only weeks starting after this moment may be sent."""
     seen_at = meta.get("notice_seen_at")
     if meta.get("notice_seen_version") != str(NOTICE_VERSION) or seen_at is None:
         return None
     cutoff = datetime.fromisoformat(seen_at)
-    if need_consent and consent_region():
+    if consent_region():
         consent = consent_at(home)
         if consent is None:
             return None
@@ -259,39 +260,45 @@ def _cutoff(home: Path, meta: dict[str, str], *, need_consent: bool) -> datetime
     return cutoff
 
 
-def _due_week(
+def _due_weeks(
     connection: sqlite3.Connection, now: datetime, cutoff: datetime
-) -> tuple[str, str] | None:
-    """The oldest unsent completed week after ``cutoff`` and its stable report id.
-
-    Weeks the endpoint would refuse as too old are closed without being sent.
-    """
+) -> tuple[str | None, list[str]]:
+    """The oldest unsent week due after ``cutoff``, and the older unsent weeks that the
+    endpoint would refuse as too old."""
     rows = connection.execute(
         "SELECT DISTINCT counters.week FROM counters "
         "LEFT JOIN reports ON reports.week = counters.week "
         "WHERE reports.sent_at IS NULL ORDER BY counters.week"
     ).fetchall()
     oldest = week_start(iso_week(now)) - _MAX_WEEKS_BACK * _WEEK
+    expired: list[str] = []
     for (raw_week,) in rows:
         week = str(raw_week)
         start = week_start(week)
         if start < oldest:
-            connection.execute(
-                "INSERT INTO reports (week, report_id, sent_at) VALUES (?, ?, ?) "
-                "ON CONFLICT(week) DO UPDATE SET sent_at = excluded.sent_at",
-                (week, str(uuid4()), now.isoformat()),
-            )
+            expired.append(week)
         # A day of margin: a client clock running fast must not send an unfinished week.
         elif start > cutoff and start + _WEEK + _DAY <= now:
-            connection.execute(
-                "INSERT OR IGNORE INTO reports (week, report_id) VALUES (?, ?)",
-                (week, str(uuid4())),
-            )
-            row = connection.execute(
-                "SELECT report_id FROM reports WHERE week = ?", (week,)
-            ).fetchone()
-            return week, str(row[0])
-    return None
+            return week, expired
+    return None, expired
+
+
+def _claim_week(
+    connection: sqlite3.Connection, now: datetime, cutoff: datetime
+) -> str | None:
+    """Close the weeks too old to send and give the due week a stable report id."""
+    due, expired = _due_weeks(connection, now, cutoff)
+    connection.executemany(
+        "INSERT INTO reports (week, report_id, sent_at) VALUES (?, ?, ?) "
+        "ON CONFLICT(week) DO UPDATE SET sent_at = excluded.sent_at",
+        [(week, str(uuid4()), now.isoformat()) for week in expired],
+    )
+    if due is not None:
+        connection.execute(
+            "INSERT OR IGNORE INTO reports (week, report_id) VALUES (?, ?)",
+            (due, str(uuid4())),
+        )
+    return due
 
 
 def _attempted_today(meta: dict[str, str], now: datetime) -> bool:
@@ -306,22 +313,30 @@ def claim_due_week(home: Path, now: datetime) -> str | None:
     """Claim today's single attempt for the next due week; ``None`` if nothing is due."""
     with closing(_open(home)) as connection:
         meta = dict(connection.execute("SELECT key, value FROM meta").fetchall())
-        cutoff = _cutoff(home, meta, need_consent=True)
+        cutoff = _cutoff(home, meta)
         due = None
         if cutoff is not None and not _attempted_today(meta, now):
-            due = _due_week(connection, now, cutoff)
+            due = _claim_week(connection, now, cutoff)
         if due is not None:
             connection.execute(_SET_META, ("last_attempt", now.isoformat()))
         connection.execute("COMMIT")
-    return due[0] if due is not None else None
+    return due
+
+
+def _version() -> str:
+    from importlib import metadata
+
+    try:
+        return metadata.version("musectl")
+    except metadata.PackageNotFoundError:
+        return "unknown"
 
 
 def _platform() -> Platform:
     import platform
-    from importlib.metadata import version
 
     return Platform(
-        version=version("musectl"),
+        version=_version(),
         python=f"{sys.version_info.major}.{sys.version_info.minor}",
         os=os_name(sys.platform),
         arch=arch_name(platform.machine()),
@@ -340,21 +355,35 @@ def _week_body(
 
 
 def next_report(home: Path, now: datetime) -> dict[str, object] | None:
-    """The exact body the next upload would send, ignoring consent; ``None`` if none is due.
+    """The exact body the next upload would send; ``None`` if none is due. Read-only.
 
-    Consent is ignored so that a user asked for it can see the report before agreeing.
+    The same cutoff as the sender applies, consent included. A week not claimed yet shows
+    ``REPORT_ID_PLACEHOLDER`` as its ``report_id``. Raises ``sqlite3.Error`` or
+    ``ValueError`` when the local state cannot be read.
     """
-    if not telemetry_status(home).enabled or not (home / "telemetry.db").is_file():
+    db = home / "telemetry.db"
+    if not telemetry_status(home).enabled or not db.is_file():
         return None
-    with closing(_open(home)) as connection:
+    uri = f"{db.resolve().as_uri()}?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True, timeout=2.0)) as connection:
+        tables = connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        )
+        if "meta" not in {str(name) for (name,) in tables}:
+            return None  # the notice has never been shown
         meta = dict(connection.execute("SELECT key, value FROM meta").fetchall())
-        cutoff = _cutoff(home, meta, need_consent=False)
-        due = None
-        if cutoff is not None and meta.get("stopped") != "1":
-            due = _due_week(connection, now, cutoff)
-        body = _week_body(connection, *due) if due is not None else None
-        connection.execute("COMMIT")
-    return body
+        cutoff = _cutoff(home, meta)
+        if cutoff is None or meta.get("stopped") == "1":
+            return None
+        due, _ = _due_weeks(connection, now, cutoff)
+        if due is None:
+            return None
+        row = connection.execute(
+            "SELECT report_id FROM reports WHERE week = ?", (due,)
+        ).fetchone()
+        return _week_body(
+            connection, due, str(row[0]) if row else REPORT_ID_PLACEHOLDER
+        )
 
 
 # --- sending --------------------------------------------------------------------------
@@ -364,7 +393,6 @@ def post_report(body: bytes, *, endpoint: str = ENDPOINT) -> int:
     """POST ``body`` and return the HTTP status; redirects are not followed."""
     import urllib.error
     import urllib.request
-    from importlib.metadata import version
 
     class _NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *_: object, **__: object) -> None:
@@ -376,7 +404,7 @@ def post_report(body: bytes, *, endpoint: str = ENDPOINT) -> int:
         # Cloudflare rejects the default Python-urllib agent; the version is in the body.
         headers={
             "Content-Type": "application/json",
-            "User-Agent": f"musectl/{version('musectl')}",
+            "User-Agent": f"musectl/{_version()}",
         },
         method="POST",
     )

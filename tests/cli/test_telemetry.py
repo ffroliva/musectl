@@ -199,7 +199,7 @@ def test_telemetry_show_groups_by_week_and_metric_and_respects_weeks(
     # Empty state creates no DB.
     assert run(["telemetry", "show"], _no_deps) == 0  # type: ignore[arg-type]
     assert capsys.readouterr().out.strip() == (
-        "No telemetry recorded.\nNo report is due for upload."
+        "No telemetry recorded.\nNo report will be sent: notice not shown yet."
     )
     assert not (home / "telemetry.db").exists()
 
@@ -298,17 +298,14 @@ def test_upload_status_show_and_consent_in_a_consent_region(
     assert body["upload"] is False
     assert "consent needed" in body["upload_reason"]
 
-    # Before consent, show already prints the exact report that would be sent.
+    # Before consent, show sends nothing and says how to agree.
     assert run(["telemetry", "show", "--json"], _no_deps) == 0  # type: ignore[arg-type]
-    report = json.loads(capsys.readouterr().out)["next_report"]
-    assert report["week"] == iso_week(due)
-    assert report["commands"] == {"credits": 1}
-    assert report["flags"] == {"--json": 1}
+    shown = json.loads(capsys.readouterr().out)
+    assert shown["next_report"] is None
+    assert "musectl telemetry on" in shown["upload_reason"]
 
     assert run(["telemetry", "show"], _no_deps) == 0  # type: ignore[arg-type]
-    text = capsys.readouterr().out
-    assert "Next report:" in text
-    assert report["report_id"] in text
+    assert "musectl telemetry on" in capsys.readouterr().out
 
     assert run(["telemetry", "on", "--json"], _no_deps) == 0  # type: ignore[arg-type]
     assert json.loads(capsys.readouterr().out)["consent_recorded"] is True
@@ -346,3 +343,56 @@ def test_telemetry_on_never_sends_weeks_recorded_before_an_opt_out(
     tomorrow = datetime.now(UTC) + timedelta(days=1)
     assert telemetry_upload.claim_due_week(home, tomorrow) is None
     assert telemetry_upload.next_report(home, tomorrow) is None
+
+
+def _noticed_with_a_due_week(monkeypatch: pytest.MonkeyPatch) -> tuple[Path, datetime]:
+    from musectl.adapters import telemetry_upload
+
+    home = _clean_env(monkeypatch)
+    store = SqliteTelemetry(home)
+    noticed = datetime.now(UTC) - timedelta(weeks=3)
+    store.record(TelemetryEvent(command="credits"), now=noticed)
+    assert telemetry_upload.maybe_show_notice(home, stream=_Tty(), now=noticed)  # type: ignore[arg-type]
+    due = datetime.now(UTC) - timedelta(weeks=2)
+    store.record(TelemetryEvent(command="credits", flags=("--json",)), now=due)
+    return home, due
+
+
+def test_telemetry_show_prints_the_next_report(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, due = _noticed_with_a_due_week(monkeypatch)
+
+    assert run(["telemetry", "show", "--json"], _no_deps) == 0  # type: ignore[arg-type]
+    report = json.loads(capsys.readouterr().out)["next_report"]
+    assert report["week"] == iso_week(due)
+    assert report["commands"] == {"credits": 1}
+    assert report["flags"] == {"--json": 1}
+    assert report["report_id"] == "<assigned when sent>"
+
+    assert run(["telemetry", "show"], _no_deps) == 0  # type: ignore[arg-type]
+    text = capsys.readouterr().out
+    assert "Next report:" in text
+    assert "<assigned when sent>" in text
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "UPDATE meta SET value = 'not a date' WHERE key = 'notice_seen_at'",
+        "DROP TABLE counters",
+    ],
+)
+def test_telemetry_show_reports_an_unreadable_database_as_invalid_input(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], damage: str
+) -> None:
+    import contextlib
+
+    home, _ = _noticed_with_a_due_week(monkeypatch)
+    with contextlib.closing(SqliteTelemetry(home).connect(create=False)) as connection:
+        connection.execute(damage)
+
+    assert run(["telemetry", "show", "--json"], _no_deps) == 2  # type: ignore[arg-type]
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert error["type"].endswith("#invalid-input")
+    assert "no report can be read" in error["detail"]

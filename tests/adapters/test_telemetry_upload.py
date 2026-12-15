@@ -178,14 +178,14 @@ def test_claim_in_a_consent_region_waits_for_weeks_after_consent(
 def test_show_and_send_use_the_same_exact_body(home: Path) -> None:
     _noticed(home)
     _record(home, IN_W45)
+    week = upload.claim_due_week(home, NOW)
     shown = upload.next_report(home, NOW)
     assert shown is not None
-    assert shown["week"] == "2026-W45"
+    assert shown["week"] == week == "2026-W45"
     assert shown["commands"] == {"chat list": 1}
     assert shown["flags"] == {"--json": 1}
-    assert "report_id" in shown
+    assert shown["report_id"] != upload.REPORT_ID_PLACEHOLDER
 
-    week = upload.claim_due_week(home, NOW)
     sent: list[dict[str, object]] = []
 
     def fake_post(body: bytes) -> int:
@@ -196,6 +196,75 @@ def test_show_and_send_use_the_same_exact_body(home: Path) -> None:
 
     assert sent == [shown]
     assert upload.next_report(home, NOW) is None
+
+
+def _reports_rows(home: Path) -> int:
+    with contextlib.closing(SqliteTelemetry(home).connect(create=False)) as connection:
+        return connection.execute("SELECT COUNT(*) FROM reports").fetchone()[0]
+
+
+def test_show_is_read_only_and_marks_an_unassigned_report_id(home: Path) -> None:
+    _noticed(home)
+    _record(home, IN_W45)
+    db = home / "telemetry.db"
+    db.chmod(0o444)
+    try:
+        shown = upload.next_report(home, NOW)
+    finally:
+        db.chmod(0o600)
+
+    assert shown is not None
+    assert shown["report_id"] == upload.REPORT_ID_PLACEHOLDER == "<assigned when sent>"
+    assert _reports_rows(home) == 0
+
+
+def test_show_applies_the_consent_cutoff_of_the_sender(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TZ", "Europe/Berlin")
+    _noticed(home)
+    _record(home, IN_W45, IN_W46)
+    assert upload.next_report(home, NOW) is None  # no consent: nothing will be sent
+
+    upload.give_consent(home, now=IN_W45)
+    shown = upload.next_report(home, NOW)
+    assert shown is not None
+    assert shown["week"] == upload.claim_due_week(home, NOW) == "2026-W46"
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "UPDATE meta SET value = 'not a date' WHERE key = 'notice_seen_at'",
+        "DROP TABLE counters",
+    ],
+)
+def test_show_raises_on_unreadable_state(home: Path, damage: str) -> None:
+    import sqlite3
+
+    _noticed(home)
+    _record(home, IN_W45)
+    with contextlib.closing(SqliteTelemetry(home).connect(create=False)) as connection:
+        connection.execute(damage)
+
+    with pytest.raises((sqlite3.Error, ValueError)):
+        upload.next_report(home, NOW)
+
+
+def test_report_version_falls_back_when_musectl_is_not_installed(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from importlib import metadata
+
+    def missing(_: str) -> str:
+        raise metadata.PackageNotFoundError("musectl")
+
+    monkeypatch.setattr(metadata, "version", missing)
+    _noticed(home)
+    _record(home, IN_W45)
+    shown = upload.next_report(home, NOW)
+    assert shown is not None
+    assert shown["version"] == "unknown"
 
 
 def test_next_report_is_none_when_off_or_nothing_recorded(
