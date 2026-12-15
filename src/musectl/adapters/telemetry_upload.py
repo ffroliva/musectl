@@ -44,6 +44,8 @@ _WEEK = timedelta(days=7)
 _WEEK_PATTERN = re.compile(r"\d{4}-W\d{2}")
 _SENT_STATUSES = frozenset({204, 400, 413})
 _STOPPED_STATUS = 410
+_LOCALTIME = "/etc/localtime"
+_TIMEZONE_FILE = Path("/etc/timezone")
 
 _NOTICE_COMMON = (
     "musectl can send weekly usage totals to help improve it: command and flag names, exit\n"
@@ -84,24 +86,38 @@ def _windows_zone() -> str | None:
             r"SYSTEM\CurrentControlSet\Control\TimeZoneInformation",
         ) as key:
             value, _ = winreg.QueryValueEx(key, "TimeZoneKeyName")  # type: ignore[attr-defined]
-        return value if isinstance(value, str) else None
+        return value if isinstance(value, str) and value else None
     except (ImportError, OSError):
         return None
 
 
+def _zoneinfo_name(path: str) -> str | None:
+    """``Area/City`` from a path under a ``zoneinfo/`` folder; ``None`` for any other path."""
+    parts = path.split("zoneinfo/", maxsplit=1)
+    if len(parts) == 2 and parts[1]:
+        return parts[1].removeprefix("posix/").removeprefix("right/")
+    return None
+
+
 def _posix_zone() -> str | None:
+    # A copied (not linked) /etc/localtime must still fall back to /etc/timezone.
+    with suppress(OSError):
+        if zone := _zoneinfo_name(os.readlink(_LOCALTIME)):
+            return zone
     try:
-        parts = os.readlink("/etc/localtime").split("/zoneinfo/", maxsplit=1)
-        if len(parts) == 2 and parts[1]:
-            return parts[1].removeprefix("posix/").removeprefix("right/")
-        return Path("/etc/timezone").read_text(encoding="utf-8").strip() or None
-    except (OSError, RuntimeError):
+        return _TIMEZONE_FILE.read_text(encoding="utf-8").strip() or None
+    except (OSError, UnicodeDecodeError):
         return None
 
 
 def timezone_name() -> str | None:
     """The local time zone name from ``TZ`` or the OS; ``None`` when it cannot be read."""
-    if zone := os.environ.get("TZ", "").strip():
+    zone = os.environ.get("TZ", "").strip().removeprefix(":")
+    if zone == _LOCALTIME:
+        zone = ""  # the systemd form: use the system zone
+    if zone.startswith("/"):
+        return _zoneinfo_name(zone)
+    if zone:
         return zone
     return _windows_zone() if sys.platform == "win32" else _posix_zone()
 

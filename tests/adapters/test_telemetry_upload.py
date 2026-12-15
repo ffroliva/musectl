@@ -6,10 +6,12 @@ HTTP server bound to 127.0.0.1.
 
 from __future__ import annotations
 
+import contextlib
 import io
 import json
 import os
 import threading
+import types
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -315,6 +317,87 @@ def test_timezone_name_falls_back_to_the_os(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.delenv("TZ", raising=False)
     zone = upload.timezone_name()
     assert zone is None or isinstance(zone, str)
+
+
+def _fake_system_zone(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    *,
+    link: str | None,
+    file: str | None,
+) -> None:
+    def readlink(path: str) -> str:
+        assert path == "/etc/localtime"
+        if link is None:
+            raise OSError("not a symbolic link")  # a copied /etc/localtime
+        return link
+
+    timezone_file = tmp_path / "timezone"
+    if file is not None:
+        timezone_file.write_text(file, encoding="utf-8")
+    monkeypatch.setattr(upload.sys, "platform", "linux")
+    monkeypatch.setattr(upload.os, "readlink", readlink)
+    monkeypatch.setattr(upload, "_TIMEZONE_FILE", timezone_file)
+
+
+@pytest.mark.parametrize(
+    ("link", "file", "expected"),
+    [
+        ("/usr/share/zoneinfo/Europe/Berlin", None, "Europe/Berlin"),
+        ("../usr/share/zoneinfo/posix/Asia/Tokyo", None, "Asia/Tokyo"),
+        (None, "Europe/Lisbon\n", "Europe/Lisbon"),
+        ("/etc/somewhere-else", "Asia/Tokyo\n", "Asia/Tokyo"),
+        (None, None, None),
+    ],
+)
+def test_posix_zone_falls_back_to_etc_timezone(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    link: str | None,
+    file: str | None,
+    expected: str | None,
+) -> None:
+    monkeypatch.delenv("TZ", raising=False)
+    _fake_system_zone(monkeypatch, tmp_path, link=link, file=file)
+    assert upload.timezone_name() == expected
+
+
+@pytest.mark.parametrize(
+    ("tz", "expected"),
+    [
+        (":Europe/Berlin", "Europe/Berlin"),
+        ("/usr/share/zoneinfo/Asia/Tokyo", "Asia/Tokyo"),
+        (":/usr/share/zoneinfo/right/Europe/Paris", "Europe/Paris"),
+        (":/etc/localtime", "Europe/Rome"),  # systemd form: the system zone
+        ("/etc/localtime", "Europe/Rome"),
+        ("/opt/zones/custom", None),
+    ],
+)
+def test_timezone_name_resolves_tz_forms(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, tz: str, expected: str | None
+) -> None:
+    monkeypatch.setenv("TZ", tz)
+    _fake_system_zone(monkeypatch, tmp_path, link=None, file="Europe/Rome")
+    assert upload.timezone_name() == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("", None), ("W. Europe Standard Time", "W. Europe Standard Time")],
+)
+def test_windows_zone_treats_an_empty_key_name_as_unknown(
+    monkeypatch: pytest.MonkeyPatch, value: str, expected: str | None
+) -> None:
+    fake = types.SimpleNamespace(
+        HKEY_LOCAL_MACHINE=0,
+        OpenKey=lambda *_: contextlib.nullcontext(),
+        QueryValueEx=lambda *_: (value, 1),
+    )
+    monkeypatch.delenv("TZ", raising=False)
+    monkeypatch.setattr(upload.sys, "platform", "win32")
+    monkeypatch.setitem(upload.sys.modules, "winreg", fake)
+    assert upload.timezone_name() == expected
+    assert upload.consent_region()
 
 
 class _Handler(BaseHTTPRequestHandler):
