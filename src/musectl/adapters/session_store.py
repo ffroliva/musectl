@@ -23,6 +23,7 @@ SESSION_DOMAINS: tuple[str, ...] = ("muse.ai",)
 
 _PROFILE_PREFIX = "musectl-profile-"
 _UNREADABLE = "the saved session cannot be read"
+NO_SESSION = "no saved Muse session"
 # 0.2.0rc1 used "profile-" and the eight characters ``mkdtemp`` adds.
 _OLD_PROFILE = re.compile(r"profile-[a-z0-9_]{8}")
 
@@ -81,7 +82,7 @@ class SessionStore:
         try:
             raw = self.state_path.read_text(encoding="utf-8")
         except FileNotFoundError:
-            raise not_logged_in.not_sent("no saved Muse session") from None
+            raise not_logged_in.not_sent(NO_SESSION) from None
         except OSError:
             raise not_logged_in.not_sent(_UNREADABLE) from None
         try:
