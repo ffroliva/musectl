@@ -124,14 +124,22 @@ def test_chat_history_with_media_parses() -> None:
     assert [link.source for link in second.media].count(
         "workspace/imagine_media/fake-image.webp"
     ) == 1
-    assert (
-        next(
-            link
-            for link in second.media
-            if link.source == "workspace/imagine_media/fake-image.webp"
-        ).missing
-        is True
+
+
+def test_missing_flag_survives_a_duplicate_image_path() -> None:
+    # The recorded event names one image twice: in `image_path` (no flag) and in
+    # `data.images[]` (with `missing`); the flag must not be lost to de-duplication.
+    history = _load("chat_history_media.json")
+    history["result"]["chat_events"][1]["payload"]["data"]["images"][0]["missing"] = (
+        True
     )
+    page = parse_history(history, None)
+
+    second = next(m for m in page.transcript.messages if m.id == "fake-message-2")
+    (link,) = [
+        m for m in second.media if m.source == "workspace/imagine_media/fake-image.webp"
+    ]
+    assert link.missing is True
 
 
 def test_feed_units_carry_unique_ids_and_timestamps() -> None:
