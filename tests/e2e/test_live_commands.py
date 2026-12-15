@@ -555,7 +555,9 @@ def test_mcp_run_live_read_tools(tmp_path: Path) -> None:
 
     status, credits = asyncio.run(call())
     if has_live_session():
-        assert status.structured_content == {"status": "ok", "logged_in": True}
+        body = dict(status.structured_content or {})
+        assert body.pop("transport") in ("noise", "browser")
+        assert body == {"status": "ok", "logged_in": True}
         assert isinstance(credits.structured_content["plan"], str)
     else:
         for result in (status, credits):
