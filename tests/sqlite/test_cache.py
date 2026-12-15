@@ -90,3 +90,21 @@ def test_a_message_without_a_sequence_is_the_newest_in_a_limited_read(tmp_path):
     )
     shown = store.transcript(account, chat, 2).messages
     assert [m.id for m in shown] == ["2", "pending"]
+
+
+def test_a_vacuum_failure_after_the_deletes_does_not_fail_the_purge(
+    tmp_path, monkeypatch
+):
+    import sqlite3
+
+    from musectl.adapters.sqlite import conversations
+
+    def locked(_path):
+        raise sqlite3.OperationalError("database is locked")
+
+    store = CacheStore(tmp_path / "cache.db", "store")
+    account = account_key("one")
+    store.apply_transcript(account, Transcript(None, (msg("1", 1),)))
+    monkeypatch.setattr(conversations, "checkpoint_vacuum", locked)
+    store.purge()
+    assert store.transcript(account, None, 10).messages == ()

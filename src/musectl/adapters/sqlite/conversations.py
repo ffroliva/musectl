@@ -6,6 +6,7 @@ import hashlib
 import json
 import sqlite3
 from collections.abc import Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -237,11 +238,9 @@ class CacheStore:
             return
         try:
             self._purge(account_key)
-        except (MuseProblem, sqlite3.Error) as error:
-            # A cache that cannot be opened holds nothing worth keeping; any other failure stays.
-            if isinstance(error, MuseProblem) and not error.problem.type.endswith(
-                "#invalid-input"
-            ):
+        except MuseProblem as error:
+            # A damaged cache holds nothing worth keeping; a busy one belongs to another process.
+            if not error.problem.type.endswith("#invalid-input"):
                 raise
             for suffix in ("", "-wal", "-shm"):
                 Path(f"{self.path}{suffix}").unlink(missing_ok=True)
@@ -266,7 +265,10 @@ class CacheStore:
                 db.execute(statement) if account_key is None else db.execute(
                     statement, (account_key,)
                 )
-        checkpoint_vacuum(self.path)
+        with suppress(
+            sqlite3.Error
+        ):  # the rows are already gone; shrinking the file is best effort
+            checkpoint_vacuum(self.path)
 
 
 @dataclass(frozen=True)
