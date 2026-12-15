@@ -224,6 +224,18 @@ def test_a_named_file_can_set_the_home(where: Path, named: Path, monkeypatch) ->
     assert default_home() == where / "scripthome"
 
 
+def test_a_tilde_in_the_home_is_expanded_from_the_file_and_the_environment(
+    where: Path, named: Path, monkeypatch
+) -> None:
+    monkeypatch.setenv("HOME", str(where))
+    monkeypatch.setenv("USERPROFILE", str(where))
+    monkeypatch.delenv("MUSECTL_HOME")
+    write(named, "MUSECTL_HOME", "~/x")
+    assert default_home() == where / "x"
+    monkeypatch.setenv("MUSECTL_HOME", "~/y")
+    assert default_home() == where / "y"
+
+
 def test_the_repair_of_a_named_file_says_so(where: Path, named: Path) -> None:
     named.write_text("MUSECTL_HISTORY=bogus\n", encoding="utf-8")
     with pytest.raises(MuseProblem) as raised:

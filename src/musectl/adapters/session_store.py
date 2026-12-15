@@ -59,7 +59,11 @@ def keep_session_domains(
 def default_home() -> Path:
     """``$MUSECTL_HOME``, else ``MUSECTL_HOME`` in the local ``.env``, else ``~/.musectl``."""
     named = os.environ.get("MUSECTL_HOME") or read_local().get("MUSECTL_HOME")
-    return Path(named) if named and named.strip() else Path.home() / ".musectl"
+    return (
+        Path(named).expanduser()
+        if named and named.strip()
+        else Path.home() / ".musectl"
+    )
 
 
 class SessionStore:

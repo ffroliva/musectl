@@ -70,6 +70,7 @@ class ConversationRow:
 class Transcript:
     conversation: ConversationId | None
     messages: tuple[Message, ...]
+    more: bool = False  # the history read reported earlier messages it did not return
 
 
 @dataclass(frozen=True)

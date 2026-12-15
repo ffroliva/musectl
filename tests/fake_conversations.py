@@ -53,11 +53,13 @@ class FakeConversations:
         messages: tuple[Message, ...] = (),
         account: str = ACCOUNT,
         session: bool = True,
+        more: bool = False,
     ) -> None:
         self.rows = rows or []
         self.messages = messages
         self.account = account
         self.session = session
+        self.more = more
         self.error: BaseException | None = None
         self.calls: list[tuple[object, ...]] = []
 
@@ -79,4 +81,4 @@ class FakeConversations:
         self, conversation: ConversationId | None, limit: int
     ) -> Transcript:
         self.calls.append(("transcript", conversation, limit))
-        return Transcript(conversation, self.messages[-limit:])
+        return Transcript(conversation, self.messages[-limit:], self.more)

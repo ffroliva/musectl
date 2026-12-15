@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `MUSECTL_HOME` expands a leading `~` whether it comes from the environment or a `.env` file.
+- `chat sync --from-beginning` no longer marks cached messages as removed when the history read
+  reports earlier messages it did not return.
 - Clearing run history truncates its SQLite write-ahead log.
 - `--transport noise` now exits 2 with nothing sent for `voice`, `image`, `video`, `credits` and
   `auth login`, which only the browser transport can run; it was ignored before.
