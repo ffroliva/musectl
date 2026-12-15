@@ -31,6 +31,7 @@ _BEFORE_LIST = "Stopped before the chat list was read; run the command again."
 _STOPPED = (
     "Stopped early to stay within the request limit; run the command again to continue."
 )
+_JSON_HELP = "print JSON"
 _Via = Literal["noise", "cache"]
 
 
@@ -80,7 +81,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     media.add_argument(
         "--overwrite", action="store_true", help="replace files with different content"
     )
-    media.add_argument("--json", action="store_true", help="print JSON")
+    media.add_argument("--json", action="store_true", help=_JSON_HELP)
     media.set_defaults(handler=_media)
 
     show = commands.add_parser(
@@ -118,7 +119,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         action="store_true",
         help="also mark cached messages Muse no longer returns as removed",
     )
-    sync.add_argument("--json", action="store_true", help="print JSON")
+    sync.add_argument("--json", action="store_true", help=_JSON_HELP)
     sync.set_defaults(handler=_sync)
 
 
@@ -134,7 +135,7 @@ def _cached(parser: argparse.ArgumentParser) -> None:
         action="store_true",
         help="read only the local cache, with no network",
     )
-    parser.add_argument("--json", action="store_true", help="print JSON")
+    parser.add_argument("--json", action="store_true", help=_JSON_HELP)
 
 
 def _conversation(args: argparse.Namespace) -> ConversationId | None:

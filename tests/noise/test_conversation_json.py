@@ -366,6 +366,28 @@ def test_recorded_missing_flag_is_preserved_on_media_link() -> None:
     assert message.media[0].missing is True
 
 
+def test_repeated_unknown_media_counts_only_once() -> None:
+    event = _event(
+        "a",
+        1,
+        resources=["unknown"],
+        payload={"content": "fallback text", "chat_event_seq": 1},
+    )
+    (message,) = parse_history(_history(event, event), None).transcript.messages
+    assert message.unknown_media == 1
+
+
+def test_newer_media_copy_overrides_missing_flag() -> None:
+    first = _event(
+        "a",
+        1,
+        payload={"data": {"images": [{"path": "workspace/a.png", "missing": True}]}},
+    )
+    second = _event("a", 2, payload={"data": {"images": [{"path": "workspace/a.png"}]}})
+    (message,) = parse_history(_history(first, second), None).transcript.messages
+    assert message.media[0].missing is False
+
+
 def test_sandbox_workspace_filename_keeps_hash_and_question_mark() -> None:
     (message,) = parse_history(
         _history(

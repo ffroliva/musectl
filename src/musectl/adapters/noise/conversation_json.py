@@ -236,11 +236,8 @@ def _media(event: Mapping[str, Any]) -> tuple[tuple[MediaLink, ...], int]:
         if source_kind == "resource" and kind not in _MEDIA_KINDS:
             unknown += 1
             continue
-        value = raw.removeprefix("sandbox:")
-        if _HTTP_PREFIX.match(value):
-            value = _URL_TAIL.split(value, maxsplit=1)[0]
-        source = value.lstrip("/")
-        if not source.startswith("workspace/"):
+        source = _normalise_media_source(raw)
+        if source is None:
             unknown += 1
             continue
         if source in seen:
@@ -253,6 +250,14 @@ def _media(event: Mapping[str, Any]) -> tuple[tuple[MediaLink, ...], int]:
             continue
         links.append(MediaLink(kind.split("/")[0], source, missing))
     return tuple(links), unknown
+
+
+def _normalise_media_source(raw: str) -> str | None:
+    value = raw.removeprefix("sandbox:")
+    if _HTTP_PREFIX.match(value):
+        value = _URL_TAIL.split(value, maxsplit=1)[0]
+    source = value.lstrip("/")
+    return source if source.startswith("workspace/") else None
 
 
 def _message(event: object) -> Message:
@@ -294,10 +299,9 @@ def parse_history(payload: object, conversation: ConversationId | None) -> Histo
         message = _message(event)
         previous = unique.get(message.id)
         if previous is not None:
-            sources = {link.source for link in previous.media}
-            media = previous.media + tuple(
-                link for link in message.media if link.source not in sources
-            )
+            by_source = {link.source: link for link in previous.media}
+            by_source.update({link.source: link for link in message.media})
+            media = tuple(by_source.values())
             message = Message(
                 message.id,
                 message.role,
@@ -306,7 +310,7 @@ def parse_history(payload: object, conversation: ConversationId | None) -> Histo
                 message.created_at,
                 message.complete,
                 message.event_seq,
-                previous.unknown_media + message.unknown_media,
+                max(previous.unknown_media, message.unknown_media),
             )
         unique[message.id] = message
     ordered = sorted(

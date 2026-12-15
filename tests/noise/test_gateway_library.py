@@ -101,10 +101,12 @@ def test_spaces_malformed_reply_matches_library_problem_type(fake_hatch) -> None
         async with library_gateway.session():
             return await library_gateway.list_library(LibraryView.IMAGES, 20, 0)
 
+    spaces_operation = spaces_in_session()
+    library_operation = library_in_session()
     with pytest.raises(MuseProblem) as spaces_error:
-        asyncio.run(spaces_in_session())
+        asyncio.run(spaces_operation)
     with pytest.raises(MuseProblem) as library_error:
-        asyncio.run(library_in_session())
+        asyncio.run(library_operation)
     assert isinstance(spaces_error.value, RequestFailed)
     assert isinstance(library_error.value, RequestFailed)
     assert spaces_error.value.problem.type == library_error.value.problem.type

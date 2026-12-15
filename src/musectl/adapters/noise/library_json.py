@@ -73,12 +73,7 @@ def parse_library(payload: object, view: LibraryView) -> LibraryPage:
         media = _optional_dict(entry, "media", _LIBRARY)
         media_kind = _field(media, "kind", str, _LIBRARY) if media else None
         name = _field(entry, "name", str, _LIBRARY)
-        if view is LibraryView.AUDIO:
-            if (media_kind != AUDIO) and (
-                media is not None or media_type(name, None, None) != AUDIO
-            ):
-                continue
-        elif _MEDIA_KINDS.get(view) is not None and media_kind != _MEDIA_KINDS[view]:
+        if not _belongs_to_view(view, media_kind, media, name):
             continue
         path = _field(entry, "path", str, _LIBRARY)
         chat = _optional_dict(entry, "source_chat", _LIBRARY)
@@ -102,6 +97,17 @@ def parse_library(payload: object, view: LibraryView) -> LibraryPage:
         total=_field(result, "total", int, _LIBRARY),
         raw_count=len(raw_entries),
     )
+
+
+def _belongs_to_view(
+    view: LibraryView, media_kind: str | None, media: dict[str, Any] | None, name: str
+) -> bool:
+    if view is LibraryView.AUDIO:
+        return media_kind == AUDIO or (
+            media is None and media_type(name, None, None) == AUDIO
+        )
+    expected = _MEDIA_KINDS.get(view)
+    return expected is None or media_kind == expected
 
 
 def parse_listing(payload: object, folder: WorkspacePath) -> tuple[WorkspaceEntry, ...]:

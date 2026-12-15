@@ -94,13 +94,16 @@ async def _list(args: argparse.Namespace, deps: Deps) -> Result:
     filters = MediaFilter.parse((), args.ext)
     result = await use_cases.list_items(_port(deps), view, args.limit, filters)
     items = [_item_data(item) for item in result.items]
+    text = "\n".join(_item_text(item) for item in items)
+    if items:
+        text += "\n"
+    if result.truncated:
+        text += "More entries were not searched."
+    if not text:
+        text = "No items."
     return Result(
         {"items": items, "truncated": result.truncated},
-        "\n".join(_item_text(item) for item in items)
-        + ("\n" if items else "")
-        + ("More entries were not searched." if result.truncated else "")
-        if items or result.truncated
-        else "No items.",
+        text,
         transport="noise",
     )
 

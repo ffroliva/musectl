@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import cast
 
-from musectl.application.library import SaveReport
+from musectl.application.library import MAX_DOWNLOAD_BYTES, SaveReport
 from musectl.application.ports import (
     CachePort,
     ConversationPort,
@@ -39,6 +39,7 @@ from musectl.domain.problem import (
     invalid_input,
     network,
     not_found,
+    not_logged_in,
     protocol_changed,
     rate_limited,
 )
@@ -97,19 +98,30 @@ def media_refs(
         if since and (message.created_at is None or message.created_at < since):
             continue
         unknown += message.unknown_media
-        for link in message.media:
-            name = link.source.rsplit("/", 1)[-1]
-            if not link.source.startswith("workspace/"):
-                unknown += 1
-                continue
-            try:
-                ref = WorkspaceFile(WorkspacePath.parse(link.source))
-            except MuseProblem:
-                unknown += 1
-                continue
-            if filters.matches(name, link.kind, None):
-                selected.append((message, link, ref))
+        found, invalid = _message_media(message, filters)
+        selected.extend(found)
+        unknown += invalid
     return MediaSelection(selected, unknown)
+
+
+def _message_media(
+    message: Message, filters: MediaFilter
+) -> tuple[list[tuple[Message, MediaLink, WorkspaceFile]], int]:
+    selected = []
+    unknown = 0
+    for link in message.media:
+        name = link.source.rsplit("/", 1)[-1]
+        if not link.source.startswith("workspace/"):
+            unknown += 1
+            continue
+        try:
+            ref = WorkspaceFile(WorkspacePath.parse(link.source))
+        except MuseProblem:
+            unknown += 1
+            continue
+        if filters.matches(name, link.kind, None):
+            selected.append((message, link, ref))
+    return selected, unknown
 
 
 async def save_chat_media(
@@ -160,17 +172,7 @@ async def _save_selection(
     out: FolderPort,
 ) -> SaveReport:
     selection = media_refs(transcript, filters, since)
-    details = tuple(
-        {
-            "message_id": message.id,
-            "kind": link.kind,
-            "name": ref.path.name,
-            "created_at": message.created_at.isoformat()
-            if message.created_at
-            else None,
-        }
-        for message, link, ref in selection.items
-    )
+    details = _media_details(selection)
     saved, skipped, conflicts, failed = await _save_media(selection, library, out)
     return SaveReport(
         saved=saved,
@@ -187,7 +189,18 @@ def _list_selection(
     transcript: Transcript, filters: MediaFilter, since: datetime | None, cached: bool
 ) -> SaveReport:
     selection = media_refs(transcript, filters, since)
-    details = tuple(
+    details = _media_details(selection)
+    return SaveReport(
+        saved=(),
+        skipped=(),
+        media=details,
+        unknown=None if cached else selection.unknown,
+        truncated=_transcript_truncated(transcript),
+    )
+
+
+def _media_details(selection: MediaSelection) -> tuple[dict[str, object], ...]:
+    return tuple(
         {
             "message_id": message.id,
             "kind": link.kind,
@@ -197,13 +210,6 @@ def _list_selection(
             else None,
         }
         for message, link, ref in selection.items
-    )
-    return SaveReport(
-        saved=(),
-        skipped=(),
-        media=details,
-        unknown=None if cached else selection.unknown,
-        truncated=_transcript_truncated(transcript),
     )
 
 
@@ -234,13 +240,13 @@ async def _save_media(
     saved: list[Path] = []
     for name, ref in todo.items():
         try:
-            data = await library.read_bytes(ref, 256 * 1024 * 1024)
+            data = await library.read_bytes(ref, MAX_DOWNLOAD_BYTES)
             path = out.write_named(name, data)
         except FileConflict:
             conflicts.append(name)
             continue
         except MuseProblem as error:
-            if _is(error, rate_limited, network):
+            if _is(error, rate_limited, network, not_logged_in):
                 raise
             failed.append({"name": name, "type": error.problem.type})
             continue

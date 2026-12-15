@@ -136,6 +136,39 @@ def test_media_download_uses_one_library_session(tmp_path, capsys):
     assert "1 saved, 0 skipped" in capsys.readouterr().out
 
 
+def test_session_expiry_stops_remaining_media_and_returns_problem_code(
+    tmp_path, capsys
+):
+    from dataclasses import replace
+
+    from musectl.domain.problem import not_logged_in
+
+    class ExpiringLibrary(Library):
+        async def read_bytes(self, ref, max_bytes):
+            self.reads += 1
+            if self.reads == 2:
+                raise not_logged_in("session expired")
+            return b"media"
+
+    deps, chat, _ = _deps(tmp_path)
+    stamp = datetime(2026, 12, 1, tzinfo=UTC)
+    chat.messages = (
+        Message(
+            "m1",
+            MessageRole.ASSISTANT,
+            "",
+            tuple(MediaLink("image", f"workspace/{name}.png") for name in "abcd"),
+            stamp,
+        ),
+    )
+    library = ExpiringLibrary()
+    deps = replace(deps, library=cast(LibraryPort, library))
+    assert run(["chat", "media", "-o", str(tmp_path)], deps) == 3
+    assert library.reads == 2
+    assert len(list(tmp_path.glob("*.png"))) == 1
+    assert "not logged in" in capsys.readouterr().err.lower()
+
+
 def test_media_list_escapes_terminal_controls_in_message_id(tmp_path, capsys):
     deps, chat, _ = _deps(tmp_path)
     stamp = datetime(2026, 12, 1, tzinfo=UTC)
