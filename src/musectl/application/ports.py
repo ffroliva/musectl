@@ -17,6 +17,7 @@ from musectl.domain.conversation import (
 )
 from musectl.domain.history import RunOutcome, RunRecord, RunStart
 from musectl.domain.media import Turn
+from musectl.domain.search import ChatScope, SearchHit, SearchQuery
 from musectl.domain.usage import Usage
 
 
@@ -140,4 +141,10 @@ class CachePort(Protocol):
 
     def purge(self, account_key: str | None = None) -> None:
         """Delete everything cached, or only ``account_key``'s."""
+        ...
+
+    def search(
+        self, account_key: str, query: SearchQuery, limit: int, conversation: ChatScope
+    ) -> list[SearchHit]:
+        """Cached messages of ``account_key`` holding every word, best match first."""
         ...

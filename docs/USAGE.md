@@ -15,6 +15,7 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--env-file PATH] 
 |   |-- list    [--limit N] [--cached] [--json]
 |   |-- show    [ID] [--limit N] [--cached] [--json]
 |   `-- sync    [ID] [--from-beginning] [--json]
+|-- search      TEXT [--chat ID|main] [--limit N] [--json]
 |-- credits     [--json]
 |-- voice
 |   `-- tts     (TEXT | --text-file FILE) [--voice NAME | --speaker Name=Voice ...]
@@ -153,6 +154,35 @@ musectl chat sync --from-beginning
 
 Exit codes: 0; 2 (a wrong command line, or the transport is not available); the codes of a
 failed Muse connection are listed in [Error envelope reference](problems.md#exit-codes).
+
+## `musectl search`
+
+Finds cached messages that hold every word of `TEXT`, best match first, and prints each with the
+matched words in square brackets. It reads only `cache.db`, which `musectl chat show` and
+`musectl chat sync` fill; it never touches the network and spends no quota. Every character of
+`TEXT` is literal: quotes, `*`, `-`, `AND`, `NEAR` and `column:` act as plain words, and a word
+made only of punctuation matches nothing. Matching ignores case and accents.
+
+| Option | Does |
+|---|---|
+| `--chat ID\|main` | searches only one conversation; `main` is the main chat |
+| `--limit N` | maximum matches, 1 to 200 (default 20) |
+| `--json` | prints `hits` (`conversation_id`, `conversation_title`, `message_id`, `role`, `created_at`, `snippet`, `media_kinds`, `removed`) and `cached_chats` |
+
+Text output is one line per match: conversation (`main` for the main chat), message id, role, time,
+`(removed)` for a message Muse no longer returns, the snippet and the media kinds. No match prints
+`No matches.` and exits 0; an empty cache prints `nothing cached yet; run musectl chat sync --all`.
+`TEXT` of 1 to 200 characters after trimming, a valid `--chat` and `--limit` are checked before
+the cache is opened. The first time a cache from an earlier version is opened, any command builds
+the search index once. Where Python's SQLite has no FTS5 module, `search` fails with
+[`unexpected`](problems.md#unexpected) and every other command keeps working. With
+`MUSECTL_HISTORY=redacted` no message text is stored, so nothing matches; with
+`MUSECTL_HISTORY=off`, `search` is refused.
+
+```sh
+musectl search "red fox" --chat main --limit 5
+musectl search invoice --json
+```
 
 ## `musectl credits`
 

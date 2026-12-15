@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `musectl search TEXT [--chat ID|main] [--limit N] [--json]` and the `musectl_search` MCP tool
+  find words in the cached conversations with no network. The cache moves to schema version 2
+  with a full-text index, built once the first time an older `cache.db` is opened; where
+  Python's SQLite lacks FTS5, only `search` is unavailable.
 - A weekly upload of the local usage counters to `musectl-telemetry.ffroliva.workers.dev`: a
   one-time notice on stderr first, consent through `musectl telemetry on` in the EU/EEA, completed
   weeks only, at most one attempt a day, sent from a detached process. `musectl telemetry show`

@@ -28,6 +28,7 @@ TOOL_FOR_LEAF = {
     "history list": "musectl_history",
     "chat list": "musectl_list_conversations",
     "chat show": "musectl_show_transcript",
+    "search": "musectl_search",
 }
 EXEMPT = {
     "auth login": "needs a person and a visible window",

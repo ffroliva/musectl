@@ -127,3 +127,22 @@ def test_without_a_noise_port_the_tool_says_so(tmp_path: Path, deps: Deps) -> No
     result = _call(tmp_path, deps, "musectl_list_conversations", {})
     assert result.is_error
     assert "Noise transport" in (result.structured_content or {})["error"]["detail"]
+
+
+def test_search_tool_returns_the_cli_json_offline(
+    tmp_path: Path, chat_deps: Deps, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(["chat", "show"], chat_deps) == 0
+    capsys.readouterr()
+    port = chat_deps.conversations
+    assert isinstance(port, FakeConversations)
+    calls = list(port.calls)
+    result = _call(
+        tmp_path, chat_deps, "musectl_search", {"text": "hello", "chat": "main"}
+    )
+    assert not result.is_error
+    assert port.calls == calls
+    run(["search", "hello", "--chat", "main", "--json"], chat_deps)
+    expected = json.loads(capsys.readouterr().out)
+    assert result.structured_content == expected
+    assert [hit["message_id"] for hit in expected["hits"]] == ["m1", "m2"]

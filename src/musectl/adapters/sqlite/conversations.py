@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from musectl.adapters.history_sqlite import history_policy
-from musectl.adapters.sqlite.db import checkpoint_vacuum, connect
+from musectl.adapters.sqlite.db import checkpoint_vacuum, connect, has_search_index
 from musectl.domain.conversation import (
     MAIN_CHAT_KEY,
     ConversationId,
@@ -24,7 +24,8 @@ from musectl.domain.conversation import (
     Transcript,
     transcript_cursor,
 )
-from musectl.domain.problem import MuseProblem, invalid_input
+from musectl.domain.problem import MuseProblem, invalid_input, unexpected
+from musectl.domain.search import ChatScope, SearchHit, SearchQuery
 
 
 def account_key(stable_account_id: str) -> str:
@@ -213,6 +214,34 @@ class CacheStore:
             ).fetchone()
             return RunLink(*row) if row else None
 
+    def search(
+        self, account_key, query: SearchQuery, limit: int, conversation: ChatScope
+    ) -> list[SearchHit]:
+        self._check(True)
+        scope = None
+        if conversation is not None:
+            scope = MAIN_CHAT_KEY if conversation == "main" else _cid(conversation)
+        with connect(self.path) as db:
+            if not has_search_index(db):
+                raise unexpected("this Python's SQLite has no FTS5")
+            rows = db.execute(
+                _SEARCH,
+                (query.fts(), account_key, scope, scope, max(0, limit)),
+            ).fetchall()
+        return [
+            SearchHit(
+                cid or None,
+                title,
+                mid,
+                MessageRole(role),
+                _parse_date(created),
+                snippet,
+                tuple(x["kind"] for x in json.loads(media)),
+                bool(removed),
+            )
+            for cid, title, mid, role, created, snippet, media, removed in rows
+        ]
+
     def remember_account_key(self, account_key):
         self._check()
         if self.policy == "off":
@@ -261,6 +290,9 @@ class CacheStore:
                 "DELETE FROM run_links WHERE account_key=?",
                 "DELETE FROM meta WHERE value=?",
             )
+            if has_search_index(db):
+                statements += ("DELETE FROM messages_fts",)
+                scoped += ("DELETE FROM messages_fts WHERE account_key=?",)
             for statement in statements if account_key is None else scoped:
                 db.execute(statement) if account_key is None else db.execute(
                     statement, (account_key,)
@@ -279,6 +311,9 @@ class RunLink:
     baseline_message_id: str | None
     message_id: str | None
     engine: str
+
+
+_SEARCH = "SELECT m.conversation_id,c.title,m.message_id,m.role,m.created_at,snippet(messages_fts,0,'[',']','…',12),m.media_json,m.removed_upstream_at IS NOT NULL FROM messages_fts JOIN messages m ON m.account_key=messages_fts.account_key AND m.conversation_id=messages_fts.conversation_id AND m.message_id=messages_fts.message_id LEFT JOIN conversations c ON c.account_key=m.account_key AND c.conversation_id=m.conversation_id WHERE messages_fts MATCH ? AND messages_fts.account_key=? AND (? IS NULL OR messages_fts.conversation_id=?) ORDER BY bm25(messages_fts) LIMIT ?"
 
 
 def _read_cursor(db, account_key, cid) -> Cursor:

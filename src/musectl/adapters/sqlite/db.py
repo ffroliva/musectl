@@ -18,6 +18,17 @@ CREATE TABLE chat_cursors(account_key TEXT NOT NULL, conversation_id TEXT NOT NU
 CREATE TABLE run_links(run_id TEXT PRIMARY KEY, account_key TEXT NOT NULL, conversation_id TEXT NOT NULL, baseline_message_id TEXT, message_id TEXT, engine TEXT NOT NULL);""",
 )
 
+# Version 2: a full-text index over message text, keyed by the message's columns rather than
+# its rowid, which VACUUM may renumber. Rows deleted from ``messages`` leave index rows that the
+# search join drops; purge clears them in one statement (a per-row delete trigger scans the index).
+SEARCH_INDEX = (
+    "CREATE VIRTUAL TABLE messages_fts USING fts5(content, account_key UNINDEXED, conversation_id UNINDEXED, message_id UNINDEXED, tokenize='unicode61 remove_diacritics 2')",
+    "CREATE TRIGGER messages_fts_insert AFTER INSERT ON messages BEGIN INSERT INTO messages_fts(content,account_key,conversation_id,message_id) VALUES(new.content,new.account_key,new.conversation_id,new.message_id); END",
+    "CREATE TRIGGER messages_fts_update AFTER UPDATE OF content ON messages WHEN old.content IS NOT new.content BEGIN DELETE FROM messages_fts WHERE account_key=old.account_key AND conversation_id=old.conversation_id AND message_id=old.message_id; INSERT INTO messages_fts(content,account_key,conversation_id,message_id) VALUES(new.content,new.account_key,new.conversation_id,new.message_id); END",
+    "INSERT INTO messages_fts(content,account_key,conversation_id,message_id) SELECT content,account_key,conversation_id,message_id FROM messages",
+)
+SCHEMA_VERSION = 2
+
 _UNUSABLE = "the cache database could not be used; delete it to start afresh"
 
 
@@ -59,9 +70,9 @@ def _transaction(db: sqlite3.Connection) -> Iterator[None]:
 
 def _migrate(db: sqlite3.Connection) -> None:
     version = db.execute("PRAGMA user_version").fetchone()[0]
-    if version > 1:
+    if version > SCHEMA_VERSION:
         raise unexpected(
-            f"cache database schema version {version} is newer than supported version 1"
+            f"cache database schema version {version} is newer than supported version {SCHEMA_VERSION}"
         )
     if version == 0:
         for statement in SCHEMA[0].split(";\n"):
@@ -71,6 +82,28 @@ def _migrate(db: sqlite3.Connection) -> None:
     db.execute(
         "CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)"
     )
+    if version < SCHEMA_VERSION:
+        _add_search_index(db)
+
+
+def _add_search_index(db: sqlite3.Connection) -> None:
+    """Move to version 2; without FTS5 the cache stays at version 1 and only search is lost."""
+    db.execute("SAVEPOINT search_index")
+    try:
+        for statement in SEARCH_INDEX:
+            db.execute(statement)
+    except sqlite3.OperationalError as error:
+        db.execute("ROLLBACK TO search_index")
+        db.execute("RELEASE search_index")
+        if "no such module" not in str(error):
+            raise
+        return
+    db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+    db.execute("RELEASE search_index")
+
+
+def has_search_index(db: sqlite3.Connection) -> bool:
+    return db.execute("PRAGMA user_version").fetchone()[0] >= SCHEMA_VERSION
 
 
 @contextmanager
