@@ -131,7 +131,8 @@ class NoiseGateway:
         self, conversation: ConversationId | None, limit: int
     ) -> Transcript:
         payload = await self._request("history", history_query(limit, conversation))
-        transcript = parse_history(payload, conversation).transcript
+        page = parse_history(payload, conversation)
+        transcript = page.transcript
         return Transcript(
             transcript.conversation,
             tuple(
@@ -146,4 +147,5 @@ class NoiseGateway:
                 )
                 for message in transcript.messages
             ),
+            page.has_more,
         )
