@@ -18,8 +18,8 @@
   },
   {
     "q": "Is there an MCP server for assistants?",
-    "a": "Yes. musectl mcp run starts a Model Context Protocol server over stdin and stdout with eight tools: credits, sign-in status, voices, documentation, run history, and speech, image and video generation. The three generation tools spend quota, stop after ten attempts per server process by default and refuse a prompt that may have been sent in the last 15 minutes; --no-spend removes them. See the MCP server page.",
-    "html": "Yes. <code>musectl mcp run</code> starts a Model Context Protocol server over stdin and stdout with eight tools: credits, sign-in status, voices, documentation, run history, and speech, image and video generation. The three generation tools spend quota, stop after ten attempts per server process by default and refuse a prompt that may have been sent in the last 15 minutes; <code>--no-spend</code> removes them. See the <a href=\"mcp/\">MCP server page</a>."
+    "a": "Yes. musectl mcp run starts a Model Context Protocol server over stdin and stdout offering tools for speech, image and video generation with spend guards, plus read-only tools for credits, sign-in status, voices, documentation, run history, conversations, search and the Feed. The three generation tools spend quota, stop after ten attempts per server process by default and refuse a prompt that may have been sent in the last 15 minutes; --no-spend removes them. See the MCP server page.",
+    "html": "Yes. <code>musectl mcp run</code> starts a Model Context Protocol server over stdin and stdout offering tools for speech, image and video generation with spend guards, plus read-only tools for credits, sign-in status, voices, documentation, run history, conversations, search and the Feed. The three generation tools spend quota, stop after ten attempts per server process by default and refuse a prompt that may have been sent in the last 15 minutes; <code>--no-spend</code> removes them. See the <a href=\"mcp/\">MCP server page</a>."
   },
   {
     "q": "Can a video clip be longer or shorter than 10 seconds?",
@@ -113,7 +113,7 @@
           "10-second text-, image- and reference-to-video MP4 clips with audio (musectl video t2v, video i2v, video r2v)",
           "Machine-readable --json output, RFC 9457 error envelopes, stable exit codes and offline docs (musectl docs)",
           "Pre-flight script and prompt checks, local single-run lock and no automatic retries",
-          "MCP server (musectl mcp run) with eight tools, spend guards and a --no-spend mode"
+          "MCP server (musectl mcp run) with speech, image and video generation tools, read-only tools, spend guards and a --no-spend mode"
         ],
         "url": {{ (config.site_url or "https://ffroliva.github.io/musectl/") | tojson }},
         "downloadUrl": "https://pypi.org/project/musectl/",

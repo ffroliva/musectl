@@ -93,8 +93,9 @@ PAGE_METADATA: dict[str, tuple[str, str]] = {
     "MCP.md": (
         "MCP server: Muse tools for assistants and agents - musectl",
         (
-            "musectl mcp run is an MCP server with eight tools: Muse speech, image and "
-            "video with spend guards, plus credits, sign-in, voices, docs and history."
+            "MCP server (musectl mcp run): Muse speech, image and video with spend "
+            "guards, plus read-only tools for credits, voices, docs, history, chats, "
+            "search and Feed."
         ),
     ),
     "PRIVACY.md": (

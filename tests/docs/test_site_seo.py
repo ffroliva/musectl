@@ -438,7 +438,12 @@ def test_home_page_json_ld_software_application_and_faq_page(built_site: Path) -
         ld_pairs.append((" ".join(item["name"].split()), " ".join(ans["text"].split())))
 
     mcp_answer = dict(ld_pairs)["Is there an MCP server for assistants?"]
-    for fact in ("musectl mcp run", "eight tools", "--no-spend"):
+    for fact in (
+        "musectl mcp run",
+        "speech, image and video generation",
+        "read-only tools",
+        "--no-spend",
+    ):
         assert fact in mcp_answer
 
     # Visible FAQ sits directly below Quick start and matches JSON-LD text.
@@ -571,7 +576,8 @@ def test_mcp_server_is_advertised(name: str) -> None:
     text = (ROOT / name).read_text(encoding="utf-8")
     assert "MCP server" in text
     assert "musectl mcp run" in text
-    assert "eight tools" in text
+    assert "speech, image and video generation" in text
+    assert "read-only tools" in text
     assert "--no-spend" in text
 
 
