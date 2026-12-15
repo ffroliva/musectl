@@ -233,7 +233,7 @@ not_found = ProblemKind(
     404,
     2,
     False,
-    "Check the id or path with `musectl chat list` or `musectl files ls`.",
+    "If the command named a conversation, check its id with `musectl chat list`; otherwise Muse may have moved a route, so report this with the detail.",
 )
 write_unconfirmed = ProblemKind(
     "write-unconfirmed",

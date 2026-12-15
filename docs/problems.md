@@ -158,7 +158,7 @@ process to reset the limit.
 **Exit:** 43. Muse's service replied in an unexpected form. Run again with `--transport browser`, and report this with the detail.
 
 ## not-found
-**Exit:** 2. The conversation, file or item does not exist. Check the id or path with `musectl chat list` or `musectl files ls`.
+**Exit:** 2. The conversation, file or item does not exist. If the command named a conversation, check its id with `musectl chat list`; otherwise Muse may have moved a route, so report this with the detail.
 
 ## write-unconfirmed
 **Exit:** 44. Muse did not confirm the change. The change may have been applied. Check the muse.ai Library before running again.

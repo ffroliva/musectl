@@ -1,8 +1,11 @@
+import re
+import shlex
 from dataclasses import FrozenInstanceError
 from pathlib import Path
 
 import pytest
 
+from musectl.cli import _UsageError, build_parser
 from musectl.domain.problem import (
     ALL_KINDS,
     NO_CHAT_DETAIL,
@@ -241,7 +244,7 @@ def test_problem_kinds_contract_and_frozen_objects():
             404,
             2,
             False,
-            "Check the id or path with `musectl chat list` or `musectl files ls`.",
+            "If the command named a conversation, check its id with `musectl chat list`; otherwise Muse may have moved a route, so report this with the detail.",
         ),
         "write-unconfirmed": (
             "Muse did not confirm the change",
@@ -262,3 +265,27 @@ def test_problem_kinds_contract_and_frozen_objects():
     for obj, field in ((ALL_KINDS[0], "slug"), (ALL_KINDS[0]("why").problem, "detail")):
         with pytest.raises(FrozenInstanceError):
             setattr(obj, field, "other")
+
+
+def _named_commands(text: str) -> set[str]:
+    return set(re.findall(r"`(musectl [^`]+)`", text))
+
+
+def test_every_repair_names_a_command_that_exists(capsys):
+    # A repair text that names a missing command sends the reader to a dead end.
+    texts = [kind.remediation for kind in ALL_KINDS] + [DOC.read_text(encoding="utf-8")]
+    commands = set().union(*(_named_commands(text) for text in texts))
+    parser = build_parser()
+    unknown = []
+    for command in sorted(commands):
+        try:
+            parser.parse_args([*shlex.split(command)[1:], "--help"])
+        except SystemExit as stop:
+            if stop.code == 0:
+                continue
+        except _UsageError:
+            pass
+        unknown.append(command)
+    capsys.readouterr()
+
+    assert unknown == []
