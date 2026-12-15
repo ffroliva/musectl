@@ -327,7 +327,8 @@ When a report is sent:
 - After a CLI command records its counters, a check reads `telemetry.db`; when a week is due it
   starts a detached `musectl` process that sends the report with a 5-second timeout and does not
   follow redirects. The command neither waits for that process nor changes its exit code, output
-  or errors because of it. MCP tool calls do not start an upload.
+  or errors because of it. Only CLI commands show the notice and start an upload: MCP tool calls
+  are counted but never show the notice or start an upload.
 - A reply of 410 stops all uploads from that `telemetry.db` for good. A reply of 408, 429 or
   5xx, or a network error, leaves the week to be tried again on a later day. Any other reply
   closes the week. A week more than 8 weeks before the current week, which the endpoint

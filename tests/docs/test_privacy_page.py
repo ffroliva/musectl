@@ -269,6 +269,13 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
     assert "\n`musectl` sends nothing to the `musectl` maintainers" not in markdown
     offline = markdown.split("make no network requests:\n\n", 1)[1].split("\n\n", 1)[0]
     assert "- `musectl auth logout`" in offline.splitlines()
+    # Only CLI commands upload (tests/cli/test_telemetry_recording.py covers the MCP side).
+    flat = " ".join(markdown.split())
+    assert "Only CLI commands show the notice and start an upload" in flat
+    assert (
+        "MCP tool calls are counted but never show the notice or start an upload"
+        in flat
+    )
 
     # Check mkdocs setting referenced by the page matches website/mkdocs.yml.
     mkdocs_yml = MKDOCS_YML.read_text(encoding="utf-8")
