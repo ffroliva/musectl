@@ -30,6 +30,7 @@ READ_TOOLS = {
     "musectl_history",
     "musectl_list_conversations",
     "musectl_show_transcript",
+    "musectl_search",
     "musectl_show_feed",
     "musectl_voice_tts",
     "musectl_generate_image",
@@ -102,6 +103,7 @@ def test_tools_list_shows_the_read_tools_and_their_parameters(
     assert tools["musectl_history"] == {"limit", "failed_only"}
     assert tools["musectl_list_library"] == {"view", "ext", "limit"}
     assert tools["musectl_list_files"] == {"path"}
+    assert tools["musectl_search"] == {"text", "chat", "limit"}
     assert tools["musectl_voice_tts"] == {
         "text",
         "voice",

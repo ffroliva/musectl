@@ -42,15 +42,15 @@ def test_two_openers_migrate_once(tmp_path):
             ).fetchone()[0]
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        assert list(pool.map(open_and_check, range(2))) == [(1, 6), (1, 6)]
+        assert list(pool.map(open_and_check, range(2))) == [(2, 13), (2, 13)]
 
 
 def test_newer_schema_is_refused(tmp_path):
     path = tmp_path / "cache.db"
     with sqlite3.connect(path) as db:
-        db.execute("PRAGMA user_version=2")
+        db.execute("PRAGMA user_version=3")
     with (
-        pytest.raises(MuseProblem, match="newer than supported version 1"),
+        pytest.raises(MuseProblem, match="newer than supported version 2"),
         connect(path),
     ):
         pass

@@ -57,6 +57,7 @@ class FakeHatch:
         self.unsolicited_stream_id: int | None = None
         self.reverse_responses = False
         self._deferred = None
+        self._latest_ws = None
         self.server = None
         self._endpoint: Endpoint | None = None
 
@@ -95,6 +96,7 @@ class FakeHatch:
         return f"{self.endpoint.scheme}://{self.endpoint.host}{self.endpoint.path}"
 
     async def _handle(self, ws) -> None:
+        self._latest_ws = ws
         responder = Responder()
         first = await ws.recv()
         if not isinstance(first, bytes):
@@ -144,10 +146,6 @@ class FakeHatch:
                         status, body = result
                         headers = ()
                     frames = [AppResponse(status, headers, body, True)]
-            if self.oversize_next:
-                self.oversize_next = False
-                await ws.send(b"x" * 65_536)
-                return
             if self.unsolicited_stream_id is not None:
                 extra = encode_response_envelope(
                     ServiceFrame(
@@ -173,11 +171,18 @@ class FakeHatch:
                 return
 
     async def _send_frames(self, ws, cipher, stream_id: int, frames) -> bool:
+        if ws is self._latest_ws and self.oversize_next:
+            self.oversize_next = False
+            try:
+                await ws.send(b"x" * 65_536)
+            except websockets.ConnectionClosed:
+                return False
+            return False
         for event in frames:
             payload = encode_response_envelope(ServiceFrame(stream_id, event))
             for chunk in split_message(payload):
                 encrypted = cipher.encrypt(b"", chunk)
-                if self.corrupt_next:
+                if ws is self._latest_ws and self.corrupt_next:
                     self.corrupt_next = False
                     encrypted = encrypted[:-1] + bytes([encrypted[-1] ^ 1])
                 try:
@@ -199,6 +204,7 @@ class FakeHatch:
         self.unsolicited_stream_id = None
         self.reverse_responses = False
         self._deferred = None
+        self._latest_ws = None
 
     def unsolicited(self, stream_id: int) -> None:
         self.unsolicited_stream_id = stream_id

@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import logging
 import uuid
 from typing import Any, cast
@@ -305,6 +306,42 @@ def test_oversize_websocket_message_closes_as_protocol_changed(fake_hatch) -> No
             with pytest.raises(MuseProblem) as caught:
                 await handle.next_event(1)
             assert caught.value.problem.type.endswith("protocol-changed")
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("fault", ["corrupt_next", "oversize_next"])
+def test_one_shot_fault_is_not_consumed_by_an_older_connection(
+    fake_hatch, fault: str
+) -> None:
+    def ping() -> AppRequest:
+        return AppRequest("GET", "/model")
+
+    async def run() -> None:
+        async with await HatchConnection.open(
+            {}, flow=Flow(), endpoint=fake_hatch.endpoint
+        ) as older:
+            fake_hatch.reset()
+            setattr(fake_hatch, fault, True)
+            before_new = await older.send(ping(), Effect.READ)
+            first_event: object = None
+            with contextlib.suppress(MuseProblem):
+                first_event = await before_new.next_event(1)
+            assert getattr(fake_hatch, fault)
+            assert isinstance(first_event, AppResponse)
+            async with await HatchConnection.open(
+                {}, flow=Flow(), endpoint=fake_hatch.endpoint
+            ) as newer:
+                after_new = await older.send(ping(), Effect.READ)
+                second_event: object = None
+                with contextlib.suppress(MuseProblem):
+                    second_event = await after_new.next_event(1)
+                assert getattr(fake_hatch, fault)
+                assert isinstance(second_event, AppResponse)
+                newer_handle = await newer.send(ping(), Effect.READ)
+                with pytest.raises(MuseProblem) as caught:
+                    await newer_handle.next_event(1)
+                assert caught.value.problem.type.endswith("protocol-changed")
 
     asyncio.run(run())
 

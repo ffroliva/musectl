@@ -19,7 +19,7 @@ The tool works on a signed-in Muse session, so Meta's terms apply to the account
 | **Images** | Text-to-image and image-to-image, WebP, 16:9, 9:16 or 1:1 |
 | **Video** | Text-, image- and reference-to-video, MP4 with sound, 16:9 or 9:16, always 10 s |
 | **For scripts** | `--json` on every generation, typed exit codes, RFC 9457 problem details |
-| **For assistants** | An MCP server (`musectl mcp run`) with eight tools and spend guards |
+| **For assistants** | An MCP server (`musectl mcp run`) with speech, image and video generation tools, read-only tools and spend guards |
 | **Requirements** | Python 3.12 or newer, two runtime dependencies (Playwright and `mcp`) and Playwright's Chromium |
 | **Maturity** | Beta. Releases are listed in the [changelog](https://github.com/ffroliva/musectl/blob/main/CHANGELOG.md) |
 
@@ -52,7 +52,7 @@ A mistyped command, subcommand, option or choice exits 2 and suggests the correc
 
 ## Does musectl have an MCP server?
 
-Yes. `musectl mcp run` is a [Model Context Protocol](https://modelcontextprotocol.io) server over stdin and stdout with eight tools: credits, sign-in status, voices, documentation, run history, and speech, image and video generation.
+Yes. `musectl mcp run` is a [Model Context Protocol](https://modelcontextprotocol.io) server over stdin and stdout offering tools for speech, image and video generation with spend guards, plus read-only tools for credits, sign-in status, voices, documentation, run history, conversations and their media, the library and workspace files, search and the Feed.
 
 The three generation tools spend quota. They stop after ten attempts per server process by default, refuse a prompt that may have been sent in the last 15 minutes and write only under `--root`. `--no-spend` removes them. Client configuration and every tool are in [MCP.md](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md).
 

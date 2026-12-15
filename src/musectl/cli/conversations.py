@@ -157,9 +157,11 @@ def _cache(deps: Deps, *, required: bool) -> CachePort | None:
     return deps.cache()
 
 
-def _offline_cache(deps: Deps) -> CachePort:
-    if deps.transport_flag not in (None, Transport.AUTO):
-        raise invalid_input("--cached cannot be combined with --transport")
+def _offline_cache(
+    args: argparse.Namespace, deps: Deps, what: str = "--cached"
+) -> CachePort:
+    if getattr(args, "transport", None) not in (None, Transport.AUTO):
+        raise invalid_input(f"{what} cannot be combined with --transport")
     cache = _cache(deps, required=True)
     assert cache is not None  # noqa: S101 - required above
     return cache
@@ -210,7 +212,8 @@ def _listing(rows: list[ConversationRow], transport: _Via) -> Result:
 async def _list(args: argparse.Namespace, deps: Deps) -> Result:
     if args.cached:
         return _listing(
-            use_cases.cached_conversations(_offline_cache(deps), args.limit), "cache"
+            use_cases.cached_conversations(_offline_cache(args, deps), args.limit),
+            "cache",
         )
     port = _port(deps, Capability.LIST_CONVERSATIONS)
     rows = await use_cases.list_conversations(
@@ -236,7 +239,7 @@ async def _media(args: argparse.Namespace, deps: Deps) -> Result:
     since = _media_since(args.since)
     if args.cached and not args.list:
         raise invalid_input("--cached requires --list")
-    cache = _offline_cache(deps) if args.cached else _cache(deps, required=False)
+    cache = _offline_cache(args, deps) if args.cached else _cache(deps, required=False)
     conversation = None if args.cached else _port(deps, Capability.READ_TRANSCRIPT)
     library = deps.library
     folder = (
@@ -346,7 +349,7 @@ def _shown(shown: use_cases.Shown, transport: _Via) -> Result:
 async def _show(args: argparse.Namespace, deps: Deps) -> Result:
     conversation = _conversation(args)
     if args.cached:
-        cache = _offline_cache(deps)
+        cache = _offline_cache(args, deps)
         return _shown(
             use_cases.cached_transcript(cache, conversation, args.limit), "cache"
         )

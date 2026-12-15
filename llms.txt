@@ -10,7 +10,7 @@
 - `--aspect`: images take 16:9, 9:16 or 1:1; `video t2v` and `r2v` take 16:9 or 9:16; `video i2v` has none.
 - `--json` prints one object; failures are RFC 9457 problem details with `retryable`, `remediation` and `exit_code`.
 - A prompt is never re-sent automatically, and one generation runs at a time.
-- MCP server: `musectl mcp run` serves eight tools over stdin and stdout to MCP clients (credits, sign-in status, voices, documentation, run history, and speech, image and video generation). The three generation tools spend quota, stop after ten attempts per server process by default and refuse a prompt that may have been sent in the last 15 minutes; `--no-spend` removes them, and files are confined to `--root`.
+- MCP server: `musectl mcp run` serves tools over stdin and stdout to MCP clients: speech, image and video generation with spend guards, plus read-only tools for credits, sign-in status, voices, documentation, run history, conversations and their media, the library and workspace files, search and the Feed. The three generation tools spend quota, stop after ten attempts per server process by default and refuse a prompt that may have been sent in the last 15 minutes; `--no-spend` removes them, and files are confined to `--root`.
 - Every generation spends the account's quota. `--help`, `--version` and `docs` spend nothing.
 - The session in `~/.musectl` (or `MUSECTL_HOME`) holds live cookies.
 

@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
+import re
+from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
+
+from musectl.cli import Deps
+from musectl.mcp.server import McpSettings, build_server
+from tests.conftest import FakeGateway
+from tests.memory_history import MemoryHistory
 
 DOCS = Path(__file__).resolve().parents[2] / "docs"
 
@@ -50,3 +58,13 @@ def test_the_store_build_and_the_tick_box_are_marked_unverified() -> None:
     page = " ".join(_page("MCP.md").split())
     assert "Microsoft Store build of Claude Desktop is not verified" in page
     assert "tick-box has not been verified end to end" in page
+
+
+def test_tools_table_lists_every_registered_tool(tmp_path: Path) -> None:
+    server = build_server(
+        McpSettings(tmp_path, False), Deps(FakeGateway(), nullcontext, MemoryHistory())
+    )
+    registered = {tool.name for tool in asyncio.run(server.list_tools())}
+    table = _page("MCP.md").split("## Tools", 1)[1].split("\n## ", 1)[0]
+    documented = set(re.findall(r"^\| `(musectl_\w+)`", table, re.MULTILINE | re.ASCII))
+    assert documented == registered

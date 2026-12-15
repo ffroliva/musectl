@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 from contextlib import nullcontext
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -152,3 +153,53 @@ def test_without_a_noise_port_the_tool_says_so(tmp_path: Path, deps: Deps) -> No
     result = _call(tmp_path, deps, "musectl_list_conversations", {})
     assert result.is_error
     assert "Noise transport" in (result.structured_content or {})["error"]["detail"]
+
+
+def test_search_tool_returns_the_cli_json_offline(
+    tmp_path: Path, chat_deps: Deps, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(["chat", "show"], chat_deps) == 0
+    capsys.readouterr()
+    port = chat_deps.conversations
+    assert isinstance(port, FakeConversations)
+    calls = list(port.calls)
+    result = _call(
+        tmp_path, chat_deps, "musectl_search", {"text": "hello", "chat": "main"}
+    )
+    assert not result.is_error
+    assert port.calls == calls
+    run(["search", "hello", "--chat", "main", "--json"], chat_deps)
+    expected = json.loads(capsys.readouterr().out)
+    assert result.structured_content == expected
+    assert [hit["message_id"] for hit in expected["hits"]] == ["m1", "m2"]
+
+
+def test_search_tool_refuses_a_nul_in_the_text(tmp_path: Path, chat_deps: Deps) -> None:
+    result = _call(tmp_path, chat_deps, "musectl_search", {"text": "fox\x00"})
+    assert result.is_error
+    assert "control characters" in json.dumps(result.structured_content)
+
+
+def test_offline_tools_run_when_server_has_a_set_transport(
+    tmp_path: Path, chat_deps: Deps, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(["chat", "list"], chat_deps) == 0
+    assert run(["chat", "show"], chat_deps) == 0
+    capsys.readouterr()
+    flagged = replace(chat_deps, transport="noise", transport_flag="noise")
+
+    search_result = _call(
+        tmp_path, flagged, "musectl_search", {"text": "hello", "chat": "main"}
+    )
+    assert not search_result.is_error
+    assert [
+        hit["message_id"] for hit in (search_result.structured_content or {})["hits"]
+    ] == ["m1", "m2"]
+
+    list_result = _call(
+        tmp_path, flagged, "musectl_list_conversations", {"cached": True}
+    )
+    assert not list_result.is_error
+
+    show_result = _call(tmp_path, flagged, "musectl_show_transcript", {"cached": True})
+    assert not show_result.is_error

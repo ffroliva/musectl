@@ -29,6 +29,7 @@ TOOL_FOR_LEAF = {
     "chat list": "musectl_list_conversations",
     "chat show": "musectl_show_transcript",
     "chat media": "musectl_list_chat_media",
+    "search": "musectl_search",
     "feed show": "musectl_show_feed",
     "library list": "musectl_list_library",
     "files ls": "musectl_list_files",

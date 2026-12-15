@@ -18,6 +18,7 @@ from musectl.cli import (
     files,
     history,
     library,
+    search,
 )
 from musectl.domain.problem import invalid_input
 from musectl.mcp.result import answer
@@ -132,6 +133,7 @@ def register(server: MCPServer, deps: Deps) -> None:
             tool="musectl_show_transcript",
         )
 
+    _register_search(server, deps)
     _register_feed_tool(server)
     _register_library_tools(server, deps)
     _register_chat_media_tool(server, deps)
@@ -189,6 +191,25 @@ def _register_library_tools(server: MCPServer, deps: Deps) -> None:
         return await answer(
             lambda: files._list(Namespace(path=path), deps),
             tool="musectl_list_files",
+        )
+
+
+def _register_search(server: MCPServer, deps: Deps) -> None:
+    @server.tool(
+        name="musectl_search",
+        description=(
+            "Cached messages holding every word of `text`, best match first, with the "
+            "matched words in [brackets]; `chat` is a conversation id or main. Offline: "
+            "reads only the local cache filled by `musectl chat sync`. Same object as "
+            "`musectl search TEXT [--chat ID|main] [--limit N] --json`."
+        ),
+    )
+    async def musectl_search(
+        text: str, chat: str | None = None, limit: int = 20
+    ) -> CallToolResult:
+        return await answer(
+            lambda: search._search(Namespace(text=text, chat=chat, limit=limit), deps),
+            tool="musectl_search",
         )
 
 

@@ -663,6 +663,27 @@ def test_chat_show_live(capsys: pytest.CaptureFixture[str]) -> None:
 
 @pytest.mark.e2e
 @pytest.mark.e2e_free
+@covers("search")
+def test_search_live(capsys: pytest.CaptureFixture[str]) -> None:
+    code = run(["search", "the", "--limit", "5", "--json"], _default_deps)
+    body = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert set(body) == {"hits", "cached_chats"}
+    for hit in body["hits"]:
+        assert set(hit) == {
+            "conversation_id",
+            "conversation_title",
+            "message_id",
+            "role",
+            "created_at",
+            "snippet",
+            "media_kinds",
+            "removed",
+        }
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
 @covers("chat sync")
 def test_chat_sync_all_live(capsys: pytest.CaptureFixture[str]) -> None:
     code = run(

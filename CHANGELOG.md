@@ -7,17 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
-- `musectl chat show` omits media references whose sources are not workspace paths.
-- Library listings report whether the result is truncated, and library and workspace downloads
-  list the files they left untouched under `conflicts`.
-
 ### Added
 
-- `musectl chat media` lists and downloads a conversation's generated media by type or extension; the MCP list tool never downloads.
-- `musectl library list|get` and `musectl files ls|get` list and download library items and workspace files; the list tools are available through MCP.
-
+- The plugin skill also describes the terminal path: installation, the generation commands
+  with `--json`, the RFC 9457 problem object and the typed exit codes.
+- `musectl chat media [ID|main]` lists or downloads a conversation's generated media, filtered
+  by `--type`, `--ext` and `--since`. A download reports what was saved, skipped, left untouched
+  (`conflicts`) and could not be read (`failed`) and continues past a failed item; a source that
+  is not a workspace path is counted as `unknown`. The MCP tool `musectl_list_chat_media` lists
+  only.
+- `musectl library list|get` and `musectl files ls|get` list and download library items and
+  workspace files. Listings report whether they were truncated; downloads list the files they
+  left untouched under `conflicts` and exit 0. The MCP tools `musectl_list_library` and
+  `musectl_list_files` list only.
 - `musectl chat sync --all [--max-chats N]` lists every conversation and syncs, over one
   connection, up to `--max-chats` of those that are new or changed since their last sync:
   never-synced ones first, failed ones last. It stores each one's title and time. A conversation
@@ -33,6 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when the connection opens holds requests back too. The new
   [`rate-limited`](docs/problems.md#rate-limited) problem (exit 42) reports a 429 that persists or
   a used-up budget; a 503 that persists stays `network`.
+- `musectl search TEXT [--chat ID|main] [--limit N] [--json]` and the `musectl_search` MCP tool
+  find words in the cached conversations with no network. The cache moves to schema version 2
+  with a full-text index, built once the first time an older `cache.db` is opened; where
+  Python's SQLite lacks FTS5, only `search` is unavailable.
 - `musectl feed sync` stores the recent Muse Feed in `cache.db`; `musectl feed show` reads it
   offline as Markdown or JSON, and `musectl_show_feed` exposes the same JSON through MCP.
 
@@ -72,6 +78,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Clearing run history truncates its SQLite write-ahead log.
 - `--transport noise` now exits 2 with nothing sent for `voice`, `image`, `video`, `credits` and
   `auth login`, which only the browser transport can run; it was ignored before.
+
+### Changed
+
+- `musectl chat show` omits media references whose sources are not workspace paths.
 
 ## [0.3.0rc1] - 2026-12-14
 

@@ -923,6 +923,20 @@ def test_chat_sync_is_idempotent(tmp_path: Path, capsys) -> None:
     assert first["cursor"]["chat_event_seq"] == 9
 
 
+@covers("search")
+def test_search_reads_only_the_cache(tmp_path: Path, capsys) -> None:
+    deps, port = _noise_deps(tmp_path)
+    assert run(["search", "there", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out) == {"hits": [], "cached_chats": 0}
+    assert run(["chat", "sync", "--json"], deps) == 0
+    capsys.readouterr()
+    seen = list(port.calls)
+    assert run(["search", "there", "--chat", "main", "--json"], deps) == 0
+    hits = json.loads(capsys.readouterr().out)["hits"]
+    assert [(h["conversation_id"], h["message_id"]) for h in hits] == [(None, "m2")]
+    assert port.calls == seen
+
+
 @covers("chat sync")
 def test_chat_sync_all_copies_every_chat(tmp_path: Path, capsys) -> None:
     deps, port = _noise_deps(tmp_path)
