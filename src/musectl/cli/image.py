@@ -10,7 +10,15 @@ from typing import Literal
 
 from musectl import configurator
 from musectl.application.generate import generate
-from musectl.cli import Deps, Result, report_usage_failure, require_transport
+from musectl.cli import (
+    Deps,
+    Result,
+    add_chat_option,
+    chat_report,
+    report_usage_failure,
+    require_transport,
+)
+from musectl.domain.conversation import parse_chat_target
 from musectl.domain.history import RunStart
 from musectl.domain.media import MediaKind
 from musectl.domain.problem import invalid_input
@@ -61,6 +69,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         leaf.add_argument(
             "--cost", action="store_true", help="measure usage percentage"
         )
+        add_chat_option(leaf)
         leaf.set_defaults(handler=_image)
 
 
@@ -82,6 +91,7 @@ async def _image(args: argparse.Namespace, deps: Deps) -> Result:
         out_file=args.out_file,
         out_dir=args.out_dir,
         cost=args.cost,
+        chat=args.chat,
         source="cli",
         deps=deps,
     )
@@ -96,6 +106,7 @@ async def make_image(
     out_file: Path | None,
     out_dir: Path | None,
     cost: bool,
+    chat: str = "main",
     source: Literal["cli", "mcp"],
     deps: Deps,
 ) -> Result:
@@ -106,7 +117,7 @@ async def make_image(
     mode = "edit" if command == "i2i" else "text"
     images = tuple(map(read_image, refs))
     request = MediaRequest(MediaKind.IMAGE, prompt, mode, aspect, images)
-    args = argparse.Namespace(out_file=out_file, out_dir=out_dir, cost=cost)
+    args = argparse.Namespace(out_file=out_file, out_dir=out_dir, cost=cost, chat=chat)
     return await save_media(request, command, args, deps, source=source)
 
 
@@ -119,6 +130,7 @@ async def save_media(
     source: Literal["cli", "mcp"] = "cli",
 ) -> Result:
     """Generate an image or video for ``command`` and report the saved file."""
+    target = parse_chat_target(args.chat)
     require_transport(
         deps,
         Capability.GENERATE_IMAGE
@@ -131,7 +143,7 @@ async def save_media(
     )
     start = time.monotonic()
     artifact = await generate(
-        request.turn(),
+        request.turn(target),
         gateway=deps.gateway,
         output=output,
         lock=deps.lock,
@@ -154,11 +166,12 @@ async def save_media(
         "duration_seconds": artifact.info.duration_seconds,
         "elapsed_seconds": elapsed,
     }
+    values["chat"], chat_line = chat_report(target, artifact.chat)
     if args.cost:
         values["usage_before_percent"] = artifact.usage_before
         values["usage_after_percent"] = artifact.usage_after
         report_usage_failure(artifact.usage_after)
-    text = str(artifact.path)
+    text = str(artifact.path) + chat_line
     if args.cost:
         text += (
             f"\nUsage before: {percent(artifact.usage_before)}; "

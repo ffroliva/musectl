@@ -9,7 +9,8 @@ from datetime import UTC, datetime
 import pytest
 
 from musectl.cli import Deps
-from musectl.domain.media import Turn
+from musectl.domain.conversation import ConversationId
+from musectl.domain.media import Generated, Turn
 from musectl.domain.problem import MuseProblem
 from musectl.domain.usage import Usage
 from tests.memory_history import MemoryHistory
@@ -52,6 +53,7 @@ class FakeGateway:
         self.logins: list[float] = []
         self.logged_in = True
         self.media = b"ID3fake-mp3"
+        self.chat: ConversationId | None = None
         self.error: BaseException | MuseProblem | None = None
 
     def _raise(self) -> None:
@@ -77,10 +79,10 @@ class FakeGateway:
         self._raise()
         return USAGE
 
-    async def generate(self, turn: Turn) -> bytes:
+    async def generate(self, turn: Turn) -> Generated:
         self.turns.append(turn)
         self._raise()
-        return self.media
+        return Generated(self.media, self.chat)
 
 
 @pytest.fixture(autouse=True)

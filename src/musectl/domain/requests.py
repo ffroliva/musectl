@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from musectl.domain.conversation import ChatChoice, ChatTarget
 from musectl.domain.media import MediaKind, Turn
 from musectl.domain.problem import invalid_input
 from musectl.domain.script import has_html_entity
@@ -84,9 +85,9 @@ class MediaRequest:
             )
         return f"{self.mode} takes at least one image file" if not self.files else None
 
-    def turn(self) -> Turn:
+    def turn(self, chat: ChatTarget = ChatChoice.MAIN) -> Turn:
         paths = tuple(file.path for file in self.files)
-        return Turn(self._wording(), self.kind, _DEADLINE_S[self.kind], paths)
+        return Turn(self._wording(), self.kind, _DEADLINE_S[self.kind], paths, chat)
 
     def _wording(self) -> str:
         aspect = f", aspect ratio {self.aspect}" if self.aspect else ""

@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from typing import Literal, cast
 
-from musectl.cli import Deps, Result
+from musectl.cli import Deps, Result, add_chat_option
 from musectl.cli.advice import I2V_ASPECT_REFUSAL
 from musectl.cli.image import read_image, save_media
 from musectl.domain.media import MediaKind
@@ -58,6 +58,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         leaf.add_argument(
             "--cost", action="store_true", help="measure usage percentage"
         )
+        add_chat_option(leaf)
 
 
 async def _generate(args: argparse.Namespace, deps: Deps) -> Result:
@@ -69,6 +70,7 @@ async def _generate(args: argparse.Namespace, deps: Deps) -> Result:
         out_file=args.out_file,
         out_dir=args.out_dir,
         cost=args.cost,
+        chat=args.chat,
         source="cli",
         deps=deps,
     )
@@ -83,6 +85,7 @@ async def make_video(
     out_file: Path | None,
     out_dir: Path | None,
     cost: bool,
+    chat: str = "main",
     source: Literal["cli", "mcp"],
     deps: Deps,
 ) -> Result:
@@ -95,7 +98,7 @@ async def make_video(
     mode = cast(Mode, {"t2v": "text", "i2v": "animate", "r2v": "reference"}[command])
     images = tuple(map(read_image, refs))
     request = MediaRequest(MediaKind.VIDEO, prompt, mode, aspect, images)
-    args = argparse.Namespace(out_file=out_file, out_dir=out_dir, cost=cost)
+    args = argparse.Namespace(out_file=out_file, out_dir=out_dir, cost=cost, chat=chat)
     return await save_media(request, command, args, deps, source=source)
 
 
@@ -120,6 +123,7 @@ async def _i2v(args: argparse.Namespace, deps: Deps) -> Result:
         out_file=args.out_file,
         out_dir=args.out_dir,
         cost=args.cost,
+        chat=args.chat,
         source="cli",
         deps=deps,
     )

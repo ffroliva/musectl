@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from musectl.domain.conversation import ChatChoice, ChatTarget
 from musectl.domain.media import MediaKind, Turn
 from musectl.domain.problem import invalid_input
 from musectl.domain.script import MAX_SCRIPT_CHARS, ScriptIssue, check_script
@@ -163,5 +164,5 @@ class SpeechRequest:
         assert self.voice is not None  # noqa: S101
         return f'Generate voice audio: --voice "{self.voice}" --speed 100 --format mp3 --text "{text}"'
 
-    def turn(self) -> Turn:
-        return Turn(self.prompt(), MediaKind.AUDIO, 900.0)
+    def turn(self, chat: ChatTarget = ChatChoice.MAIN) -> Turn:
+        return Turn(self.prompt(), MediaKind.AUDIO, 900.0, chat=chat)

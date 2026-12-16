@@ -17,8 +17,10 @@ from mcp.types import CallToolResult
 
 from musectl.adapters.history_sqlite import SqliteHistory
 from musectl.cli import Deps
+from musectl.domain.conversation import ChatChoice, ConversationId
 from musectl.domain.history import RunOutcome, RunStart
-from musectl.domain.media import MediaKind
+from musectl.domain.media import Generated, MediaKind
+from musectl.domain.problem import not_found
 from musectl.mcp.server import McpSettings, build_server
 from tests.conftest import FakeGateway
 from tests.memory_history import MemoryHistory
@@ -53,6 +55,34 @@ def _mp4(width: int, height: int) -> bytes:
     size = (width << 16).to_bytes(4, "big") + (height << 16).to_bytes(4, "big")
     trak = box(b"trak", box(b"tkhd", bytes(76) + size))
     return box(b"ftyp", b"isom") + box(b"moov", trak)
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "media"),
+    [
+        ("musectl_voice_tts", {"text": "side chat", "voice": "Helio"}, b"ID3fake-mp3"),
+        (
+            "musectl_generate_image",
+            {"prompt": "side chat"},
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x10\x00\x00\x00\x09",
+        ),
+        ("musectl_generate_video", {"prompt": "side chat"}, _mp4(16, 9)),
+    ],
+)
+def test_each_tool_sends_to_the_chat_it_is_given(
+    tmp_path: Path,
+    deps: Deps,
+    gateway: FakeGateway,
+    tool: str,
+    arguments: dict[str, Any],
+    media: bytes,
+) -> None:
+    gateway.media, gateway.chat = media, ConversationId("side-1")
+    result = _call(_server(tmp_path, deps), tool, {**arguments, "chat": "new"})
+    assert not result.is_error
+    assert gateway.turns[0].chat is ChatChoice.NEW
+    assert result.structured_content
+    assert result.structured_content["chat"] == "side-1"
 
 
 @pytest.mark.parametrize("out_file", ["../x.webp"])
@@ -188,6 +218,20 @@ def test_ref_not_an_image_refused(
     assert gateway.turns == []
 
 
+def test_a_chat_that_did_not_open_does_not_block_the_corrected_retry(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway
+) -> None:
+    server = _server(tmp_path, deps)
+    arguments = {"text": "retry me", "voice": "Helio"}
+    gateway.error = not_found("chat typo did not open")
+    failed = _call(server, "musectl_voice_tts", {**arguments, "chat": "typo"})
+    assert _error(failed)["type"].endswith("#not-found")
+    gateway.error = None
+    assert not _call(
+        server, "musectl_voice_tts", {**arguments, "chat": "side-0"}
+    ).is_error
+
+
 def test_duplicate_prompt_within_window_refused(
     tmp_path: Path, deps: Deps, gateway: FakeGateway
 ) -> None:
@@ -282,11 +326,11 @@ def test_concurrent_duplicate_prompt_is_refused_without_spending_count(
     server = _server(tmp_path / "root", history_off, 2)
     entered, release = asyncio.Event(), asyncio.Event()
 
-    async def held_generate(turn: Any) -> bytes:
+    async def held_generate(turn: Any) -> Generated:
         gateway.turns.append(turn)
         entered.set()
         await asyncio.wait_for(release.wait(), 10)
-        return gateway.media
+        return Generated(gateway.media)
 
     gateway.generate = held_generate
 
@@ -364,10 +408,10 @@ def test_progress_reported_while_generating(
 
     reports: list[Any] = []
 
-    async def slow(turn: Any) -> bytes:
+    async def slow(turn: Any) -> Generated:
         await asyncio.sleep(0.12)
         gateway.turns.append(turn)
-        return gateway.media
+        return Generated(gateway.media)
 
     monkeypatch.setattr(gateway, "generate", slow)
     monkeypatch.setattr(spend_tools.SpendTools, "PROGRESS_EVERY_S", 0.05)
@@ -431,10 +475,10 @@ def _progress_reports(
 
     reports: list[float] = []
 
-    async def slow(turn: Any) -> bytes:
+    async def slow(turn: Any) -> Generated:
         await asyncio.sleep(0.25)
         gateway.turns.append(turn)
-        return gateway.media
+        return Generated(gateway.media)
 
     monkeypatch.setattr(gateway, "generate", slow)
     monkeypatch.setattr(spend_tools.SpendTools, "PROGRESS_EVERY_S", 0.05)

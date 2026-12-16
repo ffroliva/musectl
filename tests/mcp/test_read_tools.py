@@ -112,6 +112,7 @@ def test_tools_list_shows_the_read_tools_and_their_parameters(
         "out_dir",
         "cost",
         "repeat",
+        "chat",
     }
     assert tools["musectl_generate_image"] == {
         "prompt",
@@ -121,6 +122,7 @@ def test_tools_list_shows_the_read_tools_and_their_parameters(
         "out_dir",
         "cost",
         "repeat",
+        "chat",
     }
     assert tools["musectl_generate_video"] == {
         "prompt",
@@ -131,6 +133,7 @@ def test_tools_list_shows_the_read_tools_and_their_parameters(
         "out_dir",
         "cost",
         "repeat",
+        "chat",
     }
 
 

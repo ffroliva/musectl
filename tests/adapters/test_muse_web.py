@@ -27,7 +27,8 @@ from musectl.adapters.muse_web import PlaywrightGateway, _first_page
 from musectl.adapters.session_store import SESSION_DOMAINS, SessionStore
 from musectl.cli import Deps
 from musectl.cli import run as run_cli
-from musectl.domain.media import MediaKind, Turn
+from musectl.domain.conversation import ChatChoice, ChatTarget, ConversationId
+from musectl.domain.media import Generated, MediaKind, Turn
 from musectl.domain.problem import NO_CHAT_DETAIL, MuseProblem, not_logged_in
 from tests.adapters.fake_muse import (
     AUTH_COOKIE_NAME,
@@ -174,7 +175,11 @@ def generate(
     files: tuple[Path, ...] = (),
 ) -> bytes:
     turn = Turn(prompt, kind, deadline_s, files)
-    return _run(gw, gw.generate(turn))
+    return _run(gw, gw.generate(turn)).data
+
+
+def generate_in(gw: PlaywrightGateway, chat: ChatTarget) -> Generated:
+    return _run(gw, gw.generate(Turn(PROMPT, MediaKind.AUDIO, 5.0, chat=chat)))
 
 
 def run(call: Any) -> Any:
@@ -326,6 +331,102 @@ def test_muse_still_working_is_busy_and_nothing_is_sent(muse, store, scenario):
 
 
 # -- generate: after the prompt is sent
+
+
+# -- generate: which chat
+
+
+def test_main_chat_is_the_home_page_and_reports_no_side_chat(muse, store):
+    assert generate_in(gateway(muse, store, "audio"), ChatChoice.MAIN) == Generated(
+        b"ID3-ours"
+    )
+    assert muse.pages == ["/"]
+
+
+def test_named_side_chat_is_opened_by_its_id(muse, store):
+    result = generate_in(gateway(muse, store, "audio"), ConversationId("side-0"))
+    assert result == Generated(b"ID3-ours", ConversationId("side-0"))
+    assert muse.pages == ["/thread/side-0"]
+    assert muse.submissions == 1
+
+
+def test_new_side_chat_reports_the_id_the_page_gives_it(muse, store):
+    result = generate_in(gateway(muse, store, "audio"), ChatChoice.NEW)
+    assert result == Generated(b"ID3-ours", ConversationId("side-1"))
+    assert muse.pages == ["/thread/new"]
+
+
+def test_new_side_chat_without_an_id_in_the_address_still_returns_the_media(
+    muse, store
+):
+    result = generate_in(gateway(muse, store, "audio&newid=none"), ChatChoice.NEW)
+    assert result == Generated(b"ID3-ours", None)
+
+
+def test_unknown_chat_that_falls_back_to_main_is_refused_before_sending(muse, store):
+    problem = problem_of(
+        lambda: generate_in(gateway(muse, store, "audio"), ConversationId("missing"))
+    )
+    assert slug(problem) == "not-found"
+    assert "missing" in problem.detail
+    assert muse.submissions == 0
+
+
+def test_signed_out_side_chat_is_not_logged_in_rather_than_a_wrong_id(muse, store):
+    # As measured: signed out, /thread/<id> goes to the public page at "/".
+    problem = problem_of(
+        lambda: generate_in(
+            gateway(muse, store, "auth_session", ShortLoad), ConversationId("side-0")
+        )
+    )
+    assert slug(problem) == "not-logged-in"
+    assert muse.submissions == 0
+
+
+def test_side_chat_whose_history_is_slow_is_not_called_a_wrong_id(muse, store):
+    # The chat is there and keeps its message box; its history outlasts the wait.
+    problem = problem_of(
+        lambda: generate_in(
+            gateway(muse, store, "audio", ShortLoad), ConversationId("slow")
+        )
+    )
+    assert slug(problem) == "page-changed"
+    assert muse.submissions == 0
+
+
+def test_id_not_in_muse_format_is_not_found_rather_than_signed_out(muse, store):
+    # As measured: such an id keeps its address, and the message box goes away.
+    for gw in (
+        gateway(muse, store, "audio", ShortLoad),
+        gateway(muse, store, "audio&gone=0", ShortLoad),
+        gateway(muse, store, "audio&hide=1&gone=300", ShortLoad),
+    ):
+        problem = problem_of(lambda gw=gw: generate_in(gw, ConversationId("typo")))
+        assert slug(problem) == "not-found"
+    assert muse.submissions == 0
+
+
+def test_failure_after_sending_names_the_side_chat(muse, store):
+    for chat, named in (
+        (ChatChoice.NEW, "side-1"),
+        (ConversationId("side-0"), "side-0"),
+    ):
+        problem = problem_of(
+            lambda chat=chat: generate_in(gateway(muse, store, "textonly"), chat)
+        )
+        assert slug(problem) == "no-media"
+        assert problem.detail.endswith(f"; the prompt went to side chat {named}")
+
+
+def test_chat_that_moves_away_before_enter_is_refused(muse, store):
+    # The address changes after the history loads, while the prompt is typed.
+    problem = problem_of(
+        lambda: generate_in(
+            gateway(muse, store, "audio&late=1"), ConversationId("side-0")
+        )
+    )
+    assert slug(problem) == "not-found"
+    assert muse.submissions == 0
 
 
 def test_returns_our_card_once_the_turn_is_done(muse, store):
@@ -860,8 +961,8 @@ def test_login_without_composer_in_time_is_login_timeout(muse, store):
 class ClosesWindow(Short):
     """The user closes the window before the chat shows."""
 
-    async def _goto(self, page: Any) -> None:
-        await super()._goto(page)
+    async def _goto(self, page: Any, chat: Any = ChatChoice.MAIN) -> None:
+        await super()._goto(page, chat)
         await page.context.close()
 
 

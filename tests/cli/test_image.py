@@ -89,6 +89,7 @@ def test_t2i_saves_the_image_and_reports_it(deps, gateway, capsys, tmp_path) -> 
         "width": 1344,
         "height": 768,
         "duration_seconds": None,
+        "chat": "main",
     }
     prompt = "Generate an image, aspect ratio 16:9: a fox"
     assert gateway.turns == [Turn(prompt, MediaKind.IMAGE, 600.0)]

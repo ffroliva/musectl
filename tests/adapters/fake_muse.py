@@ -27,7 +27,12 @@ USAGE_BODY = (
 AUTH_COOKIE_NAME = "muse_session"
 AUTH_COOKIE_VALUE = "e2e-token"
 AUTH_COOKIE = f"{AUTH_COOKIE_NAME}={AUTH_COOKIE_VALUE}"
-SIGN_IN_PAGE = b"<!doctype html><html><body><p>Sign in</p></body></html>"
+# As measured: signed out, a chat address such as /thread/<id> goes to "/".
+SIGN_IN_PAGE = (
+    b"<!doctype html><html><body><p>Sign in</p><script>"
+    b"if (location.pathname !== '/') history.replaceState(null, '', '/' + location.search);"
+    b"</script></body></html>"
+)
 
 
 def make_vp8l(width: int, height: int) -> bytes:
@@ -106,6 +111,7 @@ class FakeMuse(ThreadingHTTPServer):
     def __init__(self) -> None:
         super().__init__(("127.0.0.1", 0), Handler)
         self.prompts: list[str] = []
+        self.pages: list[str] = []  # paths the chat page was loaded from
         self.authed_checks = 0
 
     def reset(self) -> None:
@@ -113,6 +119,7 @@ class FakeMuse(ThreadingHTTPServer):
         self.submit_delay_s = 0.0
         self.files = 0
         self.prompts = []
+        self.pages = []
         self.authed_checks = 0
         self.image_bytes = DEFAULT_WEBP
         self.video_bytes = DEFAULT_MP4
@@ -136,6 +143,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send("video/mp4", self.server.video_bytes)
             return
         scenario = parse_qs(parsed.query).get("s", [""])[0]
+        self.server.pages.append(parsed.path)
         if scenario == "auth_login":
             self._send(
                 "text/html; charset=utf-8",

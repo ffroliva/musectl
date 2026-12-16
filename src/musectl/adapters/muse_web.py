@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
+from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
 from playwright.async_api import BrowserContext, Page, Response, async_playwright
 from playwright.async_api import Error as PlaywrightError
@@ -21,9 +22,16 @@ from musectl.adapters.session_store import (
     SessionStore,
     keep_session_domains,
 )
-from musectl.domain.media import MAX_BYTES, MediaKind, Turn
+from musectl.domain.conversation import (
+    ChatChoice,
+    ChatTarget,
+    ConversationId,
+    name_chat,
+)
+from musectl.domain.media import MAX_BYTES, Generated, MediaKind, Turn
 from musectl.domain.problem import (
     NO_CHAT_DETAIL,
+    MuseProblem,
     browser_unavailable,
     busy,
     capture_failed,
@@ -31,6 +39,7 @@ from musectl.domain.problem import (
     login_timeout,
     network,
     no_media,
+    not_found,
     not_logged_in,
     page_changed,
     submit_unconfirmed,
@@ -289,6 +298,36 @@ class _Watch:
             raise no_media(_unlink(text)[:200])
 
 
+def _chat_path(target: ChatTarget) -> str:
+    """The page path of ``target``; muse.ai serves side chats at ``/thread/<id>``."""
+    if target is ChatChoice.MAIN:
+        return "/"
+    name = "new" if target is ChatChoice.NEW else target.value
+    return "/thread/" + quote(name, safe="")
+
+
+def _wrong_chat(target: ChatTarget) -> MuseProblem:
+    if isinstance(target, ConversationId):
+        # muse.ai shows the main chat for an id it does not know.
+        return not_found(
+            f"chat {target.value} did not open; check the id with `musectl chat list`"
+        )
+    return page_changed("a new side chat did not open")
+
+
+def _side_chat(url: str, target: ChatTarget) -> ConversationId | None:
+    """The side chat ``url`` shows after the turn, or None for the main chat."""
+    if isinstance(target, ConversationId):
+        return target
+    match = re.fullmatch(r"/thread/([^/]+)", urlsplit(url).path)
+    if target is ChatChoice.MAIN or match is None or match[1] == "new":
+        return None
+    try:
+        return ConversationId.parse(unquote(match[1]))
+    except MuseProblem:
+        return None
+
+
 class PlaywrightGateway:
     """``MuseGateway`` over Playwright."""
 
@@ -358,26 +397,14 @@ class PlaywrightGateway:
             await self._goto(page)
             return await self._has_composer(page)
 
-    async def generate(self, turn: Turn) -> bytes:
+    async def generate(self, turn: Turn) -> Generated:
         if not self.store.exists():
             raise not_logged_in(NO_SESSION)
         async with self._page() as page:
-            await self._open_chat(page)
-            try:
-                # attached: an empty history (a new account) has no height.
-                await page.wait_for_selector(
-                    HISTORY_DONE,
-                    state="attached",
-                    timeout=self.load_timeout_s * 1000,
-                )
-                # page.evaluate has no timeout: a hung renderer would hold the lock.
-                async with asyncio.timeout(self.load_timeout_s):
-                    if await page.evaluate(_WORKING_JS):
-                        raise busy("Muse is still answering another prompt")
-            except PlaywrightError as exc:
-                raise page_changed("the chat history did not load") from exc
-            except TimeoutError as exc:
-                raise page_changed(_HUNG) from exc
+            await self._open_chat(page, turn.chat)
+            await self._await_history(page, turn.chat)
+            # An unknown id falls back to the main chat before the history loads.
+            await self._check_chat(page, turn.chat)
             if turn.files:
                 await self._attach(page, turn.files)
             try:
@@ -388,15 +415,41 @@ class PlaywrightGateway:
                 raise page_changed("the message box could not be filled") from exc
             if turn.files:
                 await self._await_upload(page, len(turn.files))
+            await self._check_chat(page, turn.chat)  # still there after the upload
             # Read last: a row another client adds during the upload is not ours.
             baseline = await self._message_ids(page)
             # From Enter on the prompt may be sent: never retry, never resend.
             try:
-                return await self._await_media(page, turn, baseline)
-            except PlaywrightError as exc:
-                raise submit_unconfirmed(
-                    "the browser failed after the prompt was sent"
-                ) from exc
+                try:
+                    data = await self._await_media(page, turn, baseline)
+                except PlaywrightError as exc:
+                    raise submit_unconfirmed(
+                        "the browser failed after the prompt was sent"
+                    ) from exc
+            except MuseProblem as exc:
+                name_chat(exc, turn.chat, _side_chat(page.url, turn.chat))
+                raise
+            return Generated(data, _side_chat(page.url, turn.chat))
+
+    async def _await_history(self, page: Page, chat: ChatTarget) -> None:
+        """Wait for the chat's history; refuse when Muse is still answering."""
+        try:
+            # attached: an empty history (a new account) has no height.
+            await page.wait_for_selector(
+                HISTORY_DONE,
+                state="attached",
+                timeout=self.load_timeout_s * 1000,
+            )
+            # page.evaluate has no timeout: a hung renderer would hold the lock.
+            async with asyncio.timeout(self.load_timeout_s):
+                if await page.evaluate(_WORKING_JS):
+                    raise busy("Muse is still answering another prompt")
+        except PlaywrightError as exc:
+            if isinstance(chat, ConversationId) and await self._lost(page, chat):
+                raise _wrong_chat(chat) from exc
+            raise page_changed("the chat history did not load") from exc
+        except TimeoutError as exc:
+            raise page_changed(_HUNG) from exc
 
     async def _message_ids(self, page: Page) -> list[str]:
         """The rows already in the chat, which cannot be this turn's."""
@@ -436,11 +489,40 @@ class PlaywrightGateway:
                 with suppress(PlaywrightError, TimeoutError):
                     await asyncio.wait_for(browser.close(), self.load_timeout_s)
 
-    async def _goto(self, page: Page) -> None:
+    async def _address(self, page: Page) -> tuple[str, bool]:
+        """The page's path, and whether it shows the message box.
+
+        Read from the page: page.url can lag a same-page address change.
+        """
         try:
-            await page.goto(
-                self.url, wait_until="load", timeout=self.load_timeout_s * 1000
-            )
+            async with asyncio.timeout(self.load_timeout_s):
+                path, box = await page.evaluate(
+                    "s => [location.pathname,"
+                    " !!document.querySelector(s)?.checkVisibility()]",
+                    COMPOSER,
+                )
+        except (PlaywrightError, TimeoutError) as exc:
+            raise page_changed(_HUNG) from exc
+        return path, box
+
+    async def _check_chat(self, page: Page, target: ChatTarget) -> None:
+        if target is not ChatChoice.MAIN:
+            path, _ = await self._address(page)
+            if path != _chat_path(target):
+                raise _wrong_chat(target)
+
+    async def _lost(self, page: Page, chat: ConversationId) -> bool:
+        """Whether muse.ai left the chat ``chat`` names, or kept its address
+        without a message box, as it does for an id not in its format."""
+        path, box = await self._address(page)
+        return path != _chat_path(chat) or not box
+
+    async def _goto(self, page: Page, chat: ChatTarget = ChatChoice.MAIN) -> None:
+        url = self.url
+        if chat is not ChatChoice.MAIN:
+            url = urlunsplit(urlsplit(url)._replace(path=_chat_path(chat)))
+        try:
+            await page.goto(url, wait_until="load", timeout=self.load_timeout_s * 1000)
         except PlaywrightError as exc:
             raise network("muse.ai did not load") from exc
 
@@ -455,9 +537,15 @@ class PlaywrightGateway:
             ) from exc
         return True
 
-    async def _open_chat(self, page: Page) -> None:
-        await self._goto(page)
+    async def _open_chat(self, page: Page, chat: ChatTarget = ChatChoice.MAIN) -> None:
+        await self._goto(page, chat)
         if not await self._has_composer(page):
+            # Measured: signed out, muse.ai moves to "/"; an id it cannot read
+            # keeps its address and loses the message box.
+            if isinstance(chat, ConversationId):
+                path, _ = await self._address(page)
+                if path == _chat_path(chat):
+                    raise _wrong_chat(chat)
             raise not_logged_in(NO_CHAT_DETAIL)
 
     async def _attach(self, page: Page, files: tuple[Path, ...]) -> None:

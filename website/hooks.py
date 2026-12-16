@@ -168,6 +168,13 @@ PAGE_METADATA: dict[str, tuple[str, str]] = {
             "t2i/i2i and video t2v/i2v/r2v outputs in muse.ai chat."
         ),
     ),
+    "okf/009-side-chats.md": (
+        "OKF-009: Side chats - musectl",
+        (
+            "Observed muse.ai side chat addresses, the fallback of an unknown id to the "
+            "main chat, and how side chats differ from spaces, used by --chat."
+        ),
+    ),
 }
 
 

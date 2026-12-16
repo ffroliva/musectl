@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from musectl.application.ports import History, Lock, MuseGateway, Output
+from musectl.domain.conversation import ConversationId, name_chat
 from musectl.domain.history import NOTHING_SENT, OutcomeStatus, RunOutcome, RunStart
 from musectl.domain.inspect import Info, inspect
 from musectl.domain.media import MediaKind, Turn, audio_format, extension_of
@@ -28,6 +29,7 @@ class Artifact:
     info: Info | None  # None for audio
     usage_before: int | None = None
     usage_after: int | None = None
+    chat: ConversationId | None = None  # the side chat it went to; None for main
 
 
 async def generate(
@@ -66,10 +68,13 @@ async def generate(
                 artifact.info,
                 record.usage_before,
                 record.usage_after,
+                artifact.chat,
             )
         except Exception as exc:
             if isinstance(exc, MuseProblem):
                 record.problem_type = exc.problem.type.rsplit("#", 1)[-1]
+                if record.returned:  # the prompt was sent: name its chat
+                    name_chat(exc, turn.chat, record.chat)
             if cost and has_usage_before and record.problem_type not in NOTHING_SENT:
                 record.usage_after = await _read_usage(gateway)
                 _add_usage(exc, record.usage_before, record.usage_after)
@@ -90,7 +95,9 @@ async def _save(
 
     ``record`` learns the saved file before a check can refuse it.
     """
-    data = await gateway.generate(turn)
+    generated = await gateway.generate(turn)
+    record.returned, record.chat = True, generated.chat
+    data = generated.data
     info = None
     if turn.kind is MediaKind.AUDIO:
         detected = audio_format(data)
@@ -106,7 +113,7 @@ async def _save(
         raise output_mismatch(f"saved file: {path}")
     if ratio and info:
         _check_aspect(info, ratio, aspect, path)
-    return Artifact(path, detected, len(data), info)
+    return Artifact(path, detected, len(data), info, chat=generated.chat)
 
 
 def _check_aspect(
@@ -133,6 +140,8 @@ class _Record:
     info: Info | None = None
     usage_before: int | None = None
     usage_after: int | None = None
+    returned: bool = False  # the gateway gave back media
+    chat: ConversationId | None = None
 
     def outcome(self, seconds: float) -> RunOutcome:
         info = self.info

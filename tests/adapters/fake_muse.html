@@ -7,7 +7,16 @@
 <div id="toolbar"><button aria-label="Settings">S</button></div>
 <div id="menu"></div>
 <script>
-const s = new URLSearchParams(location.search).get('s') || 'audio';
+const q = new URLSearchParams(location.search);
+const s = q.get('s') || 'audio';
+// Side chats, as measured on muse.ai: /thread/<id> opens a chat, /thread/new an empty
+// one that takes an id once the prompt is sent, and an unknown id falls back to "/"
+// before the history loads. "broken" stands for an id whose page never loads.
+const thread = location.pathname.startsWith('/thread/') ? location.pathname.slice(8) : null;
+const toMain = () => history.replaceState(null, '', '/' + location.search);
+// "slow" keeps its message box but its history never loads; "typo" (not in the id
+// format) loses the message box, at once with gone=0 or a moment after loading.
+if (thread === 'missing') setTimeout(toMain, 0);  // before the history, as measured
 const at = (ms, fn) => setTimeout(fn, ms);
 const toolbar = document.getElementById('toolbar');
 const e2e = s.startsWith('e2e-');
@@ -152,6 +161,9 @@ if (s !== 'nocomposer') {
     // Answer once the server has counted the prompt, so the count cannot race.
     const attached = document.querySelectorAll('[aria-label="Remove attachment"]');
     attached.forEach(b => b.remove());
+    if (thread === 'new' && q.get('newid') !== 'none') {
+      history.replaceState(null, '', '/thread/side-1' + location.search);
+    }
     fetch('/submit?files=' + attached.length, {method: 'POST', body: prompt})
       .then(() => answer(prompt, attached.length));
   });
@@ -194,7 +206,12 @@ if (s !== 'nocomposer') {
   document.body.append(log);
   if (s === 'busy') stop('Stop', true);
   if (s === 'busytask') stop('Stop task', true);
-  if (s !== 'nohistory') at(e2e ? 10 : 100, () => {
+  if (q.get('late')) composer.addEventListener('input', toMain, {once: true});
+  // hide=1: the box stays in the page but is hidden, which is not how muse.ai was
+  // measured, but must read the same.
+  const lose = () => q.get('hide') ? (composer.style.display = 'none') : composer.remove();
+  if (thread === 'typo') setTimeout(lose, Number(q.get('gone') ?? 20));
+  if (s !== 'nohistory' && !['slow', 'typo'].includes(thread)) at(e2e ? 10 : 100, () => {
     if (s !== 'fresh') {  // a new account has no history
       const oldPrompt = s === 'older-identical' ?
         'Generate audio:\n--voice "Calming Shawl"\n--text "Hello there."' : 'an earlier prompt';

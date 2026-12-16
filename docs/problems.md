@@ -52,7 +52,7 @@ musectl never resends a prompt by itself, and no failure that follows sending is
 | [`duplicate-prompt`](#duplicate-prompt) | 2 | 409 | false | Perhaps |
 | [`spend-limit`](#spend-limit) | 2 | 429 | false | No |
 | [`protocol-changed`](#protocol-changed) | 43 | 502 | false | Unknown |
-| [`not-found`](#not-found) | 2 | 404 | false | Unknown |
+| [`not-found`](#not-found) | 2 | 404 | false | No |
 | [`write-unconfirmed`](#write-unconfirmed) | 44 | 504 | false | Perhaps |
 
 ## Exit codes
@@ -173,7 +173,7 @@ process to reset the limit.
 **Exit:** 43. Muse's service replied in an unexpected form. Report this with the detail; `auth status` still runs with `--transport browser`, while the reads that only the Noise transport offers exit 2 under it.
 
 ## not-found
-**Exit:** 2. The conversation, file or item does not exist. If the command named a conversation, check its id with `musectl chat list`; otherwise Muse may have moved a route, so report this with the detail.
+**Exit:** 2. The conversation, file or item does not exist. If the command named a conversation, or a generation named one with `--chat`, check its id with `musectl chat list`; otherwise Muse may have moved a route, so report this with the detail.
 
 ## write-unconfirmed
 **Exit:** 44. Muse did not confirm the change. The change may have been applied. Check the muse.ai Library before running again.

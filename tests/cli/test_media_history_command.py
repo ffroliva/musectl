@@ -32,6 +32,8 @@ def test_media_leaf_history_command(
 
     monkeypatch.setattr(image, "generate", fake_generate)
     request = MediaRequest(kind, "prompt", "text", None, ())
-    args = Namespace(out_file=None, out_dir=tmp_path, cost=False, aspect=None)
+    args = Namespace(
+        out_file=None, out_dir=tmp_path, cost=False, aspect=None, chat="main"
+    )
     asyncio.run(image.save_media(request, command, args, deps))
     assert calls[0].command == expected

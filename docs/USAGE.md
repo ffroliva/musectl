@@ -30,18 +30,18 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--env-file PATH] 
 |-- credits     [--json]
 |-- voice
 |   |-- tts     (TEXT | --text-file FILE) [--voice NAME | --speaker Name=Voice ...]
-|   |           [--out-file FILE | --out-dir DIR] [--cost] [--json]
+|   |           [--out-file FILE | --out-dir DIR] [--cost] [--chat CHAT] [--json]
 |   `-- list    [--refresh] [--gender G] [--accent A] [--tone T] [--search WORDS] [--limit N] [--json]
 |-- image
-|   |-- t2i     PROMPT [--aspect 16:9|9:16|1:1] [--out-dir DIR | --out DIR | --out-file FILE] [--cost] [--json]
+|   |-- t2i     PROMPT [--aspect 16:9|9:16|1:1] [--out-dir DIR | --out DIR | --out-file FILE] [--cost] [--chat CHAT] [--json]
 |   `-- i2i     PROMPT --ref FILE ... [--aspect 16:9|9:16|1:1]
-|               [--out-dir DIR | --out DIR | --out-file FILE] [--cost] [--json]
+|               [--out-dir DIR | --out DIR | --out-file FILE] [--cost] [--chat CHAT] [--json]
 |-- video
-|   |-- t2v     PROMPT [--aspect 16:9|9:16] [--out-dir DIR | --out-file FILE] [--cost] [--json]
+|   |-- t2v     PROMPT [--aspect 16:9|9:16] [--out-dir DIR | --out-file FILE] [--cost] [--chat CHAT] [--json]
 |   |-- i2v     [IMAGE] [PROMPT] [--initial-frame FILE]
-|   |           [--out-dir DIR | --out-file FILE] [--cost] [--json]
+|   |           [--out-dir DIR | --out-file FILE] [--cost] [--chat CHAT] [--json]
 |   `-- r2v     PROMPT --ref FILE ... [--aspect 16:9|9:16]
-|               [--out-dir DIR | --out-file FILE] [--cost] [--json]
+|               [--out-dir DIR | --out-file FILE] [--cost] [--chat CHAT] [--json]
 |-- history
 |   |-- list    [--limit N] [--failed] [--json]
 |   `-- clear   --yes [--json]
@@ -130,6 +130,17 @@ the command's extension already exists (for an image, also `.jpg` or `.png`).
 [`output-mismatch`](problems.md#output-mismatch); the file is kept.
 
 **One at a time.** One generation runs at a time, and a prompt is never sent twice.
+
+<a id="chats"></a>**Chats.** A generation goes to Muse's main chat unless `--chat` names another.
+`--chat new` starts a new side chat with the prompt; `--chat ID` sends it to the side chat with
+that conversation id, as `musectl chat list` shows it. A side chat keeps its own history and
+media, so related generations stay together, and `chat show ID` and `chat media ID` read it. The
+output names the chat: `"chat"` with `--json` (`"main"`, the side chat's id, or `null` when a
+new side chat's id could not be read) and a `Chat:` line in text when `--chat` is given. An id
+that is not a chat is [`not-found`](problems.md#not-found), and nothing is sent: muse.ai shows
+the main chat for an unknown id, so the page address is checked after the chat loads and again
+just before the prompt is sent. When a generation fails after its prompt may have been sent,
+the error detail ends with the side chat the prompt went to.
 
 **Cost readings.** Voice, image and video commands accept `--cost`. The command reads weekly
 usage before and after generation and reports `usage_before_percent` and `usage_after_percent`
@@ -360,6 +371,7 @@ Turns text into speech and saves an MP3.
 | `--out-file FILE` | Exact output file (`.mp3`) |
 | `--out-dir DIR` | Output folder |
 | `--json` | Print JSON |
+| `--chat CHAT` | `main` (default), `new` for a new side chat, or a conversation id; see [Chats](#chats) |
 
 ```sh
 musectl voice tts "The harbour lights came on one after another." --voice Helio --out-file lights.mp3
@@ -431,6 +443,7 @@ Generates an image from a prompt. The file is saved with the suffix for its dete
 | `--out-dir DIR` | Output folder; alias of `--out` |
 | `--out-file FILE` | Output file; the suffix is changed to match the detected format |
 | `--json` | Print JSON |
+| `--chat CHAT` | `main` (default), `new` for a new side chat, or a conversation id; see [Chats](#chats) |
 
 ```sh
 musectl image t2i "A stone bridge over a quiet river at dawn" --aspect 16:9
@@ -458,6 +471,7 @@ Makes a new image from one or more reference images.
 | `--out-dir DIR` | Output folder; alias of `--out` |
 | `--out-file FILE` | Exact output file (`.webp`) |
 | `--json` | Print JSON |
+| `--chat CHAT` | `main` (default), `new` for a new side chat, or a conversation id; see [Chats](#chats) |
 
 ```sh
 musectl image i2i "Make it a bright summer noon" --ref photo.png --aspect 9:16
@@ -469,8 +483,10 @@ image exits 2.
 
 ## `musectl video t2v`
 
-Generates a video from a prompt and saves an MP4 with sound. **Every clip is 10 seconds
-long**; there is no flag for duration, model or count.
+Generates a video from a prompt and saves an MP4 with sound. There is no flag for duration,
+model or count. Most clips are 10 seconds long; clips asked for as short have measured 5 and
+6 seconds, and a length in seconds written in the prompt has not been followed
+([OKF-008](okf/008-image-and-video-results.md)).
 
 | Flag or argument | Meaning |
 |---|---|
@@ -479,6 +495,7 @@ long**; there is no flag for duration, model or count.
 | `--out-dir DIR` | Output folder |
 | `--out-file FILE` | Exact output file (`.mp4`) |
 | `--json` | Print JSON |
+| `--chat CHAT` | `main` (default), `new` for a new side chat, or a conversation id; see [Chats](#chats) |
 
 ```sh
 musectl video t2v "Waves rolling onto a pebble beach" --aspect 16:9
@@ -502,6 +519,7 @@ shape of the source picture.
 | `--out-dir DIR` | Output folder |
 | `--out-file FILE` | Exact output file (`.mp4`) |
 | `--json` | Print JSON |
+| `--chat CHAT` | `main` (default), `new` for a new side chat, or a conversation id; see [Chats](#chats) |
 
 ```sh
 musectl video i2v photo.png "The camera slowly pushes in"
@@ -522,6 +540,7 @@ Generates a video that uses images as references, not as the first frame.
 | `--out-dir DIR` | Output folder |
 | `--out-file FILE` | Exact output file (`.mp4`) |
 | `--json` | Print JSON |
+| `--chat CHAT` | `main` (default), `new` for a new side chat, or a conversation id; see [Chats](#chats) |
 
 ```sh
 musectl video r2v "The lighthouse at night" --ref lighthouse.png --ref flag.png
