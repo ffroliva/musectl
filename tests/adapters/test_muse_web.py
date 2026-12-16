@@ -372,6 +372,17 @@ def test_unknown_chat_that_falls_back_to_main_is_refused_before_sending(muse, st
     assert muse.submissions == 0
 
 
+def test_signed_out_side_chat_is_not_logged_in_rather_than_a_wrong_id(muse, store):
+    # As measured: signed out, /thread/<id> goes to the public page at "/".
+    problem = problem_of(
+        lambda: generate_in(
+            gateway(muse, store, "auth_session", ShortLoad), ConversationId("side-0")
+        )
+    )
+    assert slug(problem) == "not-logged-in"
+    assert muse.submissions == 0
+
+
 def test_side_chat_whose_history_is_slow_is_not_called_a_wrong_id(muse, store):
     # The chat is there and keeps its message box; its history outlasts the wait.
     problem = problem_of(
@@ -388,6 +399,7 @@ def test_id_not_in_muse_format_is_not_found_rather_than_signed_out(muse, store):
     for gw in (
         gateway(muse, store, "audio", ShortLoad),
         gateway(muse, store, "audio&gone=0", ShortLoad),
+        gateway(muse, store, "audio&hide=1&gone=300", ShortLoad),
     ):
         problem = problem_of(lambda gw=gw: generate_in(gw, ConversationId("typo")))
         assert slug(problem) == "not-found"

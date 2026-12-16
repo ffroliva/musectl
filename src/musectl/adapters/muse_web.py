@@ -497,7 +497,9 @@ class PlaywrightGateway:
         try:
             async with asyncio.timeout(self.load_timeout_s):
                 path, box = await page.evaluate(
-                    "s => [location.pathname, !!document.querySelector(s)]", COMPOSER
+                    "s => [location.pathname,"
+                    " !!document.querySelector(s)?.checkVisibility()]",
+                    COMPOSER,
                 )
         except (PlaywrightError, TimeoutError) as exc:
             raise page_changed(_HUNG) from exc
@@ -538,8 +540,8 @@ class PlaywrightGateway:
     async def _open_chat(self, page: Page, chat: ChatTarget = ChatChoice.MAIN) -> None:
         await self._goto(page, chat)
         if not await self._has_composer(page):
-            # A signed-out page leaves the chat's address; an id muse.ai cannot
-            # read keeps it.
+            # Measured: signed out, muse.ai moves to "/"; an id it cannot read
+            # keeps its address and loses the message box.
             if isinstance(chat, ConversationId):
                 path, _ = await self._address(page)
                 if path == _chat_path(chat):

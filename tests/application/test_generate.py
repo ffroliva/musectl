@@ -13,7 +13,7 @@ from musectl.domain.conversation import ChatChoice, ConversationId
 from musectl.domain.history import RunStart
 from musectl.domain.inspect import Info
 from musectl.domain.media import Generated, MediaKind, Turn
-from musectl.domain.problem import MuseProblem, invalid_input
+from musectl.domain.problem import MuseProblem, capture_failed, invalid_input
 from musectl.domain.usage import Usage
 
 
@@ -371,6 +371,25 @@ def test_a_mismatch_in_a_side_chat_names_that_chat(tmp_path: Path, gateway) -> N
         Turn("hello", MediaKind.AUDIO, 900, chat=ChatChoice.NEW),
         gateway=gateway,
         output=FileOutput(None, tmp_path, "clip"),
+        lock=nullcontext,
+    )
+    with pytest.raises(MuseProblem) as exc:
+        asyncio.run(coroutine)
+    assert exc.value.problem.detail.endswith("; the prompt went to side chat side-1")
+
+
+def test_a_file_that_cannot_be_written_names_the_side_chat(
+    tmp_path: Path, gateway
+) -> None:
+    class Unwritable(FileOutput):
+        def write(self, data: bytes, extension: str) -> Path:
+            raise capture_failed("could not write the file; the result is in the chat")
+
+    gateway.chat = ConversationId("side-1")
+    coroutine = generate(
+        Turn("hello", MediaKind.AUDIO, 900, chat=ChatChoice.NEW),
+        gateway=gateway,
+        output=Unwritable(None, tmp_path, "clip"),
         lock=nullcontext,
     )
     with pytest.raises(MuseProblem) as exc:

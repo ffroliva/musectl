@@ -24,10 +24,13 @@ chat of its own, and generated media is not stored in it.
 | `/thread/<main chat id>` | the main chat |
 | `/thread/new` | an empty chat; after the first prompt the address becomes `/thread/<new id>` |
 | `/thread/<unknown id in the id format>` | the address changes to `/` and the main chat shows, 2.5 to 4 s after loading and before the history finishes loading |
-| `/thread/<text not in the id format>` | the composer disappears and the history never finishes loading |
+| `/thread/<text not in the id format>` | the address stays; about 4 s after loading the composer is removed from the page, `Something went wrong` shows, and the history never finishes loading |
+| any `/thread/...` address while signed out | the address changes to `/`, the public landing page, with no composer |
 
 Because an unknown id shows the main chat rather than an error, musectl checks the page address
-after the history loads and again before it sends a prompt.
+after the history loads and again before it sends a prompt. A chat address without a composer
+means an id muse.ai cannot read; a move to `/` without a composer means the session is signed
+out.
 
 ## One prompt in a new side chat
 

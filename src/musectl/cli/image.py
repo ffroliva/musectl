@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import time
 import uuid
-from dataclasses import replace
 from pathlib import Path
 from typing import Literal
 
@@ -144,7 +143,7 @@ async def save_media(
     )
     start = time.monotonic()
     artifact = await generate(
-        replace(request.turn(), chat=target),
+        request.turn(target),
         gateway=deps.gateway,
         output=output,
         lock=deps.lock,

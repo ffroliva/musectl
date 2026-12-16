@@ -27,7 +27,12 @@ USAGE_BODY = (
 AUTH_COOKIE_NAME = "muse_session"
 AUTH_COOKIE_VALUE = "e2e-token"
 AUTH_COOKIE = f"{AUTH_COOKIE_NAME}={AUTH_COOKIE_VALUE}"
-SIGN_IN_PAGE = b"<!doctype html><html><body><p>Sign in</p></body></html>"
+# As measured: signed out, a chat address such as /thread/<id> goes to "/".
+SIGN_IN_PAGE = (
+    b"<!doctype html><html><body><p>Sign in</p><script>"
+    b"if (location.pathname !== '/') history.replaceState(null, '', '/' + location.search);"
+    b"</script></body></html>"
+)
 
 
 def make_vp8l(width: int, height: int) -> bytes:
