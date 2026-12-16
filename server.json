@@ -3,7 +3,7 @@
   "name": "io.github.ffroliva/musectl",
   "title": "musectl",
   "description": "MCP server and CLI for muse.ai: speech, images and video from Meta Muse",
-  "version": "0.3.0",
+  "version": "0.4.0rc1",
   "websiteUrl": "https://ffroliva.github.io/musectl/",
   "repository": {
     "url": "https://github.com/ffroliva/musectl",
@@ -14,7 +14,7 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "musectl",
-      "version": "0.3.0",
+      "version": "0.4.0rc1",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
