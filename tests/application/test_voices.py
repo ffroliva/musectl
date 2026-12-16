@@ -73,8 +73,9 @@ def test_refresh_reads_muse_and_reports_what_changed():
 
 
 def test_without_noise_and_nothing_saved_it_is_refused():
+    empty = Store()
     with pytest.raises(MuseProblem) as raised:
-        go(None, Store())
+        go(None, empty)
     assert raised.value.problem.exit_code == 2
 
 
