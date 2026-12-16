@@ -52,7 +52,7 @@ musectl never resends a prompt by itself, and no failure that follows sending is
 | [`duplicate-prompt`](#duplicate-prompt) | 2 | 409 | false | Perhaps |
 | [`spend-limit`](#spend-limit) | 2 | 429 | false | No |
 | [`protocol-changed`](#protocol-changed) | 43 | 502 | false | Unknown |
-| [`not-found`](#not-found) | 2 | 404 | false | Unknown |
+| [`not-found`](#not-found) | 2 | 404 | false | No |
 | [`write-unconfirmed`](#write-unconfirmed) | 44 | 504 | false | Perhaps |
 
 ## Exit codes

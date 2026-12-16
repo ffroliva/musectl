@@ -139,7 +139,8 @@ output names the chat: `"chat"` with `--json` (`"main"`, the side chat's id, or 
 new side chat's id could not be read) and a `Chat:` line in text when `--chat` is given. An id
 that is not a chat is [`not-found`](problems.md#not-found), and nothing is sent: muse.ai shows
 the main chat for an unknown id, so the page address is checked after the chat loads and again
-just before the prompt is sent.
+just before the prompt is sent. When a generation fails after its prompt may have been sent,
+the error detail ends with the side chat the prompt went to.
 
 **Cost readings.** Voice, image and video commands accept `--cost`. The command reads weekly
 usage before and after generation and reports `usage_before_percent` and `usage_after_percent`

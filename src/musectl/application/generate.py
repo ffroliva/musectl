@@ -11,7 +11,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from musectl.application.ports import History, Lock, MuseGateway, Output
-from musectl.domain.conversation import ConversationId
+from musectl.domain.conversation import ConversationId, name_chat
 from musectl.domain.history import NOTHING_SENT, OutcomeStatus, RunOutcome, RunStart
 from musectl.domain.inspect import Info, inspect
 from musectl.domain.media import MediaKind, Turn, audio_format, extension_of
@@ -69,6 +69,8 @@ async def generate(
         except Exception as exc:
             if isinstance(exc, MuseProblem):
                 record.problem_type = exc.problem.type.rsplit("#", 1)[-1]
+                if record.path is not None:  # the gateway returned: name its chat
+                    name_chat(exc, turn.chat, record.chat)
             if cost and has_usage_before and record.problem_type not in NOTHING_SENT:
                 record.usage_after = await _read_usage(gateway)
                 _add_usage(exc, record.usage_before, record.usage_after)
@@ -100,6 +102,7 @@ async def _save(
     extension = extension_of(detected)
     path = output.write(data, extension)
     record.path, record.format, record.size = path, detected, len(data)
+    record.chat = generated.chat
     record.info = info
     wrong_audio = turn.kind is MediaKind.AUDIO and detected != "mp3"
     if detected is None or wrong_audio or output.suffix_mismatch(extension):
@@ -133,6 +136,7 @@ class _Record:
     info: Info | None = None
     usage_before: int | None = None
     usage_after: int | None = None
+    chat: ConversationId | None = None
 
     def outcome(self, seconds: float) -> RunOutcome:
         info = self.info

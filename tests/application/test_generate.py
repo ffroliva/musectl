@@ -365,6 +365,19 @@ def test_generate_mismatch_saves_then_errors(tmp_path: Path, gateway) -> None:
     assert (tmp_path / "clip.bin").exists()
 
 
+def test_a_mismatch_in_a_side_chat_names_that_chat(tmp_path: Path, gateway) -> None:
+    gateway.media, gateway.chat = b"unknown", ConversationId("side-1")
+    coroutine = generate(
+        Turn("hello", MediaKind.AUDIO, 900, chat=ChatChoice.NEW),
+        gateway=gateway,
+        output=FileOutput(None, tmp_path, "clip"),
+        lock=nullcontext,
+    )
+    with pytest.raises(MuseProblem) as exc:
+        asyncio.run(coroutine)
+    assert exc.value.problem.detail.endswith("; the prompt went to side chat side-1")
+
+
 def test_mismatch_history_records_written_file(tmp_path: Path, gateway) -> None:
     from tests.memory_history import MemoryHistory
 

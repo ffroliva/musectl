@@ -20,6 +20,7 @@ from musectl.cli import Deps
 from musectl.domain.conversation import ChatChoice, ConversationId
 from musectl.domain.history import RunOutcome, RunStart
 from musectl.domain.media import Generated, MediaKind
+from musectl.domain.problem import not_found
 from musectl.mcp.server import McpSettings, build_server
 from tests.conftest import FakeGateway
 from tests.memory_history import MemoryHistory
@@ -215,6 +216,20 @@ def test_ref_not_an_image_refused(
     )
     assert _error(result)["type"].endswith("#invalid-input")
     assert gateway.turns == []
+
+
+def test_a_chat_that_did_not_open_does_not_block_the_corrected_retry(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway
+) -> None:
+    server = _server(tmp_path, deps)
+    arguments = {"text": "retry me", "voice": "Helio"}
+    gateway.error = not_found("chat typo did not open")
+    failed = _call(server, "musectl_voice_tts", {**arguments, "chat": "typo"})
+    assert _error(failed)["type"].endswith("#not-found")
+    gateway.error = None
+    assert not _call(
+        server, "musectl_voice_tts", {**arguments, "chat": "side-0"}
+    ).is_error
 
 
 def test_duplicate_prompt_within_window_refused(

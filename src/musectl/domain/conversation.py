@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 
@@ -45,6 +45,22 @@ def parse_chat_target(text: str) -> ChatTarget:
         raise invalid_input(
             "--chat takes main, new or a conversation id from `musectl chat list`"
         ) from exc
+
+
+def name_chat(
+    exc: MuseProblem, target: ChatTarget, chat: ConversationId | None
+) -> None:
+    """Add to ``exc`` the side chat that a prompt which may have been sent went to."""
+    if target is ChatChoice.MAIN:
+        return
+    where = (
+        f"side chat {chat.value}"
+        if chat
+        else "a new side chat; see `musectl chat list`"
+    )
+    exc.problem = replace(
+        exc.problem, detail=f"{exc.problem.detail}; the prompt went to {where}"
+    )
 
 
 class MessageRole(StrEnum):

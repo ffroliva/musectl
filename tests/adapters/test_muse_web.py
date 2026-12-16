@@ -372,14 +372,38 @@ def test_unknown_chat_that_falls_back_to_main_is_refused_before_sending(muse, st
     assert muse.submissions == 0
 
 
-def test_chat_whose_page_never_loads_is_refused_before_sending(muse, store):
+def test_side_chat_whose_history_is_slow_is_not_called_a_wrong_id(muse, store):
+    # The chat is there and keeps its message box; its history outlasts the wait.
     problem = problem_of(
         lambda: generate_in(
-            gateway(muse, store, "audio", ShortLoad), ConversationId("broken")
+            gateway(muse, store, "audio", ShortLoad), ConversationId("slow")
         )
     )
-    assert slug(problem) == "not-found"
+    assert slug(problem) == "page-changed"
     assert muse.submissions == 0
+
+
+def test_id_not_in_muse_format_is_not_found_rather_than_signed_out(muse, store):
+    # As measured: such an id keeps its address, and the message box goes away.
+    for gw in (
+        gateway(muse, store, "audio", ShortLoad),
+        gateway(muse, store, "audio&gone=0", ShortLoad),
+    ):
+        problem = problem_of(lambda gw=gw: generate_in(gw, ConversationId("typo")))
+        assert slug(problem) == "not-found"
+    assert muse.submissions == 0
+
+
+def test_failure_after_sending_names_the_side_chat(muse, store):
+    for chat, named in (
+        (ChatChoice.NEW, "side-1"),
+        (ConversationId("side-0"), "side-0"),
+    ):
+        problem = problem_of(
+            lambda chat=chat: generate_in(gateway(muse, store, "textonly"), chat)
+        )
+        assert slug(problem) == "no-media"
+        assert problem.detail.endswith(f"; the prompt went to side chat {named}")
 
 
 def test_chat_that_moves_away_before_enter_is_refused(muse, store):
