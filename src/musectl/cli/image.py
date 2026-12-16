@@ -8,6 +8,7 @@ import uuid
 from pathlib import Path
 from typing import Literal
 
+from musectl import configurator
 from musectl.application.generate import generate
 from musectl.cli import Deps, Result, report_usage_failure, require_transport
 from musectl.domain.history import RunStart
@@ -118,8 +119,6 @@ async def save_media(
     source: Literal["cli", "mcp"] = "cli",
 ) -> Result:
     """Generate an image or video for ``command`` and report the saved file."""
-    from musectl.adapters.output import FileOutput
-
     require_transport(
         deps,
         Capability.GENERATE_IMAGE
@@ -127,7 +126,9 @@ async def save_media(
         else Capability.GENERATE_VIDEO,
     )
     stem = f"muse-{command}-{uuid.uuid4().hex[:8]}"
-    output = FileOutput(args.out_file, args.out_dir, stem, _SUFFIX[request.kind])
+    output = configurator.file_output(
+        args.out_file, args.out_dir, stem, _SUFFIX[request.kind]
+    )
     start = time.monotonic()
     artifact = await generate(
         request.turn(),

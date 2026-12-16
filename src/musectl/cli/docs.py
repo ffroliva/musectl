@@ -71,9 +71,9 @@ def _find(wanted: str, names: dict[str, str]) -> str:
 
 
 def _docs(args: argparse.Namespace) -> Result:
-    from musectl.adapters.docs_pages import read_pages
+    from musectl import configurator
 
-    pages = read_pages()
+    pages = configurator.docs_pages()
     if args.search is not None:
         return _search(args.search, pages)
     names = {_slug(name): name for name in pages}

@@ -9,7 +9,6 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Literal
 
 from musectl.adapters.dotenv_file import (
     is_explicit,
@@ -22,6 +21,8 @@ from musectl.adapters.session_store import default_home
 from musectl.domain.problem import MuseProblem, invalid_input
 from musectl.domain.settings import (
     SETTINGS,
+    Entry,
+    Origin,
     Setting,
     check_key,
     check_settable,
@@ -32,26 +33,9 @@ from musectl.domain.settings import (
 
 _LOCAL = "./.env"
 _HOME = "<home>/.env"
-Origin = Literal["env", "./.env", "env-file", "<home>/.env", "telemetry", "default"]
 _FILE_ONLY_NOTE = "no effect from a file: environment-only"
 _HOME_NOTE = "no effect from <home>/.env: the home is resolved before that file is read"
 _PREFIX = "MUSECTL_"
-
-
-@dataclass(frozen=True)
-class Entry:
-    """One key as musectl sees it: what is stored (*value*) and what applies (*effective*)."""
-
-    key: str
-    value: str | None
-    origin: Origin
-    path: str | None
-    note: str | None = None
-    effective: str | None = None
-
-    @property
-    def state(self) -> Literal["set", "unset"]:
-        return "unset" if self.origin == "default" else "set"
 
 
 @dataclass(frozen=True)

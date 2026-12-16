@@ -309,9 +309,9 @@ def _root(settings: McpSettings) -> Path:
 
 
 def _home() -> Path:
-    from musectl.adapters.session_store import default_home
+    from musectl import configurator
 
-    return default_home()
+    return configurator.home()
 
 
 def _output_path(settings: McpSettings, value: str | None) -> Path | None:

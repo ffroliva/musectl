@@ -10,12 +10,17 @@ dependencies are Playwright and `mcp`.
 | `domain` | Requests, validation, problem types, file inspection, usage parsing, run records | standard library |
 | `application` | The `generate` use case and the ports it needs | `domain` |
 | `adapters` | The muse.ai browser gateway, session store, lock, file output, run history | `domain`, `application` ports, Playwright, SQLite |
-| `cli` | Argument parsing, output, exit codes | all of the above |
-| `mcp` | The MCP server and its tools | `cli`, `domain`, `mcp` |
+| `configurator` | `Deps` and the functions that build every adapter | all of the above |
+| `cli` | Argument parsing, output, exit codes | `domain`, `application`, `configurator` |
+| `mcp` | The MCP server and its tools | `cli`, `domain`, `configurator`, `mcp` |
 
-`cli` is the composition root: it builds the real gateway, lock and history and passes them to
-each command, so tests can pass replacements. `mcp` receives the same objects and calls the
-functions the commands call.
+`configurator.py` is the composition root and the only module outside `adapters` that imports
+an adapter; `tests/test_configurator.py` enforces this. `default_deps()` builds the real
+gateway, lock, history and Noise ports into a `Deps`, which `cli` passes to each command, so
+tests can pass replacements. Offline commands, such as `config`, `docs`, `history` and
+`telemetry`, take their adapters from the configurator's functions. Each function imports its
+adapter only when it is called, so parsing a command loads no browser or session adapter. `mcp`
+receives the same `Deps` and calls the functions the commands call.
 
 ## Folder layout
 
@@ -43,6 +48,7 @@ src/musectl/
 |   |-- output.py         FileOutput, and FolderOutput for downloads into a folder
 |   |-- history_sqlite.py SqliteHistory, the run history database
 |   `-- docs_pages.py     the pages `docs` reads
+|-- configurator.py       Deps and the adapter factories, the composition root
 |-- cli/                  one module per command group
 `-- mcp/
     |-- server.py         settings, result envelope, stdio transport

@@ -18,21 +18,11 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from importlib.metadata import version
-from pathlib import Path
-from typing import TYPE_CHECKING, Literal, NoReturn
+from typing import Literal, NoReturn
 
-from musectl.application.ports import (
-    CachePort,
-    ConversationPort,
-    FeedPort,
-    FolderPort,
-    History,
-    LibraryPort,
-    Lock,
-    MuseGateway,
-    SessionPort,
-)
+from musectl import configurator
 from musectl.cli.advice import EXAMPLES, TRANSPORTS, advise
+from musectl.configurator import Deps as Deps  # every command module imports it here
 from musectl.domain.problem import (
     MuseProblem,
     ProblemDetails,
@@ -41,29 +31,6 @@ from musectl.domain.problem import (
     unexpected,
 )
 from musectl.domain.transport import Capability, Transport, engines_for
-
-if TYPE_CHECKING:
-    from musectl.adapters.noise.pacer import Pacer
-
-
-@dataclass(frozen=True)
-class Deps:
-    gateway: MuseGateway
-    lock: Callable[[], Lock]
-    history: History
-    # The Noise-transport ports; ``None`` where that transport is not wired in.
-    conversations: ConversationPort | None = None
-    session: SessionPort | None = None
-    cache: Callable[[], CachePort] | None = None
-    transport: str = "auto"
-    transport_flag: str | None = (
-        None  # only what --transport carried on the command line
-    )
-    feed: FeedPort | None = None
-    library: LibraryPort | None = None
-    folder: Callable[[Path, bool], FolderPort] | None = None
-    # Paces every Noise request; the MCP server gives each tool call a new budget.
-    pacer: Pacer | None = None
 
 
 def require_transport(deps: Deps, capability: Capability) -> None:
@@ -279,7 +246,6 @@ def _record_cli_telemetry(
     ):
         return
     try:
-        from musectl.adapters.telemetry_sqlite import record_telemetry
         from musectl.domain.telemetry import TelemetryEvent, crash_key
 
         event = TelemetryEvent(
@@ -293,19 +259,16 @@ def _record_cli_telemetry(
             fallback=fallback,
             crash=crash_key(exc) if exc is not None else None,
         )
-        record_telemetry(event)
-        from musectl.adapters import telemetry_upload
-
-        telemetry_upload.after_command()
+        configurator.record_telemetry(event, after_command=True)
     except Exception:  # noqa: BLE001 - telemetry is strictly fail-open
         return
 
 
 def _chosen_transport(args: argparse.Namespace) -> str | None:
     """The flag, else ``MUSECTL_TRANSPORT`` (environment or ``.env``); ``None`` if unset."""
-    from musectl.adapters.config_store import resolve
-
-    return getattr(args, "transport", None) or resolve("MUSECTL_TRANSPORT")
+    return getattr(args, "transport", None) or configurator.resolve_setting(
+        "MUSECTL_TRANSPORT"
+    )
 
 
 def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
@@ -355,13 +318,9 @@ def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
 def _load_config(args: argparse.Namespace) -> None:
     if args.command == "docs":  # `docs` loads no adapter beyond its own pages
         return
-    from musectl.adapters import dotenv_file
-
-    dotenv_file.use(getattr(args, "env_file", None))
-    if args.command != "config":
-        from musectl.adapters.config_store import check_stored
-
-        check_stored()
+    configurator.load_settings(
+        getattr(args, "env_file", None), check=args.command != "config"
+    )
 
 
 def _execute(args: argparse.Namespace, deps: Deps | Callable[[], Deps]) -> Result:
@@ -375,15 +334,13 @@ def _execute(args: argparse.Namespace, deps: Deps | Callable[[], Deps]) -> Resul
         deps = replace(
             deps, transport=chosen, transport_flag=getattr(args, "transport", None)
         )
-    from musectl.adapters.noise import wire_trace
-
     if getattr(args, "debug_wire", False):
-        wire_trace.use(lambda line: print(line, file=sys.stderr))
+        configurator.trace_wire(lambda line: print(line, file=sys.stderr))
     try:
         outcome = args.handler(args, deps)
         return asyncio.run(outcome) if inspect.iscoroutine(outcome) else outcome
     finally:
-        wire_trace.use(None)
+        configurator.trace_wire(None)
 
 
 def _fail_run(
@@ -429,33 +386,5 @@ def _fail(problem: ProblemDetails, as_json: bool) -> int:
     return problem.exit_code
 
 
-def _default_deps() -> Deps:
-    from musectl.adapters.history_sqlite import SqliteHistory, history_policy
-    from musectl.adapters.lock import FileLock
-    from musectl.adapters.muse_web import PlaywrightGateway
-    from musectl.adapters.session_store import SessionStore, default_home
-
-    store = SessionStore(default_home())
-    from musectl.adapters.noise.gateway import NoiseGateway
-    from musectl.adapters.noise.pacer import Pacer
-    from musectl.adapters.output import FolderOutput
-    from musectl.adapters.sqlite.conversations import CacheStore
-
-    pacer = Pacer()
-    noise = NoiseGateway(store.cookie_header, pacer=pacer)
-    return Deps(
-        PlaywrightGateway(store),
-        lambda: FileLock(store.lock_path),
-        SqliteHistory(store.home / "history.db", history_policy()),
-        conversations=noise,
-        feed=noise,
-        library=noise,
-        folder=lambda path, overwrite: FolderOutput(path, overwrite),
-        session=noise,
-        cache=lambda: CacheStore(store.home / "cache.db", history_policy()),
-        pacer=pacer,
-    )
-
-
 def main() -> int:
-    return run(sys.argv[1:], _default_deps)
+    return run(sys.argv[1:], configurator.default_deps)

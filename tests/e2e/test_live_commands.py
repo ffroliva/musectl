@@ -12,7 +12,8 @@ from typing import Any
 import pytest
 
 from musectl.adapters.session_store import SESSION_DOMAINS, keep_session_domains
-from musectl.cli import _default_deps, run
+from musectl.cli import run
+from musectl.configurator import default_deps
 from musectl.domain.media import audio_format
 
 
@@ -47,7 +48,7 @@ def has_live_session() -> bool:
 def invoke(
     argv: list[str], capsys: pytest.CaptureFixture[str]
 ) -> tuple[int, dict[str, Any]]:
-    code = run([*argv, "--json"], _default_deps)
+    code = run([*argv, "--json"], default_deps)
     captured = capsys.readouterr()
     assert captured.err == ""
     return code, json.loads(captured.out)
@@ -589,7 +590,7 @@ def reference_image() -> Path:
 @pytest.mark.e2e_free
 @covers("auth status")
 def test_noise_ping_live(capsys: pytest.CaptureFixture[str]) -> None:
-    code = run(["--transport", "noise", "auth", "status", "--json"], _default_deps)
+    code = run(["--transport", "noise", "auth", "status", "--json"], default_deps)
     captured = capsys.readouterr()
     body = json.loads(captured.out)
     if has_live_session():
@@ -603,7 +604,7 @@ def test_noise_ping_live(capsys: pytest.CaptureFixture[str]) -> None:
 @pytest.mark.e2e_free
 @covers("chat list")
 def test_chat_list_live(capsys: pytest.CaptureFixture[str]) -> None:
-    code = run(["--transport", "noise", "chat", "list", "--json"], _default_deps)
+    code = run(["--transport", "noise", "chat", "list", "--json"], default_deps)
     body = json.loads(capsys.readouterr().out)
     if has_live_session():
         assert code == 0
@@ -627,7 +628,7 @@ def test_chat_list_live(capsys: pytest.CaptureFixture[str]) -> None:
 def test_chat_media_live(capsys: pytest.CaptureFixture[str]) -> None:
     code = run(
         ["--transport", "noise", "chat", "media", "--list", "--json"],
-        _default_deps,
+        default_deps,
     )
     body = json.loads(capsys.readouterr().out)
     if has_live_session():
@@ -644,14 +645,14 @@ def test_chat_media_live(capsys: pytest.CaptureFixture[str]) -> None:
 def test_chat_show_live(capsys: pytest.CaptureFixture[str]) -> None:
     code = run(
         ["--transport", "noise", "chat", "show", "--limit", "5", "--json"],
-        _default_deps,
+        default_deps,
     )
     body = json.loads(capsys.readouterr().out)
     if has_live_session():
         assert code == 0
         assert set(body) == {"conversation", "messages", "cursor"}
         assert set(body["cursor"]) == {"chat_event_seq", "last_message_id"}
-        synced = run(["--transport", "noise", "chat", "sync", "--json"], _default_deps)
+        synced = run(["--transport", "noise", "chat", "sync", "--json"], default_deps)
         assert synced == 0
         assert set(json.loads(capsys.readouterr().out)) == {
             "conversation",
@@ -667,7 +668,7 @@ def test_chat_show_live(capsys: pytest.CaptureFixture[str]) -> None:
 @pytest.mark.e2e_free
 @covers("search")
 def test_search_live(capsys: pytest.CaptureFixture[str]) -> None:
-    code = run(["search", "the", "--limit", "5", "--json"], _default_deps)
+    code = run(["search", "the", "--limit", "5", "--json"], default_deps)
     body = json.loads(capsys.readouterr().out)
     assert code == 0
     assert set(body) == {"hits", "cached_chats"}
@@ -690,7 +691,7 @@ def test_search_live(capsys: pytest.CaptureFixture[str]) -> None:
 def test_chat_sync_all_live(capsys: pytest.CaptureFixture[str]) -> None:
     code = run(
         ["--transport", "noise", "chat", "sync", "--all", "--max-chats", "3", "--json"],
-        _default_deps,
+        default_deps,
     )
     body = json.loads(capsys.readouterr().out)
     if has_live_session():

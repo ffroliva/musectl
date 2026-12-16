@@ -18,7 +18,7 @@ from mcp.server import MCPServer
 from musectl.cli import Deps
 
 if TYPE_CHECKING:
-    from musectl.adapters.noise.pacer import Pacer
+    from musectl.configurator import Pacer
 
 INSTRUCTIONS = """\
 musectl drives the muse.ai chat in a headless browser with the user's saved session.
