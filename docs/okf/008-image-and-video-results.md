@@ -15,14 +15,34 @@
 | Image to video, 1 reference | 44.3 s | MP4, H.264 + AAC, 704×1248, 10.0 s, 5,379,587 bytes | 9:16 → 9:16 | 5% → 7% |
 | Reference to video, 2 references | 51.5 s | MP4, H.264 + AAC, 1280×720, 10.0 s, 7,770,591 bytes | 16:9 → 16:9 | 7% → 10% |
 
-- **Duration is not honoured.** The text-to-video prompt asked for 5 seconds and the result was
-  10 seconds. All three videos were 10.0 seconds.
+- **Duration was not honoured in this run.** The text-to-video prompt asked for 5 seconds and the
+  result was 10 seconds. All three videos were 10.0 seconds. Later runs in side chats did follow
+  a length in seconds; see the length bounds below.
 - **Clip length, measured on 2026-12-16.** The 29 videos then in the Library, from all three
   modes, were each 10.000 s at 24 fps. One later prompt in a new side chat asked for three
   separate short videos, one sound effect each; the three clips were 5.0 s, 6.0 s and 5.0 s,
   1280×720, and weekly usage went from 84% to 92% across them. Whether the wording or the side
   chat made them shorter is not known. Muse's assistant lists no length setting for its video
   tool.
+- **Length bounds, measured on 2026-12-16.** Each prompt went to a new side chat; durations were
+  read with ffprobe from the downloaded files, all 1280x720 at 24 fps.
+
+  | Prompt asked for | Clip | Weekly usage |
+  |---|---|---|
+  | two clips, "exactly two seconds" and "exactly four seconds" | 2.000 s and 4.000 s | 92% to 96% |
+  | one "short" clip | 5.000 s | 96% to 99% |
+  | one clip "exactly twenty seconds long" | 20.000 s, 27,923,116 bytes | 99% to 100% |
+
+  The assistant stated that the generator's minimum is 4 seconds and that the 2 second clip was
+  cut from a 4 second one. The 2 second file was encoded by a different encoder version than the
+  generated clips, which agrees with that statement. The 20 second clip carries the generated
+  clips' encoder version and shows no scene cut. The upper limit was not reached; whether a
+  length in seconds is followed in the main chat is not known.
+- **Usage past the weekly limit.** Before the 20 second clip, weekly usage was 99% and the
+  top-up balance was untouched. Afterwards weekly usage read 100%, `quota_status` stayed
+  `SUFFICIENT`, and `topup_balance` fell by 383,066, about 0.3% of the balance. Generation continues
+  past the weekly limit and draws on the top-up balance. How that balance relates to the token
+  figure in the page's label is not known.
 - Images arrive as WebP only. The viewer's `Save` gives the same file.
 - The image-to-video request used a 9:16 reference, so this run does not tell whether the
   request or the reference set the aspect. Later runs through the command line, which asks for

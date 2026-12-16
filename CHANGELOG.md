@@ -26,8 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The documentation no longer states that every video clip is 10 seconds long: clips asked for
-  as short have measured 5 and 6 seconds.
+- The documentation no longer states that every video clip is 10 seconds long: a length in
+  seconds written in the prompt has been followed in side chats, from 4 to 20 seconds.
 - The main chat has one cache key, whichever form reads it. `chat list` and `chat sync --all`
   record the main chat's conversation id; `chat show ID` and `chat sync ID` with that id then
   store under `main`, and messages already cached under the id join the main chat. `chat list
