@@ -126,3 +126,34 @@ def test_a_vacuum_failure_after_the_deletes_does_not_fail_the_purge(
     monkeypatch.setattr(conversations, "checkpoint_vacuum", locked)
     store.purge()
     assert store.transcript(account, None, 10).messages == ()
+
+
+def test_the_main_chat_cached_by_id_merges_into_one_searchable_copy(tmp_path):
+    from musectl.domain.search import SearchQuery
+
+    store = CacheStore(tmp_path / "cache.db", "store")
+    account = account_key("one")
+    main_id = ConversationId.parse("s-main")
+    store.apply_transcript(account, Transcript(main_id, (msg("1", 1), msg("2", 2))))
+    store.apply_transcript(account, Transcript(None, (msg("2", 2), msg("3", 3))))
+
+    store.remember_primary(account, main_id)
+
+    hits = store.search(account, SearchQuery.parse("text"), 50, None)
+    assert sorted(h.message_id for h in hits) == ["1", "2", "3"]
+    assert {h.conversation_id for h in hits} == {None}
+    by_id = store.search(account, SearchQuery.parse("text"), 50, main_id)
+    assert len(by_id) == 3
+
+
+def test_purging_an_account_forgets_its_main_chat_id(tmp_path):
+    store = CacheStore(tmp_path / "cache.db", "store")
+    account = account_key("one")
+    main_id = ConversationId.parse("s-main")
+    store.remember_primary(account, main_id)
+
+    store.purge(account)
+    store.apply_transcript(account, Transcript(main_id, (msg("1", 1),)))
+
+    assert store.transcript(account, None, 10).messages == ()
+    assert len(store.transcript(account, main_id, 10).messages) == 1

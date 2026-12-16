@@ -194,6 +194,9 @@ class CachePort(Protocol):
 
     def remember_account_key(self, account_key: str) -> None: ...
 
+    def remember_primary(self, account_key: str, conversation: ConversationId) -> None:
+        """Record the main chat's id; what is cached under it joins the main chat."""
+
     def save_feed(self, account_key: str, items: list[FeedItem]) -> tuple[int, int]: ...
 
     def feed(

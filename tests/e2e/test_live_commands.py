@@ -624,6 +624,30 @@ def test_chat_list_live(capsys: pytest.CaptureFixture[str]) -> None:
 
 @pytest.mark.e2e
 @pytest.mark.e2e_free
+@covers("chat list", "chat show")
+def test_main_chat_read_by_its_id_is_cached_once_live(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code = run(["--transport", "noise", "chat", "list", "--json"], default_deps)
+    rows = json.loads(capsys.readouterr().out).get("conversations", [])
+    main_ids = [r["id"] for r in rows if r["primary"] and r["id"]]
+    if not has_live_session() or not main_ids:
+        assert code in (0, 2, 3)
+        return
+    shown = run(
+        ["--transport", "noise", "chat", "show", main_ids[0], "--limit", "5", "--json"],
+        default_deps,
+    )
+    capsys.readouterr()
+    assert shown == 0
+    assert run(["chat", "list", "--cached", "--json"], default_deps) == 0
+    cached = json.loads(capsys.readouterr().out)["conversations"]
+    assert [r["id"] for r in cached].count(main_ids[0]) == 0
+    assert [r["id"] for r in cached].count(None) == 1
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
 @covers("chat media")
 def test_chat_media_live(capsys: pytest.CaptureFixture[str]) -> None:
     code = run(
