@@ -7,7 +7,14 @@
 <div id="toolbar"><button aria-label="Settings">S</button></div>
 <div id="menu"></div>
 <script>
-const s = new URLSearchParams(location.search).get('s') || 'audio';
+const q = new URLSearchParams(location.search);
+const s = q.get('s') || 'audio';
+// Side chats, as measured on muse.ai: /thread/<id> opens a chat, /thread/new an empty
+// one that takes an id once the prompt is sent, and an unknown id falls back to "/"
+// before the history loads. "broken" stands for an id whose page never loads.
+const thread = location.pathname.startsWith('/thread/') ? location.pathname.slice(8) : null;
+const toMain = () => history.replaceState(null, '', '/' + location.search);
+if (thread === 'missing') setTimeout(toMain, 30);
 const at = (ms, fn) => setTimeout(fn, ms);
 const toolbar = document.getElementById('toolbar');
 const e2e = s.startsWith('e2e-');
@@ -152,6 +159,9 @@ if (s !== 'nocomposer') {
     // Answer once the server has counted the prompt, so the count cannot race.
     const attached = document.querySelectorAll('[aria-label="Remove attachment"]');
     attached.forEach(b => b.remove());
+    if (thread === 'new' && q.get('newid') !== 'none') {
+      history.replaceState(null, '', '/thread/side-1' + location.search);
+    }
     fetch('/submit?files=' + attached.length, {method: 'POST', body: prompt})
       .then(() => answer(prompt, attached.length));
   });
@@ -194,7 +204,8 @@ if (s !== 'nocomposer') {
   document.body.append(log);
   if (s === 'busy') stop('Stop', true);
   if (s === 'busytask') stop('Stop task', true);
-  if (s !== 'nohistory') at(e2e ? 10 : 100, () => {
+  if (q.get('late')) composer.addEventListener('input', toMain, {once: true});
+  if (s !== 'nohistory' && thread !== 'broken') at(e2e ? 10 : 100, () => {
     if (s !== 'fresh') {  // a new account has no history
       const oldPrompt = s === 'older-identical' ?
         'Generate audio:\n--voice "Calming Shawl"\n--text "Hello there."' : 'an earlier prompt';

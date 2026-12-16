@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `--search`. The first run reads the catalog over the Noise transport and saves it as
   `voices.json`; later runs read the saved copy, and `--refresh` reads Muse again and reports
   the voices added, removed and changed. It spends no quota.
+- `--chat main|new|ID` on `voice tts`, `image t2i`, `image i2i`, `video t2v`, `video i2v` and
+  `video r2v`, and a `chat` parameter on the MCP generation tools, send the prompt to the main
+  chat, to a new side chat, or to the side chat with that conversation id. The output reports
+  the chat in a `chat` field. An id that is not a chat is `not-found` and nothing is sent.
 
 ### Changed
 
@@ -22,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The documentation no longer states that every video clip is 10 seconds long: clips asked for
+  as short have measured 5 and 6 seconds.
 - The main chat has one cache key, whichever form reads it. `chat list` and `chat sync --all`
   record the main chat's conversation id; `chat show ID` and `chat sync ID` with that id then
   store under `main`, and messages already cached under the id join the main chat. `chat list

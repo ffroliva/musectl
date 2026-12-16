@@ -273,6 +273,40 @@ def test_voice_tts_rejects_missing_text(capsys: pytest.CaptureFixture[str]) -> N
 
 
 @pytest.mark.e2e
+@pytest.mark.e2e_free
+def test_voice_tts_refuses_a_chat_no_id_can_name(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    argv = ["voice", "tts", "Hello.", "--voice", "Calming Shawl", "--chat", "a/b"]
+    code, body = invoke(argv, capsys)
+    assert code == 2
+    assert body["error"]["type"].endswith("#invalid-input")
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_voice
+@covers("voice tts")
+def test_voice_tts_live_in_a_new_side_chat_then_the_same_one(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    if not has_live_session():
+        pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
+    argv = ["voice", "tts", "A side chat sample.", "--voice", "Calming Shawl"]
+    code, body = invoke([*argv, "--chat", "new", "--out-dir", str(tmp_path)], capsys)
+    assert code == 0
+    chat = body["chat"]
+    assert isinstance(chat, str)
+    code, listing = invoke(["chat", "list"], capsys)
+    assert code == 0
+    assert {"id": chat, "primary": False}.items() <= next(
+        row for row in listing["conversations"] if row["id"] == chat
+    ).items()
+    code, body = invoke([*argv, "--chat", chat, "--out-dir", str(tmp_path)], capsys)
+    assert code == 0
+    assert body["chat"] == chat
+
+
+@pytest.mark.e2e
 @pytest.mark.e2e_voice
 @covers("voice tts")
 def test_voice_tts_live_file(

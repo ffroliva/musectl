@@ -23,6 +23,7 @@ from typing import Literal, NoReturn
 from musectl import configurator
 from musectl.cli.advice import EXAMPLES, TRANSPORTS, advise
 from musectl.configurator import Deps as Deps  # every command module imports it here
+from musectl.domain.conversation import ChatChoice, ChatTarget, ConversationId
 from musectl.domain.problem import (
     MuseProblem,
     ProblemDetails,
@@ -55,6 +56,27 @@ class Result:
 
 
 _NO_TELEMETRY_COMMANDS: frozenset[str] = frozenset({"docs", "telemetry"})
+
+
+def add_chat_option(parser: argparse.ArgumentParser) -> None:
+    """``--chat`` for a command that sends a prompt."""
+    parser.add_argument(
+        "--chat",
+        default=ChatChoice.MAIN.value,
+        metavar="main|new|ID",
+        help="chat to send the prompt to: main (default), new (a new side chat) "
+        "or a conversation id from `musectl chat list`",
+    )
+
+
+def chat_report(
+    target: ChatTarget, chat: ConversationId | None
+) -> tuple[str | None, str]:
+    """The ``chat`` JSON value and the text line for where the prompt went."""
+    if target is ChatChoice.MAIN:
+        return ChatChoice.MAIN.value, ""
+    value = None if chat is None else chat.value
+    return value, f"\nChat: {value or 'unknown; see `musectl chat list`'}"
 
 
 def report_usage_failure(after: int | None) -> None:

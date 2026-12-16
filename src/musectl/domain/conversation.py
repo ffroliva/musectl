@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
-from musectl.domain.problem import invalid_input
+from musectl.domain.problem import MuseProblem, invalid_input
 
 MAIN_CHAT_KEY = ""
 _ID = re.compile(r"[A-Za-z0-9_.:-]{1,128}\Z")
@@ -23,6 +23,28 @@ class ConversationId:
             rule = "conversation id must contain 1–128 ASCII letters, digits, _, ., :, or -"
             raise invalid_input(rule)
         return cls(text)
+
+
+class ChatChoice(StrEnum):
+    """The chats a prompt can go to without naming an id."""
+
+    MAIN = "main"
+    NEW = "new"  # a new side chat, created by the prompt
+
+
+type ChatTarget = ChatChoice | ConversationId
+
+
+def parse_chat_target(text: str) -> ChatTarget:
+    """``main``, ``new`` or a conversation id, as ``--chat`` takes it."""
+    if text in ChatChoice:
+        return ChatChoice(text)
+    try:
+        return ConversationId.parse(text)
+    except MuseProblem as exc:
+        raise invalid_input(
+            "--chat takes main, new or a conversation id from `musectl chat list`"
+        ) from exc
 
 
 class MessageRole(StrEnum):

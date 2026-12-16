@@ -99,6 +99,7 @@ def test_t2v_saves_the_video_and_reports_it(deps, gateway, capsys, tmp_path) -> 
         "width": 720,
         "height": 1280,
         "duration_seconds": 5.5,
+        "chat": "main",
     }
     prompt = "Generate a video, aspect ratio 9:16: a fox"
     assert gateway.turns == [Turn(prompt, MediaKind.VIDEO, 1200.0)]

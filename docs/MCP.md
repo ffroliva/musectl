@@ -157,9 +157,9 @@ Each tool returns the object that the matching command prints with `--json`.
 | `musectl_list_files` | `path` (the workspace root when empty) | `musectl files ls [PATH] --json` |
 | `musectl_search` | `text`, `chat` (an ID or `main`), `limit` (default 20) | `musectl search TEXT [--chat ID\|main] [--limit N] --json` |
 | `musectl_show_feed` | `since`, `limit` (default 20) | `musectl feed show [--since DATE] [--limit N] --json` |
-| `musectl_voice_tts` | `text`, `voice` or `speakers`, `out_file` or `out_dir`, `cost`, `repeat` | `musectl voice tts` |
-| `musectl_generate_image` | `prompt`, optional `refs` and `aspect`, destination, `cost`, `repeat` | `musectl image t2i` or `i2i` |
-| `musectl_generate_video` | `prompt`, `mode`, optional `refs` and `aspect`, destination, `cost`, `repeat` | `musectl video t2v`, `i2v` or `r2v` |
+| `musectl_voice_tts` | `text`, `voice` or `speakers`, `out_file` or `out_dir`, `cost`, `repeat`, `chat` (`main`, `new` or an ID) | `musectl voice tts` |
+| `musectl_generate_image` | `prompt`, optional `refs` and `aspect`, destination, `cost`, `repeat`, `chat` (`main`, `new` or an ID) | `musectl image t2i` or `i2i` |
+| `musectl_generate_video` | `prompt`, `mode`, optional `refs` and `aspect`, destination, `cost`, `repeat`, `chat` (`main`, `new` or an ID) | `musectl video t2v`, `i2v` or `r2v` |
 
 The three generation tools spend quota. A tool call is refused after ten generation attempts
 per server process by default. A call with the same command and prompt as an earlier attempt

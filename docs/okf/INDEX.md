@@ -11,3 +11,4 @@ Muse platform, not inferred from docs.
 | [006](006-usage-and-token-balance.md) | Usage and Token Balance | Verified |
 | [007](007-chat-turn-markers.md) | Markers of One Chat Turn | Verified |
 | [008](008-image-and-video-results.md) | Image and Video Results | Verified |
+| [009](009-side-chats.md) | Side chats | Verified |

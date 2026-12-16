@@ -9,9 +9,10 @@ import pytest
 from musectl.adapters.output import FileOutput
 from musectl.application.generate import Artifact, generate
 from musectl.application.ports import MuseGateway
+from musectl.domain.conversation import ChatChoice, ConversationId
 from musectl.domain.history import RunStart
 from musectl.domain.inspect import Info
-from musectl.domain.media import MediaKind, Turn
+from musectl.domain.media import Generated, MediaKind, Turn
 from musectl.domain.problem import MuseProblem, invalid_input
 from musectl.domain.usage import Usage
 
@@ -27,6 +28,22 @@ def test_generate_saves_audio(tmp_path: Path, gateway) -> None:
     )
     assert artifact.path.read_bytes() == gateway.media
     assert artifact == Artifact(artifact.path, "mp3", len(gateway.media), None)
+
+
+def test_generate_reports_the_side_chat_the_turn_went_to(
+    tmp_path: Path, gateway
+) -> None:
+    gateway.chat = ConversationId("side-1")
+    artifact = asyncio.run(
+        generate(
+            Turn("hello", MediaKind.AUDIO, 900, chat=ChatChoice.NEW),
+            gateway=gateway,
+            output=FileOutput(None, tmp_path, "clip"),
+            lock=nullcontext,
+        )
+    )
+    assert gateway.turns[0].chat is ChatChoice.NEW
+    assert artifact.chat == ConversationId("side-1")
 
 
 def test_run_recorded_ok_with_path(tmp_path: Path, gateway) -> None:
@@ -237,7 +254,7 @@ def test_failed_second_read_keeps_file_and_exit_0(
             return Usage("plan", 20, datetime.now(UTC), "ok", None, None, None)
 
         async def generate(self, turn):
-            return gateway.media
+            return Generated(gateway.media)
 
     reader = Reader()
     from musectl.cli import Deps
@@ -282,7 +299,7 @@ def test_keyboard_interrupt_during_second_read_keeps_saved_path(
             return Usage("plan", 20, datetime.now(UTC), "ok", None, None, None)
 
         async def generate(self, turn):
-            return gateway.media
+            return Generated(gateway.media)
 
     from musectl.cli import Deps, run
 
@@ -323,7 +340,7 @@ def test_an_unread_second_usage_prints_unknown_never_none(
             return Usage("plan", 20, datetime.now(UTC), "ok", None, None, None)
 
         async def generate(self, turn):
-            return b"unrecognised bytes"
+            return Generated(b"unrecognised bytes")
 
     from musectl.cli import Deps, run
 

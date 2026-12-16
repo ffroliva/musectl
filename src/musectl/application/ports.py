@@ -25,7 +25,7 @@ from musectl.domain.library import (
     WorkspaceEntry,
     WorkspacePath,
 )
-from musectl.domain.media import Turn
+from musectl.domain.media import Generated, Turn
 from musectl.domain.problem import MuseProblem
 from musectl.domain.search import ChatScope, SearchHit, SearchQuery
 from musectl.domain.usage import Usage
@@ -52,7 +52,7 @@ class MuseGateway(Protocol):
 
     async def read_usage(self) -> Usage: ...
 
-    async def generate(self, turn: Turn) -> bytes:
+    async def generate(self, turn: Turn) -> Generated:
         """Send ``turn`` once and return the media Muse made for it. Never resends."""
         ...
 

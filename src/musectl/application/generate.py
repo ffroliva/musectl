@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from musectl.application.ports import History, Lock, MuseGateway, Output
+from musectl.domain.conversation import ConversationId
 from musectl.domain.history import NOTHING_SENT, OutcomeStatus, RunOutcome, RunStart
 from musectl.domain.inspect import Info, inspect
 from musectl.domain.media import MediaKind, Turn, audio_format, extension_of
@@ -28,6 +29,7 @@ class Artifact:
     info: Info | None  # None for audio
     usage_before: int | None = None
     usage_after: int | None = None
+    chat: ConversationId | None = None  # the side chat it went to; None for main
 
 
 async def generate(
@@ -59,13 +61,10 @@ async def generate(
             artifact = await _save(turn, gateway, output, aspect, ratio, record)
             record.usage_after = await _read_usage(gateway) if cost else None
             record.status = "ok"
-            return Artifact(
-                artifact.path,
-                artifact.format,
-                artifact.size,
-                artifact.info,
-                record.usage_before,
-                record.usage_after,
+            return replace(
+                artifact,
+                usage_before=record.usage_before,
+                usage_after=record.usage_after,
             )
         except Exception as exc:
             if isinstance(exc, MuseProblem):
@@ -90,7 +89,8 @@ async def _save(
 
     ``record`` learns the saved file before a check can refuse it.
     """
-    data = await gateway.generate(turn)
+    generated = await gateway.generate(turn)
+    data = generated.data
     info = None
     if turn.kind is MediaKind.AUDIO:
         detected = audio_format(data)
@@ -106,7 +106,7 @@ async def _save(
         raise output_mismatch(f"saved file: {path}")
     if ratio and info:
         _check_aspect(info, ratio, aspect, path)
-    return Artifact(path, detected, len(data), info)
+    return Artifact(path, detected, len(data), info, chat=generated.chat)
 
 
 def _check_aspect(

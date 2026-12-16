@@ -524,6 +524,45 @@ def test_voice_tts_single_speaker(
 
 
 @covers("voice tts")
+def test_voice_tts_in_a_new_side_chat_reports_its_id(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    argv = ["voice", "tts", "Hello there.", "--voice", "Calming Shawl"]
+    argv += ["--chat", "new", "--out-dir", str(tmp_path), "--json"]
+    code, body = _run_json(
+        argv, _deps(muse, store, "e2e-audio", _pool), capsys, monkeypatch, _pool
+    )
+    assert code == 0
+    assert body["chat"] == "side-1"
+    assert muse.pages[-1] == "/thread/new"
+    assert muse.submissions == 1
+
+
+@covers("voice tts")
+def test_voice_tts_to_an_unknown_chat_sends_nothing(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    argv = ["voice", "tts", "Hello there.", "--voice", "Calming Shawl"]
+    argv += ["--chat", "missing", "--out-dir", str(tmp_path), "--json"]
+    code, body = _run_json(
+        argv, _deps(muse, store, "e2e-audio", _pool), capsys, monkeypatch, _pool
+    )
+    assert code == 2
+    assert body["error"]["type"].endswith("#not-found")
+    assert muse.submissions == 0
+
+
+@covers("voice tts")
 def test_voice_tts_two_speakers(
     muse: FakeMuse,
     _pool: BrowserPool,
