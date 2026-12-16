@@ -7,6 +7,7 @@ from pathlib import Path
 
 import musectl
 from musectl import configurator
+from musectl.adapters.sqlite.conversations import CacheStore
 
 PACKAGE = Path(musectl.__file__).parent
 
@@ -83,4 +84,6 @@ def test_default_deps_keep_the_home_they_were_built_with(tmp_path, monkeypatch):
     monkeypatch.setenv("MUSECTL_HOME", str(tmp_path / "second"))
 
     assert deps.cache is not None
-    assert deps.cache().path == tmp_path / "first" / "cache.db"
+    store = deps.cache()
+    assert isinstance(store, CacheStore)
+    assert store.path == tmp_path / "first" / "cache.db"
