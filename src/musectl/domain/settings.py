@@ -11,6 +11,8 @@ from musectl.domain.problem import invalid_input
 # file: read from `.env` files; home: locates `<home>/.env`, so only `./.env` may set it;
 # env-only: no effect from a file; telemetry: stored by `musectl telemetry on|off`.
 Kind = Literal["file", "home", "env-only", "telemetry"]
+# Where a value comes from, highest precedence first.
+Origin = Literal["env", "./.env", "env-file", "<home>/.env", "telemetry", "default"]
 
 
 @dataclass(frozen=True)
@@ -86,3 +88,19 @@ def check_settable(name: str, *, local: bool) -> Setting:
             "write it to ./.env with --local, or set it in the environment"
         )
     return setting
+
+
+@dataclass(frozen=True)
+class Entry:
+    """One key as musectl sees it: what is stored (*value*) and what applies (*effective*)."""
+
+    key: str
+    value: str | None
+    origin: Origin
+    path: str | None
+    note: str | None = None
+    effective: str | None = None
+
+    @property
+    def state(self) -> Literal["set", "unset"]:
+        return "unset" if self.origin == "default" else "set"

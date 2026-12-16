@@ -26,10 +26,9 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
 
 
 def _history() -> History:
-    from musectl.adapters.history_sqlite import SqliteHistory, history_policy
-    from musectl.adapters.session_store import default_home
+    from musectl import configurator
 
-    return SqliteHistory(default_home() / "history.db", history_policy())
+    return configurator.history()
 
 
 def _list(args: argparse.Namespace) -> Result:

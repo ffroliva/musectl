@@ -12,7 +12,8 @@ import pytest
 
 from musectl.adapters.history_sqlite import SqliteHistory
 from musectl.adapters.session_store import default_home
-from musectl.cli import _default_deps, run
+from musectl.cli import run
+from musectl.configurator import default_deps
 from musectl.domain.history import RunOutcome, RunStart
 from musectl.domain.media import MediaKind
 
@@ -104,7 +105,7 @@ def seed() -> None:
 def printed(command: str, capsys: pytest.CaptureFixture[str]) -> str:
     argv = shlex.split(command)
     assert argv[:2] == ["musectl", "history"]
-    assert run(argv[1:], _default_deps) == 0
+    assert run(argv[1:], default_deps) == 0
     return capsys.readouterr().out.strip()
 
 

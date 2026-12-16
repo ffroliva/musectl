@@ -17,6 +17,7 @@
 | `src/musectl/domain/` | Requests, script checks, problem types, file inspection. No I/O |
 | `src/musectl/application/` | The `generate` use case and the ports it needs |
 | `src/musectl/adapters/` | muse.ai page driver, session store, lock, file output |
+| `src/musectl/configurator.py` | `Deps` and the adapter factories; the only importer of `adapters` outside it |
 | `src/musectl/cli/` | One module per command group |
 | `tests/` | Mirrors the package; `tests/adapters/` holds the local copy of the page |
 | `tests/integration/` | CLI tests against the local page and the leaf-command gate |
@@ -59,6 +60,8 @@ SonarQube keeps zero open issues. ruff enforces the common ones at commit time: 
 
 - Keep the layers: `domain` imports no adapter, and `application` reaches the outside only
   through its ports.
+- `cli` and `mcp` take every adapter from `configurator.py`, through `Deps` or one of its
+  functions; `tests/test_configurator.py` refuses any other import of `musectl.adapters`.
 - Failures are `MuseProblem` with an entry in `docs/problems.md`. That file keeps its path and
   its `## <slug>` headings: every problem `type` URL points at them.
 - A problem message never carries a session URL.

@@ -4,14 +4,11 @@ from __future__ import annotations
 
 import argparse
 import sys
-from typing import TYPE_CHECKING
 
+from musectl import configurator
 from musectl.cli import Result
 from musectl.domain.problem import invalid_input
-from musectl.domain.settings import SETTINGS, check_settable, lookup
-
-if TYPE_CHECKING:
-    from musectl.adapters.config_store import Entry
+from musectl.domain.settings import SETTINGS, Entry, check_settable, lookup
 
 
 def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -82,7 +79,7 @@ def _where(e: Entry) -> str:
 
 
 def _list(args: argparse.Namespace) -> Result:
-    from musectl.adapters import config_store as store
+    store = configurator.config_store()
 
     found = store.entries(include_unset=args.all)
     unknown = store.unknown_keys()
@@ -115,7 +112,7 @@ def _list(args: argparse.Namespace) -> Result:
 
 
 def _get(args: argparse.Namespace) -> Result:
-    from musectl.adapters import config_store as store
+    store = configurator.config_store()
 
     e = store.entry(args.key)
     if e.note:
@@ -159,7 +156,7 @@ def _warn(warnings: list[str]) -> None:
 
 
 def _set(args: argparse.Namespace) -> Result:
-    from musectl.adapters import config_store as store
+    store = configurator.config_store()
 
     setting = check_settable(
         args.key, local=args.local
@@ -170,7 +167,7 @@ def _set(args: argparse.Namespace) -> Result:
 
 
 def _unset(args: argparse.Namespace) -> Result:
-    from musectl.adapters import config_store as store
+    store = configurator.config_store()
 
     if lookup(args.key) is not None:
         removed, warnings = store.unset_value(args.key, local=args.local)
@@ -181,10 +178,8 @@ def _unset(args: argparse.Namespace) -> Result:
 
 
 def _path(args: argparse.Namespace) -> Result:
-    from musectl.adapters import config_store as store
-    from musectl.adapters.dotenv_file import read_local
-
+    store = configurator.config_store()
     home_path, local_path = store.paths()
-    read_local()  # a bad or missing local file exits 2
+    configurator.read_local_settings()
     chosen = str(local_path if args.local else home_path)
     return Result({"path": chosen}, chosen)

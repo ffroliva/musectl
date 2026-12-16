@@ -8,6 +8,7 @@ import uuid
 from pathlib import Path
 from typing import Literal
 
+from musectl import configurator
 from musectl.application.generate import generate
 from musectl.cli import Deps, Result, report_usage_failure, require_transport
 from musectl.domain.history import RunStart
@@ -77,14 +78,12 @@ async def speak(
     source: Literal["cli", "mcp"],
     deps: Deps,
 ) -> Result:
-    from musectl.adapters.output import FileOutput
-
     require_transport(deps, Capability.GENERATE_AUDIO)
     if out_file is not None and out_dir is not None:
         raise invalid_input("--out-file and --out-dir cannot be used together")
     request = SpeechRequest(text, voice=voice, speakers=speakers)
     stem = f"muse-tts-{uuid.uuid4().hex[:8]}"
-    output = FileOutput(out_file, out_dir, stem, ".mp3")
+    output = configurator.file_output(out_file, out_dir, stem, ".mp3")
     start = time.monotonic()
     artifact = await generate(
         request.turn(),

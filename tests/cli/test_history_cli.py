@@ -92,11 +92,11 @@ def test_history_clear_off_policy_clears_stored_prompts(
 
 def _wired(monkeypatch, tmp_path, deps, value):
     """The CLI's own wiring, with the fake gateway in place of the browser."""
-    from musectl.cli import _default_deps
+    from musectl.configurator import default_deps
 
     monkeypatch.setenv("MUSECTL_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("MUSECTL_HISTORY", value)
-    return lambda: replace(_default_deps(), gateway=deps.gateway)
+    return lambda: replace(default_deps(), gateway=deps.gateway)
 
 
 def test_a_bad_history_value_refuses_a_generation_before_it_is_sent(

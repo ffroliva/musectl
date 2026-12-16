@@ -27,10 +27,10 @@ def _record_mcp(
     if not tool:
         return
     try:
-        from musectl.adapters.telemetry_sqlite import record_telemetry
+        from musectl import configurator
         from musectl.domain.telemetry import TelemetryEvent, crash_key
 
-        record_telemetry(
+        configurator.record_telemetry(
             TelemetryEvent(
                 command=tool,
                 exit_code=exit_code,
@@ -40,7 +40,8 @@ def _record_mcp(
                 transport=transport,
                 fallback=fallback,
                 crash=crash_key(exc) if exc is not None else None,
-            )
+            ),
+            after_command=False,
         )
     except Exception:  # noqa: BLE001 - telemetry is strictly fail-open
         return
