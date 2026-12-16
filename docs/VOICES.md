@@ -1,7 +1,8 @@
 # Voices
 
-The Muse catalog contains 1,044 voices. This page covers a subset of fourteen voices recorded
-in the [voice list](reference/voice-list.md); the repository does not contain the full catalog.
+The Muse catalog contains 1,249 voices (measured on 2026-12-16), and `musectl voice list` lists
+all of them. This page covers a subset of fourteen voices recorded in the
+[voice list](reference/voice-list.md); the repository does not contain the full catalog.
 The voices that the list marks as tested appear first. The list does not mark the others as
 tested; of those, Helio appears in a live run recorded in
 [OKF-007](okf/007-chat-turn-markers.md).

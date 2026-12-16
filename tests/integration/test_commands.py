@@ -1276,3 +1276,65 @@ def test_chat_media_lists_recorded_media_without_downloading(
     assert code == 0
     assert body["media"][0]["name"] == "a.png"
     assert library.reads == 0
+
+
+@covers("voice list")
+def test_voice_list_saves_the_catalog_and_refresh_reports_changes(
+    tmp_path: Path, capsys
+) -> None:
+    from contextlib import nullcontext
+
+    from musectl.adapters.voice_store import JsonVoiceStore
+    from musectl.domain.voice import Voice
+    from tests.conftest import FakeGateway
+    from tests.memory_history import MemoryHistory
+
+    aria = Voice("avocado_v2:a", "Aria", "Feminine", "British", "Warm", "bright")
+    helio = Voice("avocado_v2:h", "Helio", "Masculine", "American", "Dramatic", "deep")
+
+    class Port:
+        def __init__(self) -> None:
+            self.calls = 0
+            self.catalog: tuple[Voice, ...] = (aria,)
+
+        async def voices(self):
+            self.calls += 1
+            return self.catalog
+
+    port, store = Port(), JsonVoiceStore(tmp_path / "voices.json")
+    deps = Deps(
+        FakeGateway(),
+        nullcontext,
+        MemoryHistory(),
+        voices=port,
+        voice_store=lambda: store,
+    )
+
+    def listed(*argv: str) -> tuple[int, dict]:
+        code = run(["voice", "list", *argv, "--json"], lambda: deps)
+        out = capsys.readouterr().out
+        return code, json.loads(out) if code == 0 else {}
+
+    code, first = listed()
+    assert (code, port.calls, first["refreshed"], first["changes"]) == (
+        0,
+        1,
+        True,
+        None,
+    )
+    code, again = listed("--gender", "F")
+    assert (code, port.calls, again["refreshed"], again["matched"]) == (0, 1, False, 1)
+
+    port.catalog = (aria, helio)
+    code, refreshed = listed("--refresh")
+    assert (code, port.calls) == (0, 2)
+    assert [v["name"] for v in refreshed["changes"]["added"]] == ["Helio"]
+    assert refreshed["catalog"] == 2
+
+    for refused in (["--gender", "x"], ["--limit", "0"], ["--search", " "]):
+        assert run(["voice", "list", *refused, "--json"], lambda: deps) == 2
+        capsys.readouterr()
+    assert (
+        run(["--transport", "browser", "voice", "list", "--refresh"], lambda: deps) == 2
+    )
+    assert port.calls == 2

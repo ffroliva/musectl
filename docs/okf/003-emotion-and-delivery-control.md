@@ -61,7 +61,7 @@ description (the TTS service's style control)."
 
 ### 3. Voice choice
 
-Each of the 1,044 voices has a built-in tone (Warm, Dramatic, Soothing,
+Each voice in the catalog has a built-in tone (Warm, Dramatic, Soothing,
 Energetic, etc.). Picking the right voice is the strongest delivery lever.
 
 ### 4. Text itself

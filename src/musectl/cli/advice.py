@@ -24,6 +24,7 @@ EXAMPLES = {
     "search": 'musectl search "red fox" --chat main --limit 5',
     "credits": "musectl credits --json",
     "voice tts": 'musectl voice tts "Hello there." --voice Helio --out-file hi.mp3',
+    "voice list": "musectl voice list --gender F --accent UK",
     "image t2i": 'musectl image t2i "a red fox in snow" --aspect 16:9 --out art',
     "image i2i": 'musectl image i2i "make it night" --ref photo.png',
     "video t2v": 'musectl video t2v "waves at sunset" --aspect 9:16',

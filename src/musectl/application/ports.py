@@ -29,6 +29,7 @@ from musectl.domain.media import Turn
 from musectl.domain.problem import MuseProblem
 from musectl.domain.search import ChatScope, SearchHit, SearchQuery
 from musectl.domain.usage import Usage
+from musectl.domain.voice import Voice, VoiceCatalog
 
 
 class MuseGateway(Protocol):
@@ -120,6 +121,22 @@ class ConversationPort(Protocol):
         self, conversation: ConversationId | None, limit: int
     ) -> Transcript:
         """The latest ``limit`` messages; ``None`` is the main chat."""
+        ...
+
+
+class VoicePort(Protocol):
+    async def voices(self) -> tuple[Voice, ...]:
+        """Every voice in the live catalog."""
+        ...
+
+
+class VoiceStorePort(Protocol):
+    def load(self) -> VoiceCatalog | None:
+        """The catalog saved last, or ``None`` before the first reading."""
+        ...
+
+    def save(self, catalog: VoiceCatalog) -> bool:
+        """Whether it was saved; a failure keeps the previous copy."""
         ...
 
 

@@ -621,3 +621,35 @@ def test_a_failed_send_in_a_session_is_not_one_request_failure(fake_hatch) -> No
     with pytest.raises(MuseProblem) as raised:
         asyncio.run(pending)
     assert not isinstance(raised.value, RequestFailed)
+
+
+def test_gateway_reads_the_voice_catalog(fake_hatch) -> None:
+    from musectl.adapters.noise.connection import HatchConnection
+
+    fake_hatch.routes[("GET", "/api/voice/available-voices")] = lambda _: (
+        200,
+        json.dumps(
+            {"ok": True, "result": {"voices": [{"id": "avocado_v2:a", "name": "Aria"}]}}
+        ).encode(),
+    )
+
+    async def boot(_):
+        return HatchBootstrap(
+            Secret("vm"),
+            Secret(fake_hatch.url),
+            Secret("admission"),
+            None,
+            "en-US",
+            "account",
+        )
+
+    gateway = NoiseGateway(
+        "cookies",
+        boot,
+        lambda params, *, flow, locale, endpoint: HatchConnection.open(
+            params, flow=flow, locale=locale, endpoint=fake_hatch.endpoint
+        ),
+        pacer=quiet_pacer(),
+    )
+    (voice,) = asyncio.run(gateway.voices())
+    assert (voice.id, voice.name, voice.gender) == ("avocado_v2:a", "Aria", "")

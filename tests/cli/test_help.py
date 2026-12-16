@@ -20,6 +20,7 @@ LEAVES = {
     "search",
     "credits",
     "voice tts",
+    "voice list",
     "image t2i",
     "image i2i",
     "video t2v",

@@ -147,7 +147,7 @@ Each tool returns the object that the matching command prints with `--json`.
 |---|---|---|
 | `musectl_get_credits` | none | `musectl credits --json` |
 | `musectl_auth_status` | none | `musectl auth status --json` |
-| `musectl_list_voices` | none | `musectl docs voice-list --json` |
+| `musectl_list_voices` | `gender`, `accent`, `tone`, `search`, `limit` (default 50), `refresh` (default false) | `musectl voice list --json` |
 | `musectl_docs` | `topic`, `search` (at most one) | `musectl docs [TOPIC \| --search TERM] --json` |
 | `musectl_history` | `limit` (default 20), `failed_only` (default false) | `musectl history list [--limit N] [--failed] --json` |
 | `musectl_list_conversations` | `limit` (default 20), `cached` (default false) | `musectl chat list [--limit N] [--cached] --json` |
@@ -181,9 +181,10 @@ folder is created only when a tool writes a file. With `MUSECTL_HISTORY=off`, re
 remain in memory for the life of the server, so duplicate checks still apply without creating
 `history.db`.
 
-`musectl_docs`, `musectl_list_voices`, `musectl_history`, `musectl_search` and
-`musectl_show_feed` work offline, as do `musectl_list_conversations` and `musectl_show_transcript`
-with `cached: true`. `musectl_get_credits`, `musectl_auth_status`, `musectl_list_chat_media`, `musectl_list_library`,
+`musectl_docs`, `musectl_history`, `musectl_search` and `musectl_show_feed` work offline, as do
+`musectl_list_conversations` and `musectl_show_transcript` with `cached: true`.
+`musectl_list_voices` works offline once a voice list is saved; its first call and every call
+with `refresh: true` contact muse.ai with the saved session. `musectl_get_credits`, `musectl_auth_status`, `musectl_list_chat_media`, `musectl_list_library`,
 `musectl_list_files` and the two conversation tools without `cached` contact muse.ai with the
 saved session. No tool downloads library items, workspace files or chat media; the matching
 `get` commands and `chat media` without `--list` run only in a terminal.
