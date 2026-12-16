@@ -28,8 +28,9 @@ class Store:
     def load(self):
         return self.saved
 
-    def save(self, catalog):
+    def save(self, catalog) -> bool:
         self.saved = catalog
+        return True
 
 
 def go(port, store, refresh=False):
@@ -79,3 +80,14 @@ def test_without_noise_and_nothing_saved_it_is_refused():
 
 def test_without_noise_a_saved_catalog_still_reads():
     assert go(None, Store(VoiceCatalog(WHEN, (ARIA,)))).catalog.voices == (ARIA,)
+
+
+def test_a_catalog_that_cannot_be_saved_is_still_returned():
+    class Full(Store):
+        def save(self, catalog) -> bool:
+            return False
+
+    listing = go(Port(ARIA), Full())
+
+    assert listing.catalog.voices == (ARIA,)
+    assert listing.saved is False

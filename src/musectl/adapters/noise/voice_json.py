@@ -15,7 +15,7 @@ def parse_voices(payload: object) -> tuple[Voice, ...]:
     if not isinstance(entries, list):
         raise protocol_changed(_UNEXPECTED_SHAPE)
     voices = tuple(v for entry in entries if (v := _voice(entry)) is not None)
-    if entries and not voices:
+    if not voices:  # an empty reply would be saved and served as the catalog
         raise protocol_changed("voice catalog reply contains no valid voices")
     return voices
 

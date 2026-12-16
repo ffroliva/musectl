@@ -135,7 +135,9 @@ class VoiceStorePort(Protocol):
         """The catalog saved last, or ``None`` before the first reading."""
         ...
 
-    def save(self, catalog: VoiceCatalog) -> None: ...
+    def save(self, catalog: VoiceCatalog) -> bool:
+        """Whether it was saved; a failure keeps the previous copy."""
+        ...
 
 
 class FeedPort(Protocol):

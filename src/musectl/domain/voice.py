@@ -14,8 +14,8 @@ GENDERS = ("Masculine", "Feminine", "Neutral")
 
 @dataclass(frozen=True)
 class Voice:
-    id: str  # `avocado_v2:...`, accepted by `voice tts --voice`
-    name: str  # the alias, also accepted by `voice tts --voice`
+    id: str  # `avocado_v2:` and an opaque key
+    name: str  # the alias that `voice tts --voice` takes
     gender: str
     accent: str
     tone: str

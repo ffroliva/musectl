@@ -5,11 +5,11 @@ from __future__ import annotations
 import json
 import os
 import secrets
-from dataclasses import asdict
+from contextlib import suppress
+from dataclasses import asdict, astuple
 from datetime import datetime
 from pathlib import Path
 
-from musectl.domain.problem import invalid_input
 from musectl.domain.voice import Voice, VoiceCatalog
 
 _VERSION = 1
@@ -25,14 +25,15 @@ class JsonVoiceStore:
             data = json.loads(self.path.read_text(encoding="utf-8"))
             if data["version"] != _VERSION:
                 return None
-            return VoiceCatalog(
-                datetime.fromisoformat(data["fetched_at"]),
-                tuple(Voice(**entry) for entry in data["voices"]),
-            )
+            voices = tuple(Voice(**entry) for entry in data["voices"])
+            if not all(isinstance(f, str) for v in voices for f in astuple(v)):
+                return None
+            return VoiceCatalog(datetime.fromisoformat(data["fetched_at"]), voices)
         except (OSError, ValueError, KeyError, TypeError):
             return None
 
-    def save(self, catalog: VoiceCatalog) -> None:
+    def save(self, catalog: VoiceCatalog) -> bool:
+        """Whether the catalog was saved; a home that cannot be written keeps the old copy."""
         text = json.dumps(
             {
                 "version": _VERSION,
@@ -43,12 +44,15 @@ class JsonVoiceStore:
         )
         temp = self.path.parent / f".{self.path.name}.{secrets.token_hex(8)}.tmp"
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
                 handle.write(text)
             os.replace(temp, self.path)
+            return True
         except OSError:
-            raise invalid_input("the voice list could not be saved") from None
+            return False
         finally:
-            temp.unlink(missing_ok=True)
+            # A parent that is a file raises ENOTDIR here on POSIX, not FileNotFoundError.
+            with suppress(OSError):
+                temp.unlink(missing_ok=True)

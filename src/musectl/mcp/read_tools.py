@@ -57,8 +57,9 @@ def register(server: MCPServer, deps: Deps) -> None:
         name="musectl_list_voices",
         description=(
             "Muse's voice catalog: id, name, gender, accent, tone and description; pass "
-            "the name or id as a voice. Spends no quota. Read from the local copy; "
-            "`refresh` reads Muse again and reports added, removed and changed voices. "
+            "the name as a voice. Spends no quota. Reads the saved copy; the first call and "
+            "`refresh` read muse.ai with the saved session, and `refresh` reports added, "
+            "removed and changed voices. "
             "Same object as `musectl voice list [--gender G] [--accent A] [--tone T] "
             "[--search WORDS] [--limit N] [--refresh] --json`."
         ),

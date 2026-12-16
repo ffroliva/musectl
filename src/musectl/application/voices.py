@@ -15,6 +15,7 @@ class VoiceListing:
     catalog: VoiceCatalog
     refreshed: bool  # read from Muse by this call
     changes: VoiceChanges | None = None  # against the saved copy; None without one
+    saved: bool = True  # False when a fresh reading could not be written
 
 
 async def list_voices(
@@ -32,6 +33,6 @@ async def list_voices(
     if saved is not None and not refresh:
         return VoiceListing(saved, refreshed=False)
     catalog = VoiceCatalog(now(), await live().voices())
-    store.save(catalog)
+    stored = store.save(catalog)
     changes = compare(saved.voices, catalog.voices) if saved is not None else None
-    return VoiceListing(catalog, refreshed=True, changes=changes)
+    return VoiceListing(catalog, refreshed=True, changes=changes, saved=stored)

@@ -105,6 +105,7 @@ chat, network or page errors, timeouts, capture failures or output mismatches) a
 | `session.json` | Written to a `tempfile.mkstemp` file that is set to mode `0600` (owner read and write only) whatever the umask, then moved into place | Inherits NTFS permissions from the home folder |
 | `history.db` | Created with mode `0600` before SQLite opens it, and set to `0600` on each connection | Inherits NTFS permissions from the home folder |
 | `telemetry.db` | Created with mode `0600` before SQLite opens it, and set to `0600` on each write | Inherits NTFS permissions from the home folder |
+| `voices.json` | Written to a temporary file created with mode `0600`, then moved into place | Inherits NTFS permissions from the home folder |
 | `generate.lock`, `login.lock` | Created with default file permissions (subject to the process umask) | Inherits NTFS permissions from the home folder |
 | Generated output files | Created with default file permissions (subject to the process umask) | Follow inherited NTFS permissions of the chosen output folder |
 

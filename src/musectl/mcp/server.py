@@ -25,8 +25,10 @@ musectl drives the muse.ai chat in a headless browser with the user's saved sess
 Use these tools, not shell `musectl` commands.
 
 - Status: `musectl_auth_status`, `musectl_get_credits`. Neither spends quota.
-- Reference, offline: `musectl_docs` (no argument lists the topics), `musectl_list_voices`,
-  `musectl_history` (recent runs).
+- Reference, offline: `musectl_docs` (no argument lists the topics), `musectl_history`
+  (recent runs).
+- Voices: `musectl_list_voices` reads the saved catalog; its first call and `refresh` read
+  muse.ai with the saved session. Spends no quota.
 
 Tools that run successfully or are refused by musectl return the matching JSON object or
 problem envelope. Follow `error.remediation`, and read `musectl_docs` with topic `problems`

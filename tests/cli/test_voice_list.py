@@ -22,3 +22,26 @@ def test_without_a_noise_port_reading_muse_is_refused(tmp_path, capsys) -> None:
     )
     assert "Noise transport" in capsys.readouterr().out
     assert store.load() is None
+
+
+def test_a_list_that_cannot_be_saved_is_still_printed(capsys) -> None:
+    import json
+
+    from musectl.domain.voice import Voice
+
+    class Port:
+        async def voices(self):
+            return (Voice("avocado_v2:a", "Aria", "Feminine", "", "", ""),)
+
+    class Full:
+        def load(self):
+            return None
+
+        def save(self, catalog) -> bool:
+            return False
+
+    ports = {"voices": Port(), "voice_store": lambda: Full()}
+    assert run(["voice", "list"], lambda: deps(**ports)) == 0
+    assert "could not be saved" in capsys.readouterr().out
+    assert run(["voice", "list", "--json"], lambda: deps(**ports)) == 0
+    assert json.loads(capsys.readouterr().out)["saved"] is False

@@ -59,5 +59,7 @@ def test_a_list_with_no_valid_voice_is_protocol_changed():
         parse_voices({"result": {"voices": [{"id": 1}]}})
 
 
-def test_an_empty_catalog_is_empty():
-    assert parse_voices({"result": {"voices": []}}) == ()
+def test_an_empty_catalog_is_protocol_changed():
+    with pytest.raises(MuseProblem) as raised:
+        parse_voices({"result": {"voices": []}})
+    assert raised.value.problem.type.endswith("#protocol-changed")

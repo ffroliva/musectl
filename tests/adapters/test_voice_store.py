@@ -3,7 +3,6 @@ from datetime import UTC, datetime
 import pytest
 
 from musectl.adapters.voice_store import JsonVoiceStore
-from musectl.domain.problem import MuseProblem
 from musectl.domain.voice import Voice, VoiceCatalog
 
 CATALOG = VoiceCatalog(
@@ -27,6 +26,10 @@ def test_a_saved_catalog_reads_back_the_same(tmp_path):
         '{"version": 2}',
         '{"version": 1, "fetched_at": "x", "voices": []}',
         '{"version": 1, "fetched_at": "2026-12-16", "voices": [{"id": 1}]}',
+        (
+            '{"version": 1, "fetched_at": "2026-12-16", "voices": [{"id": "a", "name": 5,'
+            ' "gender": "", "accent": "", "tone": "", "description": ""}]}'
+        ),
     ],
 )
 def test_a_missing_or_unreadable_file_reads_as_nothing_saved(tmp_path, text):
@@ -36,9 +39,11 @@ def test_a_missing_or_unreadable_file_reads_as_nothing_saved(tmp_path, text):
     assert JsonVoiceStore(path).load() is None
 
 
-def test_a_file_that_cannot_be_written_is_refused(tmp_path):
+def test_a_home_that_cannot_be_written_reports_false(tmp_path):
     blocker = tmp_path / "file"
     blocker.write_text("not a folder", encoding="utf-8")
-    with pytest.raises(MuseProblem) as raised:
-        JsonVoiceStore(blocker / "voices.json").save(CATALOG)
-    assert raised.value.problem.exit_code == 2
+    assert JsonVoiceStore(blocker / "voices.json").save(CATALOG) is False
+
+
+def test_a_saved_catalog_reports_true(tmp_path):
+    assert JsonVoiceStore(tmp_path / "voices.json").save(CATALOG) is True

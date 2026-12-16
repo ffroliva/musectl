@@ -67,6 +67,7 @@ def _result(listing: VoiceListing, matched: list[Voice], limit: int) -> Result:
         "fetched_at": catalog.fetched_at.isoformat(),
         "refreshed": listing.refreshed,
         "changes": _changes(listing.changes) if listing.changes else None,
+        "saved": listing.saved,
     }
     header = (
         f"{len(catalog.voices)} voices, read {catalog.fetched_at:%Y-%m-%d %H:%M} UTC; "
@@ -76,6 +77,10 @@ def _result(listing: VoiceListing, matched: list[Voice], limit: int) -> Result:
     lines += [f"{v.name}  [{v.gender}, {v.accent}, {v.tone}]  {v.id}" for v in shown]
     if listing.changes is not None:
         lines.append(_change_text(listing.changes))
+    if not listing.saved:
+        lines.append(
+            "The voice list could not be saved; the next run reads Muse again."
+        )
     return Result(
         data, "\n".join(lines), transport="noise" if listing.refreshed else "cache"
     )

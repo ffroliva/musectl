@@ -355,7 +355,7 @@ Turns text into speech and saves an MP3.
 |---|---|
 | `TEXT` | The words to speak. Give exactly one of `TEXT` or `--text-file` |
 | `--text-file FILE` | Read the words from a UTF-8 file |
-| `--voice NAME` | One voice for the whole text: a name or id from `musectl voice list` |
+| `--voice NAME` | One voice for the whole text: a name from `musectl voice list` |
 | `--speaker Name=Voice` | Repeat for two or more speakers; cannot be combined with `--voice` |
 | `--out-file FILE` | Exact output file (`.mp3`) |
 | `--out-dir DIR` | Output folder |
@@ -406,14 +406,16 @@ musectl voice list --search "calm narrator" --limit 10
 musectl voice list --refresh
 ```
 
-A voice's name or id goes to `voice tts --voice` or `--speaker Name=Voice`. Filters are checked
+A voice's name goes to `voice tts --voice` or `--speaker Name=Voice`. Filters are checked
 before anything is read, and `--refresh` refuses `--transport browser`.
 
 **Output:** the catalog size and reading time, then one line per voice: name, gender, accent,
 tone and id; after `--refresh`, the counts and names of the added (`+`), removed (`-`) and
 changed (`~`) voices. `--json` fields: `voices` (each with `id`, `name`, `gender`, `accent`,
 `tone`, `description`), `matched`, `catalog`, `fetched_at`, `refreshed`, and `changes` (`added`,
-`removed`, `changed`, or `null` when there was no saved copy to compare).
+`removed`, `changed`, or `null` when there was no saved copy to compare), and `saved` (`false`
+when the home folder could not be written; the list is still printed, and the next run reads
+Muse again). An empty catalog reply is refused as `protocol-changed` and is never saved.
 
 **Exit codes:** 0; 2; 3; 42; 43.
 
