@@ -484,9 +484,9 @@ image exits 2.
 ## `musectl video t2v`
 
 Generates a video from a prompt and saves an MP4 with sound. There is no flag for duration,
-model or count. Most clips are 10 seconds long; clips asked for as short have measured 5 and
-6 seconds, and a length in seconds written in the prompt has not been followed
-([OKF-008](okf/008-image-and-video-results.md)).
+model or count. Without a length in the prompt, clips are usually 10 seconds long. A length in
+seconds written in the prompt has been followed in side chats, from 4 to 20 seconds; a shorter
+request was met by cutting a 4 second clip ([OKF-008](okf/008-image-and-video-results.md)).
 
 | Flag or argument | Meaning |
 |---|---|
