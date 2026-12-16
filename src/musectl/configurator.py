@@ -24,6 +24,8 @@ from musectl.application.ports import (
     MuseGateway,
     Output,
     SessionPort,
+    VoicePort,
+    VoiceStorePort,
 )
 
 if TYPE_CHECKING:
@@ -51,6 +53,8 @@ class Deps:
     folder: Callable[[Path, bool], FolderPort] | None = None
     # Paces every Noise request; the MCP server gives each tool call a new budget.
     pacer: Pacer | None = None
+    voices: VoicePort | None = None
+    voice_store: Callable[[], VoiceStorePort] | None = None
 
 
 def default_deps() -> Deps:
@@ -76,6 +80,8 @@ def default_deps() -> Deps:
         session=noise,
         cache=lambda: cache(root),
         pacer=pacer,
+        voices=noise,
+        voice_store=lambda: voice_store(root),
     )
 
 
@@ -97,6 +103,12 @@ def cache(root: Path | None = None) -> CacheStore:
     from musectl.adapters.sqlite.conversations import CacheStore
 
     return CacheStore((root or home()) / "cache.db", history_policy())
+
+
+def voice_store(root: Path | None = None) -> VoiceStorePort:
+    from musectl.adapters.voice_store import JsonVoiceStore
+
+    return JsonVoiceStore((root or home()) / "voices.json")
 
 
 def file_output(

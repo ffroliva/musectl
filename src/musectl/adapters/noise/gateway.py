@@ -26,6 +26,7 @@ from musectl.adapters.noise.library_json import (
 from musectl.adapters.noise.mapping import Effect, Flow
 from musectl.adapters.noise.pacer import Pacer
 from musectl.adapters.noise.rpc import REPLY_MAX, ROUTES, RpcResult, call
+from musectl.adapters.noise.voice_json import parse_voices
 from musectl.adapters.noise.wire import Header
 from musectl.domain.conversation import (
     ConversationId,
@@ -319,6 +320,9 @@ class NoiseGateway:
 
     async def read_feed(self, timezone: str):
         return parse_feed(await self._request("feed", {"timezone": timezone}))
+
+    async def voices(self):
+        return parse_voices(await self._request("voices"))
 
     async def list_library(
         self, view: LibraryView, limit: int, offset: int

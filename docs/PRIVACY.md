@@ -22,6 +22,7 @@ chosen for each command.
 | `telemetry.db` | home folder | SQLite database of weekly local usage and failure counters, and the state of the weekly upload (notice shown, reports sent, last attempt) | CLI commands (except `--help`, `--version`, `musectl docs` and `musectl telemetry`) and MCP tool calls when enabled |
 | `telemetry.consent` | home folder | Time and notice version of the consent to the weekly upload, where consent is required | `musectl telemetry on`; deleted by `musectl telemetry off` |
 | `telemetry.off` | home folder | Empty opt-out sentinel file that keeps local telemetry disabled even if `telemetry.db` is deleted | `musectl telemetry off` |
+| `voices.json` | home folder | Muse's voice catalog (ids, names, genders, accents, tones, descriptions) and the time it was read; no account data | `musectl voice list` |
 | `generate.lock` | home folder | OS handle lock that allows one generation at a time | Generation commands |
 | `login.lock` | home folder | OS handle lock that allows one sign-in at a time; holds no account data | `musectl auth login`, `musectl auth logout` |
 | `muse-<subcommand>-<8 hex>.<ext>` or a safe title-based name | current directory or chosen output path | Generated media or downloaded library/workspace files | Generation, `musectl library get` and `musectl files get` |
@@ -164,6 +165,9 @@ and `musectl credits` use the browser. The Noise transport sends, in order:
 
 `musectl feed sync` uses the Noise transport and sends the request to `GET /api/feed` with the
 `timezone` parameter described above.
+
+`musectl voice list` uses the Noise transport on its first run and with `--refresh`, and sends
+`GET /api/voice/available-voices` with no parameters. Other runs send nothing.
 
 `musectl library list`, `musectl library get`, `musectl files ls`, and `musectl files get` use the
 Noise transport. Listing sends a library preset and paging values, a workspace path, or the Spaces

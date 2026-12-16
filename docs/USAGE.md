@@ -29,8 +29,9 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--env-file PATH] 
 |-- search      TEXT [--chat ID|main] [--limit N] [--json]
 |-- credits     [--json]
 |-- voice
-|   `-- tts     (TEXT | --text-file FILE) [--voice NAME | --speaker Name=Voice ...]
-|               [--out-file FILE | --out-dir DIR] [--cost] [--json]
+|   |-- tts     (TEXT | --text-file FILE) [--voice NAME | --speaker Name=Voice ...]
+|   |           [--out-file FILE | --out-dir DIR] [--cost] [--json]
+|   `-- list    [--refresh] [--gender G] [--accent A] [--tone T] [--search WORDS] [--limit N] [--json]
 |-- image
 |   |-- t2i     PROMPT [--aspect 16:9|9:16|1:1] [--out-dir DIR | --out DIR | --out-file FILE] [--cost] [--json]
 |   `-- i2i     PROMPT --ref FILE ... [--aspect 16:9|9:16|1:1]
@@ -354,7 +355,7 @@ Turns text into speech and saves an MP3.
 |---|---|
 | `TEXT` | The words to speak. Give exactly one of `TEXT` or `--text-file` |
 | `--text-file FILE` | Read the words from a UTF-8 file |
-| `--voice NAME` | One voice for the whole text; see the [voice list](reference/voice-list.md) (`musectl docs voice-list`) |
+| `--voice NAME` | One voice for the whole text: a name or id from `musectl voice list` |
 | `--speaker Name=Voice` | Repeat for two or more speakers; cannot be combined with `--voice` |
 | `--out-file FILE` | Exact output file (`.mp3`) |
 | `--out-dir DIR` | Output folder |
@@ -381,6 +382,40 @@ The script is checked before anything is sent. It is refused if it:
 `elapsed_seconds`.
 
 **Exit codes:** 0; 2; 3; 11; 24; 42; 43; 44.
+
+## `musectl voice list`
+
+Lists Muse's voices. The first run reads the catalog from Muse over the Noise transport and
+saves it as `voices.json` in the home folder; later runs read that file and send nothing.
+`--refresh` reads the catalog again and reports the voices added, removed and changed since
+the saved copy. Spends no quota.
+
+| Flag | Meaning |
+|---|---|
+| `--refresh` | Read the catalog from Muse again and report what changed |
+| `--gender G` | `M`, `F` or `N`, or the whole word (`masculine`, `feminine`, `neutral`) |
+| `--accent A` | Part of the accent, ignoring case; Muse writes accents as a language and region, such as `English (UK)`, so `UK` matches; `Southern` matches the Southern US accent |
+| `--tone T` | Part of the tone, ignoring case, for example `Warm` or `Calm` |
+| `--search WORDS` | Every word must be in the voice's name or description |
+| `--limit N` | Most voices to print, 1 to 5000 (default 50) |
+| `--json` | Print JSON |
+
+```sh
+musectl voice list --gender F --accent UK
+musectl voice list --search "calm narrator" --limit 10
+musectl voice list --refresh
+```
+
+A voice's name or id goes to `voice tts --voice` or `--speaker Name=Voice`. Filters are checked
+before anything is read, and `--refresh` refuses `--transport browser`.
+
+**Output:** the catalog size and reading time, then one line per voice: name, gender, accent,
+tone and id; after `--refresh`, the counts and names of the added (`+`), removed (`-`) and
+changed (`~`) voices. `--json` fields: `voices` (each with `id`, `name`, `gender`, `accent`,
+`tone`, `description`), `matched`, `catalog`, `fetched_at`, `refreshed`, and `changes` (`added`,
+`removed`, `changed`, or `null` when there was no saved copy to compare).
+
+**Exit codes:** 0; 2; 3; 42; 43.
 
 ## `musectl image t2i`
 

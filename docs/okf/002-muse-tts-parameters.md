@@ -54,9 +54,18 @@ Muse has two routes, exposed as internal MCP tools:
 
 ## Voice catalog
 
-1,044 voices total: 676 male, 367 female, 1 neutral.  
-Voice IDs follow the pattern `avocado_v2:<name>`.  
-The `docs/reference/voice-list.md` page contains a subset of the catalog, not the full list.
+Measured on 2026-12-16 through `GET /api/voice/available-voices`, which the web page uses and
+which answers over the Noise transport without spending quota: 1,249 voices, 783 `Masculine`,
+465 `Feminine` and 1 `Neutral`. Each voice has an `id`, a `name` (the alias), a `gender`, an
+`accent`, a `tone` and a `description`; names are unique. The count recorded on 2026-12-10 by
+asking the agent was 1,044.  
+Voice IDs start with `avocado_v2:`; the rest is an opaque key, not the name (for example
+`avocado_v2:vd2_r8_rep1k_0033_v068_28k_g5k` for Abashed Blossom). Accents are written as a language
+and region, such as `English (UK)` (122 voices); the Southern US accent has 60.  
+`musectl voice list` reads the catalog; the `docs/reference/voice-list.md` page contains a subset.
+
+The catalog carries no audio preview. Asked on 2026-12-16, the agent reported no pre-recorded
+sample per voice: hearing a voice takes one speech generation.
 
 ## Supported languages (25)
 

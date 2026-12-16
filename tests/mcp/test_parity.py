@@ -19,6 +19,7 @@ TOOL_FOR_LEAF = {
     "credits": "musectl_get_credits",
     "auth status": "musectl_auth_status",
     "voice tts": "musectl_voice_tts",
+    "voice list": "musectl_list_voices",
     "image t2i": "musectl_generate_image",
     "image i2i": "musectl_generate_image",
     "video t2v": "musectl_generate_video",

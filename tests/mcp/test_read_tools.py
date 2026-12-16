@@ -139,7 +139,6 @@ def test_tools_list_shows_the_read_tools_and_their_parameters(
     [
         ("musectl_get_credits", {}, ["credits"]),
         ("musectl_auth_status", {}, ["auth", "status"]),
-        ("musectl_list_voices", {}, ["docs", "voice-list"]),
         ("musectl_docs", {}, ["docs"]),
         ("musectl_docs", {"topic": "usage"}, ["docs", "usage"]),
         ("musectl_docs", {"search": "aspect"}, ["docs", "--search", "aspect"]),
@@ -164,6 +163,33 @@ def test_read_tools_return_json_objects(
     assert not result.is_error
     assert result.structured_content == _cli_json(argv, home_deps, capsys)
     assert json.loads(result.content[0].text) == result.structured_content  # type: ignore[union-attr]
+
+
+def test_list_voices_tool_returns_the_cli_object(
+    tmp_path: Path, home_deps: Deps, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from dataclasses import replace
+    from datetime import UTC, datetime
+
+    from musectl.adapters.voice_store import JsonVoiceStore
+    from musectl.domain.voice import Voice, VoiceCatalog
+
+    store = JsonVoiceStore(tmp_path / "voices.json")
+    store.save(
+        VoiceCatalog(
+            datetime(2026, 12, 16, tzinfo=UTC),
+            (Voice("avocado_v2:a", "Aria", "Feminine", "British", "Warm", "bright"),),
+        )
+    )
+    deps = replace(home_deps, voice_store=lambda: store)
+
+    result = _call(_server(tmp_path, deps), "musectl_list_voices", {"gender": "F"})
+
+    assert not result.is_error
+    assert result.structured_content == _cli_json(
+        ["voice", "list", "--gender", "F"], deps, capsys
+    )
+    assert (result.structured_content or {})["voices"][0]["name"] == "Aria"
 
 
 def test_history_tool_reads_the_injected_history(tmp_path: Path, deps: Deps) -> None:

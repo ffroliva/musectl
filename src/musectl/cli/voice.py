@@ -1,4 +1,4 @@
-"""``musectl voice tts``."""
+"""``musectl voice tts`` and ``musectl voice list``."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from typing import Literal
 from musectl import configurator
 from musectl.application.generate import generate
 from musectl.cli import Deps, Result, report_usage_failure, require_transport
+from musectl.cli.voice_list import add_list
 from musectl.domain.history import RunStart
 from musectl.domain.media import MediaKind
 from musectl.domain.problem import invalid_input
@@ -21,7 +22,7 @@ from musectl.domain.usage import percent
 
 def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     """Add the ``voice`` group."""
-    voice = sub.add_parser("voice", help="generate speech")
+    voice = sub.add_parser("voice", help="generate speech and list voices")
     commands = voice.add_subparsers(dest="voice_command", required=True)
     tts = commands.add_parser("tts", help="text to speech (MP3)")
     tts.add_argument("text", nargs="?", help="what to say")
@@ -42,6 +43,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     tts.add_argument("--json", action="store_true", help="print JSON")
     tts.add_argument("--cost", action="store_true", help="measure usage percentage")
     tts.set_defaults(handler=_tts)
+    add_list(commands)
 
 
 async def _tts(args: argparse.Namespace, deps: Deps) -> Result:

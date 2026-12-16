@@ -19,6 +19,7 @@ from musectl.cli import (
     history,
     library,
     search,
+    voice_list,
 )
 from musectl.domain.problem import invalid_input
 from musectl.mcp.result import answer
@@ -55,14 +56,31 @@ def register(server: MCPServer, deps: Deps) -> None:
     @server.tool(
         name="musectl_list_voices",
         description=(
-            "The Muse voice list that ships with musectl: aliases and descriptions to "
-            "pass as a voice. Offline. Same object as `musectl docs voice-list --json`."
+            "Muse's voice catalog: id, name, gender, accent, tone and description; pass "
+            "the name or id as a voice. Spends no quota. Read from the local copy; "
+            "`refresh` reads Muse again and reports added, removed and changed voices. "
+            "Same object as `musectl voice list [--gender G] [--accent A] [--tone T] "
+            "[--search WORDS] [--limit N] [--refresh] --json`."
         ),
     )
-    async def musectl_list_voices() -> CallToolResult:
+    async def musectl_list_voices(
+        gender: str | None = None,
+        accent: str | None = None,
+        tone: str | None = None,
+        search: str | None = None,
+        limit: int = 50,
+        refresh: bool = False,
+    ) -> CallToolResult:
+        args = Namespace(
+            gender=gender,
+            accent=accent,
+            tone=tone,
+            search=search,
+            limit=limit,
+            refresh=refresh,
+        )
         return await answer(
-            lambda: docs._docs(Namespace(topic="voice-list", search=None)),
-            tool="musectl_list_voices",
+            lambda: voice_list._list(args, deps), tool="musectl_list_voices"
         )
 
     @server.tool(

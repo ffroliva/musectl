@@ -147,7 +147,7 @@ Each tool returns the object that the matching command prints with `--json`.
 |---|---|---|
 | `musectl_get_credits` | none | `musectl credits --json` |
 | `musectl_auth_status` | none | `musectl auth status --json` |
-| `musectl_list_voices` | none | `musectl docs voice-list --json` |
+| `musectl_list_voices` | `gender`, `accent`, `tone`, `search`, `limit` (default 50), `refresh` (default false) | `musectl voice list --json` |
 | `musectl_docs` | `topic`, `search` (at most one) | `musectl docs [TOPIC \| --search TERM] --json` |
 | `musectl_history` | `limit` (default 20), `failed_only` (default false) | `musectl history list [--limit N] [--failed] --json` |
 | `musectl_list_conversations` | `limit` (default 20), `cached` (default false) | `musectl chat list [--limit N] [--cached] --json` |

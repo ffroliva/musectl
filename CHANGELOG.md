@@ -7,12 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `musectl voice list` lists Muse's voice catalog (1,249 voices on 2026-12-16) with each voice's
+  id, name, gender, accent, tone and description, filtered by `--gender`, `--accent`, `--tone`
+  and `--search`. The first run reads the catalog over the Noise transport and saves it as
+  `voices.json`; later runs read the saved copy, and `--refresh` reads Muse again and reports
+  the voices added, removed and changed. It spends no quota.
+
+### Changed
+
+- The `musectl_list_voices` MCP tool returns the voice catalog, as `musectl voice list --json`
+  does, with the same filters and `refresh`, instead of the documented subset.
+
 ### Fixed
 
 - The main chat has one cache key, whichever form reads it. `chat list` and `chat sync --all`
   record the main chat's conversation id; `chat show ID` and `chat sync ID` with that id then
   store under `main`, and messages already cached under the id join the main chat. `chat list
   --cached` lists the main chat once, and `search` returns each of its messages once.
+
+## [0.4.0rc1] - 2026-12-16
 
 ## [0.3.0] - 2026-12-15
 

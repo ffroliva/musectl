@@ -648,6 +648,28 @@ def test_main_chat_read_by_its_id_is_cached_once_live(
 
 @pytest.mark.e2e
 @pytest.mark.e2e_free
+@covers("voice list")
+def test_voice_list_live(capsys: pytest.CaptureFixture[str]) -> None:
+    code = run(["voice", "list", "--refresh", "--limit", "5", "--json"], default_deps)
+    body = json.loads(capsys.readouterr().out)
+    if has_live_session():
+        assert code == 0
+        assert body["catalog"] > 1000
+        assert set(body["voices"][0]) == {
+            "id",
+            "name",
+            "gender",
+            "accent",
+            "tone",
+            "description",
+        }
+        assert all(v["id"].startswith("avocado_v2:") for v in body["voices"])
+    else:
+        assert code in (2, 3)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
 @covers("chat media")
 def test_chat_media_live(capsys: pytest.CaptureFixture[str]) -> None:
     code = run(
