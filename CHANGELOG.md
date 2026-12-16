@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The main chat has one cache key, whichever form reads it. `chat list` and `chat sync --all`
+  record the main chat's conversation id; `chat show ID` and `chat sync ID` with that id then
+  store under `main`, and messages already cached under the id join the main chat. `chat list
+  --cached` lists the main chat once, and `search` returns each of its messages once.
+
 ## [0.3.0] - 2026-12-15
 
 ### Added

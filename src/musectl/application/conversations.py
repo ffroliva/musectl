@@ -352,9 +352,19 @@ async def list_conversations(
     rows = await port.list_conversations(limit)
     if cache is not None:
         account = await port.account_key()
+        _remember_primary(cache, account, rows)
         cache.save_conversations(account, [r.summary for r in rows])
         cache.remember_account_key(account)
     return rows
+
+
+def _remember_primary(
+    cache: CachePort, account: str, rows: list[ConversationRow]
+) -> None:
+    # A read by the main chat's id then shares the main chat's cache key (issue #16).
+    for row in rows:
+        if row.primary and row.summary.id is not None:
+            cache.remember_primary(account, row.summary.id)
 
 
 def cached_conversations(cache: CachePort, limit: int) -> list[ConversationRow]:
@@ -504,6 +514,7 @@ async def _sync_listed(
 ) -> None:
     rows = await conversations.list_conversations(_EVERY_CHAT)
     account = await conversations.account_key()
+    _remember_primary(cache, account, rows)
     todo = _plan(rows, cache.sync_marks(account))
     outcome.unchanged, outcome.remaining = len(rows) - len(todo), len(todo)
     streak: list[ConversationId | None] = []  # network failures not yet counted

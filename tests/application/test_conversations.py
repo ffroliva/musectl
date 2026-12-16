@@ -750,3 +750,62 @@ def test_failed_compaction_keeps_a_cancellation(tmp_path, monkeypatch):
     pending = sync_all(_Cancelling(rows=[row("s-2", "One")]), redacted, 100)
     with pytest.raises(asyncio.CancelledError):
         go(pending)
+
+
+MAIN_ID = ConversationId("s-main")
+
+
+def _main_chat_port() -> FakeConversations:
+    return FakeConversations(
+        [row("s-main", "Main", primary=True), row("s-2", "Other")],
+        messages=(message("m1", 4), message("m2", 9)),
+    )
+
+
+def test_the_main_chat_read_by_its_id_is_cached_under_main(cache):
+    port = _main_chat_port()
+    go(list_conversations(port, cache, 10))
+
+    go(show_transcript(port, cache, MAIN_ID, 10))
+    go(sync_conversation(port, cache, MAIN_ID, False))
+
+    assert cache.cached_chats(ACCOUNT) == 1
+    assert [m.id for m in cached_transcript(cache, None, 10).transcript.messages] == [
+        "m1",
+        "m2",
+    ]
+    assert [
+        m.id for m in cached_transcript(cache, MAIN_ID, 10).transcript.messages
+    ] == [
+        "m1",
+        "m2",
+    ]
+    assert [r.summary.id for r in cached_conversations(cache, 10)].count(None) == 1
+    assert MAIN_ID not in [r.summary.id for r in cached_conversations(cache, 10)]
+
+
+def test_a_copy_of_the_main_chat_cached_by_id_merges_when_the_list_marks_it(cache):
+    port = _main_chat_port()
+    go(show_transcript(port, cache, MAIN_ID, 10))
+    port.messages = (message("m2", 9), message("m3", 12))
+    go(sync_conversation(port, cache, None, False))
+
+    go(list_conversations(port, cache, 10))
+
+    assert cache.cached_chats(ACCOUNT) == 1
+    assert [m.id for m in cached_transcript(cache, None, 10).transcript.messages] == [
+        "m1",
+        "m2",
+        "m3",
+    ]
+    assert cache.cursor(ACCOUNT, None).event_seq == 12
+
+
+def test_sync_all_merges_a_copy_of_the_main_chat_cached_by_id(cache):
+    port = _main_chat_port()
+    go(show_transcript(port, cache, MAIN_ID, 10))
+
+    go(sync_all(port, cache, 100))
+
+    assert cache.cached_chats(ACCOUNT) == 2  # main and s-2
+    assert MAIN_ID not in [r.summary.id for r in cached_conversations(cache, 10)]
