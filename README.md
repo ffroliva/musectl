@@ -17,7 +17,7 @@ The tool works on a signed-in Muse session, so Meta's terms apply to the account
 | **What it is** | One Python package with the commands `musectl` and `mctl` |
 | **Speech** | One voice or several speakers, MP3 |
 | **Images** | Text-to-image and image-to-image, WebP, 16:9, 9:16 or 1:1 |
-| **Video** | Text-, image- and reference-to-video, MP4 with sound, 16:9 or 9:16, always 10 s |
+| **Video** | Text-, image- and reference-to-video, MP4 with sound, 16:9 or 9:16, usually 10 s |
 | **For scripts** | `--json` on every generation, typed exit codes, RFC 9457 problem details |
 | **For assistants** | An MCP server (`musectl mcp run`) with speech, image and video generation tools, read-only tools and spend guards |
 | **Requirements** | Python 3.12 or newer, two runtime dependencies (Playwright and `mcp`) and Playwright's Chromium |
@@ -137,7 +137,8 @@ No. It uses the signed-in muse.ai session of the user's own account.
 
 ### Can a clip be longer or shorter than 10 seconds?
 
-No. Every clip is 10 s.
+Not longer. There is no length setting. Most clips are 10 s; clips asked for as short have
+measured 5 and 6 s, and a length in seconds in the prompt has not been followed.
 
 ### Does `auth logout` revoke the Muse session?
 

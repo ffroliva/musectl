@@ -17,6 +17,12 @@
 
 - **Duration is not honoured.** The text-to-video prompt asked for 5 seconds and the result was
   10 seconds. All three videos were 10.0 seconds.
+- **Clip length, measured on 2026-12-16.** The 29 videos then in the Library, from all three
+  modes, were each 10.000 s at 24 fps. One later prompt in a new side chat asked for three
+  separate short videos, one sound effect each; the three clips were 5.0 s, 6.0 s and 5.0 s,
+  1280×720, and weekly usage went from 84% to 92% across them. Whether the wording or the side
+  chat made them shorter is not known. Muse's assistant lists no length setting for its video
+  tool.
 - Images arrive as WebP only. The viewer's `Save` gives the same file.
 - The image-to-video request used a 9:16 reference, so this run does not tell whether the
   request or the reference set the aspect. Later runs through the command line, which asks for
