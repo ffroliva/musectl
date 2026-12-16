@@ -6,6 +6,7 @@ import ast
 from pathlib import Path
 
 import musectl
+from musectl import configurator
 
 PACKAGE = Path(musectl.__file__).parent
 
@@ -13,7 +14,7 @@ PACKAGE = Path(musectl.__file__).parent
 def _imports_adapters(path: Path) -> list[int]:
     """Lines of ``path`` that import ``musectl.adapters``, relative imports included."""
     module = ".".join(path.relative_to(PACKAGE.parent).with_suffix("").parts)
-    package = module.rsplit(".", 1)[0] if path.name != "__init__.py" else module
+    package = module.rsplit(".", 1)[0]  # "musectl.cli.__init__" -> "musectl.cli"
     lines = []
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
@@ -63,3 +64,23 @@ def test_the_guard_sees_absolute_relative_and_type_only_imports(tmp_path, monkey
     for source, expected in cases.items():
         monkeypatch.setattr(Path, "read_text", lambda self, encoding=None, s=source: s)
         assert _imports_adapters(sample) == expected, source
+
+
+def test_the_guard_sees_relative_imports_in_a_package_init(monkeypatch):
+    sources = {
+        PACKAGE / "cli" / "__init__.py": "from ..adapters.output import FileOutput\n",
+        PACKAGE / "__init__.py": "from . import adapters\n",
+    }
+    for path, source in sources.items():
+        monkeypatch.setattr(Path, "read_text", lambda self, encoding=None, s=source: s)
+        assert _imports_adapters(path) == [1], path
+
+
+def test_default_deps_keep_the_home_they_were_built_with(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path / "first"))
+    deps = configurator.default_deps()
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path / "second"))
+
+    assert deps.cache is not None
+    assert deps.cache().path == tmp_path / "first" / "cache.db"

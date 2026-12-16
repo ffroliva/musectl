@@ -11,7 +11,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from types import ModuleType
 from typing import TYPE_CHECKING
 
 from musectl.application.ports import (
@@ -62,19 +61,20 @@ def default_deps() -> Deps:
     from musectl.adapters.output import FolderOutput
     from musectl.adapters.session_store import SessionStore
 
-    store = SessionStore(home())
+    root = home()  # fixed once, so session, history and cache share one home
+    store = SessionStore(root)
     pacer = Pacer()
     noise = NoiseGateway(store.cookie_header, pacer=pacer)
     return Deps(
         PlaywrightGateway(store),
         lambda: FileLock(store.lock_path),
-        history(),
+        history(root),
         conversations=noise,
         feed=noise,
         library=noise,
         folder=lambda path, overwrite: FolderOutput(path, overwrite),
         session=noise,
-        cache=cache,
+        cache=lambda: cache(root),
         pacer=pacer,
     )
 
@@ -86,17 +86,17 @@ def home() -> Path:
     return default_home()
 
 
-def history() -> History:
+def history(root: Path | None = None) -> History:
     from musectl.adapters.history_sqlite import SqliteHistory, history_policy
 
-    return SqliteHistory(home() / "history.db", history_policy())
+    return SqliteHistory((root or home()) / "history.db", history_policy())
 
 
-def cache() -> CacheStore:
+def cache(root: Path | None = None) -> CacheStore:
     from musectl.adapters.history_sqlite import history_policy
     from musectl.adapters.sqlite.conversations import CacheStore
 
-    return CacheStore(home() / "cache.db", history_policy())
+    return CacheStore((root or home()) / "cache.db", history_policy())
 
 
 def file_output(
@@ -113,7 +113,7 @@ def docs_pages() -> dict[str, str]:
     return read_pages()
 
 
-def config_store() -> ModuleType:
+def config_store():  # unannotated: pyright infers the module and checks each call
     """The settings kept in ``.env`` files: read, set and unset."""
     from musectl.adapters import config_store
 
@@ -158,7 +158,7 @@ def telemetry() -> SqliteTelemetry:
     return SqliteTelemetry(home())
 
 
-def telemetry_upload() -> ModuleType:
+def telemetry_upload():  # unannotated: pyright infers the module and checks each call
     """Upload consent and the weekly report."""
     from musectl.adapters import telemetry_upload
 
