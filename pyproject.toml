@@ -58,7 +58,8 @@ build-backend = "hatchling.build"
 
 [tool.pytest.ini_options]
 # tools/inspect drives the live muse.ai site; run it by hand, never in the gate.
-addopts = "--ignore=tools/inspect -m 'not e2e'"
+# worksteal: with -n, an idle worker takes queued tests from a busy one.
+addopts = "--ignore=tools/inspect -m 'not e2e' --dist=worksteal"
 markers = [
     "e2e: live tests against muse.ai (opt in with MUSECTL_LIVE=1)",
     "e2e_auth: live authentication test; requires a person",

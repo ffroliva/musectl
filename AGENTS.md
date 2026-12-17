@@ -40,6 +40,8 @@ uv run zizmor .
 ```
 
 Coverage must stay at 90 % or above; the target is 95 %.
+The suite ends within three minutes; a run that prints the budget warning stops other work until
+the tests are optimized ([docs/TESTING.md](docs/TESTING.md#time-budget)).
 SonarQube keeps zero open issues. ruff enforces the common ones at commit time: `PT012` and
 `PT018` for focused test assertions and `C901` with a complexity limit of 10.
 

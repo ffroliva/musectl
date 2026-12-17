@@ -64,9 +64,9 @@ uv run pytest --collect-only -m e2e
 
 ## Continuous integration
 
-The pull-request pipeline in `.github/workflows/ci.yml` is bounded at three minutes. Every job has a
-timeout, and the longest chain is a test shard, at two minutes, and the required check, at one
-minute. A job that exceeds its limit is cancelled, and the run fails.
+The pull-request pipeline in `.github/workflows/ci.yml` is bounded at five minutes. Every job has a
+timeout, and the longest chain is a test shard, at two minutes, then the required check or the
+SonarQube Cloud job, at three. A job that exceeds its limit is cancelled, and the run fails.
 
 | Job | What it runs |
 |---|---|
@@ -74,7 +74,8 @@ minute. A job that exceeds its limit is cancelled, and the run fails.
 | Tests (browser) | `tests/adapters/` and `tests/integration/` |
 | Tests (site) | `tests/docs/` |
 | Tests (core) | Every other test, with no browser installed |
-| Lint, types and tests | The required check: it fails unless every job above succeeds, then combines the data of the three shards, fails under 90 % coverage, warns under 95 %, and sends the report to SonarQube Cloud when a token is available |
+| Lint, types and tests | The required check: it fails unless every job above succeeds, then combines the data of the three shards, fails under 90 % coverage and warns under 95 % |
+| SonarQube Cloud | Sends the combined coverage to SonarQube Cloud when a token is available. It is not a required check: it does not wait for the quality gate, and a failed upload does not block a merge |
 | Secrets, dependencies and workflows | The secret scan, `pip-audit` and `zizmor` |
 | Dependency review | Pull requests, while the repository is public |
 
@@ -83,6 +84,13 @@ browser belongs in one of the two other shards, which install headless Chromium.
 tests read one site, built once per test run by the `built_site` fixture in
 `tests/docs/conftest.py`. `tests/test_ci_shards.py` checks that each test file runs in exactly one
 shard, that the required check needs every test job, and that the timeouts fit the budget.
+
+## Time budget
+
+The whole suite ends within three minutes with `uv run pytest --cov -n 4`. A longer run prints a
+warning. Under `-n`, idle workers take over queued tests (`--dist=worksteal`). Work on other
+changes stops until the slow tests are measured and their cost is removed,
+without skipping a test or weakening an assertion.
 
 ## Why live tests are not in CI
 
