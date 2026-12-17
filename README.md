@@ -138,8 +138,8 @@ No. It uses the signed-in muse.ai session of the user's own account.
 ### Can a clip be longer or shorter than 10 seconds?
 
 Yes, through the prompt. There is no length flag. Without a length in the prompt, clips are
-usually 10 s. In side chats, prompts asking for exactly 4 and 20 seconds gave clips of exactly
-that length; a 2 second request gave a 4 second clip cut to 2 s. See
+usually 10 s. Prompts asking for exactly 4, 20 and 30 seconds gave clips of exactly that
+length; a 2 second request gave a 4 second clip cut to 2 s. See
 [OKF-008](docs/okf/008-image-and-video-results.md).
 
 ### Does `auth logout` revoke the Muse session?

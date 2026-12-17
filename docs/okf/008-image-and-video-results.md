@@ -36,13 +36,19 @@
   The assistant stated that the generator's minimum is 4 seconds and that the 2 second clip was
   cut from a 4 second one. The 2 second file was encoded by a different encoder version than the
   generated clips, which agrees with that statement. The 20 second clip carries the generated
-  clips' encoder version and shows no scene cut. The upper limit was not reached; whether a
-  length in seconds is followed in the main chat is not known.
+  clips' encoder version and shows no scene cut.
+- **Thirty seconds in the main chat, measured on 2026-12-17.** `musectl video t2v` with a prompt
+  asking for a clip "exactly thirty seconds long" saved a 30.000 s clip, 1280x720 at 24 fps,
+  50,825,339 bytes, with the generated clips' encoder version and no scene cut. The command took
+  311 s. A length in seconds is therefore followed in the main chat as well; the 10 second result
+  recorded above for a 5 second request is older behaviour. The upper limit was not reached.
 - **Usage past the weekly limit.** Before the 20 second clip, weekly usage was 99% and the
   top-up balance was untouched. Afterwards weekly usage read 100%, `quota_status` stayed
   `SUFFICIENT`, and `topup_balance` fell by 383,066, about 0.3% of the balance. Generation continues
-  past the weekly limit and draws on the top-up balance. How that balance relates to the token
-  figure in the page's label is not known.
+  past the weekly limit and draws on the top-up balance. The 30 second clip, made at 100% weekly
+  usage, took 610,672 from `topup_balance`. Both clips cost about 20,000 of that balance per
+  second of video. How that balance relates to the token figure in the page's label is not
+  known.
 - Images arrive as WebP only. The viewer's `Save` gives the same file.
 - The image-to-video request used a 9:16 reference, so this run does not tell whether the
   request or the reference set the aspect. Later runs through the command line, which asks for
