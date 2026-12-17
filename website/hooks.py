@@ -168,6 +168,13 @@ PAGE_METADATA: dict[str, tuple[str, str]] = {
             "t2i/i2i and video t2v/i2v/r2v outputs in muse.ai chat."
         ),
     ),
+    "okf/010-accounts.md": (
+        "OKF-010: Accounts - musectl",
+        (
+            "Observed muse.ai accounts: one Muse account per Meta account, so every email "
+            "address of that Meta account signs in to the same usage and chats."
+        ),
+    ),
     "okf/009-side-chats.md": (
         "OKF-009: Side chats - musectl",
         (

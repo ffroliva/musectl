@@ -148,6 +148,11 @@ Yes. Each account is a profile in the same home: `musectl auth login --profile w
 `musectl auth list` shows them and `musectl auth use work` chooses the one commands use;
 `--profile NAME` chooses for a single command. See [Profiles](docs/USAGE.md#profiles).
 
+A profile is a separate Muse account only if it signs in to a separate Meta account. Muse
+accounts belong to Meta accounts, so two email addresses of one Meta account open the same Muse
+account, with the same usage and top-up. See
+[Several accounts](docs/AUTHENTICATION.md#several-accounts).
+
 ### Does `auth logout` revoke the Muse session?
 
 No. It removes the local session only.

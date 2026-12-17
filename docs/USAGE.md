@@ -211,7 +211,9 @@ musectl auth list --json
 musectl auth use work
 ```
 
-<a id="profiles"></a>**Profiles.** A profile is one Muse account. Each one is a folder,
+<a id="profiles"></a>**Profiles.** A profile is one Muse account. A Muse account belongs to a
+Meta account, so profiles signed in with two addresses of one Meta account hold the same account
+([Several accounts](AUTHENTICATION.md#several-accounts)). Each one is a folder,
 `profile_<name>`, in the musectl home: it holds that account's session, conversation cache,
 run history and locks. The settings (`.env`), the voice catalog and telemetry stay shared. The
 global option `--profile NAME` chooses the profile for one command; otherwise `MUSECTL_PROFILE`
