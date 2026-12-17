@@ -69,13 +69,15 @@ be fixed with `musectl config set KEY VALUE` or `musectl config unset KEY` (add 
 
 | File | Where | Written by |
 |---|---|---|
-| `session.json` | home folder | `auth login` |
-| `musectl-profile-*/` | home folder, only while `auth login` runs | `auth login` |
-| `login.lock` | home folder | `auth login`, `auth logout` |
-| `generate.lock` | home folder | every generation |
+| `session.json` | profile folder | `auth login` |
+| `musectl-profile-*/` | profile folder, only while `auth login` runs | `auth login` |
+| `login.lock` | profile folder | `auth login`, `auth logout` |
+| `generate.lock` | profile folder | every generation, `auth logout` |
+| `account` | profile folder | `auth login` |
+| `locks/<account>.lock` | home folder | every generation, `auth logout` |
 | `.env` | home folder, and the working directory with `--local` | `config set`, `config unset` |
-| `history.db` | home folder | generations and `history clear` |
-| `cache.db` | home folder | `chat list`, `chat show`, `chat sync`, read by `search`; removed content by `auth logout` |
+| `history.db` | profile folder | generations and `history clear` |
+| `cache.db` | profile folder | `chat list`, `chat show`, `chat sync`, read by `search`; removed content by `auth logout` |
 | `telemetry.db` | home folder | local weekly usage counters, sent weekly ([Privacy](PRIVACY.md#weekly-upload)) |
 | `telemetry.consent` | home folder | `telemetry on` where consent to the weekly upload is required |
 | `telemetry.off` | home folder | `telemetry off` (keeps local telemetry disabled) |

@@ -385,7 +385,12 @@ def test_privacy_logout_order_matches_session_store_delete(
     documented_order = [
         m.group(1) for m in re.finditer(r"^\d+\.\s+.*?`([^`]+)`", section, re.MULTILINE)
     ]
-    assert documented_order == ["profile/", "session-*.tmp", "session.json"]
+    assert documented_order == [
+        "profile/",
+        "session-*.tmp",
+        "session.json",
+        "profile_<name>/",
+    ]
     assert "exit code 11 (`busy`)" in section
 
     # Pin actual deletion order in SessionStore.delete().
@@ -413,11 +418,21 @@ def test_privacy_logout_order_matches_session_store_delete(
             events.append("session.json")
         real_unlink(self, *args, **kwargs)  # type: ignore[arg-type]
 
+    real_rmdir = Path.rmdir
+
+    def spy_rmdir(self: Path) -> None:
+        if self == store.home:
+            events.append("profile_<name>/")
+        real_rmdir(self)
+
     monkeypatch.setattr(shutil, "rmtree", spy_rmtree)
     monkeypatch.setattr(Path, "unlink", spy_unlink)
+    monkeypatch.setattr(Path, "rmdir", spy_rmdir)
 
-    assert store.delete() is True
+    # `auth logout` removes the session, then the folder that held it.
+    store.remove_home()
     assert events == documented_order
+    assert not store.home.exists()
 
     # If profile/ removal fails, exit 11 (busy) and session.json stays.
     held = SessionStore(tmp_path / "held")

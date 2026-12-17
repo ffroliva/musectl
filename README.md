@@ -155,7 +155,7 @@ account, with the same usage and top-up. See
 
 ### Does `auth logout` revoke the Muse session?
 
-No. It removes the local session only.
+No. It deletes the local profile folder: the session, the run history and the conversation cache.
 
 ### What happens when Muse refuses a prompt or the quota runs out?
 

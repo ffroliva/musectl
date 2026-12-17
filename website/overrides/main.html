@@ -1151,7 +1151,7 @@
       <section class="nb-section nb-history" id="run-history" aria-labelledby="nb-history-heading">
         <div class="nb-section-head">
           <h2 id="nb-history-heading">Every run is recorded</h2>
-          <p>Each generation run adds a row to a local SQLite database, <code>~/.musectl/history.db</code>. <code>musectl history</code> reads it offline: no browser and no quota.</p>
+          <p>Each generation run adds a row to a local SQLite database, <code>~/.musectl/profile_default/history.db</code> for the default profile. <code>musectl history</code> reads it offline: no browser and no quota.</p>
         </div>
 
         <div class="nb-history-grid">
@@ -1236,7 +1236,7 @@
         <ul class="nb-privacy-grid">
           <li>
             <strong>Stored on disk</strong>
-            <span><code>~/.musectl</code> (or <code>MUSECTL_HOME</code>) holds unencrypted <code>session.json</code> (only <code>muse.ai</code> cookies and origin storage; the sign-in profile is deleted after each login), <code>generate.lock</code> and <code>history.db</code> (prompts included by default). Outputs go to the path you choose.</span>
+            <span><code>~/.musectl</code> (or <code>MUSECTL_HOME</code>) holds one folder per profile with an unencrypted <code>session.json</code> (only <code>muse.ai</code> cookies and origin storage; the sign-in profile is deleted after each login), <code>generate.lock</code> and <code>history.db</code> (prompts included by default). Outputs go to the path you choose.</span>
           </li>
           <li>
             <strong>Sent to muse.ai</strong>
@@ -1244,7 +1244,7 @@
           </li>
           <li>
             <strong>Logout</strong>
-            <span><code>musectl auth logout</code> removes the local sign-in files. Run history is kept until <code>musectl history clear --yes</code>.</span>
+            <span><code>musectl auth logout</code> deletes the local profile: session, run history and conversation cache.</span>
           </li>
           <li>
             <strong>Static documentation site</strong>

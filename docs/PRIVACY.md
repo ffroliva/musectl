@@ -14,17 +14,19 @@ chosen for each command.
 
 | Path | Location | Purpose | Written by |
 |---|---|---|---|
-| `profile_<name>/` | home folder | One folder per profile, that is, per Muse account. It holds that account's `session.json`, sign-in profile, `history.db`, `cache.db`, `generate.lock` and `login.lock`; the rows below marked "profile folder" are in it | `musectl auth login`, and any command on a home made before profiles |
+| `profile_<name>/` | home folder | One folder per profile; two profiles may hold one Muse account. It holds that profile's `session.json`, sign-in profile, `history.db`, `cache.db`, `account`, `generate.lock` and `login.lock`; the rows below marked "profile folder" are in it | `musectl auth login`, and any command on a home made before profiles |
 | `session.json` | profile folder | Unencrypted Playwright browser storage state limited to `muse.ai`: cookies whose domain is `muse.ai` or a subdomain of it, and the origin storage of origins on those hosts | `musectl auth login` |
+| `account` | profile folder | 16 hexadecimal characters: a truncated SHA-256 of the id of the account's main chat, used to tell profiles of one account apart; no chat id, name or address | `musectl auth login` |
+| `locks/<account>.lock` | home folder | OS handle lock that allows one generation at a time per Muse account, named after `account` | Generation commands, `musectl auth logout` |
 | `musectl-profile-*/` | profile folder | Temporary Chromium browser profile used for interactive sign-in; deleted when the sign-in browser closes | `musectl auth login` |
 | `.env` | home folder; also the working directory with `--local` | Settings written by the user (`MUSECTL_TRANSPORT`, `MUSECTL_HISTORY`, `MUSECTL_HOME`, `MUSECTL_PROFILE`); no credentials | `musectl config set`, `musectl config unset` |
 | `history.db` | profile folder | SQLite database of generation runs, including prompt text by default | Generation commands, `musectl history list` (when not `off`), `musectl history clear --yes` |
-| `cache.db` | profile folder | SQLite database of conversations, messages and Feed items read with `musectl`; message text is kept when `MUSECTL_HISTORY` is `store` and dropped when it is `redacted`; Feed titles, text and media names are kept when `MUSECTL_HISTORY` is `store` and omitted when it is `redacted`; nothing is written when it is `off`. It also holds a word index of the cached message text for `musectl search`, which a purge, `musectl auth logout` and a `redacted` rewrite clear with the text. While another `musectl` process reads the cache, cleared text can remain in the cache log (`cache.db-wal`) until that process ends. | `musectl chat` and `musectl feed`; emptied by `musectl auth logout` |
+| `cache.db` | profile folder | SQLite database of conversations, messages and Feed items read with `musectl`; message text is kept when `MUSECTL_HISTORY` is `store` and dropped when it is `redacted`; Feed titles, text and media names are kept when `MUSECTL_HISTORY` is `store` and omitted when it is `redacted`; nothing is written when it is `off`. It also holds a word index of the cached message text for `musectl search`, which a purge, `musectl auth logout` and a `redacted` rewrite clear with the text. While another `musectl` process reads the cache, cleared text can remain in the cache log (`cache.db-wal`) until that process ends. | `musectl chat` and `musectl feed`; deleted by `musectl auth logout` |
 | `telemetry.db` | home folder | SQLite database of weekly local usage and failure counters, and the state of the weekly upload (notice shown, reports sent, last attempt) | CLI commands (except `--help`, `--version`, `musectl docs` and `musectl telemetry`) and MCP tool calls when enabled |
 | `telemetry.consent` | home folder | Time and notice version of the consent to the weekly upload, where consent is required | `musectl telemetry on`; deleted by `musectl telemetry off` |
 | `telemetry.off` | home folder | Empty opt-out sentinel file that keeps local telemetry disabled even if `telemetry.db` is deleted | `musectl telemetry off` |
 | `voices.json` | home folder | Muse's voice catalog (ids, names, genders, accents, tones, descriptions) and the time it was read; no account data | `musectl voice list` |
-| `generate.lock` | profile folder | OS handle lock that allows one generation at a time | Generation commands |
+| `generate.lock` | profile folder | OS handle lock that allows one generation at a time per profile | Generation commands, `musectl auth logout` |
 | `login.lock` | profile folder | OS handle lock that allows one sign-in at a time; holds no account data | `musectl auth login`, `musectl auth logout` |
 | `muse-<subcommand>-<8 hex>.<ext>` or a safe title-based name | current directory or chosen output path | Generated media or downloaded library/workspace files | Generation, `musectl library get` and `musectl files get` |
 
@@ -107,7 +109,7 @@ chat, network or page errors, timeouts, capture failures or output mismatches) a
 | `history.db` | Created with mode `0600` before SQLite opens it, and set to `0600` on each connection | Inherits NTFS permissions from the home folder |
 | `telemetry.db` | Created with mode `0600` before SQLite opens it, and set to `0600` on each write | Inherits NTFS permissions from the home folder |
 | `voices.json` | Written to a temporary file created with mode `0600`, then moved into place | Inherits NTFS permissions from the home folder |
-| `generate.lock`, `login.lock` | Created with default file permissions (subject to the process umask) | Inherits NTFS permissions from the home folder |
+| `generate.lock`, `login.lock`, `locks/*.lock`, `account` | Created with default file permissions (subject to the process umask) | Inherits NTFS permissions from the home folder |
 | Generated output files | Created with default file permissions (subject to the process umask) | Follow inherited NTFS permissions of the chosen output folder |
 
 `musectl` does not encrypt `session.json`, `history.db` or `telemetry.db`. It calls `os.chmod` on the home
@@ -145,7 +147,9 @@ traffic (routes, key names and value types) to stderr and never a value, token, 
 
 ### Noise transport
 
-`musectl auth status` and the `musectl chat` commands use the Noise transport; generation commands
+`musectl auth status` and the `musectl chat` commands use the Noise transport, as does
+`musectl auth login` after sign-in, to read the session list and identify the account (not with
+`--transport browser`); generation commands
 and `musectl credits` use the browser. The Noise transport sends, in order:
 
 1. Over HTTPS to `https://muse.ai`, with the cookie header built from `session.json`: `GET /`
@@ -411,32 +415,34 @@ recording stays off. `musectl telemetry on` removes `telemetry.off`; it does not
 
 ```sh
 musectl auth logout
-musectl auth logout --json
+musectl auth logout --profile work --yes
+musectl auth logout --json --yes
 ```
 
-`musectl auth logout` opens no browser and removes only the local sign-in files from the home
-folder, in this order:
+`musectl auth logout` opens no browser. It deletes the whole folder of one profile,
+`profile_<name>/`: the profile named by `--profile`, or else the one in use. It asks for
+confirmation on a terminal; `--yes` (`-y`) skips the question. Without `--yes`, when standard input
+is not a terminal or with `--json`, it exits 2 and removes nothing. It removes, in this order:
 
 1. `profile/` and the sign-in profiles: any `musectl-profile-*/` folder left by a killed
    sign-in, and the profiles of earlier releases that hold Chromium's `Default/` folder, which
    are `profile/` and those of the 0.2.0 release candidate, named `profile-` followed by eight characters from
-   `a`-`z`, `0`-`9` and `_`. Any other `profile/` or `profile-*` folder or file is kept,
-   including a left-over one without `Default/`, which holds no cookies
+   `a`-`z`, `0`-`9` and `_`
 2. leftover `session-*.tmp` files
 3. `session.json`
+4. `profile_<name>/`, with everything left in it, `history.db` and `cache.db` included
 
-While `musectl auth login` is running, `musectl auth logout` removes nothing and fails with
-exit code 11 (`busy`).
+While `musectl auth login` or a generation is running for the profile or its account,
+`musectl auth logout` removes nothing and fails with exit code 11 (`busy`).
 
-Removing the profile folders first is intended behaviour: if removing one fails (for example,
-because a browser window holds a file open), the command fails with exit code 11 (`busy`) and
-leaves any `session-*.tmp` files and `session.json` in place so a retry after closing the
-browser still finds and removes the session. Likewise, if a `session-*.tmp` file or
-`session.json` cannot be removed, the command fails with exit code 11 (`busy`).
+The credentials go first on purpose: if a file cannot be removed (for example, because a browser
+window or another `musectl` process holds it open), the command fails with exit code 11 (`busy`)
+and can be run again. A stored `MUSECTL_PROFILE` in `<home>/.env` that names the deleted profile
+is removed.
 
-It keeps `history.db`, `telemetry.db`, `telemetry.off`, `generate.lock`, `login.lock`, generated output files and any unrelated files in the
-home folder. It does not revoke the session on `muse.ai`: any copy of `session.json` made
-earlier may keep working until `muse.ai` ends the session.
+It keeps the other profiles, `.env`, `voices.json`, `telemetry.db`, `telemetry.off`, `locks/` and
+generated output files. It does not revoke the session on `muse.ai`: any copy of `session.json`
+made earlier may keep working until `muse.ai` ends the session.
 
 ## Documentation website
 

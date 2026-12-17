@@ -4,6 +4,7 @@ from dataclasses import replace
 import pytest
 
 from musectl.adapters.history_sqlite import SqliteHistory
+from musectl.adapters.session_store import SessionStore
 from musectl.cli import Deps, run
 from musectl.domain.history import RunStart
 from musectl.domain.media import MediaKind
@@ -96,6 +97,7 @@ def _wired(monkeypatch, tmp_path, deps, value):
 
     monkeypatch.setenv("MUSECTL_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("MUSECTL_HISTORY", value)
+    SessionStore(tmp_path / "home" / "profile_default").save({"cookies": []})
     return lambda: replace(default_deps(), gateway=deps.gateway)
 
 
@@ -120,7 +122,8 @@ def test_a_bad_history_value_refuses_a_generation_before_it_is_sent(
 
 
 @pytest.mark.parametrize(
-    "argv", [["auth", "logout"], ["history", "clear", "--yes"], ["history", "list"]]
+    "argv",
+    [["auth", "logout", "--yes"], ["history", "clear", "--yes"], ["history", "list"]],
 )
 def test_a_bad_history_value_stops_every_command_but_config(
     argv, monkeypatch, tmp_path, deps, capsys

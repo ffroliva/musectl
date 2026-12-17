@@ -8,8 +8,8 @@ import re
 import shutil
 import tempfile
 import time
-from collections.abc import Iterator
-from contextlib import contextmanager, suppress
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager, nullcontext, suppress
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -179,6 +179,9 @@ class SessionStore:
                 json.dump(state, stream)
             os.chmod(temporary, 0o600)  # mkstemp's mode is reduced by the umask
             os.replace(temporary, self.state_path)
+            # A new sign-in may be another account; the old name must not outlive it.
+            with suppress(OSError):
+                (self.home / "account").unlink(missing_ok=True)
         except BaseException:
             Path(temporary).unlink(missing_ok=True)
             raise
@@ -196,6 +199,39 @@ class SessionStore:
                 return self._delete()
         except OSError:  # the lock file itself cannot be opened
             raise busy("the saved session could not be removed") from None
+
+    def remove_home(
+        self, guard: Callable[[], AbstractContextManager[object]] = nullcontext
+    ) -> None:
+        """Remove the whole profile folder, the session first; nothing to do if it is gone.
+
+        ``guard`` is the generation lock, held while the contents go. Raises ``busy`` if
+        anything stays on disk or a sign-in or generation is running.
+        """
+        if not os.path.isdir(self.home):
+            return
+        locks = (self.login_lock_path, self.lock_path)
+        try:
+            with guard(), FileLock(self.login_lock_path, "a sign-in is running"):
+                self._delete()
+                for entry in self.home.iterdir():
+                    if entry in locks:
+                        continue
+                    if entry.is_dir() and not entry.is_symlink():
+                        shutil.rmtree(entry, onexc=_ignore_missing)
+                    else:
+                        entry.unlink(missing_ok=True)
+            # Windows cannot delete an open file, so the locks go after their release.
+            # shortcut: on POSIX a process that locks one in between is not excluded;
+            # keep the locks outside the folder if that is ever seen.
+            for lock in locks:
+                lock.unlink(missing_ok=True)
+            self.home.rmdir()
+        except OSError:
+            raise busy(
+                "the profile folder could not be removed; close other musectl "
+                "processes and run `musectl auth logout` again"
+            ) from None
 
     def _delete(self) -> bool:
         # Profiles first: if one is held, the session stays and a retry still finds it.

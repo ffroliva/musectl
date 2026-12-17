@@ -10,7 +10,7 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--env-file PATH] 
 |-- auth
 |   |-- login   [--json]
 |   |-- status  [--json]
-|   `-- logout  [--json]
+|   `-- logout  [--yes] [--json]
 |-- chat
 |   |-- list    [--limit N] [--cached] [--json]
 |   |-- show    [ID] [--limit N] [--cached] [--json]
@@ -196,11 +196,11 @@ Manages the saved Muse sessions. See [Authentication](AUTHENTICATION.md).
 |---|---|---|---|
 | `musectl auth login` | Opens a visible browser and waits up to 300 s for sign-in | `Logged in to Muse.` and the cookie domains kept and dropped | `status`, `profile`, `logged_in`, `cookie_domains_kept`, `cookie_domains_dropped` |
 | `musectl auth status` | Checks that the saved session is accepted | `Logged in to Muse.` | `status`, `profile`, `logged_in`, `transport` (`noise` or `browser`) |
-| `musectl auth logout` | Deletes the local session and the conversation cache (`cache.db`) | says whether one was removed | `status`, `profile`, `removed` |
-| `musectl auth list` | Lists the profiles; reads no session file and contacts nothing | one line per profile, `*` before the one in use | `status`, `profiles` (`name`, `signed_in`, `current`), `current` |
+| `musectl auth logout` | Deletes the profile's folder: session, history and cache; asks first, `--yes` skips the question | says whether a session was removed | `status`, `profile`, `removed` |
+| `musectl auth list` | Lists the profiles; reads no session file and contacts nothing | one line per profile, `*` before the one in use | `status`, `profiles` (`name`, `signed_in`, `current`, `account`, `same_as`), `current` |
 | `musectl auth use NAME` | Makes `NAME` the profile later commands use, by writing `MUSECTL_PROFILE` to `<home>/.env` | `Commands now use profile NAME.` | `status`, `profile` |
 
-`--json` is the only flag of its own; `auth use` also takes the profile name.
+`--json` is a flag of each; `auth logout` also takes `--yes` (`-y`), and `auth use` takes the profile name.
 
 ```sh
 musectl auth login
@@ -211,11 +211,16 @@ musectl auth list --json
 musectl auth use work
 ```
 
-<a id="profiles"></a>**Profiles.** A profile is one Muse account. A Muse account belongs to a
+<a id="profiles"></a>**Profiles.** A profile is one signed-in Muse account. A Muse account belongs to a
 Meta account, so profiles signed in with two addresses of one Meta account hold the same account
 ([Several accounts](AUTHENTICATION.md#several-accounts)). Each one is a folder,
 `profile_<name>`, in the musectl home: it holds that account's session, conversation cache,
-run history and locks. The settings (`.env`), the voice catalog and telemetry stay shared. The
+run history and locks. `auth login` also saves a fingerprint of the account (a short hash of
+its main chat id) over the Noise transport. `auth list` shows it as `account`, names in `same_as`
+the other profiles that hold the same one, and `auth login` warns about them on standard error;
+it is `null` when the account could not be read, `--transport browser` was chosen, or the profile
+has not signed in since this was added. Profiles with one `account` share one generation lock.
+The settings (`.env`), the voice catalog and telemetry stay shared. The
 global option `--profile NAME` chooses the profile for one command; otherwise `MUSECTL_PROFILE`
 chooses it (set by `auth use` or `config set`), otherwise the only profile is used, and in a home
 with no profile the name is `default`. With several profiles and none chosen, a command that
@@ -229,7 +234,7 @@ started before the upgrade keeps the old layout until it is restarted, so restar
 upgrading. A server uses the profile it started on (`mcp run --profile NAME`, else the rules
 above) until it stops, whatever the settings say later. A separate home through `MUSECTL_HOME` remains possible.
 
-Exit codes: 0; 3 (`status` without a working session); 11 (`logout` could not remove the
+Exit codes: 0; 2 (`logout` not confirmed); 3 (`status` without a working session); 11 (`logout` could not remove the
 files); 12 (`login` not completed); 24; 42.
 
 ## `musectl chat`
@@ -609,8 +614,8 @@ musectl history list --failed --limit 5 --json
 musectl history clear --yes
 ```
 
-`history clear` requires `--yes`; without it the command exits with code 2. `auth logout` removes
-the local session and keeps generation history.
+`history clear` requires `--yes`; without it the command exits with code 2. `auth logout` deletes
+the profile with its generation history, and asks first unless `--yes` is given.
 
 ## `musectl mcp`
 

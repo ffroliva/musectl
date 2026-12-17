@@ -18,8 +18,13 @@ The home folder is `~/.musectl`, or the folder named by `MUSECTL_HOME`.
 |---|---|
 | `session.json` | The saved browser storage state: the cookies and origin storage of muse.ai only |
 | `musectl-profile-*/` | A temporary browser profile, present only while `auth login` runs |
+| `account` | A short hash that identifies the Muse account signed in |
 | `generate.lock` | Lock that allows one generation at a time |
 | `login.lock` | Lock that allows one `auth login` at a time |
+
+The files above are in the profile folder, `profile_<name>/`. Once `account` is known, a
+generation also takes `locks/<account>.lock` in the home folder, so profiles of one account share
+it. Restart a running `musectl mcp run` after `auth logout` of its profile.
 
 `session.json` is replaced atomically. On macOS and Linux every save sets the home folder to
 mode `0700` and `session.json` to `0600`, which also tightens a home folder created with looser
@@ -85,18 +90,22 @@ musectl auth status --json
 
 ### `musectl auth logout`
 
-Deletes any browser profile of musectl (`profile/`, a `musectl-profile-*` folder left by a
-login that was killed, and the profiles of the 0.2.0 release candidate), leftover temporary session files and
-`session.json`, in that order.
+Deletes the profile's folder, after a confirmation that `--yes` (`-y`) skips: first any browser
+profile of musectl (`profile/`, a `musectl-profile-*` folder left by a login that was killed, and
+the profiles of the 0.2.0 release candidate), leftover temporary session files and `session.json`,
+then everything else in the folder, run history and conversation cache included.
 
 ```sh
 musectl auth logout
+musectl auth logout --profile work --yes
 ```
 
 It removes the local copy only. **It does not revoke the session at Muse**: a copy of
 `session.json` made earlier may keep working until Muse ends the session. If a file cannot be
-removed, for example because the sign-in browser is still open, the command reports
-[`busy`](problems.md#busy); close the browser and run it again.
+removed, for example because the sign-in browser is still open, or a sign-in or generation is
+running, the command reports [`busy`](problems.md#busy); run it again afterwards. There is no
+rename command: sign in under the new name, then log out of the old one. See
+[What `auth logout` removes](PRIVACY.md#what-auth-logout-removes).
 
 ## Session expiry
 
@@ -127,8 +136,8 @@ copy of the first account.
 
 ### Profiles
 
-Each Muse account is a profile in the same home folder, with its own session, history, cache and
-lock:
+Each profile in the same home folder has its own session, history and cache. Two profiles may
+hold one account; `auth login` warns, and `auth list` shows it:
 
 ```sh
 musectl auth login --profile work

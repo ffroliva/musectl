@@ -8,7 +8,8 @@ browser or session adapter.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -27,7 +28,7 @@ from musectl.application.ports import (
     VoicePort,
     VoiceStorePort,
 )
-from musectl.domain.problem import invalid_input
+from musectl.domain.problem import invalid_input, not_logged_in
 
 if TYPE_CHECKING:
     from musectl.adapters.noise.pacer import Pacer
@@ -57,10 +58,12 @@ class Deps:
     voices: VoicePort | None = None
     voice_store: Callable[[], VoiceStorePort] | None = None
     profile: str = "default"  # the profile these adapters were built for
+    remove_profile: Callable[[], None] | None = None  # deletes the profile folder
+    # The generation lock without the signed-in check, for `auth logout`.
+    removal_lock: Callable[[], Lock] | None = None
 
 
 def default_deps() -> Deps:
-    from musectl.adapters.lock import FileLock
     from musectl.adapters.muse_web import PlaywrightGateway
     from musectl.adapters.noise.gateway import NoiseGateway
     from musectl.adapters.noise.pacer import Pacer
@@ -72,10 +75,21 @@ def default_deps() -> Deps:
     root = profile_dir(home(), name)
     store = SessionStore(root, root=home())
     pacer = Pacer()
+
+    def removal_lock() -> AbstractContextManager[None]:
+        return _generate_lock(root, store.lock_path)
+
+    def lock() -> AbstractContextManager[None]:
+        # Asked at call time: a long-running process must not bring a
+        # logged-out profile back by writing its run into it.
+        if not store.exists():
+            raise not_logged_in.not_sent("no saved Muse session")
+        return removal_lock()
+
     noise = NoiseGateway(store.cookie_header, pacer=pacer)
     return Deps(
         PlaywrightGateway(store),
-        lambda: FileLock(store.lock_path),
+        lock,
         history(root),
         conversations=noise,
         feed=noise,
@@ -87,7 +101,24 @@ def default_deps() -> Deps:
         voices=noise,
         voice_store=voice_store,  # one catalog for every profile
         profile=name,
+        remove_profile=lambda: store.remove_home(removal_lock),
+        removal_lock=removal_lock,
     )
+
+
+@contextmanager
+def _generate_lock(folder: Path, profile_lock: Path) -> Iterator[None]:
+    """The profile's lock, and the account's once it is known, read at call time."""
+    from musectl.adapters.lock import FileLock
+    from musectl.adapters.profiles import read_account
+
+    with FileLock(profile_lock):
+        account = read_account(folder)
+        if account is None:
+            yield
+            return
+        with FileLock(home() / "locks" / f"{account}.lock"):
+            yield
 
 
 def home() -> Path:
@@ -143,6 +174,20 @@ def profiles() -> list[tuple[str, bool]]:
     root = home()
     migrate_single_account(root)
     return [(name, signed_in(root, name)) for name in list_profiles(root)]
+
+
+def accounts() -> dict[str, str | None]:
+    """The account fingerprint of each profile, ``None`` where none was saved."""
+    from musectl.adapters.profiles import list_profiles, profile_dir, read_account
+
+    root = home()
+    return {n: read_account(profile_dir(root, n)) for n in list_profiles(root)}
+
+
+def save_account(name: str, fingerprint: str | None) -> None:
+    from musectl.adapters.profiles import profile_dir, write_account
+
+    write_account(profile_dir(home(), name), fingerprint)
 
 
 def profile_home() -> Path:

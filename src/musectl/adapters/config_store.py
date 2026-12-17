@@ -208,6 +208,11 @@ def unset_unknown(name: str, *, local: bool) -> tuple[str, Path]:
     )
 
 
+def home_value(name: str) -> str | None:
+    """What ``<home>/.env`` itself holds for ``name``, whatever takes precedence."""
+    return _settings(False).get(check_key(name).key)
+
+
 def check_stored() -> None:
     """Refuse to start when the value that applies to a setting is invalid."""
     sources = _sources()

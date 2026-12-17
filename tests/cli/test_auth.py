@@ -77,7 +77,7 @@ def test_auth_status_uses_the_same_cause_text(deps, gateway, capsys):
 def test_auth_logout_reports_local_removal(deps, capsys, removed):
     deps.gateway.logged_in = removed
 
-    assert run(["auth", "logout", "--json"], deps) == 0
+    assert run(["auth", "logout", "--json", "--yes"], deps) == 0
     output = capsys.readouterr().out
     assert json.loads(output) == {
         "status": "ok",
@@ -87,25 +87,8 @@ def test_auth_logout_reports_local_removal(deps, capsys, removed):
 
 
 def test_auth_logout_explains_muse_session_is_not_revoked(deps, capsys):
-    assert run(["auth", "logout"], deps) == 0
+    assert run(["auth", "logout", "--yes"], deps) == 0
     assert "not revoked" in capsys.readouterr().out.lower()
-
-
-def test_auth_logout_keeps_history(deps, capsys):
-    from musectl.domain.history import RunOutcome, RunStart
-    from musectl.domain.media import MediaKind
-
-    run_start = RunStart("voice tts", MediaKind.AUDIO, "prompt", "cli")
-    run_id = deps.history.start(run_start)
-    deps.history.finish(
-        run_id,
-        RunOutcome(
-            "ok", None, None, "x.mp3", "mp3", 1, None, None, None, 1.0, None, None
-        ),
-    )
-    assert run(["auth", "logout"], deps) == 0
-    assert len(deps.history.runs(20, False)) == 1
-    capsys.readouterr()
 
 
 def test_auth_requires_a_subcommand(deps):
@@ -219,10 +202,10 @@ def test_auth_logout_purges_the_conversation_cache(gateway, tmp_path):
     store.save_conversations(ACCOUNT, [row("s-1").summary])
     store.remember_account_key(ACCOUNT)
     deps = Deps(gateway, nullcontext, MemoryHistory(), cache=lambda: store)
-    assert run(["auth", "logout"], deps) == 0
+    assert run(["auth", "logout", "--yes"], deps) == 0
     assert store.conversations(ACCOUNT, 10) == []
     assert store.last_account_key() is None
-    assert run(["auth", "logout"], replace(deps, cache=None)) == 0
+    assert run(["auth", "logout", "--yes"], replace(deps, cache=None)) == 0
 
 
 def test_auth_logout_removes_a_damaged_cache(gateway, tmp_path):
@@ -230,7 +213,7 @@ def test_auth_logout_removes_a_damaged_cache(gateway, tmp_path):
     path.write_bytes(b"garbage" * 100)
     store = CacheStore(path, "store")
     deps = Deps(gateway, nullcontext, MemoryHistory(), cache=lambda: store)
-    assert run(["auth", "logout"], deps) == 0
+    assert run(["auth", "logout", "--yes"], deps) == 0
     assert not path.exists()
 
 
@@ -259,7 +242,7 @@ def test_auth_logout_never_deletes_a_cache_another_process_holds(
     )
     deps = Deps(gateway, nullcontext, MemoryHistory(), cache=lambda: store)
     try:
-        code = run(["auth", "logout"], deps)
+        code = run(["auth", "logout", "--yes"], deps)
     finally:
         holder.close()
     assert path.exists()
@@ -306,8 +289,20 @@ def test_auth_list_shows_each_profile_and_the_one_in_use(deps, capsys):
     assert json.loads(capsys.readouterr().out) == {
         "status": "ok",
         "profiles": [
-            {"name": "denon82", "signed_in": False, "current": False},
-            {"name": "ffroliva", "signed_in": True, "current": False},
+            {
+                "name": "denon82",
+                "signed_in": False,
+                "current": False,
+                "account": None,
+                "same_as": [],
+            },
+            {
+                "name": "ffroliva",
+                "signed_in": True,
+                "current": False,
+                "account": None,
+                "same_as": [],
+            },
         ],
         "current": None,
     }

@@ -92,6 +92,13 @@ Living list of behaviour that is broken, surprising or limited by design, with w
   - When Muse's service replies in an unexpected form, a Noise command exits 43 with `protocol-changed`.
 - **Workaround:** use `--transport auto` (the default).
 
+### A running process can recreate the folder of a logged-out profile
+
+A `musectl mcp run` server, or a long `chat sync`, that runs on a profile while `auth logout`
+deletes it can create `profile_<name>/` again, with run history or cached conversations and no
+session. It does not record or send a generation for a profile without a saved session. Restart the server after
+logging out its profile.
+
 ## Mitigated
 
 None.
