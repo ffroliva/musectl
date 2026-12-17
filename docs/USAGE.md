@@ -211,7 +211,7 @@ musectl auth list --json
 musectl auth use work
 ```
 
-<a id="profiles"></a>**Profiles.** A profile is one Muse account. A Muse account belongs to a
+<a id="profiles"></a>**Profiles.** A profile is one signed-in Muse account. A Muse account belongs to a
 Meta account, so profiles signed in with two addresses of one Meta account hold the same account
 ([Several accounts](AUTHENTICATION.md#several-accounts)). Each one is a folder,
 `profile_<name>`, in the musectl home: it holds that account's session, conversation cache,
@@ -234,7 +234,7 @@ started before the upgrade keeps the old layout until it is restarted, so restar
 upgrading. A server uses the profile it started on (`mcp run --profile NAME`, else the rules
 above) until it stops, whatever the settings say later. A separate home through `MUSECTL_HOME` remains possible.
 
-Exit codes: 0; 3 (`status` without a working session); 11 (`logout` could not remove the
+Exit codes: 0; 2 (`logout` not confirmed); 3 (`status` without a working session); 11 (`logout` could not remove the
 files); 12 (`login` not completed); 24; 42.
 
 ## `musectl chat`

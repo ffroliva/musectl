@@ -35,8 +35,9 @@ reached the second; Meta resolved both addresses to one account.
 - An email address can join a Meta account without a separate sign-up, for example when an
   account that used it is added to the same Accounts Centre. Where an address belongs is shown
   under *Contact info* in that Accounts Centre.
-- musectl does not yet detect that two profiles hold the same account.
+- `auth login` stores a short hash of the id of the account's main chat, and reports profiles
+  whose hashes match. Both addresses above showed the same main chat id.
 
 ## Unknown
 
-- Whether muse.ai exposes an account identifier that musectl could compare between profiles.
+- Whether two different accounts can show the same main chat id. Not measured.

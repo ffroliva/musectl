@@ -14,7 +14,7 @@ chosen for each command.
 
 | Path | Location | Purpose | Written by |
 |---|---|---|---|
-| `profile_<name>/` | home folder | One folder per profile, that is, per Muse account. It holds that account's `session.json`, sign-in profile, `history.db`, `cache.db`, `account`, `generate.lock` and `login.lock`; the rows below marked "profile folder" are in it | `musectl auth login`, and any command on a home made before profiles |
+| `profile_<name>/` | home folder | One folder per profile; two profiles may hold one Muse account. It holds that profile's `session.json`, sign-in profile, `history.db`, `cache.db`, `account`, `generate.lock` and `login.lock`; the rows below marked "profile folder" are in it | `musectl auth login`, and any command on a home made before profiles |
 | `session.json` | profile folder | Unencrypted Playwright browser storage state limited to `muse.ai`: cookies whose domain is `muse.ai` or a subdomain of it, and the origin storage of origins on those hosts | `musectl auth login` |
 | `account` | profile folder | 16 hexadecimal characters: a truncated SHA-256 of the id of the account's main chat, used to tell profiles of one account apart; no chat id, name or address | `musectl auth login` |
 | `locks/<account>.lock` | home folder | OS handle lock that allows one generation at a time per Muse account, named after `account` | Generation commands, `musectl auth logout` |
@@ -26,7 +26,7 @@ chosen for each command.
 | `telemetry.consent` | home folder | Time and notice version of the consent to the weekly upload, where consent is required | `musectl telemetry on`; deleted by `musectl telemetry off` |
 | `telemetry.off` | home folder | Empty opt-out sentinel file that keeps local telemetry disabled even if `telemetry.db` is deleted | `musectl telemetry off` |
 | `voices.json` | home folder | Muse's voice catalog (ids, names, genders, accents, tones, descriptions) and the time it was read; no account data | `musectl voice list` |
-| `generate.lock` | profile folder | The same lock for a profile with no `account` file | Generation commands, `musectl auth logout` |
+| `generate.lock` | profile folder | OS handle lock that allows one generation at a time per profile | Generation commands, `musectl auth logout` |
 | `login.lock` | profile folder | OS handle lock that allows one sign-in at a time; holds no account data | `musectl auth login`, `musectl auth logout` |
 | `muse-<subcommand>-<8 hex>.<ext>` or a safe title-based name | current directory or chosen output path | Generated media or downloaded library/workspace files | Generation, `musectl library get` and `musectl files get` |
 
@@ -147,7 +147,9 @@ traffic (routes, key names and value types) to stderr and never a value, token, 
 
 ### Noise transport
 
-`musectl auth status` and the `musectl chat` commands use the Noise transport; generation commands
+`musectl auth status` and the `musectl chat` commands use the Noise transport, as does
+`musectl auth login` after sign-in, to read the session list and identify the account (not with
+`--transport browser`); generation commands
 and `musectl credits` use the browser. The Noise transport sends, in order:
 
 1. Over HTTPS to `https://muse.ai`, with the cookie header built from `session.json`: `GET /`

@@ -226,3 +226,71 @@ def test_removal_that_cannot_finish_is_busy_and_can_be_repeated(monkeypatch):
     store.remove_home()
     assert not folder.exists()
     store.remove_home()  # nothing left is not a failure
+
+
+def test_saving_a_new_session_forgets_the_old_account():
+    folder = _profile("work", FP)
+    SessionStore(folder).save({"cookies": []})
+    assert not (folder / "account").exists()
+
+
+def test_an_account_that_cannot_be_saved_does_not_fail_the_sign_in(
+    gateway, monkeypatch, capsys
+):
+    def refuse(name, fingerprint):
+        raise PermissionError("held")
+
+    monkeypatch.setattr(configurator, "save_account", refuse)
+    deps = _deps(gateway, "default", _main_chat())
+    assert run(["auth", "login"], deps) == 0
+    assert "warning" in capsys.readouterr().err
+
+
+def test_the_profile_lock_still_holds_once_the_account_is_known():
+    folder = _profile("work")
+    configurator.use_profile("work")
+    lock = configurator.default_deps().lock
+    with lock():  # a generation that started before the account was saved
+        (folder / "account").write_text(FP, encoding="utf-8")
+        with pytest.raises(MuseProblem) as exc, lock():
+            pass
+    assert exc.value.problem.exit_code == 11
+
+
+def test_a_deleted_profile_is_not_recreated_by_a_running_process():
+    folder = _profile("work")
+    configurator.use_profile("work")
+    deps = configurator.default_deps()  # as an MCP server holds them
+    assert deps.remove_profile is not None
+    deps.remove_profile()
+    with pytest.raises(MuseProblem) as exc, deps.lock():
+        pass
+    assert exc.value.problem.exit_code == 3
+    assert not folder.exists()
+
+
+def test_the_folder_is_not_emptied_under_a_running_generation():
+    folder = _profile("work")
+    (folder / "history.db").write_bytes(b"x")
+    configurator.use_profile("work")
+    deps = configurator.default_deps()
+    assert deps.remove_profile is not None
+    with deps.lock():
+        with pytest.raises(MuseProblem) as exc:
+            deps.remove_profile()
+        assert (folder / "history.db").exists()
+    assert exc.value.problem.exit_code == 11
+
+
+def test_logout_warns_when_a_setting_still_names_the_removed_profile(
+    gateway, monkeypatch, capsys
+):
+    _profile("work")
+    monkeypatch.setenv("MUSECTL_PROFILE", "work")
+    assert run(["auth", "logout", "--yes"], _deps(gateway, "work")) == 0
+    assert "MUSECTL_PROFILE still names work" in capsys.readouterr().err
+
+
+def test_logout_of_a_profile_without_a_folder_says_so(gateway, capsys):
+    assert run(["auth", "logout", "--yes"], _deps(gateway, "default")) == 0
+    assert "no profile folder" in capsys.readouterr().out

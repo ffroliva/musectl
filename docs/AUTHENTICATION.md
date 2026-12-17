@@ -19,11 +19,12 @@ The home folder is `~/.musectl`, or the folder named by `MUSECTL_HOME`.
 | `session.json` | The saved browser storage state: the cookies and origin storage of muse.ai only |
 | `musectl-profile-*/` | A temporary browser profile, present only while `auth login` runs |
 | `account` | A short hash that identifies the Muse account signed in |
-| `generate.lock` | Lock that allows one generation at a time, until `account` is known |
+| `generate.lock` | Lock that allows one generation at a time |
 | `login.lock` | Lock that allows one `auth login` at a time |
 
-The files above are in the profile folder, `profile_<name>/`. Once `account` is known, the
-generation lock is `locks/<account>.lock` in the home folder, so profiles of one account share it.
+The files above are in the profile folder, `profile_<name>/`. Once `account` is known, a
+generation also takes `locks/<account>.lock` in the home folder, so profiles of one account share
+it. Restart a running `musectl mcp run` after `auth logout` of its profile.
 
 `session.json` is replaced atomically. On macOS and Linux every save sets the home folder to
 mode `0700` and `session.json` to `0600`, which also tightens a home folder created with looser

@@ -41,7 +41,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
                 "-y", "--yes", action="store_true", help="do not ask before deleting"
             )
     listing = commands.add_parser(
-        "list", help="list the profiles, one Muse account each"
+        "list", help="list the profiles and the accounts they share"
     )
     listing.add_argument("--json", action="store_true", help=_JSON_HELP)
     listing.set_defaults(offline=_list)
@@ -137,7 +137,13 @@ async def _remember_account(deps: Deps) -> None:
                 "warning: the account could not be read; duplicate profiles were not checked",
                 file=sys.stderr,
             )
-    configurator.save_account(deps.profile, fingerprint)
+    try:
+        configurator.save_account(deps.profile, fingerprint)
+    except OSError:
+        print(
+            "warning: the account could not be saved; duplicate profiles were not checked",
+            file=sys.stderr,
+        )
     if others := same_account(deps.profile, configurator.accounts()):
         print(
             f"warning: same Muse account as profile {', '.join(others)}; "
@@ -167,11 +173,14 @@ def _confirm(args: argparse.Namespace, name: str) -> None:
 def _forget_choice(name: str) -> None:
     """Drop a stored ``MUSECTL_PROFILE`` that names the removed profile."""
     store = configurator.config_store()
-    if store.home_value("MUSECTL_PROFILE") != name:
-        return
-    _, warnings = store.unset_value("MUSECTL_PROFILE", local=False)
-    for warning in warnings:
-        print(f"warning: {warning}", file=sys.stderr)
+    if store.home_value("MUSECTL_PROFILE") == name:
+        store.unset_value("MUSECTL_PROFILE", local=False)
+    if configurator.resolve_setting("MUSECTL_PROFILE") == name:
+        print(
+            f"warning: MUSECTL_PROFILE still names {name}; unset it in your "
+            "environment or ./.env",
+            file=sys.stderr,
+        )
 
 
 async def _status(args: argparse.Namespace, deps: Deps) -> Result:
@@ -214,7 +223,8 @@ async def _status(args: argparse.Namespace, deps: Deps) -> Result:
 async def _logout(args: argparse.Namespace, deps: Deps) -> Result:
     _confirm(args, deps.profile)
     # A running generation holds the lock: it keeps its session and history.
-    with deps.lock() if deps.profile in configurator.accounts() else nullcontext():
+    existed = deps.profile in configurator.accounts()
+    with deps.lock() if existed else nullcontext():
         removed = await deps.gateway.logout()
         if deps.cache is not None:
             deps.cache().purge()
@@ -223,6 +233,11 @@ async def _logout(args: argparse.Namespace, deps: Deps) -> Result:
     _forget_choice(deps.profile)
     return Result(
         {"status": "ok", "profile": deps.profile, "removed": removed},
-        f"Local Muse session {'removed' if removed else 'not found'}; profile {deps.profile} "
-        "is deleted. The Muse session itself is not revoked.",
+        f"Local Muse session {'removed' if removed else 'not found'}; "
+        + (
+            f"profile {deps.profile} is deleted."
+            if existed
+            else f"there is no profile folder for {deps.profile}."
+        )
+        + " The Muse session itself is not revoked.",
     )

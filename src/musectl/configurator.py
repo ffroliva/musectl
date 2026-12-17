@@ -8,7 +8,8 @@ browser or session adapter.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -27,7 +28,7 @@ from musectl.application.ports import (
     VoicePort,
     VoiceStorePort,
 )
-from musectl.domain.problem import invalid_input
+from musectl.domain.problem import invalid_input, not_logged_in
 
 if TYPE_CHECKING:
     from musectl.adapters.noise.pacer import Pacer
@@ -61,7 +62,6 @@ class Deps:
 
 
 def default_deps() -> Deps:
-    from musectl.adapters.lock import FileLock
     from musectl.adapters.muse_web import PlaywrightGateway
     from musectl.adapters.noise.gateway import NoiseGateway
     from musectl.adapters.noise.pacer import Pacer
@@ -73,10 +73,15 @@ def default_deps() -> Deps:
     root = profile_dir(home(), name)
     store = SessionStore(root, root=home())
     pacer = Pacer()
+    existed = root.is_dir()
+
+    def lock() -> AbstractContextManager[None]:
+        return _generate_lock(root, store.lock_path, existed)
+
     noise = NoiseGateway(store.cookie_header, pacer=pacer)
     return Deps(
         PlaywrightGateway(store),
-        lambda: FileLock(_generate_lock(store.home, store.lock_path)),
+        lock,
         history(root),
         conversations=noise,
         feed=noise,
@@ -88,16 +93,26 @@ def default_deps() -> Deps:
         voices=noise,
         voice_store=voice_store,  # one catalog for every profile
         profile=name,
-        remove_profile=store.remove_home,
+        remove_profile=lambda: store.remove_home(lock),
     )
 
 
-def _generate_lock(folder: Path, fallback: Path) -> Path:
-    """One lock per Muse account, read at call time; per profile until it is known."""
+@contextmanager
+def _generate_lock(folder: Path, profile_lock: Path, existed: bool) -> Iterator[None]:
+    """The profile's lock, and the account's once it is known, read at call time."""
+    from musectl.adapters.lock import FileLock
     from musectl.adapters.profiles import read_account
 
-    account = read_account(folder)
-    return fallback if account is None else home() / "locks" / f"{account}.lock"
+    if existed and not folder.is_dir():
+        # A long-running process must not bring a logged-out profile back.
+        raise not_logged_in.not_sent("this profile was deleted; restart the process")
+    with FileLock(profile_lock):
+        account = read_account(folder)
+        if account is None:
+            yield
+            return
+        with FileLock(home() / "locks" / f"{account}.lock"):
+            yield
 
 
 def home() -> Path:

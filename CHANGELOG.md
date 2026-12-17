@@ -7,12 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
-- `musectl auth logout` deletes the whole profile folder, run history and conversation cache
-  included, not only the session and cache. It asks first; `--yes` (`-y`) skips the question and is
-  required when standard input is not a terminal or with `--json`.
-
 ### Added
 
 - `musectl auth login` saves a short hash that identifies the account. `auth list` reports it as
@@ -41,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `musectl auth logout` deletes the whole profile folder, run history and conversation cache
+  included, not only the session and cache. It asks first; `--yes` (`-y`) skips the question and is
+  required when standard input is not a terminal or with `--json`.
 - The `musectl_list_voices` MCP tool returns the voice catalog, as `musectl voice list --json`
   does, with the same filters and `refresh`, instead of the documented subset.
 
