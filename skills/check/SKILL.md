@@ -6,8 +6,8 @@ description: Use before every commit, to run the musectl quality gates.
 # check
 
 ```bash
-uv run ruff check --fix src tests scripts
-uv run ruff format src tests scripts
+uv run ruff check --fix .
+uv run ruff format .
 uv run pyright
 uv run pytest --cov -n 4
 uv run zizmor .

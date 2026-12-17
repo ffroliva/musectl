@@ -77,6 +77,8 @@ def main(argv: list[str]) -> int:
     expected = wrappers()
     for rel in set(stale()) - set(expected):
         (ROOT / rel).unlink()
+        if not any((ROOT / rel).parent.iterdir()):
+            (ROOT / rel).parent.rmdir()
     for rel, content in expected.items():
         (ROOT / rel).parent.mkdir(parents=True, exist_ok=True)
         (ROOT / rel).write_text(content, encoding="utf-8", newline="\n")

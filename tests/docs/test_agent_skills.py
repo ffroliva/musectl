@@ -23,6 +23,13 @@ def _generator() -> ModuleType:
     return module
 
 
+# A backticked repository file: under a source folder, or an upper-case root page.
+NAMED_FILE = (
+    r"`((?:(?:skills|scripts|tests|docs|\.github)/[\w./-]+|[A-Z_]+)\.(?:md|py|yml))"
+    r"(?:#[\w-]+)?`"
+)
+
+
 def test_every_harness_pointer_is_current() -> None:
     assert SKILLS
     assert _generator().stale() == []
@@ -45,14 +52,13 @@ def test_every_skill_is_listed_for_routing() -> None:
         assert not missing, f"{page}: {missing}"
 
 
-def test_skills_name_only_files_and_skills_that_exist() -> None:
+def test_skills_name_only_files_that_exist() -> None:
     for name in SKILLS:
         text = (ROOT / "skills" / name / "SKILL.md").read_text("utf-8")
         assert text.isascii(), name
-        for rel in re.findall(
-            r"`((?:skills|scripts|tests)/[\w./-]+\.(?:md|py))`", text
-        ):
-            assert (ROOT / rel).is_file(), f"{name}: {rel}"
+        for rel in re.findall(NAMED_FILE, text):
+            if "vX.Y.Z" not in rel:  # a release placeholder
+                assert (ROOT / rel).is_file(), f"{name}: {rel}"
 
 
 def test_no_text_is_left_over_from_another_project() -> None:

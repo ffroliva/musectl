@@ -15,7 +15,7 @@
 The skills in `skills/` are the development workflow of this project. When a row matches, read
 that file **before acting**.
 
-| Before you | Read | Because |
+| When you | Read | Because |
 |---|---|---|
 | Handed an issue, a pull request or a feature | [`skills/workflow/SKILL.md`](skills/workflow/SKILL.md) | The entry point: picks the lane and orders the rest |
 | Triage an issue | [`skills/issue-assessment/SKILL.md`](skills/issue-assessment/SKILL.md) | Read-only; the verdict decides what fixing means |

@@ -11,10 +11,10 @@ one.
 
 | Order | Gate | Checklist step | Pass |
 |---|---|---|---|
-| 1 | `changelog` | 1-3 | Every user-visible change is listed |
+| 1 | `changelog` | before 3, which empties `[Unreleased]` | Every user-visible change is listed |
 | 2 | `check` | 4 | All green, plus `uv build` |
 | 3 | `live-verify` | 5 | Final release: complete `docs/LIVE_VERIFICATION_vX.Y.Z.md`. A candidate is exempt |
-| 4 | `doc-review` | 6 | No open mismatch |
+| 4 | `doc-review` | before 6, the release commit | No open mismatch |
 | 5 | CI on the release branch | 7 | Green on the release commit |
 | 6 | Signed annotated tag | 8 | `git cat-file -p vX.Y.Z` shows a signature |
 | 7 | **Owner's explicit go-ahead** | 9 | Given now, for this tag. The push cannot be undone |
