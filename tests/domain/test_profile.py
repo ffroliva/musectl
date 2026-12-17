@@ -46,3 +46,8 @@ def test_several_profiles_and_no_choice_are_refused_with_their_names() -> None:
 def test_a_bad_chosen_name_is_refused() -> None:
     with pytest.raises(MuseProblem):
         choose_profile("a/b", [])
+
+
+def test_an_empty_chosen_name_is_refused_rather_than_ignored() -> None:
+    with pytest.raises(MuseProblem):
+        choose_profile("", ["work"])

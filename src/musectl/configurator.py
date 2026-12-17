@@ -27,6 +27,7 @@ from musectl.application.ports import (
     VoicePort,
     VoiceStorePort,
 )
+from musectl.domain.problem import invalid_input
 
 if TYPE_CHECKING:
     from musectl.adapters.noise.pacer import Pacer
@@ -55,6 +56,7 @@ class Deps:
     pacer: Pacer | None = None
     voices: VoicePort | None = None
     voice_store: Callable[[], VoiceStorePort] | None = None
+    profile: str = "default"  # the profile these adapters were built for
 
 
 def default_deps() -> Deps:
@@ -63,10 +65,12 @@ def default_deps() -> Deps:
     from musectl.adapters.noise.gateway import NoiseGateway
     from musectl.adapters.noise.pacer import Pacer
     from musectl.adapters.output import FolderOutput
+    from musectl.adapters.profiles import profile_dir
     from musectl.adapters.session_store import SessionStore
 
-    root = profile_home()  # fixed once, so session, history and cache share one profile
-    store = SessionStore(root)
+    name = profile()  # fixed once, so session, history and cache share one profile
+    root = profile_dir(home(), name)
+    store = SessionStore(root, root=home())
     pacer = Pacer()
     noise = NoiseGateway(store.cookie_header, pacer=pacer)
     return Deps(
@@ -82,6 +86,7 @@ def default_deps() -> Deps:
         pacer=pacer,
         voices=noise,
         voice_store=voice_store,  # one catalog for every profile
+        profile=name,
     )
 
 
@@ -93,12 +98,16 @@ def home() -> Path:
 
 
 _chosen_profile: str | None = None  # what --profile carried on the command line
+_may_create = False  # only `auth login` makes a new profile
 
 
-def use_profile(name: str | None) -> None:
-    """Use the profile named by ``--profile``; ``None`` leaves the choice to the settings."""
-    global _chosen_profile
-    _chosen_profile = name
+def use_profile(name: str | None, *, create: bool = False) -> None:
+    """Use the profile named by ``--profile``; ``None`` leaves the choice to the settings.
+
+    With ``create``, a profile that does not exist yet may be named.
+    """
+    global _chosen_profile, _may_create
+    _chosen_profile, _may_create = name, create
 
 
 def profile() -> str:
@@ -108,8 +117,19 @@ def profile() -> str:
 
     root = home()
     migrate_single_account(root)
-    chosen = _chosen_profile or resolve_setting("MUSECTL_PROFILE")
-    return choose_profile(chosen, list_profiles(root))
+    existing = list_profiles(root)
+    chosen = (
+        _chosen_profile
+        if _chosen_profile is not None
+        else resolve_setting("MUSECTL_PROFILE") or None
+    )
+    name = choose_profile(chosen, existing)
+    if chosen is not None and name not in existing and not _may_create:
+        raise invalid_input.not_sent(
+            f"there is no profile {name}; see `musectl auth list`, "
+            f"or sign in with `musectl auth login --profile {name}`"
+        )
+    return name
 
 
 def profiles() -> list[tuple[str, bool]]:

@@ -93,7 +93,7 @@ async def _login(args: argparse.Namespace, deps: Deps) -> Result:
     return Result(
         {
             "status": "ok",
-            "profile": configurator.profile(),
+            "profile": deps.profile,
             "logged_in": True,
             "cookie_domains_kept": kept,
             "cookie_domains_dropped": dropped,
@@ -131,7 +131,7 @@ async def _status(args: argparse.Namespace, deps: Deps) -> Result:
     return Result(
         {
             "status": "ok",
-            "profile": configurator.profile(),
+            "profile": deps.profile,
             "logged_in": True,
             "transport": engine.value,
         },
@@ -146,6 +146,6 @@ async def _logout(args: argparse.Namespace, deps: Deps) -> Result:
     if deps.cache is not None:
         deps.cache().purge()
     return Result(
-        {"status": "ok", "profile": configurator.profile(), "removed": removed},
+        {"status": "ok", "profile": deps.profile, "removed": removed},
         f"Local Muse session {'removed' if removed else 'not found'}; the Muse session itself is not revoked.",
     )

@@ -217,10 +217,12 @@ run history and locks. The settings (`.env`), the voice catalog and telemetry st
 global option `--profile NAME` chooses the profile for one command; otherwise `MUSECTL_PROFILE`
 chooses it (set by `auth use` or `config set`), otherwise the only profile is used, and in a home
 with no profile the name is `default`. With several profiles and none chosen, a command that
-needs one exits 2 and lists them; nothing is sent. A name is 1 to 128 letters, digits, `_` or
-`-`. The first command run on a home made before profiles moves its session, history and cache
-into `profile_default`; the session moves last, so a move interrupted by another process is
-completed by the next command. A separate home through `MUSECTL_HOME` remains possible.
+needs one exits 2 and lists them; nothing is sent. Only `auth login` may name a profile that
+does not exist yet; any other command exits 2 and creates nothing. A name is 1 to 128 letters,
+digits, `_` or `-`; an empty name exits 2. The first command run on a home made before profiles
+moves its session, history, cache and any sign-in leftovers into `profile_default`, where
+`auth login` and `auth logout` remove the leftovers; the session moves last, so a move
+interrupted by another process is completed by the next command. A separate home through `MUSECTL_HOME` remains possible.
 
 Exit codes: 0; 3 (`status` without a working session); 11 (`logout` could not remove the
 files); 12 (`login` not completed); 24; 42.

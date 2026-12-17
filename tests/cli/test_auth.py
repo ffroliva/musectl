@@ -358,6 +358,8 @@ def test_auth_use_refuses_a_name_that_cannot_be_a_profile(deps, capsys):
 
 
 def test_the_profile_flag_beats_the_stored_profile(deps, capsys, monkeypatch):
+    _profile("ffroliva")
+    _profile("denon82")
     monkeypatch.setenv("MUSECTL_PROFILE", "ffroliva")
     assert run(["auth", "status", "--json", "--profile", "denon82"], deps) == 0
     assert json.loads(capsys.readouterr().out)["profile"] == "denon82"
@@ -370,3 +372,44 @@ def test_several_profiles_and_none_chosen_are_refused_before_sending(
     _profile("denon82")
     assert run(["auth", "status", "--json"], deps) == 2
     assert "denon82, ffroliva" in json.loads(capsys.readouterr().out)["error"]["detail"]
+
+
+def test_a_mistyped_profile_is_refused_and_makes_no_folder(deps, capsys):
+    _profile("work")
+    assert run(["history", "list", "--json", "--profile", "wrok"], lambda: deps) == 2
+    assert (
+        "auth login --profile wrok"
+        in json.loads(capsys.readouterr().out)["error"]["detail"]
+    )
+    assert not (_home() / "profile_wrok").exists()
+
+
+def test_a_stored_profile_that_does_not_exist_is_refused(deps, capsys, monkeypatch):
+    _profile("work")
+    monkeypatch.setenv("MUSECTL_PROFILE", "gone")
+    assert run(["auth", "status", "--json"], deps) == 2
+
+
+def test_auth_login_may_name_a_new_profile(deps, capsys):
+    _profile("work")
+    assert run(["auth", "login", "--json", "--profile", "denon82"], deps) == 0
+    assert json.loads(capsys.readouterr().out)["profile"] == "denon82"
+
+
+def test_an_empty_profile_flag_is_refused(deps, capsys):
+    _profile("work")
+    assert run(["auth", "logout", "--json", "--profile", ""], deps) == 2
+
+
+def test_auth_status_names_the_profile_its_deps_were_built_for(deps):
+    import argparse
+    import asyncio
+    from dataclasses import replace as with_
+
+    from musectl.cli.auth import _status
+
+    _profile("work")
+    _profile("denon82")  # a second profile appears while an MCP server runs on work
+    args = argparse.Namespace(json=True)
+    result = asyncio.run(_status(args, with_(deps, profile="work")))
+    assert result.data["profile"] == "work"

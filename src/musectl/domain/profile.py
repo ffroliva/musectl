@@ -20,7 +20,7 @@ def check_name(name: str) -> str:
 
 def choose_profile(chosen: str | None, existing: Sequence[str]) -> str:
     """The profile a command uses: the one chosen, else the only one, else ``default``."""
-    if chosen:
+    if chosen is not None:
         return check_name(chosen)
     if len(existing) == 1:
         return existing[0]

@@ -349,7 +349,8 @@ def _load_config(args: argparse.Namespace) -> None:
     configurator.load_settings(
         getattr(args, "env_file", None), check=args.command != "config"
     )
-    configurator.use_profile(getattr(args, "profile", None))
+    login = args.command == "auth" and getattr(args, "auth_command", None) == "login"
+    configurator.use_profile(getattr(args, "profile", None), create=login)
 
 
 def _execute(args: argparse.Namespace, deps: Deps | Callable[[], Deps]) -> Result:
@@ -358,6 +359,7 @@ def _execute(args: argparse.Namespace, deps: Deps | Callable[[], Deps]) -> Resul
         return offline(args)
     if not isinstance(deps, Deps):
         deps = deps()
+    deps = replace(deps, profile=configurator.profile())  # refuses a bad choice first
     chosen = _chosen_transport(args)
     if chosen is not None:
         deps = replace(

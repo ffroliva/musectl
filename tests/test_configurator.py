@@ -94,8 +94,10 @@ def test_default_deps_keep_the_home_they_were_built_with(tmp_path, monkeypatch):
 def test_each_profile_has_its_own_session_history_and_cache(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("MUSECTL_HOME", str(tmp_path))
+    (tmp_path / "profile_denon82").mkdir()
     configurator.use_profile("denon82")
     deps = configurator.default_deps()
+    assert deps.profile == "denon82"
     assert deps.cache is not None
     cache = deps.cache()
     assert isinstance(cache, CacheStore)
@@ -109,6 +111,7 @@ def test_each_profile_has_its_own_session_history_and_cache(tmp_path, monkeypatc
 def test_the_voice_catalog_is_shared_by_every_profile(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("MUSECTL_HOME", str(tmp_path))
+    (tmp_path / "profile_denon82").mkdir()
     configurator.use_profile("denon82")
     deps = configurator.default_deps()
     assert deps.voice_store is not None
@@ -120,6 +123,8 @@ def test_the_voice_catalog_is_shared_by_every_profile(tmp_path, monkeypatch):
 def test_the_profile_setting_chooses_when_no_flag_does(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("MUSECTL_HOME", str(tmp_path))
+    (tmp_path / "profile_work").mkdir()
+    (tmp_path / "profile_denon82").mkdir()
     monkeypatch.setenv("MUSECTL_PROFILE", "work")
     assert configurator.profile() == "work"
     configurator.use_profile("denon82")
@@ -132,3 +137,18 @@ def test_a_single_account_home_is_moved_into_the_default_profile(tmp_path, monke
     (tmp_path / "session.json").write_text("{}")
     assert configurator.profile_home() == tmp_path / "profile_default"
     assert (tmp_path / "profile_default" / "session.json").is_file()
+
+
+def test_a_new_home_is_private_before_its_first_profile_is_made(tmp_path, monkeypatch):
+    import os
+
+    from musectl.adapters.session_store import SessionStore
+
+    tightened = []
+    real = os.chmod
+    monkeypatch.setattr(
+        os, "chmod", lambda p, m: (tightened.append((Path(p), m)), real(p, m))
+    )
+    home = tmp_path / "home"
+    SessionStore(home / "profile_work", root=home).save({"cookies": [], "origins": []})
+    assert tightened[:2] == [(home, 0o700), (home / "profile_work", 0o700)]
