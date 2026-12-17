@@ -195,3 +195,29 @@ def test_mcp_run_refuses_a_generation_limit_below_one(
     assert served == []
     body = json.loads(capsys.readouterr().out)
     assert body["error"]["type"].endswith("#invalid-input")
+
+
+def test_mcp_run_keeps_the_profile_it_started_on(tmp_path, monkeypatch, deps) -> None:
+    import argparse
+    import asyncio
+    from dataclasses import replace
+
+    from musectl import configurator
+    from musectl.cli import mcp as mcp_cli
+    from musectl.mcp import server as mcp_server
+
+    home = tmp_path / "home"
+    for name in ("work", "denon82"):
+        (home / f"profile_{name}").mkdir(parents=True)
+    monkeypatch.setenv("MUSECTL_HOME", str(home))
+    seen: list[str] = []
+
+    async def serve(_server: object) -> None:
+        # `musectl auth use denon82` in a terminal while the server runs
+        monkeypatch.setenv("MUSECTL_PROFILE", "denon82")
+        seen.append(configurator.profile())
+
+    monkeypatch.setattr(mcp_server, "serve_stdio", serve)
+    args = argparse.Namespace(root=tmp_path / "out", no_spend=True, max_generations=1)
+    asyncio.run(mcp_cli._run(args, replace(deps, profile="work")))
+    assert seen == ["work"]

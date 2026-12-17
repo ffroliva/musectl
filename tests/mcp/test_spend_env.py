@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import asyncio
 import json
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from musectl.cli import build_parser
+from musectl.cli import Deps, build_parser
 from musectl.mcp import server
+from tests.conftest import FakeGateway
+from tests.memory_history import MemoryHistory
 
 ROOT = Path(__file__).resolve().parents[2]
 _UNSET_LITERAL = "${user_config.acknowledgeSpending}"
@@ -28,7 +31,8 @@ def _no_spend(monkeypatch: pytest.MonkeyPatch, *options: str) -> bool:
     )
     monkeypatch.setattr(server, "serve_stdio", serve)
     args = build_parser().parse_args(["mcp", "run", *options])
-    asyncio.run(args.handler(args, None))
+    deps = Deps(FakeGateway(), nullcontext, MemoryHistory())
+    asyncio.run(args.handler(args, deps))
     return seen[0].no_spend
 
 

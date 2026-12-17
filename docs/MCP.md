@@ -137,7 +137,10 @@ A client entry passes these options after `mcp run`, for example
 
 The server uses the same saved session as the command line (see
 [Authentication](AUTHENTICATION.md)) and the same home folder (see
-[Configuration](CONFIGURATION.md)).
+[Configuration](CONFIGURATION.md)). It serves one [profile](USAGE.md#profiles), that is, one Muse
+account: the one `--profile NAME` names, for example `musectl mcp run --profile work`, else the
+one the command line would use when the server starts. A later `musectl auth use` or change to
+`MUSECTL_PROFILE` does not move a running server.
 
 ## Tools
 

@@ -357,9 +357,10 @@ def _execute(args: argparse.Namespace, deps: Deps | Callable[[], Deps]) -> Resul
     offline = getattr(args, "offline", None)
     if offline is not None:
         return offline(args)
-    if not isinstance(deps, Deps):
+    if isinstance(deps, Deps):  # ready-made; the factory resolves the profile itself
+        deps = replace(deps, profile=configurator.profile())
+    else:
         deps = deps()
-    deps = replace(deps, profile=configurator.profile())  # refuses a bad choice first
     chosen = _chosen_transport(args)
     if chosen is not None:
         deps = replace(

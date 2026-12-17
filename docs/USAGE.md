@@ -222,7 +222,10 @@ does not exist yet; any other command exits 2 and creates nothing. A name is 1 t
 digits, `_` or `-`; an empty name exits 2. The first command run on a home made before profiles
 moves its session, history, cache and any sign-in leftovers into `profile_default`, where
 `auth login` and `auth logout` remove the leftovers; the session moves last, so a move
-interrupted by another process is completed by the next command. A separate home through `MUSECTL_HOME` remains possible.
+interrupted by another process is completed by the next command. A `musectl mcp run` server
+started before the upgrade keeps the old layout until it is restarted, so restart it after
+upgrading. A server uses the profile it started on (`mcp run --profile NAME`, else the rules
+above) until it stops, whatever the settings say later. A separate home through `MUSECTL_HOME` remains possible.
 
 Exit codes: 0; 3 (`status` without a working session); 11 (`logout` could not remove the
 files); 12 (`login` not completed); 24; 42.

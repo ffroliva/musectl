@@ -44,17 +44,17 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     use.set_defaults(offline=_use)
 
 
-def _current() -> str | None:
-    """The profile commands would use; ``None`` while several exist and none is chosen."""
+def _current() -> tuple[str | None, str]:
+    """The profile commands would use, or ``None`` and the reason there is none."""
     try:
-        return configurator.profile()
-    except MuseProblem:
-        return None
+        return configurator.profile(), ""
+    except MuseProblem as exc:
+        return None, exc.problem.detail
 
 
 def _list(args: argparse.Namespace) -> Result:
     found = configurator.profiles()
-    current = _current()
+    current, reason = _current()
     rows = [
         {"name": name, "signed_in": saved, "current": name == current}
         for name, saved in found
@@ -68,7 +68,7 @@ def _list(args: argparse.Namespace) -> Result:
         "\n".join(lines) or "No profiles yet; run `musectl auth login --profile NAME`."
     )
     if rows and current is None:
-        text += "\nNo profile chosen; run `musectl auth use NAME`."
+        text += f"\nNo profile in use: {reason}."
     return Result({"status": "ok", "profiles": rows, "current": current}, text)
 
 

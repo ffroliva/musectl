@@ -413,3 +413,12 @@ def test_auth_status_names_the_profile_its_deps_were_built_for(deps):
     args = argparse.Namespace(json=True)
     result = asyncio.run(_status(args, with_(deps, profile="work")))
     assert result.data["profile"] == "work"
+
+
+def test_auth_list_names_a_chosen_profile_that_no_longer_exists(
+    deps, capsys, monkeypatch
+):
+    _profile("work")
+    monkeypatch.setenv("MUSECTL_PROFILE", "gone")
+    assert run(["auth", "list"], deps) == 0
+    assert "there is no profile gone" in capsys.readouterr().out
