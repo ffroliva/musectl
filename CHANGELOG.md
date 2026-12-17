@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   telemetry stay shared. A home made before profiles becomes the `default` profile on the first
   command. `auth login`, `status` and `logout` report the `profile` in their JSON. An MCP server
   keeps the profile it started on; restart a running `musectl mcp run` after upgrading.
+  A Muse account belongs to a Meta account: two email addresses of one Meta account sign in
+  to the same Muse account ([OKF-010](docs/okf/010-accounts.md)).
 
 - `musectl voice list` lists Muse's voice catalog (1,249 voices on 2026-12-16) with each voice's
   id, name, gender, accent, tone and description, filtered by `--gender`, `--accent`, `--tone`

@@ -107,7 +107,42 @@ chat box is not found.
 
 ## Several accounts
 
-musectl has no profile option. A separate home folder holds a separate session:
+### One Muse account per Meta account
+
+muse.ai signs in through Meta. The Muse account belongs to the **Meta account**, not to the
+email address typed at sign-in. A Meta account can hold several email addresses and phone
+numbers (Meta's Accounts Centre lists them under *Contact info*), and Meta states that any of
+them gives access to every profile in that Accounts Centre. Each of them therefore opens the
+same Muse account, with the same weekly usage, top-up balance and chats
+([OKF-010](okf/010-accounts.md)).
+
+| Goal | What it needs |
+|---|---|
+| Two Muse accounts, each with its own usage and top-up | two Meta accounts that share no email address or phone number |
+| One Muse account reached from two addresses | nothing: both addresses already sign in to it |
+
+Before signing in a second account, check that its address is not listed under *Contact info*
+of the first account's Accounts Centre. If it is, `auth login` with that address saves a second
+copy of the first account.
+
+### Profiles
+
+Each Muse account is a profile in the same home folder, with its own session, history, cache and
+lock:
+
+```sh
+musectl auth login --profile work
+musectl auth list
+musectl auth use work
+```
+
+`--profile NAME` chooses a profile for one command. See [Profiles](USAGE.md#profiles) for how
+a profile is chosen and what it holds.
+
+### Separate home folders
+
+A separate home folder (`MUSECTL_HOME`) also holds a separate set of profiles, settings and
+telemetry:
 
 ```sh
 export MUSECTL_HOME="$HOME/.musectl-second"
@@ -120,5 +155,3 @@ In PowerShell:
 $env:MUSECTL_HOME = "$HOME\.musectl-second"
 musectl auth login
 ```
-
-The lock is per home folder.
