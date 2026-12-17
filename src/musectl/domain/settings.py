@@ -29,6 +29,7 @@ SETTINGS: dict[str, Setting] = {
         Setting("MUSECTL_TRANSPORT", "file", ("auto", "noise", "browser"), "auto"),
         Setting("MUSECTL_HISTORY", "file", ("off", "redacted", "store"), "store"),
         Setting("MUSECTL_HOME", "home"),
+        Setting("MUSECTL_PROFILE", "file"),
         Setting("MUSECTL_TELEMETRY", "telemetry", default="on"),
         Setting("MUSECTL_MCP_SPEND", "env-only"),
     )

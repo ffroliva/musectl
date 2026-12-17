@@ -90,6 +90,10 @@ def _isolated_home(tmp_path_factory, monkeypatch, request):
     if request.node.get_closest_marker("e2e") is not None:
         return
     monkeypatch.setenv("MUSECTL_HOME", str(tmp_path_factory.mktemp("musectl") / "home"))
+    monkeypatch.delenv("MUSECTL_PROFILE", raising=False)
+    from musectl import configurator
+
+    configurator.use_profile(None)
 
 
 @pytest.fixture

@@ -78,12 +78,12 @@ def test_list_shows_set_keys_unknown_keys_and_a_count(
     assert "unknown:" in out
     assert "MUSECTL_COLOUR" in out
     assert out.rstrip().endswith(
-        "2 keys set, 1 unknown; 3 keys use their defaults (musectl config list --all)"
+        "2 keys set, 1 unknown; 4 keys use their defaults (musectl config list --all)"
     )
     _, out, _ = call(["config", "list", "--all", "--show-origin"], capsys)
     assert f"{where / 'home' / '.env'}\tMUSECTL_HISTORY=off" in out
     assert "default\tMUSECTL_TRANSPORT=auto" in out
-    assert out.rstrip().endswith("2 keys set, 1 unknown; 3 keys use their defaults")
+    assert out.rstrip().endswith("2 keys set, 1 unknown; 4 keys use their defaults")
 
 
 def test_list_json_has_paths_settings_and_unknown(
@@ -101,7 +101,7 @@ def test_list_json_has_paths_settings_and_unknown(
     assert [s["key"] for s in body["settings"]] == ["MUSECTL_HISTORY", "MUSECTL_HOME"]
     assert body["unknown"] == []
     _, out, _ = call(["config", "list", "--json", "--all"], capsys)
-    assert len(json.loads(out)["settings"]) == 5
+    assert len(json.loads(out)["settings"]) == 6
 
 
 def test_list_notes_an_ineffective_home_line_on_stderr(

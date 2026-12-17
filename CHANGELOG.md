@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Profiles: several Muse accounts in one musectl home. `--profile NAME` on every command,
+  `MUSECTL_PROFILE`, `musectl auth list` and `musectl auth use NAME`. Each profile keeps its own
+  session, history and conversation cache in `profile_<name>/`; settings, the voice catalog and
+  telemetry stay shared. A home made before profiles becomes the `default` profile on the first
+  command. `auth login`, `status` and `logout` report the `profile` in their JSON.
+
 - `musectl voice list` lists Muse's voice catalog (1,249 voices on 2026-12-16) with each voice's
   id, name, gender, accent, tone and description, filtered by `--gender`, `--accent`, `--tone`
   and `--search`. The first run reads the catalog over the Noise transport and saves it as

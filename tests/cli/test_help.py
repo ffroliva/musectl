@@ -13,6 +13,8 @@ LEAVES = {
     "auth login",
     "auth status",
     "auth logout",
+    "auth list",
+    "auth use",
     "chat list",
     "chat media",
     "chat show",

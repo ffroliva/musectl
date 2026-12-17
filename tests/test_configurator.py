@@ -7,7 +7,9 @@ from pathlib import Path
 
 import musectl
 from musectl import configurator
+from musectl.adapters.history_sqlite import SqliteHistory
 from musectl.adapters.sqlite.conversations import CacheStore
+from musectl.adapters.voice_store import JsonVoiceStore
 
 PACKAGE = Path(musectl.__file__).parent
 
@@ -86,4 +88,47 @@ def test_default_deps_keep_the_home_they_were_built_with(tmp_path, monkeypatch):
     assert deps.cache is not None
     store = deps.cache()
     assert isinstance(store, CacheStore)
-    assert store.path == tmp_path / "first" / "cache.db"
+    assert store.path == tmp_path / "first" / "profile_default" / "cache.db"
+
+
+def test_each_profile_has_its_own_session_history_and_cache(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path))
+    configurator.use_profile("denon82")
+    deps = configurator.default_deps()
+    assert deps.cache is not None
+    cache = deps.cache()
+    assert isinstance(cache, CacheStore)
+    assert cache.path == tmp_path / "profile_denon82" / "cache.db"
+    history = configurator.history()
+    assert isinstance(history, SqliteHistory)
+    assert history.path == tmp_path / "profile_denon82" / "history.db"
+    assert configurator.profile_home() == tmp_path / "profile_denon82"
+
+
+def test_the_voice_catalog_is_shared_by_every_profile(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path))
+    configurator.use_profile("denon82")
+    deps = configurator.default_deps()
+    assert deps.voice_store is not None
+    store = deps.voice_store()
+    assert isinstance(store, JsonVoiceStore)
+    assert store.path == tmp_path / "voices.json"
+
+
+def test_the_profile_setting_chooses_when_no_flag_does(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path))
+    monkeypatch.setenv("MUSECTL_PROFILE", "work")
+    assert configurator.profile() == "work"
+    configurator.use_profile("denon82")
+    assert configurator.profile() == "denon82"
+
+
+def test_a_single_account_home_is_moved_into_the_default_profile(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path))
+    (tmp_path / "session.json").write_text("{}")
+    assert configurator.profile_home() == tmp_path / "profile_default"
+    assert (tmp_path / "profile_default" / "session.json").is_file()

@@ -166,6 +166,12 @@ def _add_global_options(parser: argparse.ArgumentParser) -> None:
         help="how to reach Muse: auto (default), noise or browser; env MUSECTL_TRANSPORT",
     )
     parser.add_argument(
+        "--profile",
+        metavar="NAME",
+        default=argparse.SUPPRESS,
+        help="the Muse account to use (see `musectl auth list`); env MUSECTL_PROFILE",
+    )
+    parser.add_argument(
         "--env-file",
         metavar="PATH",
         default=argparse.SUPPRESS,
@@ -343,6 +349,7 @@ def _load_config(args: argparse.Namespace) -> None:
     configurator.load_settings(
         getattr(args, "env_file", None), check=args.command != "config"
     )
+    configurator.use_profile(getattr(args, "profile", None))
 
 
 def _execute(args: argparse.Namespace, deps: Deps | Callable[[], Deps]) -> Result:
