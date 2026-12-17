@@ -18,6 +18,8 @@ from musectl.domain.problem import (
 from musectl.domain.profile import check_name
 from musectl.domain.transport import Capability, Engine, Transport
 
+_JSON_HELP = "print JSON"
+
 
 def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     """Add the ``auth`` group."""
@@ -29,18 +31,18 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         ("logout", "remove the local session"),
     ):
         parser = commands.add_parser(name, help=summary)
-        parser.add_argument("--json", action="store_true", help="print JSON")
+        parser.add_argument("--json", action="store_true", help=_JSON_HELP)
         parser.set_defaults(
             handler={"login": _login, "status": _status, "logout": _logout}[name]
         )
     listing = commands.add_parser(
         "list", help="list the profiles, one Muse account each"
     )
-    listing.add_argument("--json", action="store_true", help="print JSON")
+    listing.add_argument("--json", action="store_true", help=_JSON_HELP)
     listing.set_defaults(offline=_list)
     use = commands.add_parser("use", help="make a profile the one commands use")
     use.add_argument("name", metavar="NAME", help="a profile from `musectl auth list`")
-    use.add_argument("--json", action="store_true", help="print JSON")
+    use.add_argument("--json", action="store_true", help=_JSON_HELP)
     use.set_defaults(offline=_use)
 
 
