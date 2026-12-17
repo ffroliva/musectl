@@ -170,8 +170,20 @@ def test_auth_use_then_list_against_a_real_home(
     body = json.loads(capsys.readouterr().out)
     assert body["current"] == "denon82"
     assert body["profiles"] == [
-        {"name": "default", "signed_in": True, "current": False},
-        {"name": "denon82", "signed_in": False, "current": True},
+        {
+            "name": "default",
+            "signed_in": True,
+            "current": False,
+            "account": None,
+            "same_as": [],
+        },
+        {
+            "name": "denon82",
+            "signed_in": False,
+            "current": True,
+            "account": None,
+            "same_as": [],
+        },
     ]
 
 
@@ -422,6 +434,7 @@ def _deps(
         gw,
         lambda: FileLock(session.lock_path),
         SqliteHistory(session.home / "history.db", "store"),
+        remove_profile=session.remove_home,
     )
 
 
@@ -492,7 +505,7 @@ def test_auth_login_status_logout_lifecycle(
     assert muse.authed_checks == 1
 
     code, body = _run_json(
-        ["auth", "logout", "--json"],
+        ["auth", "logout", "--json", "--yes"],
         _deps(muse, session, "auth_session", _pool),
         capsys,
         monkeypatch,
@@ -501,7 +514,7 @@ def test_auth_login_status_logout_lifecycle(
     assert code == 0
     assert body == {"status": "ok", "profile": "default", "removed": True}
     assert not session.state_path.exists()
-    assert not session.profile_dir.exists()
+    assert not session.home.exists()
 
     code, body = _run_json(
         ["auth", "status", "--json"],

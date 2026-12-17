@@ -630,7 +630,7 @@ def test_mcp_run_live_read_tools(tmp_path: Path) -> None:
 @covers("auth logout")
 def test_auth_logout(capsys: pytest.CaptureFixture[str]) -> None:
     had_session = has_live_session()
-    code, body = invoke(["auth", "logout"], capsys)
+    code, body = invoke(["auth", "logout", "--yes"], capsys)
     assert code == 0
     assert body == {"status": "ok", "removed": had_session}
     code, body = invoke(["auth", "status"], capsys)

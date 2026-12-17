@@ -16,7 +16,7 @@ TRANSPORTS = ("auto", "noise", "browser")
 EXAMPLES = {
     "auth login": "musectl auth login",
     "auth status": "musectl auth status --json",
-    "auth logout": "musectl auth logout",
+    "auth logout": "musectl auth logout --yes",
     "auth list": "musectl auth list --json",
     "auth use": "musectl auth use work",
     "chat list": "musectl chat list --limit 10 --json",

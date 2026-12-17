@@ -120,7 +120,8 @@ def test_a_bad_history_value_refuses_a_generation_before_it_is_sent(
 
 
 @pytest.mark.parametrize(
-    "argv", [["auth", "logout"], ["history", "clear", "--yes"], ["history", "list"]]
+    "argv",
+    [["auth", "logout", "--yes"], ["history", "clear", "--yes"], ["history", "list"]],
 )
 def test_a_bad_history_value_stops_every_command_but_config(
     argv, monkeypatch, tmp_path, deps, capsys

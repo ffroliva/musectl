@@ -57,6 +57,7 @@ class Deps:
     voices: VoicePort | None = None
     voice_store: Callable[[], VoiceStorePort] | None = None
     profile: str = "default"  # the profile these adapters were built for
+    remove_profile: Callable[[], None] | None = None  # deletes the profile folder
 
 
 def default_deps() -> Deps:
@@ -75,7 +76,7 @@ def default_deps() -> Deps:
     noise = NoiseGateway(store.cookie_header, pacer=pacer)
     return Deps(
         PlaywrightGateway(store),
-        lambda: FileLock(store.lock_path),
+        lambda: FileLock(_generate_lock(store.home, store.lock_path)),
         history(root),
         conversations=noise,
         feed=noise,
@@ -87,7 +88,16 @@ def default_deps() -> Deps:
         voices=noise,
         voice_store=voice_store,  # one catalog for every profile
         profile=name,
+        remove_profile=store.remove_home,
     )
+
+
+def _generate_lock(folder: Path, fallback: Path) -> Path:
+    """One lock per Muse account, read at call time; per profile until it is known."""
+    from musectl.adapters.profiles import read_account
+
+    account = read_account(folder)
+    return fallback if account is None else home() / "locks" / f"{account}.lock"
 
 
 def home() -> Path:
@@ -143,6 +153,20 @@ def profiles() -> list[tuple[str, bool]]:
     root = home()
     migrate_single_account(root)
     return [(name, signed_in(root, name)) for name in list_profiles(root)]
+
+
+def accounts() -> dict[str, str | None]:
+    """The account fingerprint of each profile, ``None`` where none was saved."""
+    from musectl.adapters.profiles import list_profiles, profile_dir, read_account
+
+    root = home()
+    return {n: read_account(profile_dir(root, n)) for n in list_profiles(root)}
+
+
+def save_account(name: str, fingerprint: str | None) -> None:
+    from musectl.adapters.profiles import profile_dir, write_account
+
+    write_account(profile_dir(home(), name), fingerprint)
 
 
 def profile_home() -> Path:

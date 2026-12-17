@@ -197,6 +197,34 @@ class SessionStore:
         except OSError:  # the lock file itself cannot be opened
             raise busy("the saved session could not be removed") from None
 
+    def remove_home(self) -> None:
+        """Remove the whole profile folder, the session first; nothing to do if it is gone.
+
+        Raises ``busy`` if anything stays on disk or a sign-in is running.
+        """
+        if not os.path.isdir(self.home):
+            return
+        locks = (self.login_lock_path, self.lock_path)
+        try:
+            with FileLock(self.login_lock_path, "a sign-in is running"):
+                self._delete()
+                for entry in self.home.iterdir():
+                    if entry in locks:
+                        continue
+                    if entry.is_dir() and not entry.is_symlink():
+                        shutil.rmtree(entry, onexc=_ignore_missing)
+                    else:
+                        entry.unlink(missing_ok=True)
+            # Windows cannot delete an open file, so the locks go after their release.
+            for lock in locks:
+                lock.unlink(missing_ok=True)
+            self.home.rmdir()
+        except OSError:
+            raise busy(
+                "the profile folder could not be removed; close other musectl "
+                "processes and run `musectl auth logout` again"
+            ) from None
+
     def _delete(self) -> bool:
         # Profiles first: if one is held, the session stays and a retry still finds it.
         # A login that was killed before it cleaned up leaves its profile.

@@ -7,7 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `musectl auth logout` deletes the whole profile folder, run history and conversation cache
+  included, not only the session and cache. It asks first; `--yes` (`-y`) skips the question and is
+  required when standard input is not a terminal or with `--json`.
+
 ### Added
+
+- `musectl auth login` saves a short hash that identifies the account. `auth list` reports it as
+  `account`, with the profiles sharing it in `same_as`, and `auth login` warns about a duplicate.
+  Profiles of one account share one generation lock in `locks/`. A profile signed in earlier has
+  no hash until `auth login` is run again.
 
 - Profiles: several Muse accounts in one musectl home. `--profile NAME` on every command,
   `MUSECTL_PROFILE`, `musectl auth list` and `musectl auth use NAME`. Each profile keeps its own

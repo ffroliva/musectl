@@ -8,10 +8,11 @@ from contextlib import suppress
 from pathlib import Path
 
 from musectl.domain.problem import MuseProblem, invalid_input
-from musectl.domain.profile import DEFAULT_PROFILE, check_name
+from musectl.domain.profile import DEFAULT_PROFILE, check_name, is_fingerprint
 
 _PREFIX = "profile_"
 SESSION = "session.json"
+_ACCOUNT = "account"  # the fingerprint of the Muse account signed in here
 _DATABASES = ("cache.db", "history.db")  # voices.json, .env and telemetry stay shared
 _LOGS = ("-wal", "-shm", "-journal")
 # Browser profiles of a sign-in, from this and earlier releases; a profile's own store removes them.
@@ -43,6 +44,25 @@ def list_profiles(home: Path) -> list[str]:
 def signed_in(home: Path, name: str) -> bool:
     """Whether the profile holds a saved session; the file is not read."""
     return (profile_dir(home, name) / SESSION).is_file()
+
+
+def read_account(folder: Path) -> str | None:
+    """The account fingerprint saved in a profile folder; ``None`` if there is none."""
+    try:
+        text = (folder / _ACCOUNT).read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    return text if is_fingerprint(text) else None
+
+
+def write_account(folder: Path, fingerprint: str | None) -> None:
+    """Save the fingerprint of the account just signed in, or forget the old one."""
+    path = folder / _ACCOUNT
+    if fingerprint is None:
+        path.unlink(missing_ok=True)
+        return
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path.write_text(fingerprint, encoding="utf-8")
 
 
 def _to_move(home: Path, target: Path) -> list[str]:
