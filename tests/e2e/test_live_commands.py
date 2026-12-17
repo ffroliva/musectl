@@ -144,6 +144,7 @@ def test_auth_login(capsys: pytest.CaptureFixture[str]) -> None:
     assert code == 0
     assert set(body) == {
         "status",
+        "profile",
         "logged_in",
         "cookie_domains_kept",
         "cookie_domains_dropped",
@@ -188,6 +189,7 @@ def test_auth_status(
     if has_live_session():
         assert code == 0
         assert body.pop("transport") in ("noise", "browser")
+        assert body.pop("profile")
         assert body == {"status": "ok", "logged_in": True}
     else:
         assert code == 3
@@ -616,6 +618,7 @@ def test_mcp_run_live_read_tools(tmp_path: Path) -> None:
     if has_live_session():
         body = dict(status.structured_content or {})
         assert body.pop("transport") in ("noise", "browser")
+        assert body.pop("profile")
         assert body == {"status": "ok", "logged_in": True}
         assert isinstance(credits.structured_content["plan"], str)
     else:
@@ -632,6 +635,7 @@ def test_auth_logout(capsys: pytest.CaptureFixture[str]) -> None:
     had_session = has_live_session()
     code, body = invoke(["auth", "logout", "--yes"], capsys)
     assert code == 0
+    assert body.pop("profile")
     assert body == {"status": "ok", "removed": had_session}
     code, body = invoke(["auth", "status"], capsys)
     assert code == 3

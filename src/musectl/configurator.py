@@ -59,6 +59,8 @@ class Deps:
     voice_store: Callable[[], VoiceStorePort] | None = None
     profile: str = "default"  # the profile these adapters were built for
     remove_profile: Callable[[], None] | None = None  # deletes the profile folder
+    # The generation lock without the signed-in check, for `auth logout`.
+    removal_lock: Callable[[], Lock] | None = None
 
 
 def default_deps() -> Deps:
@@ -73,10 +75,16 @@ def default_deps() -> Deps:
     root = profile_dir(home(), name)
     store = SessionStore(root, root=home())
     pacer = Pacer()
-    existed = root.is_dir()
+
+    def removal_lock() -> AbstractContextManager[None]:
+        return _generate_lock(root, store.lock_path)
 
     def lock() -> AbstractContextManager[None]:
-        return _generate_lock(root, store.lock_path, existed)
+        # Asked at call time: a long-running process must not bring a
+        # logged-out profile back by writing its run into it.
+        if not store.exists():
+            raise not_logged_in.not_sent("no saved Muse session")
+        return removal_lock()
 
     noise = NoiseGateway(store.cookie_header, pacer=pacer)
     return Deps(
@@ -93,19 +101,17 @@ def default_deps() -> Deps:
         voices=noise,
         voice_store=voice_store,  # one catalog for every profile
         profile=name,
-        remove_profile=lambda: store.remove_home(lock),
+        remove_profile=lambda: store.remove_home(removal_lock),
+        removal_lock=removal_lock,
     )
 
 
 @contextmanager
-def _generate_lock(folder: Path, profile_lock: Path, existed: bool) -> Iterator[None]:
+def _generate_lock(folder: Path, profile_lock: Path) -> Iterator[None]:
     """The profile's lock, and the account's once it is known, read at call time."""
     from musectl.adapters.lock import FileLock
     from musectl.adapters.profiles import read_account
 
-    if existed and not folder.is_dir():
-        # A long-running process must not bring a logged-out profile back.
-        raise not_logged_in.not_sent("this profile was deleted; restart the process")
     with FileLock(profile_lock):
         account = read_account(folder)
         if account is None:

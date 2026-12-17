@@ -8,13 +8,16 @@ from pathlib import Path
 import pytest
 
 from musectl import configurator
+from musectl.adapters import config_store
 from musectl.adapters.lock import FileLock
 from musectl.adapters.profiles import profile_dir
 from musectl.adapters.session_store import SessionStore
 from musectl.cli import Deps, run
-from musectl.domain.problem import MuseProblem, network
+from musectl.domain.history import RunStart
+from musectl.domain.media import MediaKind
+from musectl.domain.problem import MuseProblem, invalid_input, network
 from musectl.domain.profile import account_fingerprint
-from tests.fake_conversations import FakeConversations, row
+from tests.fake_conversations import ACCOUNT, FakeConversations, row
 from tests.memory_history import MemoryHistory
 
 MAIN = "main-chat-id"
@@ -257,7 +260,7 @@ def test_the_profile_lock_still_holds_once_the_account_is_known():
     assert exc.value.problem.exit_code == 11
 
 
-def test_a_deleted_profile_is_not_recreated_by_a_running_process():
+def test_a_running_process_refuses_to_generate_for_a_deleted_profile():
     folder = _profile("work")
     configurator.use_profile("work")
     deps = configurator.default_deps()  # as an MCP server holds them
@@ -294,3 +297,49 @@ def test_logout_warns_when_a_setting_still_names_the_removed_profile(
 def test_logout_of_a_profile_without_a_folder_says_so(gateway, capsys):
     assert run(["auth", "logout", "--yes"], _deps(gateway, "default")) == 0
     assert "no profile folder" in capsys.readouterr().out
+
+
+def test_logout_removes_a_folder_whose_databases_were_in_use(capsys):
+    folder = _profile("work", FP)
+    configurator.use_profile("work")
+    history = configurator.history(folder)
+    history.start(RunStart("voice tts", MediaKind.AUDIO, "prompt", "cli"))
+    cache = configurator.cache(folder)
+    cache.remember_account_key(ACCOUNT)
+    assert (folder / "history.db").is_file()
+    assert (folder / "cache.db").is_file()
+    argv = ["auth", "logout", "--profile", "work", "--yes"]
+    assert run(argv, configurator.default_deps) == 0
+    assert not folder.exists()
+
+
+def test_a_server_started_before_the_first_sign_in_refuses_after_logout():
+    configurator.use_profile("late", create=True)
+    deps = configurator.default_deps()  # no folder yet
+    with pytest.raises(MuseProblem) as exc, deps.lock():
+        pass
+    assert exc.value.problem.exit_code == 3
+    assert not profile_dir(_home(), "late").exists()
+
+
+def test_logout_removes_a_profile_that_is_not_signed_in():
+    folder = profile_dir(_home(), "half")
+    folder.mkdir(parents=True)
+    argv = ["auth", "logout", "--profile", "half", "--yes"]
+    assert run(argv, configurator.default_deps) == 0
+    assert not folder.exists()
+
+
+def test_a_settings_file_that_cannot_be_written_only_warns(
+    gateway, monkeypatch, capsys
+):
+    _profile("work")
+    deps = _deps(gateway, "work")
+    assert run(["auth", "use", "work"], deps) == 0
+
+    def refuse(name, *, local):
+        raise invalid_input("is a symbolic link")
+
+    monkeypatch.setattr(config_store, "unset_value", refuse)
+    assert run(["auth", "logout", "--yes"], deps) == 0
+    assert "warning" in capsys.readouterr().err

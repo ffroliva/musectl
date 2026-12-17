@@ -174,11 +174,14 @@ def _forget_choice(name: str) -> None:
     """Drop a stored ``MUSECTL_PROFILE`` that names the removed profile."""
     store = configurator.config_store()
     if store.home_value("MUSECTL_PROFILE") == name:
-        store.unset_value("MUSECTL_PROFILE", local=False)
+        try:
+            store.unset_value("MUSECTL_PROFILE", local=False)
+        except MuseProblem as exc:  # the profile is already gone
+            print(f"warning: {exc.problem.detail}", file=sys.stderr)
     if configurator.resolve_setting("MUSECTL_PROFILE") == name:
         print(
             f"warning: MUSECTL_PROFILE still names {name}; unset it in your "
-            "environment or ./.env",
+            "environment, ./.env or --env-file",
             file=sys.stderr,
         )
 
@@ -224,7 +227,7 @@ async def _logout(args: argparse.Namespace, deps: Deps) -> Result:
     _confirm(args, deps.profile)
     # A running generation holds the lock: it keeps its session and history.
     existed = deps.profile in configurator.accounts()
-    with deps.lock() if existed else nullcontext():
+    with (deps.removal_lock or deps.lock)() if existed else nullcontext():
         removed = await deps.gateway.logout()
         if deps.cache is not None:
             deps.cache().purge()

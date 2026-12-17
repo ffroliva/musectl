@@ -178,9 +178,10 @@ class SessionStore:
             with os.fdopen(fd, "w", encoding="utf-8") as stream:
                 json.dump(state, stream)
             os.chmod(temporary, 0o600)  # mkstemp's mode is reduced by the umask
-            # A new sign-in may be another account; the old name must not outlive it.
-            (self.home / "account").unlink(missing_ok=True)
             os.replace(temporary, self.state_path)
+            # A new sign-in may be another account; the old name must not outlive it.
+            with suppress(OSError):
+                (self.home / "account").unlink(missing_ok=True)
         except BaseException:
             Path(temporary).unlink(missing_ok=True)
             raise
