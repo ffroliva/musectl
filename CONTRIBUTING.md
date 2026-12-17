@@ -37,6 +37,11 @@ Coverage must stay at 90 % or above. More detail is in
 7. **Update the documents** the change touches, and add a line under `[Unreleased]` in
    [CHANGELOG.md](CHANGELOG.md).
 
+## Working with a coding agent
+
+The project workflow is written as skills in [skills/](skills/README.md), with routing in
+[AGENTS.md](AGENTS.md#skill-routing).
+
 ## Commits and branches
 
 Use Conventional Commit subjects such as `feat(mcp): add a read tool`. Commits must be
