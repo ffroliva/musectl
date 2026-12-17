@@ -142,6 +142,12 @@ usually 10 s. Prompts asking for exactly 4, 20 and 30 seconds gave clips of exac
 length; a 2 second request gave a 4 second clip cut to 2 s. See
 [OKF-008](docs/okf/008-image-and-video-results.md).
 
+### Can one install use several Muse accounts?
+
+Yes. Each account is a profile in the same home: `musectl auth login --profile work` signs one in,
+`musectl auth list` shows them and `musectl auth use work` chooses the one commands use;
+`--profile NAME` chooses for a single command. See [Profiles](docs/USAGE.md#profiles).
+
 ### Does `auth logout` revoke the Muse session?
 
 No. It removes the local session only.

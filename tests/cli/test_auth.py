@@ -28,6 +28,7 @@ def test_auth_login_supports_json(deps, capsys):
     assert run(["auth", "login", "--json"], deps) == 0
     assert json.loads(capsys.readouterr().out) == {
         "status": "ok",
+        "profile": "default",
         "logged_in": True,
         "cookie_domains_kept": [".muse.ai"],
         "cookie_domains_dropped": ["facebook.com"],
@@ -45,6 +46,7 @@ def test_auth_status_returns_logged_in_data(deps, capsys):
     assert run(["auth", "status", "--json"], deps) == 0
     assert json.loads(capsys.readouterr().out) == {
         "status": "ok",
+        "profile": "default",
         "logged_in": True,
         "transport": "browser",
     }
@@ -77,7 +79,11 @@ def test_auth_logout_reports_local_removal(deps, capsys, removed):
 
     assert run(["auth", "logout", "--json"], deps) == 0
     output = capsys.readouterr().out
-    assert json.loads(output) == {"status": "ok", "removed": removed}
+    assert json.loads(output) == {
+        "status": "ok",
+        "profile": "default",
+        "removed": removed,
+    }
 
 
 def test_auth_logout_explains_muse_session_is_not_revoked(deps, capsys):
@@ -280,3 +286,139 @@ def test_cached_reads_accept_the_default_transport_spelled_out(gateway, tmp_path
     store.remember_account_key(ACCOUNT)
     deps = Deps(gateway, nullcontext, MemoryHistory(), cache=lambda: store)
     assert run(["--transport", "auto", "chat", "list", "--cached"], deps) == 0
+
+
+def _home() -> Path:
+    return Path(os.environ["MUSECTL_HOME"])
+
+
+def _profile(name: str, *, signed_in: bool = True) -> None:
+    folder = _home() / f"profile_{name}"
+    folder.mkdir(parents=True)
+    if signed_in:
+        (folder / "session.json").write_text("{}")
+
+
+def test_auth_list_shows_each_profile_and_the_one_in_use(deps, capsys):
+    _profile("ffroliva")
+    _profile("denon82", signed_in=False)
+    assert run(["auth", "list", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "status": "ok",
+        "profiles": [
+            {"name": "denon82", "signed_in": False, "current": False},
+            {"name": "ffroliva", "signed_in": True, "current": False},
+        ],
+        "current": None,
+    }
+
+
+def test_auth_list_text_marks_the_current_profile(deps, capsys):
+    _profile("ffroliva")
+    _profile("denon82", signed_in=False)
+    assert run(["auth", "list", "--profile", "ffroliva"], deps) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "  denon82  (not signed in)",
+        "* ffroliva",
+    ]
+
+
+def test_auth_list_says_when_no_profile_is_chosen(deps, capsys):
+    _profile("ffroliva")
+    _profile("denon82")
+    assert run(["auth", "list"], deps) == 0
+    assert "auth use NAME" in capsys.readouterr().out
+
+
+def test_auth_list_with_no_profiles_says_how_to_make_one(deps, capsys):
+    assert run(["auth", "list"], deps) == 0
+    assert "auth login --profile NAME" in capsys.readouterr().out
+
+
+def test_auth_use_stores_the_profile_for_later_commands(deps, capsys):
+    _profile("ffroliva")
+    _profile("denon82")
+    assert run(["auth", "use", "denon82", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out) == {"status": "ok", "profile": "denon82"}
+    assert "MUSECTL_PROFILE=denon82" in (_home() / ".env").read_text()
+    assert run(["auth", "status", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out)["profile"] == "denon82"
+
+
+def test_auth_use_refuses_a_profile_that_does_not_exist(deps, capsys):
+    _profile("ffroliva")
+    assert run(["auth", "use", "denon82", "--json"], deps) == 2
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert "auth login --profile denon82" in error["detail"]
+    assert not (_home() / ".env").exists()
+
+
+def test_auth_use_refuses_a_name_that_cannot_be_a_profile(deps, capsys):
+    assert run(["auth", "use", "../x", "--json"], deps) == 2
+
+
+def test_the_profile_flag_beats_the_stored_profile(deps, capsys, monkeypatch):
+    _profile("ffroliva")
+    _profile("denon82")
+    monkeypatch.setenv("MUSECTL_PROFILE", "ffroliva")
+    assert run(["auth", "status", "--json", "--profile", "denon82"], deps) == 0
+    assert json.loads(capsys.readouterr().out)["profile"] == "denon82"
+
+
+def test_several_profiles_and_none_chosen_are_refused_before_sending(
+    deps, gateway, capsys
+):
+    _profile("ffroliva")
+    _profile("denon82")
+    assert run(["auth", "status", "--json"], deps) == 2
+    assert "denon82, ffroliva" in json.loads(capsys.readouterr().out)["error"]["detail"]
+
+
+def test_a_mistyped_profile_is_refused_and_makes_no_folder(deps, capsys):
+    _profile("work")
+    assert run(["history", "list", "--json", "--profile", "wrok"], lambda: deps) == 2
+    assert (
+        "auth login --profile wrok"
+        in json.loads(capsys.readouterr().out)["error"]["detail"]
+    )
+    assert not (_home() / "profile_wrok").exists()
+
+
+def test_a_stored_profile_that_does_not_exist_is_refused(deps, capsys, monkeypatch):
+    _profile("work")
+    monkeypatch.setenv("MUSECTL_PROFILE", "gone")
+    assert run(["auth", "status", "--json"], deps) == 2
+
+
+def test_auth_login_may_name_a_new_profile(deps, capsys):
+    _profile("work")
+    assert run(["auth", "login", "--json", "--profile", "denon82"], deps) == 0
+    assert json.loads(capsys.readouterr().out)["profile"] == "denon82"
+
+
+def test_an_empty_profile_flag_is_refused(deps, capsys):
+    _profile("work")
+    assert run(["auth", "logout", "--json", "--profile", ""], deps) == 2
+
+
+def test_auth_status_names_the_profile_its_deps_were_built_for(deps):
+    import argparse
+    import asyncio
+    from dataclasses import replace as with_
+
+    from musectl.cli.auth import _status
+
+    _profile("work")
+    _profile("denon82")  # a second profile appears while an MCP server runs on work
+    args = argparse.Namespace(json=True)
+    result = asyncio.run(_status(args, with_(deps, profile="work")))
+    assert result.data["profile"] == "work"
+
+
+def test_auth_list_names_a_chosen_profile_that_no_longer_exists(
+    deps, capsys, monkeypatch
+):
+    _profile("work")
+    monkeypatch.setenv("MUSECTL_PROFILE", "gone")
+    assert run(["auth", "list"], deps) == 0
+    assert "there is no profile gone" in capsys.readouterr().out

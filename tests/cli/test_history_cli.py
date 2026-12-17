@@ -86,7 +86,7 @@ def test_history_clear_off_policy_clears_stored_prompts(
     monkeypatch.setenv("MUSECTL_HISTORY", "off")
     assert run(["history", "clear", "--yes"], lambda: deps) == 0
     assert "Cleared 1" in capsys.readouterr().out
-    with sqlite3.connect(home / "history.db") as connection:
+    with sqlite3.connect(home / "profile_default" / "history.db") as connection:
         assert connection.execute("select count(*) from runs").fetchone()[0] == 0
 
 
@@ -135,7 +135,8 @@ def test_an_empty_history_value_means_unset(monkeypatch, tmp_path, deps):
     argv = ["voice", "tts", "prompt", "--voice", "Helio", "--out-dir", str(tmp_path)]
 
     assert run(argv, wired) == 0
-    assert SqliteHistory(tmp_path / "home" / "history.db", "store").runs(1, False)
+    home = tmp_path / "home" / "profile_default"
+    assert SqliteHistory(home / "history.db", "store").runs(1, False)
 
 
 def test_an_unwritable_history_warns_and_the_generation_succeeds(

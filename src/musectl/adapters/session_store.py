@@ -67,8 +67,9 @@ def default_home() -> Path:
 
 
 class SessionStore:
-    def __init__(self, home: Path) -> None:
+    def __init__(self, home: Path, *, root: Path | None = None) -> None:
         self.home = home
+        self.root = root  # the musectl home holding this profile, made private first
         self.state_path = home / "session.json"  # Playwright storage state
         self.profile_dir = home / "profile"  # persistent profile of older releases
         self.lock_path = home / "generate.lock"
@@ -123,8 +124,9 @@ class SessionStore:
 
     def _make_home(self) -> None:
         try:
-            self.home.mkdir(mode=0o700, parents=True, exist_ok=True)
-            os.chmod(self.home, 0o700)  # tightens a home made looser earlier
+            for folder in (self.root, self.home) if self.root else (self.home,):
+                folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+                os.chmod(folder, 0o700)  # tightens a folder made looser earlier
         except OSError:
             # For example a home owned by another user; the path stays out of the detail.
             raise invalid_input(

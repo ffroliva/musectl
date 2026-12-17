@@ -16,6 +16,7 @@ def test_the_keys_are_the_environment_variable_names() -> None:
         "MUSECTL_TRANSPORT",
         "MUSECTL_HISTORY",
         "MUSECTL_HOME",
+        "MUSECTL_PROFILE",
         "MUSECTL_TELEMETRY",
         "MUSECTL_MCP_SPEND",
     ]

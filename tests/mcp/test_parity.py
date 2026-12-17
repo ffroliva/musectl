@@ -38,6 +38,8 @@ TOOL_FOR_LEAF = {
 EXEMPT = {
     "auth login": "needs a person and a visible window",
     "auth logout": "destructive, operator only",
+    "auth list": "local profile folders; an MCP server runs on one profile",
+    "auth use": "changes which account every later command uses; operator only",
     "history clear": "destructive, operator only",
     "chat sync": "writes the local cache; an operator command, not a Muse capability",
     "feed sync": "writes the local cache; an operator command, not a Muse capability",

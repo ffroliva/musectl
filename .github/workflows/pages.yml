@@ -32,7 +32,7 @@ jobs:
       - run: pip install --require-hashes -r website/requirements.txt
       - run: mkdocs build --strict
         working-directory: website
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: website/site
 

@@ -27,6 +27,7 @@ from musectl.application.ports import (
     VoicePort,
     VoiceStorePort,
 )
+from musectl.domain.problem import invalid_input
 
 if TYPE_CHECKING:
     from musectl.adapters.noise.pacer import Pacer
@@ -55,6 +56,7 @@ class Deps:
     pacer: Pacer | None = None
     voices: VoicePort | None = None
     voice_store: Callable[[], VoiceStorePort] | None = None
+    profile: str = "default"  # the profile these adapters were built for
 
 
 def default_deps() -> Deps:
@@ -63,10 +65,12 @@ def default_deps() -> Deps:
     from musectl.adapters.noise.gateway import NoiseGateway
     from musectl.adapters.noise.pacer import Pacer
     from musectl.adapters.output import FolderOutput
+    from musectl.adapters.profiles import profile_dir
     from musectl.adapters.session_store import SessionStore
 
-    root = home()  # fixed once, so session, history and cache share one home
-    store = SessionStore(root)
+    name = profile()  # fixed once, so session, history and cache share one profile
+    root = profile_dir(home(), name)
+    store = SessionStore(root, root=home())
     pacer = Pacer()
     noise = NoiseGateway(store.cookie_header, pacer=pacer)
     return Deps(
@@ -81,7 +85,8 @@ def default_deps() -> Deps:
         cache=lambda: cache(root),
         pacer=pacer,
         voices=noise,
-        voice_store=lambda: voice_store(root),
+        voice_store=voice_store,  # one catalog for every profile
+        profile=name,
     )
 
 
@@ -92,17 +97,72 @@ def home() -> Path:
     return default_home()
 
 
+_chosen_profile: str | None = None  # what --profile carried on the command line
+_may_create = False  # only `auth login` makes a new profile
+
+
+def use_profile(name: str | None, *, create: bool = False) -> None:
+    """Use the profile named by ``--profile``; ``None`` leaves the choice to the settings.
+
+    With ``create``, a profile that does not exist yet may be named.
+    """
+    global _chosen_profile, _may_create
+    _chosen_profile, _may_create = name, create
+
+
+def profile() -> str:
+    """The profile in use: ``--profile``, else ``MUSECTL_PROFILE``, else the only one, else ``default``."""
+    from musectl.adapters.profiles import list_profiles, migrate_single_account
+    from musectl.domain.profile import choose_profile
+
+    root = home()
+    migrate_single_account(root)
+    existing = list_profiles(root)
+    chosen = (
+        _chosen_profile
+        if _chosen_profile is not None
+        else resolve_setting("MUSECTL_PROFILE") or None
+    )
+    name = choose_profile(chosen, existing)
+    if chosen is not None and name not in existing and not _may_create:
+        raise invalid_input.not_sent(
+            f"there is no profile {name}; see `musectl auth list`, "
+            f"or sign in with `musectl auth login --profile {name}`"
+        )
+    return name
+
+
+def profiles() -> list[tuple[str, bool]]:
+    """Each profile in the home and whether it holds a saved session."""
+    from musectl.adapters.profiles import (
+        list_profiles,
+        migrate_single_account,
+        signed_in,
+    )
+
+    root = home()
+    migrate_single_account(root)
+    return [(name, signed_in(root, name)) for name in list_profiles(root)]
+
+
+def profile_home() -> Path:
+    """The folder of the profile in use, inside the home."""
+    from musectl.adapters.profiles import profile_dir
+
+    return profile_dir(home(), profile())
+
+
 def history(root: Path | None = None) -> History:
     from musectl.adapters.history_sqlite import SqliteHistory, history_policy
 
-    return SqliteHistory((root or home()) / "history.db", history_policy())
+    return SqliteHistory((root or profile_home()) / "history.db", history_policy())
 
 
 def cache(root: Path | None = None) -> CacheStore:
     from musectl.adapters.history_sqlite import history_policy
     from musectl.adapters.sqlite.conversations import CacheStore
 
-    return CacheStore((root or home()) / "cache.db", history_policy())
+    return CacheStore((root or profile_home()) / "cache.db", history_policy())
 
 
 def voice_store(root: Path | None = None) -> VoiceStorePort:

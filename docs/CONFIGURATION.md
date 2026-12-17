@@ -22,7 +22,8 @@ Windows is the only platform measured. macOS and Linux are unverified.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `MUSECTL_HOME` | `~/.musectl` | Folder for the session, login profile and lock |
+| `MUSECTL_HOME` | `~/.musectl` | Folder for the profiles, settings, voice catalog and telemetry |
+| `MUSECTL_PROFILE` | unset | Profile commands use when `--profile` is not given; see [Profiles](USAGE.md#profiles) |
 | `MUSECTL_ENV_FILE` | `./.env` | `.env` file that takes the place of `./.env`; the `--env-file` flag wins. The file must exist |
 | `MUSECTL_HISTORY` | `store` | Prompt retention: `store`, `redacted` (hash only) or `off`; an empty value counts as unset. Any other value makes generation commands refuse before anything is sent |
 | `MUSECTL_TRANSPORT` | `auto` | How Muse is reached: `auto`, `noise` or `browser`; the `--transport` flag wins. Any other value exits 2 |
@@ -45,6 +46,7 @@ command.
 | `MUSECTL_TRANSPORT` | `auto`, `noise`, `browser` | `auto` | yes (flag `--transport` wins) |
 | `MUSECTL_HISTORY` | `store`, `redacted`, `off` | `store` | yes |
 | `MUSECTL_HOME` | a folder | `~/.musectl` | only with `--local` |
+| `MUSECTL_PROFILE` | a profile name | unset | yes (flag `--profile` wins; `musectl auth use` sets it) |
 | `MUSECTL_TELEMETRY` | `on`, `off` | `on` | no: use `musectl telemetry on` or `off` |
 | `MUSECTL_MCP_SPEND` | environment only | unset | no |
 

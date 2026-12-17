@@ -190,21 +190,42 @@ is [`network`](problems.md#network).
 
 ## `musectl auth`
 
-Manages the saved Muse session. See [Authentication](AUTHENTICATION.md).
+Manages the saved Muse sessions. See [Authentication](AUTHENTICATION.md).
 
 | Command | Does | Text output | `--json` fields |
 |---|---|---|---|
-| `musectl auth login` | Opens a visible browser and waits up to 300 s for sign-in | `Logged in to Muse.` and the cookie domains kept and dropped | `status`, `logged_in`, `cookie_domains_kept`, `cookie_domains_dropped` |
-| `musectl auth status` | Checks that the saved session is accepted | `Logged in to Muse.` | `status`, `logged_in`, `transport` (`noise` or `browser`) |
-| `musectl auth logout` | Deletes the local session and the conversation cache (`cache.db`) | says whether one was removed | `status`, `removed` |
+| `musectl auth login` | Opens a visible browser and waits up to 300 s for sign-in | `Logged in to Muse.` and the cookie domains kept and dropped | `status`, `profile`, `logged_in`, `cookie_domains_kept`, `cookie_domains_dropped` |
+| `musectl auth status` | Checks that the saved session is accepted | `Logged in to Muse.` | `status`, `profile`, `logged_in`, `transport` (`noise` or `browser`) |
+| `musectl auth logout` | Deletes the local session and the conversation cache (`cache.db`) | says whether one was removed | `status`, `profile`, `removed` |
+| `musectl auth list` | Lists the profiles; reads no session file and contacts nothing | one line per profile, `*` before the one in use | `status`, `profiles` (`name`, `signed_in`, `current`), `current` |
+| `musectl auth use NAME` | Makes `NAME` the profile later commands use, by writing `MUSECTL_PROFILE` to `<home>/.env` | `Commands now use profile NAME.` | `status`, `profile` |
 
-The only flag is `--json`.
+`--json` is the only flag of its own; `auth use` also takes the profile name.
 
 ```sh
 musectl auth login
 musectl auth status --json
 musectl auth logout
+musectl auth login --profile work
+musectl auth list --json
+musectl auth use work
 ```
+
+<a id="profiles"></a>**Profiles.** A profile is one Muse account. Each one is a folder,
+`profile_<name>`, in the musectl home: it holds that account's session, conversation cache,
+run history and locks. The settings (`.env`), the voice catalog and telemetry stay shared. The
+global option `--profile NAME` chooses the profile for one command; otherwise `MUSECTL_PROFILE`
+chooses it (set by `auth use` or `config set`), otherwise the only profile is used, and in a home
+with no profile the name is `default`. With several profiles and none chosen, a command that
+needs one exits 2 and lists them; nothing is sent. Only `auth login` may name a profile that
+does not exist yet; any other command exits 2 and creates nothing. A name is 1 to 128 letters,
+digits, `_` or `-`; an empty name exits 2. The first command run on a home made before profiles
+moves its session, history, cache and any sign-in leftovers into `profile_default`, where
+`auth login` and `auth logout` remove the leftovers; the session moves last, so a move
+interrupted by another process is completed by the next command. A `musectl mcp run` server
+started before the upgrade keeps the old layout until it is restarted, so restart it after
+upgrading. A server uses the profile it started on (`mcp run --profile NAME`, else the rules
+above) until it stops, whatever the settings say later. A separate home through `MUSECTL_HOME` remains possible.
 
 Exit codes: 0; 3 (`status` without a working session); 11 (`logout` could not remove the
 files); 12 (`login` not completed); 24; 42.

@@ -6,6 +6,7 @@ import argparse
 import os
 from pathlib import Path
 
+from musectl import configurator
 from musectl.cli import Deps, Result
 from musectl.domain.problem import invalid_input
 from musectl.mcp import setup as client_setup
@@ -77,5 +78,7 @@ async def _run(args: argparse.Namespace, deps: Deps) -> Result:
         args.no_spend or refused,
         args.max_generations,
     )
+    # The server keeps the profile it started on, even if the settings change while it runs.
+    configurator.use_profile(deps.profile)
     await server.serve_stdio(server.build_server(settings, deps))
     return Result({"status": "ok"}, "MCP server stopped.")

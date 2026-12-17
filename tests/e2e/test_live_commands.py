@@ -42,7 +42,9 @@ def isolated_session_home(
 
 
 def has_live_session() -> bool:
-    return (Path(os.environ["MUSECTL_HOME"]) / "session.json").is_file()
+    from musectl import configurator
+
+    return (configurator.profile_home() / "session.json").is_file()
 
 
 def invoke(
@@ -201,6 +203,28 @@ def test_history_list_is_offline(capsys: pytest.CaptureFixture[str]) -> None:
     code, body = invoke(["history", "list"], capsys)
     assert code == 0
     assert isinstance(body["runs"], list)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("auth list", "auth use")
+def test_auth_use_chooses_a_profile_that_auth_list_shows(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    home = Path(os.environ["MUSECTL_HOME"])
+    (home / "profile_e2e-spare").mkdir(parents=True)
+    try:
+        code, body = invoke(["auth", "list"], capsys)
+        assert code == 0
+        assert "e2e-spare" in [p["name"] for p in body["profiles"]]
+        code, body = invoke(["auth", "use", "e2e-spare"], capsys)
+        assert (code, body["profile"]) == (0, "e2e-spare")
+        code, body = invoke(["auth", "list"], capsys)
+        assert body["current"] == "e2e-spare"
+    finally:
+        run(["config", "unset", "MUSECTL_PROFILE"], default_deps)
+        capsys.readouterr()
+        shutil.rmtree(home / "profile_e2e-spare")
 
 
 @pytest.mark.e2e

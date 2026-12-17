@@ -19,6 +19,7 @@ from musectl.adapters.lock import FileLock
 from musectl.adapters.muse_web import _first_page
 from musectl.adapters.session_store import SessionStore
 from musectl.cli import Deps, run
+from musectl.configurator import default_deps
 from musectl.domain.problem import not_logged_in
 from tests.adapters.fake_muse import (
     AUTH_COOKIE_NAME,
@@ -150,6 +151,28 @@ def test_feed_sync_refuses_cache_off_before_port_calls(tmp_path: Path, capsys) -
     )
     assert run(["--transport", "noise", "feed", "sync"], lambda: deps) != 0
     assert port.calls == 0
+
+
+@covers("auth list", "auth use")
+def test_auth_use_then_list_against_a_real_home(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path))
+    (tmp_path / "session.json").write_text("{}")  # a home made before profiles
+    assert run(["auth", "list", "--json"], default_deps) == 0
+    assert json.loads(capsys.readouterr().out)["current"] == "default"
+    (tmp_path / "profile_denon82").mkdir()
+    assert run(["auth", "list", "--json"], default_deps) == 0
+    assert json.loads(capsys.readouterr().out)["current"] is None  # two, none chosen
+    assert run(["auth", "use", "denon82", "--json"], default_deps) == 0
+    capsys.readouterr()
+    assert run(["auth", "list", "--json"], default_deps) == 0
+    body = json.loads(capsys.readouterr().out)
+    assert body["current"] == "denon82"
+    assert body["profiles"] == [
+        {"name": "default", "signed_in": True, "current": False},
+        {"name": "denon82", "signed_in": False, "current": True},
+    ]
 
 
 @covers("history list")
@@ -438,6 +461,7 @@ def test_auth_login_status_logout_lifecycle(
     assert code == 0
     assert body == {
         "status": "ok",
+        "profile": "default",
         "logged_in": True,
         "cookie_domains_kept": ["127.0.0.1"],
         "cookie_domains_dropped": [],
@@ -459,7 +483,12 @@ def test_auth_login_status_logout_lifecycle(
         _pool,
     )
     assert code == 0
-    assert body == {"status": "ok", "logged_in": True, "transport": "browser"}
+    assert body == {
+        "status": "ok",
+        "profile": "default",
+        "logged_in": True,
+        "transport": "browser",
+    }
     assert muse.authed_checks == 1
 
     code, body = _run_json(
@@ -470,7 +499,7 @@ def test_auth_login_status_logout_lifecycle(
         _pool,
     )
     assert code == 0
-    assert body == {"status": "ok", "removed": True}
+    assert body == {"status": "ok", "profile": "default", "removed": True}
     assert not session.state_path.exists()
     assert not session.profile_dir.exists()
 

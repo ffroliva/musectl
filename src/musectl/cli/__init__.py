@@ -166,6 +166,12 @@ def _add_global_options(parser: argparse.ArgumentParser) -> None:
         help="how to reach Muse: auto (default), noise or browser; env MUSECTL_TRANSPORT",
     )
     parser.add_argument(
+        "--profile",
+        metavar="NAME",
+        default=argparse.SUPPRESS,
+        help="the Muse account to use (see `musectl auth list`); env MUSECTL_PROFILE",
+    )
+    parser.add_argument(
         "--env-file",
         metavar="PATH",
         default=argparse.SUPPRESS,
@@ -343,13 +349,17 @@ def _load_config(args: argparse.Namespace) -> None:
     configurator.load_settings(
         getattr(args, "env_file", None), check=args.command != "config"
     )
+    login = args.command == "auth" and getattr(args, "auth_command", None) == "login"
+    configurator.use_profile(getattr(args, "profile", None), create=login)
 
 
 def _execute(args: argparse.Namespace, deps: Deps | Callable[[], Deps]) -> Result:
     offline = getattr(args, "offline", None)
     if offline is not None:
         return offline(args)
-    if not isinstance(deps, Deps):
+    if isinstance(deps, Deps):  # ready-made; the factory resolves the profile itself
+        deps = replace(deps, profile=configurator.profile())
+    else:
         deps = deps()
     chosen = _chosen_transport(args)
     if chosen is not None:
