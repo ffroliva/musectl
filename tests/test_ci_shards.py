@@ -22,8 +22,8 @@ WORKFLOW = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8
 AGGREGATE = "Lint, types and tests"
 BUDGET_MINUTES = 5
 # Checks that are not part of the aggregate; dependency review is skipped while the
-# repository is private.
-NOT_TESTS = {"security", "dependency-review"}
+# repository is private, and the SonarQube Cloud upload gates nothing.
+NOT_TESTS = {"security", "dependency-review", "sonar"}
 # Excluded from the default run by pyproject.toml.
 NEVER_IN_CI = ("tools/inspect/", "tests/e2e/test_live_commands.py")
 
@@ -116,7 +116,11 @@ def test_shards_leave_the_coverage_floor_to_the_combined_report() -> None:
     assert "continue-on-error" not in steps
     assert re.search(r"run: uv run --frozen coverage report\n", coverage)
     assert "--fail-under=95" in coverage
-    assert "sonarqube-scan-action@" in coverage
+    scan = jobs["sonar"]
+    assert "sonarqube-scan-action@" in scan
+    assert "tests" in _needs(scan)
+    assert "coverage xml" in scan
+    assert "sonarqube-scan-action@" not in coverage
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert "fail_under = 90\n" in pyproject
     assert "relative_files = true" in pyproject

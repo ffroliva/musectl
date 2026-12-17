@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 from contextlib import nullcontext
 from datetime import UTC, datetime
 
@@ -29,7 +30,28 @@ REPOSITORY_VARIABLES = (
 )
 
 
+BUDGET_SECONDS = 180  # the longest a whole run may take
+_STARTED = pytest.StashKey[float]()
+
+
+def budget_warning(seconds: float) -> str | None:
+    if seconds <= BUDGET_SECONDS:
+        return None
+    return (
+        f"the run took {seconds:.0f} s, over the {BUDGET_SECONDS} s budget: "
+        "optimize the tests before continuing (docs/TESTING.md)"
+    )
+
+
+def pytest_terminal_summary(
+    terminalreporter: pytest.TerminalReporter, config: pytest.Config
+) -> None:
+    if warning := budget_warning(time.monotonic() - config.stash[_STARTED]):
+        terminalreporter.write_line(warning, yellow=True, bold=True)
+
+
 def pytest_configure(config: pytest.Config) -> None:
+    config.stash[_STARTED] = time.monotonic()
     for name in REPOSITORY_VARIABLES:
         os.environ.pop(name, None)
 
