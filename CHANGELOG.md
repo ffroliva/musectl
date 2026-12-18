@@ -45,8 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `auth login` verifies cookies directly with Muse in any display language. A visible
   composer cannot override a failed check ([#33](https://github.com/ffroliva/musectl/issues/33)).
-- Browser generation stops before submission on unsupported composer languages or
-  unrecognized Send controls. Audio playback no longer requires the English Play label.
+- The browser driver uses DOM structure and control attributes independently of translated
+  labels. Generation stops before submission if the submit control is missing or ambiguous.
 - The documentation no longer states that every video clip is 10 seconds long: a length in
   seconds written in the prompt has been followed, from 4 to 30 seconds.
 - The main chat has one cache key, whichever form reads it. `chat list` and `chat sync --all`

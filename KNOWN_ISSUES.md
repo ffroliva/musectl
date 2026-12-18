@@ -80,13 +80,12 @@ Living list of behaviour that is broken, surprising or limited by design, with w
 - **Cause:** the tool drives a page it does not control. When the page is not as expected, commands fail with exit 43 rather than guess. A renamed chat box reads as a missing session and exits 3.
 - **Workaround:** none until a release follows the change.
 
-### Browser generation requires English controls
+### Browser controls depend on the page structure
 
-- **Status:** Open · **Affected:** audio, image and video generation
-- **Cause:** sign-in verifies cookies independently of the page language. Generation still
-  relies on English controls to detect an active turn and open visual results. It stops
-  before sending a prompt if the composer placeholder is not `Message` or the Send control
-  is unrecognized.
+- **Status:** Open · **Affected:** browser generation and `credits`
+- **Cause:** the saved page captures cover the composer and media controls. Local tests
+  cover Spanish and Japanese labels. The current live markup for the submit, stop,
+  attachment and settings controls is unverified.
 
 ### Each command runs on one transport
 

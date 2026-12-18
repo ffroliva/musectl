@@ -52,25 +52,33 @@ from musectl.domain.usage import Usage, parse_usage
 MUSE_URL = "https://muse.ai"
 COMPOSER = 'textarea[data-hatch-composer-prehydration-input="true"]'
 HISTORY_DONE = '[role="log"][data-initial-history-motion="complete"]'
-WORKING = 'button[aria-label="Stop"], button[aria-label="Stop task"]'
+WORKING = (
+    'button[data-pel-click="chat_stop"], button[data-pel-click="chat_stop_task"], '
+    '[data-hatch-chat-column] [role="status"]:not(:empty)'
+)
 FILE_INPUT = 'input[type="file"]'
-_REMOVE = 'button[aria-label="Remove attachment"]'
-_SEND = 'button[aria-label="Send"]'
+_REMOVE = 'button[data-pel-click="chat_attachment_remove"]'
+_SEND = (
+    f':is(form:has({COMPOSER}) button[type="submit"], button[data-pel-click="chat_send"])'
+    ':not([data-testid="hatch-inline-approval-card"] *, [role="log"] *)'
+)
 _HUNG = "the page stopped responding; nothing was sent"
 # Send stays disabled (either form) until every attachment has uploaded.
-_SEND_READY_JS = """() => {
-  const b = document.querySelector('button[aria-label="Send"]');
-  return !!b && b.checkVisibility() && !b.disabled && b.getAttribute('aria-disabled') !== 'true';
+_SEND_READY_JS = """selector => {
+  const buttons = [...document.querySelectorAll(selector)].filter(b => b.checkVisibility());
+  const [b] = buttons;
+  return buttons.length === 1 && !b.disabled && b.getAttribute('aria-disabled') !== 'true';
 }"""
 # What makes a result card of each kind ready to open: audio has Play from the
 # start; image and video cards are lazy and show their opener once in view.
 _OPENER = {
     MediaKind.AUDIO: 'button:has(+ [role="slider"])',
-    MediaKind.IMAGE: 'button[aria-label^="Open generated image "]',
-    MediaKind.VIDEO: '[role="button"][aria-label^="Open "]',
+    MediaKind.IMAGE: "button[data-hatch-thread-media]",
+    MediaKind.VIDEO: '[role="button"][data-hatch-thread-media]',
 }
 PLACEHOLDER = '[data-testid="chat-video-placeholder"]'
 VIEWER = "[data-hatch-media-lightbox]"  # not any dialog: others can come first
+_CLOSE = 'button[data-pel-click="media_close"]'
 THUMB_WIDTH = 498  # the viewer's gallery thumbnails; the opened image is wider
 
 # Our user row, among the user rows after every baseline row. Row and prompt are
@@ -237,7 +245,7 @@ _VIEW_JS = f"""async ([baseline, prompt, kind, opener, tries, limit]) => {{
     }}
     return src ? await ({_B64})([src, limit]) : '';
   }} finally {{
-    viewer()?.querySelector('button[aria-label="Close"]')?.click();
+    viewer()?.querySelector('{_CLOSE}')?.click();
   }}
 }}"""
 
@@ -466,14 +474,6 @@ class PlaywrightGateway:
             async with asyncio.timeout(self.load_timeout_s):
                 if await page.evaluate(_WORKING_JS):
                     raise busy("Muse is still answering another prompt")
-                # Stop and the media viewer still rely on English control labels.
-                if (
-                    await page.locator(COMPOSER).get_attribute("placeholder")
-                    != "Message"
-                ):
-                    raise page_changed(
-                        "unsupported generation controls; nothing was sent"
-                    )
         except PlaywrightError as exc:
             if isinstance(chat, ConversationId) and await self._lost(page, chat):
                 raise _wrong_chat(chat) from exc
@@ -596,6 +596,7 @@ class PlaywrightGateway:
         try:
             await page.wait_for_function(
                 _SEND_READY_JS,
+                arg=_SEND,
                 timeout=(self.upload_timeout_s if files else self.load_timeout_s)
                 * 1000,
             )
@@ -700,8 +701,10 @@ class PlaywrightGateway:
         timeout_ms = self.load_timeout_s * 1000
         page.on("response", on_response)
         try:
-            await page.click('button[aria-label="Settings"]', timeout=timeout_ms)
-            menu = page.get_by_role("menuitem", name="Settings")
+            await page.locator(
+                'button[aria-haspopup="menu"][data-pel-click="settings_menu_open"]'
+            ).click(timeout=timeout_ms)
+            menu = page.locator('[role="menuitem"][data-pel-click="settings_open"]')
             await menu.click(timeout=timeout_ms)
         except PlaywrightError as exc:
             raise usage_unavailable("the Settings menu did not open") from exc

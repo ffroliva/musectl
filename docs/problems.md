@@ -119,7 +119,7 @@ Wait a few minutes, then run the command again.
 **Exit:** 43. An element musectl needs was not on the page, or the page stopped responding,
 before anything was sent. A dropped attachment and a browser crash while files attach or the
 message box is filled are also reported this way. Generation stops with this problem
-if the composer language or the Send control is unsupported.
+if the driver cannot identify a single enabled submit control for a text prompt.
 
 ## usage-unavailable
 **Exit:** 43. The Settings menu did not open, no response carried the usage record, or the
