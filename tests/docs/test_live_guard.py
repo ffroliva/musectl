@@ -103,3 +103,63 @@ def test_live_coverage_ignores_generation_rejection_cases() -> None:
     )
     assert covered_commands(cases) == set()
     assert missing_live_commands({"image i2i"}, cases) == {"image i2i"}
+
+
+def test_live_collection_orders_auth_around_commands() -> None:
+    from tests.e2e import conftest
+
+    items = [
+        SimpleNamespace(name=name)
+        for name in (
+            "test_auth_logout",
+            "test_search_live",
+            "test_auth_login",
+            "test_files_ls_live",
+        )
+    ]
+    hook = getattr(conftest, "pytest_collection_modifyitems", lambda items: None)
+    hook(items)
+    assert [item.name for item in items] == [
+        "test_auth_login",
+        "test_search_live",
+        "test_files_ls_live",
+        "test_auth_logout",
+    ]
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "test_library_list_live",
+        "test_files_ls_live",
+        "test_files_get_live",
+        "test_library_get_live",
+        "test_feed_sync",
+        "test_credits",
+        "test_noise_ping_live",
+        "test_chat_list_live",
+        "test_main_chat_read_by_its_id_is_cached_once_live",
+        "test_voice_list_live",
+        "test_chat_media_live",
+        "test_chat_show_live",
+        "test_search_live",
+        "test_chat_sync_all_live",
+        "test_mcp_run_live_read_tools",
+    ],
+)
+def test_session_cases_require_successful_login(name: str) -> None:
+    from tests.e2e import test_live_commands as live
+
+    marks = getattr(getattr(live, name), "pytestmark", [])
+    assert any(
+        mark.name == "usefixtures" and "signed_in" in mark.args for mark in marks
+    )
+
+
+def test_signed_in_guard_skips_without_successful_login() -> None:
+    from tests.e2e import test_live_commands as live
+
+    guard = getattr(live, "signed_in", None)
+    assert guard is not None
+    with pytest.raises(pytest.skip.Exception, match="successful auth login"):
+        cast(Any, guard).__wrapped__({"logged_in": False})

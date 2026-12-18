@@ -45,7 +45,10 @@ those marked tests by default, and they never run in CI. They require `MUSECTL_L
 login` also requires `-s`, a terminal and a person. The coverage gate in `tests/e2e/` and the
 guard unit checks in `tests/docs/` are local tests and do not contact muse.ai.
 Live tests use one isolated `MUSECTL_HOME` for the session so auth actions do not change the
-regular session. Error paths marked `e2e_free` do not generate media or spend quota; generation markers identify voice,
+regular session. Collection orders login first and logout last, independent of file order.
+Session-dependent cases require successful login in the same run and skip with a reason
+when login is absent or fails. The free selection therefore does not report these cases
+as signed-in passes. Full live runs use serial execution (no xdist workers). Error paths marked `e2e_free` do not generate media or spend quota; generation markers identify voice,
 image and video tests that can spend quota. The live coverage gate fails if a CLI leaf command
 has no corresponding live test.
 
