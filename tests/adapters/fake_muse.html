@@ -142,10 +142,16 @@ settings.onclick = () => {
 };
 
 let log;
-if (s !== 'nocomposer') {
+if (s === 'auth_api' || s === 'auth_rejected') {
+  // A sign-in form can contain a text area unrelated to the chat.
+  document.body.append(document.createElement('textarea'));
+  setTimeout(() => fetch('/api/auth/check', {method: 'POST', body: '{}'}), 50);
+} else if (s !== 'nocomposer') {
   const composer = document.createElement('textarea');
-  composer.setAttribute('placeholder', 'Message');
-  composer.setAttribute('aria-label', 'Message');
+  composer.setAttribute('data-hatch-composer-prehydration-input', 'true');
+  const label = s.startsWith('auth_') ? 'Mensaje' : 'Message';
+  composer.setAttribute('placeholder', label);
+  composer.setAttribute('aria-label', label);
   document.body.append(composer);
   // Send stays disabled while attachments upload, and Enter then sends nothing.
   const send = el('button', 'Send');

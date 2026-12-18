@@ -1,8 +1,8 @@
 # Authentication
 
-musectl has no API key. It reuses a muse.ai browser session: the person signs in once in
-a browser window, and later commands load the saved session into a headless browser.
-musectl does not ask for or read the password itself; it is typed into the muse.ai page.
+musectl reuses a muse.ai session after a person signs in once in a browser window.
+Later commands use the saved session through the Noise transport or a headless browser.
+The person enters the password on muse.ai. musectl does not request or read it.
 
 !!! warning "Treat the home folder like a password"
     It holds live cookies. Anyone who can copy it can use the account until the session ends.
@@ -45,9 +45,13 @@ it belongs to another user, the command fails with
 
 ### `musectl auth login`
 
-Opens a visible browser at muse.ai with a new, empty profile. Sign in there. When the chat
-appears, the session is saved and the window closes. The command waits up to 300 seconds. It
-needs a display.
+The command opens a visible browser at muse.ai with a new, empty profile and waits up to
+300 seconds for sign-in. It requires a display.
+
+The command observes the page's own `POST /api/auth/check` response. An HTTP 200 response
+with `"ok": true` confirms sign-in. If the chat appears first, the command recognizes the
+composer by its HTML attribute, regardless of the placeholder language. In either case,
+the command saves the session and closes the window.
 
 Only cookies whose domain is `muse.ai` or a subdomain of it are saved, together with the origin
 storage of origins on those hosts. Cookies and origin storage of every other site used during
@@ -79,8 +83,9 @@ the leftover folder.
 
 ### `musectl auth status`
 
-Opens the chat headlessly with the saved session. Exit code 0 means the chat opened; exit
-code 3 means there is no session, or the chat did not open with it (see
+By default the command checks the saved session over the Noise transport, with a headless
+browser as a fallback. Exit code 0 means the session check succeeded. Exit code 3 means
+there is no saved session or Muse did not recognize it (see
 [`not-logged-in`](problems.md#not-logged-in)).
 
 ```sh

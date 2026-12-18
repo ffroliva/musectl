@@ -864,7 +864,7 @@ def test_check_session_without_file_is_not_logged_in_without_a_browser(
 
 def test_check_session_true_with_composer(muse, store):
     # Exercises unpooled PlaywrightGateway._page() launch/close; cold Chromium start ~1.5 s.
-    gw = gateway(muse, store, "audio", pooled=False)
+    gw = gateway(muse, store, "auth_login", pooled=False)
     assert _run(gw, gw.check_session()) is True
 
 
@@ -883,10 +883,11 @@ def test_logout_deletes_the_store(store):
     assert store.deleted
 
 
-def test_login_saves_the_state_once_the_composer_shows(muse, tmp_path):
+@pytest.mark.parametrize("scenario", ["auth_api", "auth_login"])
+def test_login_accepts_auth_check_or_localized_composer(muse, tmp_path, scenario):
     # login() launches a persistent Chromium context on disk (~1.6 s cold start).
     store = RecordingStore(tmp_path / "fresh")
-    kept, dropped = asyncio.run(gateway(muse, store, "auth_login").login(timeout_s=5))
+    kept, dropped = asyncio.run(gateway(muse, store, scenario).login(timeout_s=5))
     assert store.profile_made
     assert len(store.saved) == 1
     assert "cookies" in store.saved[0]
@@ -951,8 +952,8 @@ def test_login_profile_is_removed_after_the_browser_closes(muse, tmp_path):
     assert list(store.home.glob("profile*")) == []
 
 
-def test_login_without_composer_in_time_is_login_timeout(muse, store):
-    gw = gateway(muse, store, "nocomposer", Short)
+def test_rejected_auth_check_without_composer_is_login_timeout(muse, store):
+    gw = gateway(muse, store, "auth_rejected", Short)
     problem = problem_of(lambda: asyncio.run(gw.login(timeout_s=0.3)))
     assert slug(problem) == "login-timeout"
     assert store.saved == []

@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
-from urllib.parse import quote, unquote, urlsplit, urlunsplit
+from urllib.parse import quote, unquote, urljoin, urlsplit, urlunsplit
 
 from playwright.async_api import BrowserContext, Page, Response, async_playwright
 from playwright.async_api import Error as PlaywrightError
@@ -48,7 +48,7 @@ from musectl.domain.problem import (
 from musectl.domain.usage import Usage, parse_usage
 
 MUSE_URL = "https://muse.ai"
-COMPOSER = 'textarea[placeholder="Message"]'
+COMPOSER = 'textarea[data-hatch-composer-prehydration-input="true"]'
 HISTORY_DONE = '[role="log"][data-initial-history-motion="complete"]'
 WORKING = 'button[aria-label="Stop"], button[aria-label="Stop task"]'
 FILE_INPUT = 'input[type="file"]'
@@ -347,6 +347,49 @@ class PlaywrightGateway:
         self.store = store
         self.url = url
 
+    async def _wait_for_sign_in(self, page: Page, timeout_s: float) -> None:
+        check_url = urljoin(self.url, "/api/auth/check")
+        confirmed: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+
+        async def on_response(response: Response) -> None:
+            if (
+                response.url != check_url
+                or response.request.method != "POST"
+                or response.status != 200
+            ):
+                return
+            try:
+                body = await response.json()
+            except (PlaywrightError, ValueError):
+                return
+            if (
+                isinstance(body, dict)
+                and body.get("ok") is True
+                and not confirmed.done()
+            ):
+                confirmed.set_result(None)
+
+        # Observe the page's own check, including during navigation. Some pages
+        # render the composer without issuing the check.
+        page.on("response", on_response)
+        try:
+            await self._goto(page)
+            if confirmed.done():
+                return
+            composer = asyncio.create_task(
+                page.wait_for_selector(COMPOSER, timeout=timeout_s * 1000)
+            )
+            try:
+                await asyncio.wait(
+                    (confirmed, composer), return_when=asyncio.FIRST_COMPLETED
+                )
+            finally:
+                composer.cancel()
+                with suppress(asyncio.CancelledError):
+                    await composer
+        finally:
+            page.remove_listener("response", on_response)
+
     async def login(self, timeout_s: float) -> tuple[list[str], list[str]]:
         # The profile outlives the browser: it is removed only after ctx.close().
         with self.store.login_profile() as profile:
@@ -359,9 +402,8 @@ class PlaywrightGateway:
                     raise browser_unavailable("the browser did not start") from exc
                 try:
                     page = await _first_page(ctx)
-                    await self._goto(page)
                     try:
-                        await page.wait_for_selector(COMPOSER, timeout=timeout_s * 1000)
+                        await self._wait_for_sign_in(page, timeout_s)
                         state = await ctx.storage_state()
                     except PlaywrightTimeoutError as exc:
                         raise login_timeout(

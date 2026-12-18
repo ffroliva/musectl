@@ -144,7 +144,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         scenario = parse_qs(parsed.query).get("s", [""])[0]
         self.server.pages.append(parsed.path)
-        if scenario == "auth_login":
+        if scenario in ("auth_login", "auth_api"):
             self._send(
                 "text/html; charset=utf-8",
                 PAGE,
@@ -163,7 +163,12 @@ class Handler(BaseHTTPRequestHandler):
         assert isinstance(self.server, FakeMuse)
         length = int(self.headers.get("Content-Length") or "0")
         body = self.rfile.read(length) if length > 0 else b""
-        if self.path.startswith("/submit?files="):
+        if self.path == "/api/auth/check":
+            signed_in = AUTH_COOKIE in (self.headers.get("Cookie") or "")
+            self._send(
+                "application/json", b'{"ok":true}' if signed_in else b'{"ok":false}'
+            )
+        elif self.path.startswith("/submit?files="):
             time.sleep(self.server.submit_delay_s)
             self.server.submissions += 1
             self.server.files = int(self.path.rsplit("=", 1)[1])

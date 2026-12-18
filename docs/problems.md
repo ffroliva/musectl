@@ -96,7 +96,8 @@ login profile cannot be removed, for example while its browser is still open. `t
 reports it when another `musectl` process holds `telemetry.db`; it then changes nothing.
 
 ## login-timeout
-**Exit:** 12. The chat did not appear in time, or the sign-in window was closed first.
+**Exit:** 12. Neither a successful Muse authentication response nor the chat composer
+appeared in time, or the sign-in window closed first.
 
 ## network
 **Exit:** 42. muse.ai could not be opened, or the upload of the attached files did not finish
