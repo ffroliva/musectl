@@ -48,10 +48,11 @@ it belongs to another user, the command fails with
 The command opens a visible browser at muse.ai with a new, empty profile and waits up to
 300 seconds for sign-in. It requires a display.
 
-The command observes the page's own `POST /api/auth/check` response. An HTTP 200 response
-with `"ok": true` confirms sign-in. If the chat appears first, the command recognizes the
-composer by its HTML attribute, regardless of the placeholder language. In either case,
-the command saves the session and closes the window.
+The browser handles the interactive sign-in. When the cookies for the Muse authentication
+endpoint change, the command checks them directly with `POST /api/auth/check`. Only an HTTP
+200 response with a JSON boolean `"ok": true` confirms sign-in. The command waits for new
+cookies after a rejection. A visible chat alone cannot replace the saved session.
+The check works independently of the browser's display language.
 
 Only cookies whose domain is `muse.ai` or a subdomain of it are saved, together with the origin
 storage of origins on those hosts. Cookies and origin storage of every other site used during
@@ -74,7 +75,8 @@ a sign-in runs, and removes nothing.
 musectl auth login
 ```
 
-Failures: [`login-timeout`](problems.md#login-timeout),
+Failures include [`login-timeout`](problems.md#login-timeout),
+[`protocol-changed`](problems.md#protocol-changed), [`rate-limited`](problems.md#rate-limited),
 [`network`](problems.md#network), [`browser-unavailable`](problems.md#browser-unavailable),
 [`busy`](problems.md#busy) when a browser profile cannot be deleted. The temporary profile is
 retried for about two seconds after the browser closes; if it still cannot be deleted, the

@@ -55,6 +55,13 @@ src/musectl/
     `-- read_tools.py     the tools that spend no quota
 ```
 
+## Sign-in
+
+The browser handles user interaction and supplies cookies scoped to the authentication
+endpoint. The HTTP client in `adapters/noise/bootstrap.py` validates the cookies with the
+same check that precedes the Noise connection. Validation alone does not wake the Muse
+virtual machine or open a WebSocket. The browser adapter saves the confirmed state.
+
 ## The path of one generation
 
 1. `cli` parses the command line and builds a request. Its constructor validates the prompt,
@@ -64,8 +71,9 @@ src/musectl/
 3. The lock is taken. The run is recorded in the history before the prompt is sent, and its
    outcome afterwards; a history that cannot be written prints a warning and stops nothing.
 4. The gateway opens muse.ai headlessly with the saved session, waits for the chat history to
-   load, and stops if Muse is still answering.
-5. Input files are attached, the message box is filled, and the upload is awaited.
+   load, and stops if Muse is still answering or the composer language is unsupported.
+5. Input files are attached, the message box is filled, and the gateway waits for an
+   enabled Send button, including for prompts without files.
 6. The rows already in the chat are recorded, then Enter is pressed. From this point nothing
    is retried.
 7. The page is polled until the result card for this turn is ready, then the file is read

@@ -323,6 +323,20 @@ def test_composer_that_cannot_be_filled_is_page_changed(muse, store):
     assert muse.submissions == 0
 
 
+@pytest.mark.parametrize(
+    "scenario", ["busy&es", "e2e-audio&es", "e2e-audio&translated_send"]
+)
+def test_unsupported_controls_never_submit(muse, store, scenario):
+    problem = problem_of(lambda: generate(gateway(muse, store, scenario, ShortLoad), 1))
+    assert muse.submissions == 0
+    assert slug(problem) == "page-changed"
+
+
+def test_translated_play_control_uses_the_audio_slider(muse, store):
+    assert generate(gateway(muse, store, "e2e-audio&translated_play")) == b"ID3-ours"
+    assert muse.submissions == 1
+
+
 @pytest.mark.parametrize("scenario", ["busy", "busytask"])
 def test_muse_still_working_is_busy_and_nothing_is_sent(muse, store, scenario):
     gw = gateway(muse, store, scenario)
@@ -884,11 +898,12 @@ def test_logout_deletes_the_store(store):
 
 
 @pytest.mark.parametrize("scenario", ["auth_api", "auth_login"])
-def test_login_accepts_auth_check_or_localized_composer(muse, tmp_path, scenario):
+def test_login_validates_cookies_with_or_without_composer(muse, tmp_path, scenario):
     # login() launches a persistent Chromium context on disk (~1.6 s cold start).
     store = RecordingStore(tmp_path / "fresh")
     kept, dropped = asyncio.run(gateway(muse, store, scenario).login(timeout_s=5))
     assert store.profile_made
+    assert muse.login_checks == [True]
     assert len(store.saved) == 1
     assert "cookies" in store.saved[0]
     assert kept == ["127.0.0.1"]
@@ -952,8 +967,34 @@ def test_login_profile_is_removed_after_the_browser_closes(muse, tmp_path):
     assert list(store.home.glob("profile*")) == []
 
 
-def test_rejected_auth_check_without_composer_is_login_timeout(muse, store):
-    gw = gateway(muse, store, "auth_rejected", Short)
+def test_login_waits_for_new_credentials_after_rejection(muse, store):
+    gw = gateway(muse, store, "auth_later")
+    run(gw.login(timeout_s=5))
+    assert muse.login_checks == [False, True]
+    assert len(store.saved) == 1
+
+
+def test_login_does_not_save_credentials_changed_during_verification(
+    muse, store, monkeypatch
+):
+    async def changed_state(ctx: BrowserContext, **kwargs: Any) -> Any:
+        await ctx.clear_cookies()
+        await ctx.add_cookies(
+            [{"url": muse.url("auth_login"), "name": "consent", "value": "yes"}]
+        )
+        return await REAL_STORAGE_STATE(ctx, **kwargs)
+
+    monkeypatch.setattr(BrowserContext, "storage_state", changed_state)
+    gw = gateway(muse, store, "auth_login")
+    problem = problem_of(lambda: run(gw.login(timeout_s=1)))
+    assert slug(problem) == "login-timeout"
+    assert muse.login_checks == [True, False]
+    assert store.saved == []
+
+
+@pytest.mark.parametrize("scenario", ["auth_rejected", "auth_denied"])
+def test_login_without_valid_credentials_is_login_timeout(muse, store, scenario):
+    gw = gateway(muse, store, scenario, Short)
     problem = problem_of(lambda: asyncio.run(gw.login(timeout_s=0.3)))
     assert slug(problem) == "login-timeout"
     assert store.saved == []
@@ -975,7 +1016,7 @@ async def closed_state(self: Any, **kwargs: Any) -> None:
 def test_window_closed_during_login_is_login_timeout(muse, store, monkeypatch, when):
     if when == "while saving":
         monkeypatch.setattr(BrowserContext, "storage_state", closed_state)
-        gw: Fast = gateway(muse, store, "audio")
+        gw: Fast = gateway(muse, store, "auth_login")
     else:
         gw = gateway(muse, store, "nocomposer", ClosesWindow)
     problem = problem_of(lambda: run(gw.login(timeout_s=5)))
@@ -1017,7 +1058,7 @@ def test_a_browser_failure_during_upload_is_retryable(store):
             raise PlaywrightError("Target crashed")
 
     gw = PlaywrightGateway(store)
-    problem = problem_of(lambda: run(gw._await_upload(Crashed(), 1)))  # type: ignore[arg-type]
+    problem = problem_of(lambda: run(gw._await_send(Crashed(), 1)))  # type: ignore[arg-type]
     assert slug(problem) == "network"
     assert problem.retryable is True
 

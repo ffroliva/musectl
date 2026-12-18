@@ -16,10 +16,12 @@ from playwright.async_api import BrowserContext, Page, Response, async_playwrigh
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
+from musectl.adapters.noise.bootstrap import AUTH_CHECK_PATH, authenticated
 from musectl.adapters.session_store import (
     NO_SESSION,
     SESSION_DOMAINS,
     SessionStore,
+    cookie_header,
     keep_session_domains,
 )
 from musectl.domain.conversation import (
@@ -58,12 +60,12 @@ _HUNG = "the page stopped responding; nothing was sent"
 # Send stays disabled (either form) until every attachment has uploaded.
 _SEND_READY_JS = """() => {
   const b = document.querySelector('button[aria-label="Send"]');
-  return !!b && !b.disabled && b.getAttribute('aria-disabled') !== 'true';
+  return !!b && b.checkVisibility() && !b.disabled && b.getAttribute('aria-disabled') !== 'true';
 }"""
 # What makes a result card of each kind ready to open: audio has Play from the
 # start; image and video cards are lazy and show their opener once in view.
 _OPENER = {
-    MediaKind.AUDIO: 'button[aria-label="Play"]',
+    MediaKind.AUDIO: 'button:has(+ [role="slider"])',
     MediaKind.IMAGE: 'button[aria-label^="Open generated image "]',
     MediaKind.VIDEO: '[role="button"][aria-label^="Open "]',
 }
@@ -347,48 +349,26 @@ class PlaywrightGateway:
         self.store = store
         self.url = url
 
-    async def _wait_for_sign_in(self, page: Page, timeout_s: float) -> None:
-        check_url = urljoin(self.url, "/api/auth/check")
-        confirmed: asyncio.Future[None] = asyncio.get_running_loop().create_future()
-
-        async def on_response(response: Response) -> None:
+    async def _signed_in_state(self, ctx: BrowserContext) -> dict[str, Any]:
+        origin = urljoin(self.url, "/")
+        check_url = urljoin(origin, AUTH_CHECK_PATH)
+        host = urlsplit(origin).hostname or ""
+        previous = ""
+        while True:
+            cookies = await ctx.cookies(check_url)
+            header = cookie_header(cookies, host)
             if (
-                response.url != check_url
-                or response.request.method != "POST"
-                or response.status != 200
+                header
+                and header != previous
+                and await authenticated(header, origin, self.load_timeout_s)
             ):
-                return
-            try:
-                body = await response.json()
-            except (PlaywrightError, ValueError):
-                return
-            if (
-                isinstance(body, dict)
-                and body.get("ok") is True
-                and not confirmed.done()
-            ):
-                confirmed.set_result(None)
-
-        # Observe the page's own check, including during navigation. Some pages
-        # render the composer without issuing the check.
-        page.on("response", on_response)
-        try:
-            await self._goto(page)
-            if confirmed.done():
-                return
-            composer = asyncio.create_task(
-                page.wait_for_selector(COMPOSER, timeout=timeout_s * 1000)
-            )
-            try:
-                await asyncio.wait(
-                    (confirmed, composer), return_when=asyncio.FIRST_COMPLETED
-                )
-            finally:
-                composer.cancel()
-                with suppress(asyncio.CancelledError):
-                    await composer
-        finally:
-            page.remove_listener("response", on_response)
+                state = await ctx.storage_state()
+                # The user may have switched accounts during the request.
+                if cookie_header(await ctx.cookies(check_url), host) == header:
+                    return cast(dict[str, Any], state)
+                continue
+            previous = header
+            await asyncio.sleep(self.poll_s)
 
     async def login(self, timeout_s: float) -> tuple[list[str], list[str]]:
         # The profile outlives the browser: it is removed only after ctx.close().
@@ -402,19 +382,20 @@ class PlaywrightGateway:
                     raise browser_unavailable("the browser did not start") from exc
                 try:
                     page = await _first_page(ctx)
+                    await self._goto(page)
                     try:
-                        await self._wait_for_sign_in(page, timeout_s)
-                        state = await ctx.storage_state()
-                    except PlaywrightTimeoutError as exc:
+                        async with asyncio.timeout(timeout_s):
+                            state = await self._signed_in_state(ctx)
+                    except TimeoutError as exc:
                         raise login_timeout(
-                            f"the chat did not open within {timeout_s:g} s"
+                            f"Muse did not confirm sign-in within {timeout_s:g} s"
                         ) from exc
                     except PlaywrightError as exc:
                         raise login_timeout(
                             "the window was closed before sign-in finished"
                         ) from exc
                     state, kept, dropped = keep_session_domains(
-                        cast(dict[str, Any], state), self.session_domains
+                        state, self.session_domains
                     )
                     if not state["cookies"] and not state["origins"]:
                         # An earlier saved session stays as it was.
@@ -455,8 +436,7 @@ class PlaywrightGateway:
                 )
             except PlaywrightError as exc:
                 raise page_changed("the message box could not be filled") from exc
-            if turn.files:
-                await self._await_upload(page, len(turn.files))
+            await self._await_send(page, len(turn.files))
             await self._check_chat(page, turn.chat)  # still there after the upload
             # Read last: a row another client adds during the upload is not ours.
             baseline = await self._message_ids(page)
@@ -486,6 +466,14 @@ class PlaywrightGateway:
             async with asyncio.timeout(self.load_timeout_s):
                 if await page.evaluate(_WORKING_JS):
                     raise busy("Muse is still answering another prompt")
+                # Stop and the media viewer still rely on English control labels.
+                if (
+                    await page.locator(COMPOSER).get_attribute("placeholder")
+                    != "Message"
+                ):
+                    raise page_changed(
+                        "unsupported generation controls; nothing was sent"
+                    )
         except PlaywrightError as exc:
             if isinstance(chat, ConversationId) and await self._lost(page, chat):
                 raise _wrong_chat(chat) from exc
@@ -603,20 +591,30 @@ class PlaywrightGateway:
         except PlaywrightError as exc:
             raise page_changed("the attachments did not load") from exc
 
-    async def _await_upload(self, page: Page, files: int) -> None:
-        """Wait until the attachments have uploaded: Enter does not send before."""
+    async def _await_send(self, page: Page, files: int) -> None:
+        """Require a recognized, enabled send control before pressing Enter."""
         try:
             await page.wait_for_function(
-                _SEND_READY_JS, timeout=self.upload_timeout_s * 1000
+                _SEND_READY_JS,
+                timeout=(self.upload_timeout_s if files else self.load_timeout_s)
+                * 1000,
             )
         except PlaywrightTimeoutError as exc:
+            if not files:
+                raise page_changed(
+                    "the Send button was not ready; nothing was sent"
+                ) from exc
             if await self._count(page, _SEND):
                 # Still disabled and nothing sent: a slow upload is worth a retry.
                 raise network("the attachments did not finish uploading") from exc
             raise page_changed("the Send button was not found") from exc
         except PlaywrightError as exc:
+            if not files:
+                raise page_changed(
+                    "the Send button could not be checked; nothing was sent"
+                ) from exc
             raise network("the browser failed while the files uploaded") from exc
-        if await self._count(page, _REMOVE) < files:
+        if files and await self._count(page, _REMOVE) < files:
             raise page_changed("an attachment was dropped while uploading")
 
     async def _count(self, page: Page, selector: str) -> int:

@@ -113,6 +113,7 @@ class FakeMuse(ThreadingHTTPServer):
         self.prompts: list[str] = []
         self.pages: list[str] = []  # paths the chat page was loaded from
         self.authed_checks = 0
+        self.login_checks: list[bool] = []
 
     def reset(self) -> None:
         self.submissions = 0
@@ -121,6 +122,7 @@ class FakeMuse(ThreadingHTTPServer):
         self.prompts = []
         self.pages = []
         self.authed_checks = 0
+        self.login_checks.clear()
         self.image_bytes = DEFAULT_WEBP
         self.video_bytes = DEFAULT_MP4
 
@@ -144,6 +146,13 @@ class Handler(BaseHTTPRequestHandler):
             return
         scenario = parse_qs(parsed.query).get("s", [""])[0]
         self.server.pages.append(parsed.path)
+        if scenario in ("auth_denied", "auth_later"):
+            self._send(
+                "text/html; charset=utf-8",
+                PAGE,
+                headers={"Set-Cookie": "consent=yes; Path=/"},
+            )
+            return
         if scenario in ("auth_login", "auth_api"):
             self._send(
                 "text/html; charset=utf-8",
@@ -165,6 +174,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(length) if length > 0 else b""
         if self.path == "/api/auth/check":
             signed_in = AUTH_COOKIE in (self.headers.get("Cookie") or "")
+            self.server.login_checks.append(signed_in)
             self._send(
                 "application/json", b'{"ok":true}' if signed_in else b'{"ok":false}'
             )

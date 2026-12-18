@@ -23,6 +23,7 @@ from musectl.adapters.noise.mapping import (
 )
 from musectl.adapters.noise.secret import Secret
 from musectl.domain.problem import (
+    NotSent,
     network,
     not_logged_in,
     protocol_changed,
@@ -31,7 +32,7 @@ from musectl.domain.problem import (
 
 DEFAULT_ORIGIN = "https://muse.ai"
 _GATEWAY_SUFFIX = ".metaaivm.com"
-_AUTH_CHECK_PATH = "/api/auth/check"
+AUTH_CHECK_PATH = "/api/auth/check"
 _VM_WAKE_PATH = "/api/hatch/vm/wake"
 _ADMISSION_PATH = "/api/hatch/token"
 _MAX_RESPONSE_BYTES = 16 * 1024 * 1024
@@ -153,27 +154,33 @@ def _require_json_object(payload: object | None, route: str) -> dict[str, object
     return payload
 
 
-async def bootstrap(http: BootstrapHttp) -> HatchBootstrap:
-    """Run the four pre-dispatch HTTPS bootstrap steps (B1 through B4)."""
-    page_status, html = await http.get_page()
-    _check_status(page_status, "/")
-    fields = parse_bootstrap_page(html)
-
-    check_status, check_raw = await http.post_json(_AUTH_CHECK_PATH, {})
-    _check_status(check_status, _AUTH_CHECK_PATH)
-    check = _require_json_object(check_raw, _AUTH_CHECK_PATH)
+async def _auth_check(http: BootstrapHttp) -> dict[str, object]:
+    """Only an explicit positive result authenticates a set of cookies."""
+    check_status, check_raw = await http.post_json(AUTH_CHECK_PATH, {})
+    _check_status(check_status, AUTH_CHECK_PATH)
+    check = _require_json_object(check_raw, AUTH_CHECK_PATH)
     ok = check.get("ok")
     if not isinstance(ok, bool):
         raise problem_for_failure(
-            FailureKind.MALFORMED, Stage.BEFORE_DISPATCH, Effect.READ, _AUTH_CHECK_PATH
+            FailureKind.MALFORMED, Stage.BEFORE_DISPATCH, Effect.READ, AUTH_CHECK_PATH
         )
     if not ok:
         raise problem_for_failure(
             FailureKind.AUTH_REJECTED,
             Stage.BEFORE_DISPATCH,
             Effect.READ,
-            _AUTH_CHECK_PATH,
+            AUTH_CHECK_PATH,
         )
+
+    return check
+
+
+async def bootstrap(http: BootstrapHttp) -> HatchBootstrap:
+    """Run the four pre-dispatch HTTPS bootstrap steps (B1 through B4)."""
+    page_status, html = await http.get_page()
+    _check_status(page_status, "/")
+    fields = parse_bootstrap_page(html)
+    check = await _auth_check(http)
 
     if any(not fields.get(key) for key in _REQUIRED_PAGE_KEYS):
         raise problem_for_failure(
@@ -187,7 +194,7 @@ async def bootstrap(http: BootstrapHttp) -> HatchBootstrap:
     viewer_id = check.get("viewer_id")
     if not isinstance(viewer_id, str) or not viewer_id:
         raise problem_for_failure(
-            FailureKind.MALFORMED, Stage.BEFORE_DISPATCH, Effect.READ, _AUTH_CHECK_PATH
+            FailureKind.MALFORMED, Stage.BEFORE_DISPATCH, Effect.READ, AUTH_CHECK_PATH
         )
     account_key = hashlib.sha256(viewer_id.encode("utf-8")).hexdigest()
 
@@ -427,3 +434,14 @@ class UrllibBootstrap:
             return status, json.loads(data.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
             return status, None
+
+
+async def authenticated(cookies: str, origin: str, timeout_s: float) -> bool:
+    """Validate sign-in over HTTPS without waking a VM or opening a socket to Hatch."""
+    try:
+        await _auth_check(UrllibBootstrap(cookies, origin=origin, timeout_s=timeout_s))
+    except NotSent as exc:
+        if exc.problem.status == 401:
+            return False
+        raise
+    return True

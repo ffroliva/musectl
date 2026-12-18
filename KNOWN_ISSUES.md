@@ -80,12 +80,20 @@ Living list of behaviour that is broken, surprising or limited by design, with w
 - **Cause:** the tool drives a page it does not control. When the page is not as expected, commands fail with exit 43 rather than guess. A renamed chat box reads as a missing session and exits 3.
 - **Workaround:** none until a release follows the change.
 
+### Browser generation requires English controls
+
+- **Status:** Open · **Affected:** audio, image and video generation
+- **Cause:** sign-in verifies cookies independently of the page language. Generation still
+  relies on English controls to detect an active turn and open visual results. It stops
+  before sending a prompt if the composer placeholder is not `Message` or the Send control
+  is unrecognized.
+
 ### Each command runs on one transport
 
 - **Status:** Open · **Affected:** `--transport` and `MUSECTL_TRANSPORT`
 - **Cause:** the Noise transport implements the reads, and the browser implements generation.
   - `chat list`, `chat show`, `chat sync`, `chat media`, `library list`, `library get`, `files ls`, `files get` and `feed sync` run only over Noise. With `--transport browser` they exit 2 with nothing sent.
-  - `voice`, `image`, `video`, `credits` and `auth login` run only in the browser. With `--transport noise` they exit 2 with nothing sent.
+  - `voice`, `image`, `video`, `credits` and `auth login` require the browser. Sign-in also verifies cookies over HTTPS. With `--transport noise` these commands exit 2 with nothing sent.
   - `auth status` runs on either.
   - `search`, `chat list --cached`, `chat show --cached` and `chat media --list --cached` read only the local cache. They refuse an explicit `--transport noise` or `--transport browser` with exit 2.
   - `feed show`, `history`, `config`, `telemetry` and `docs` read only local files and ignore `--transport`.

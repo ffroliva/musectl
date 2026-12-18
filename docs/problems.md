@@ -96,8 +96,8 @@ login profile cannot be removed, for example while its browser is still open. `t
 reports it when another `musectl` process holds `telemetry.db`; it then changes nothing.
 
 ## login-timeout
-**Exit:** 12. Neither a successful Muse authentication response nor the chat composer
-appeared in time, or the sign-in window closed first.
+**Exit:** 12. Muse did not confirm the sign-in cookies in time, or the sign-in window
+closed first. A visible chat alone does not confirm sign-in.
 
 ## network
 **Exit:** 42. muse.ai could not be opened, or the upload of the attached files did not finish
@@ -118,7 +118,8 @@ Wait a few minutes, then run the command again.
 ## page-changed
 **Exit:** 43. An element musectl needs was not on the page, or the page stopped responding,
 before anything was sent. A dropped attachment and a browser crash while files attach or the
-message box is filled are also reported this way.
+message box is filled are also reported this way. Generation stops with this problem
+if the composer language or the Send control is unsupported.
 
 ## usage-unavailable
 **Exit:** 43. The Settings menu did not open, no response carried the usage record, or the

@@ -55,7 +55,7 @@ function cardRow(id, bytes, busy) {
   card.dataset.testid = 'hatch-chat-attachment-presentation-audio';
   const play = el('button');
   play.type = 'button';
-  play.setAttribute('aria-label', 'Play');
+  play.setAttribute('aria-label', q.has('es') || q.has('translated_play') ? 'Reproducir' : 'Play');
   // A dead card has a Play button that never loads anything; so does a card
   // that is still busy or while Muse works (but 'lingering', whose card is done).
   const working = () => s !== 'lingering' && !!toolbar.querySelector('[aria-label^="Stop"]');
@@ -67,7 +67,9 @@ function cardRow(id, bytes, busy) {
     if (s === 'revoked') URL.revokeObjectURL(a.src);
     document.body.append(a);
   };
-  card.append(play, el('span', '0:00'));
+  const slider = el('div');
+  slider.setAttribute('role', 'slider');
+  card.append(play, slider, el('span', '0:00'));
   return row(id, 'assistant', [card], busy);
 }
 // Image and video cards, built from musectl_capture.html. Cards are lazy:
@@ -145,17 +147,19 @@ let log;
 if (s === 'auth_api' || s === 'auth_rejected') {
   // A sign-in form can contain a text area unrelated to the chat.
   document.body.append(document.createElement('textarea'));
-  setTimeout(() => fetch('/api/auth/check', {method: 'POST', body: '{}'}), 50);
 } else if (s !== 'nocomposer') {
+  if (s === 'auth_later') {
+    setTimeout(() => { document.cookie = 'muse_session=e2e-token; Path=/'; }, 500);
+  }
   const composer = document.createElement('textarea');
   composer.setAttribute('data-hatch-composer-prehydration-input', 'true');
-  const label = s.startsWith('auth_') ? 'Mensaje' : 'Message';
+  const label = s.startsWith('auth_') || q.has('es') ? 'Mensaje' : 'Message';
   composer.setAttribute('placeholder', label);
   composer.setAttribute('aria-label', label);
   document.body.append(composer);
   // Send stays disabled while attachments upload, and Enter then sends nothing.
   const send = el('button', 'Send');
-  send.setAttribute('aria-label', 'Send');
+  send.setAttribute('aria-label', q.has('translated_send') ? 'Enviar' : 'Send');
   document.body.append(send);
   const sendOff = () => send.disabled || send.getAttribute('aria-disabled') === 'true';
   composer.addEventListener('keydown', e => {
@@ -210,7 +214,7 @@ if (s === 'auth_api' || s === 'auth_rejected') {
   log.setAttribute('role', 'log');
   log.dataset.initialHistoryMotion = 'pending';
   document.body.append(log);
-  if (s === 'busy') stop('Stop', true);
+  if (s === 'busy') stop(q.has('es') ? 'Detener' : 'Stop', true);
   if (s === 'busytask') stop('Stop task', true);
   if (q.get('late')) composer.addEventListener('input', toMain, {once: true});
   // hide=1: the box stays in the page but is hidden, which is not how muse.ai was
