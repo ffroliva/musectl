@@ -161,5 +161,6 @@ def test_signed_in_guard_skips_without_successful_login() -> None:
 
     guard = getattr(live, "signed_in", None)
     assert guard is not None
+    signed_in = cast(Any, guard).__wrapped__
     with pytest.raises(pytest.skip.Exception, match="successful auth login"):
-        cast(Any, guard).__wrapped__({"logged_in": False})
+        signed_in({"logged_in": False})
