@@ -16,10 +16,8 @@ the commands and whether they spend quota. An approval covers that run only.
 3. Full suite, spends quota: `MUSECTL_LIVE=1 uv run pytest -m e2e -s`. The owner runs it in an
    interactive terminal, because `auth login` needs one and a person to sign in. The suite uses
    its own temporary `MUSECTL_HOME`.
-4. **A green test is not proof for a session command.** Several tests also accept the
-   no-session exit codes, and in file order some run before `auth login` or after `auth logout`.
-   Record a read command as verified only when its output shows data from the account; run it
-   by hand while signed in if the suite did not.
+4. Collection orders login first and logout last. Session-dependent cases skip unless login
+   succeeds in the same run. The full suite runs serially, without xdist workers.
 5. Open the produced files. An exit code alone does not prove an image, a clip or a voice.
 6. A failure is measured again only with approval. A prompt is never re-sent automatically.
 7. Record every result in `docs/LIVE_VERIFICATION_v<version>.md`, following the previous
