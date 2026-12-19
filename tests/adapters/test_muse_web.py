@@ -29,7 +29,12 @@ from musectl.cli import Deps
 from musectl.cli import run as run_cli
 from musectl.domain.conversation import ChatChoice, ChatTarget, ConversationId
 from musectl.domain.media import Generated, MediaKind, Turn
-from musectl.domain.problem import NO_CHAT_DETAIL, MuseProblem, not_logged_in
+from musectl.domain.problem import (
+    NO_CHAT_DETAIL,
+    MuseProblem,
+    not_logged_in,
+    rate_limited,
+)
 from tests.adapters.fake_muse import (
     AUTH_COOKIE_NAME,
     AUTH_COOKIE_VALUE,
@@ -1233,22 +1238,31 @@ def test_a_text_reply_with_quota_left_stays_no_media_and_names_the_status(
 
 
 @pytest.mark.parametrize(
-    ("status", "body"),
+    "body",
     [
-        (500, b""),
-        (429, b""),
-        (200, b'1:{"success":true,"subscription":{}}'),
-        (200, make_usage_body("100", "EXHAUSTED")),
+        b'1:{"success":true,"subscription":{}}',
+        make_usage_body("100", "EXHAUSTED"),
     ],
-    ids=["no answer", "rate limited", "other shape", "percent as text"],
+    ids=["other shape", "percent as text"],
 )
-def test_a_failed_usage_read_leaves_no_media(muse, store, status, body):
-    muse.usage_status, muse.usage_body = status, body
+def test_a_failed_usage_read_leaves_no_media(muse, store, body):
+    muse.usage_body = body
     gw = gateway(muse, store, REPLY_SCENARIO, ShortLoad)
     problem = problem_of(lambda: generate(gw))
     assert slug(problem) == "no-media"
     assert problem.detail == "No audio today."
     assert muse.submissions == 1
+
+
+def test_a_rate_limited_usage_read_leaves_no_media(muse, store, monkeypatch):
+    # "not sent" must not replace the problem of a prompt that was sent.
+    async def limited(self: Any, page: Page) -> str:
+        raise rate_limited.not_sent("HTTP status 429")
+
+    monkeypatch.setattr(PlaywrightGateway, "_settings_payload", limited)
+    problem = problem_of(lambda: generate(gateway(muse, store, REPLY_SCENARIO)))
+    assert slug(problem) == "no-media"
+    assert problem.detail == "No audio today."
 
 
 def test_a_usage_read_that_never_ends_leaves_no_media(muse, store, monkeypatch):
