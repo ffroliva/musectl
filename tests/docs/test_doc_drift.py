@@ -191,3 +191,161 @@ def test_authentication_exit_3_causes_include_a_slow_page() -> None:
     section = section.split("\n## ")[0].lower()
     assert "exit 3" in section
     assert "slow" in section
+
+
+# One "- " bullet together with its wrapped continuation lines.
+_BULLET = re.compile(r"^- .*(?:\n[ \t]+\S.*)*", re.MULTILINE)
+_ISSUE = re.compile(r"#(\d+)")
+_ISSUE_FIELD = re.compile(r"^- \*\*Issue:\*\* (?:none|#\d+(?:, #\d+)*)$", re.MULTILINE)
+_FIXED_LENGTH = re.compile(
+    r"\balways \d+[ -]?s(?:ec(?:ond)?s?)?\b"
+    r"|\bclips?\b[^.]{0,120}?\b(?:is|are) \d+[ -]?s(?:ec(?:ond)?s?)?\b",
+    re.IGNORECASE,
+)
+
+
+def _entries(known: str) -> list[tuple[str, str, str]]:
+    """Each known issue as (title, status, body)."""
+    entries = []
+    for part in re.split(r"^### ", known, flags=re.MULTILINE)[1:]:
+        title, _, body = part.partition("\n")
+        body = re.split(r"^## ", body, flags=re.MULTILINE)[0]
+        status = re.search(r"\*\*Status:\*\* ([^\u00b7\n]+)", body)
+        entries.append((title, status[1].strip() if status else "", body))
+    return entries
+
+
+def _named(body: str) -> set[str]:
+    field = _ISSUE_FIELD.search(body)
+    return set(_ISSUE.findall(field[0])) if field else set()
+
+
+def _fixed_issues(changelog: str) -> set[str]:
+    blocks = re.findall(
+        r"^### Fixed\n(.*?)(?=^##|\Z)", changelog, re.MULTILINE | re.DOTALL
+    )
+    return {n for b in blocks for x in _BULLET.findall(b) for n in _ISSUE.findall(x)}
+
+
+def unreleased_resolutions(known: str, changelog: str) -> list[str]:
+    released = set(re.findall(r"^## \[([^\]]+)\]", changelog, re.MULTILINE))
+    return [
+        f"{title}: no changelog section {found[1]}"
+        for title, status, _ in _entries(known)
+        if (found := re.match(r"Resolved in (\d+\.\d+\.\d+(?:rc\d+)?)", status))
+        and found[1] not in released
+    ]
+
+
+def stale_open_issues(known: str, changelog: str) -> list[str]:
+    fixed = _fixed_issues(changelog)
+    bad = []
+    for title, status, body in _entries(known):
+        if not status.startswith("Open"):
+            continue
+        if not _ISSUE_FIELD.search(body):
+            bad.append(f"{title}: no Issue field")
+        bad += [f"{title}: #{n} is fixed" for n in sorted(_named(body) & fixed)]
+    return bad
+
+
+def stale_roadmap(roadmap: str, known: str, changelog: str) -> list[str]:
+    done = _fixed_issues(changelog)
+    for _, status, body in _entries(known):
+        if status.startswith("Resolved"):
+            done |= _named(body)
+    bad = []
+    for bullet in _BULLET.findall(roadmap):
+        text = " ".join(bullet.split())
+        named = set(_ISSUE.findall(text))
+        if not named and "(no issue)" not in text:
+            bad.append(f"{text}: names no issue")
+        bad += [f"{text}: #{n} is done" for n in sorted(named & done)]
+    return bad
+
+
+def fixed_clip_lengths(page: str) -> list[str]:
+    return _FIXED_LENGTH.findall(" ".join(page.split()))
+
+
+def _claim_pages() -> list[Path]:
+    # The changelog, the live records and docs/okf state what a past run measured.
+    pages = [ROOT / "README.md", ROOT / "llms.txt", ROOT / "KNOWN_ISSUES.md"]
+    pages += [ROOT / "ROADMAP.md", DOCS / "llms.txt"]
+    pages.append(ROOT / "website" / "overrides" / "main.html")
+    return pages + [
+        p for p in DOCS.glob("*.md") if not p.name.startswith("LIVE_VERIFICATION")
+    ]
+
+
+def test_resolved_known_issues_name_a_released_version() -> None:
+    known, changelog = _read(ROOT / "KNOWN_ISSUES.md"), _read(ROOT / "CHANGELOG.md")
+    assert not unreleased_resolutions(known, changelog)
+
+
+def test_open_known_issues_are_not_fixed() -> None:
+    known, changelog = _read(ROOT / "KNOWN_ISSUES.md"), _read(ROOT / "CHANGELOG.md")
+    assert not stale_open_issues(known, changelog)
+
+
+def test_roadmap_names_only_unfinished_work() -> None:
+    pages = ("ROADMAP.md", "KNOWN_ISSUES.md", "CHANGELOG.md")
+    assert not stale_roadmap(*(_read(ROOT / name) for name in pages))
+
+
+def test_no_page_states_a_fixed_clip_length() -> None:
+    pages = {str(p.relative_to(ROOT)): _read(p) for p in _claim_pages()}
+    bad = {
+        name: found
+        for name, text in pages.items()
+        if (found := fixed_clip_lengths(text))
+    }
+    assert not bad
+
+
+_STALE_CHANGELOG = """## [Unreleased]
+
+### Fixed
+
+- The first fix, on a wrapped
+  line (#5).
+- The second ([#6](https://example.test/issues/6)).
+
+## [1.0.0] - 2026-01-01
+"""
+
+
+def test_a_resolution_in_a_version_without_a_section_is_reported() -> None:
+    stale = "### A\n\n- **Status:** Resolved in 9.9.9 \u00b7 **Affected:** x\n"
+    assert unreleased_resolutions(stale, _STALE_CHANGELOG)
+    assert not unreleased_resolutions(stale.replace("9.9.9", "1.0.0"), _STALE_CHANGELOG)
+
+
+def test_an_open_entry_for_a_fixed_issue_or_without_one_is_reported() -> None:
+    stale = (
+        "### A\n\n- **Status:** Open\n- **Issue:** #5\n\n"
+        "### B\n\n- **Status:** Open\n- **Issue:** #6\n\n"
+        "### C\n\n- **Status:** Open\n"
+    )
+    assert stale_open_issues(stale, _STALE_CHANGELOG) == [
+        "A: #5 is fixed",
+        "B: #6 is fixed",
+        "C: no Issue field",
+    ]
+
+
+def test_a_finished_or_unnamed_roadmap_bullet_is_reported() -> None:
+    known = "### A\n\n- **Status:** Resolved, unreleased\n- **Issue:** #7\n"
+    roadmap = "- Fixed already (#5).\n- Resolved already (#7).\n- Nameless.\n"
+    assert len(stale_roadmap(roadmap, known, _STALE_CHANGELOG)) == 3
+    assert not stale_roadmap("- Open (#8).\n- Other (no issue).\n", known, "")
+
+
+def test_a_fixed_clip_length_is_reported() -> None:
+    for stale in (
+        "Video clips are always 10 s.",
+        "MP4 H.264 + AAC \u00b7 always 10 s",
+        "Every clip from <code>video t2v</code> is\n10 seconds long.",
+    ):
+        assert fixed_clip_lengths(stale), stale
+    assert not fixed_clip_lengths("Without a length, clips are usually 10 s long.")

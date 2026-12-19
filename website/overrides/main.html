@@ -23,8 +23,8 @@
   },
   {
     "q": "Can a video clip be longer or shorter than 10 seconds?",
-    "a": "No. Every clip from musectl video t2v, video i2v and video r2v is 10 seconds long, saved as MP4 with H.264 video and AAC audio. There are no --duration, --model or --count options.",
-    "html": "No. Every clip from <code>musectl video t2v</code>, <code>video i2v</code> and <code>video r2v</code> is 10 seconds long, saved as MP4 with H.264 video and AAC audio. There are no <code>--duration</code>, <code>--model</code> or <code>--count</code> options."
+    "a": "Yes, through the prompt. There is no length flag. Without a length in the prompt, clips are usually 10 seconds long. Prompts asking for exactly 4, 20 and 30 seconds gave clips of exactly that length; a 2 second request gave a 4 second clip cut to 2 s. Clips are saved as MP4 with H.264 video and AAC audio.",
+    "html": "Yes, through the prompt. There is no length flag. Without a length in the prompt, clips are usually 10 seconds long. Prompts asking for exactly 4, 20 and 30 seconds gave clips of exactly that length; a 2 second request gave a 4 second clip cut to 2 s. Clips are saved as MP4 with H.264 video and AAC audio."
   },
   {
     "q": "Does musectl retry failed generations automatically?",
@@ -102,7 +102,7 @@
         "@type": "SoftwareApplication",
         "name": "musectl",
         "alternateName": "mctl",
-        "description": "Independent command-line tool that drives the muse.ai chat (Meta Muse) in headless Chromium to generate speech (MP3), images (WebP) and 10-second video clips (MP4) from a terminal, script or AI agent on your own account. Includes an MCP server for assistants. Not affiliated with Meta.",
+        "description": "Independent command-line tool that drives the muse.ai chat (Meta Muse) in headless Chromium to generate speech (MP3), images (WebP) and video clips (MP4) from a terminal, script or AI agent on your own account. Includes an MCP server for assistants. Not affiliated with Meta.",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "Windows",
         "softwareRequirements": "Python 3.12 or newer, Playwright Chromium (playwright==1.65.3), a Muse account with chat access",
@@ -110,7 +110,7 @@
         "featureList": [
           "Speech to MP3 in one voice or multi-speaker dialogue (musectl voice tts)",
           "Text-to-image and image-to-image WebP generation (musectl image t2i, image i2i)",
-          "10-second text-, image- and reference-to-video MP4 clips with audio (musectl video t2v, video i2v, video r2v)",
+          "Text-, image- and reference-to-video MP4 clips with audio (musectl video t2v, video i2v, video r2v)",
           "Machine-readable --json output, RFC 9457 error envelopes, stable exit codes and offline docs (musectl docs)",
           "Pre-flight script and prompt checks, local single-run lock and no automatic retries",
           "MCP server (musectl mcp run) with speech, image and video generation tools, read-only tools, generation off until opted in, spend guards and a --no-spend mode"
@@ -858,7 +858,7 @@
                 </div>
                 <div class="nb-i2v-note" data-video-i2v-note hidden>
                   <strong>Source picture shape</strong>
-                  <span>video i2v animates the source picture as the first frame and takes no --aspect option. Every clip is 10 s.</span>
+                  <span>video i2v animates the source picture as the first frame and takes no --aspect option. Clips are usually 10 s.</span>
                 </div>
                 <div class="nb-video-clip-box" data-video-clip-box>
                   <div class="nb-video-clip-layout" data-video-clip-layout data-orientation="landscape">
@@ -921,7 +921,7 @@
                   <button type="button" class="nb-shell-btn is-selected" data-nb-shell="bash" aria-pressed="true">bash</button>
                   <button type="button" class="nb-shell-btn" data-nb-shell="pwsh" aria-pressed="false">PowerShell</button>
                 </div>
-                <span class="nb-dock-note">MP4 H.264 + AAC · always 10 s</span>
+                <span class="nb-dock-note">MP4 H.264 + AAC · usually 10 s</span>
               </div>
               <div class="nb-cmd-tray">
                 <div class="nb-cmd-line">
@@ -1012,7 +1012,7 @@
           </div>
           <div class="nb-band-grid">
             <div class="nb-band-main">
-              <p>Create 10-second MP4 clips with H.264 video and AAC audio from text, a first-frame picture or reference images. Measured runs take 49 to 58 seconds and use 2 to 3 weekly Free-plan points.</p>
+              <p>Create MP4 clips with H.264 video and AAC audio from text, a first-frame picture or reference images. Measured runs take 49 to 58 seconds and use 2 to 3 weekly Free-plan points.</p>
               <div class="nb-cmd-snippet">
                 <code>musectl video t2v "Waves rolling onto a pebble beach at sunset" --aspect 16:9</code>
               </div>
@@ -1142,7 +1142,7 @@
           </li>
           <li>
             <strong>No invented controls</strong>
-            <span>There are no <code>--duration</code>, <code>--model</code> or <code>--count</code> flags. Every video clip is 10 seconds long.</span>
+            <span>There are no <code>--duration</code>, <code>--model</code> or <code>--count</code> flags. Clips are usually 10 seconds long; a length is asked for in the prompt.</span>
           </li>
         </ul>
       </section>
