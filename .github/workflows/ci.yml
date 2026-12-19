@@ -73,8 +73,13 @@ jobs:
           - shard: browser
             paths: tests/adapters tests/integration
             browser: true
+          # The site builder has its own shard: with the other page tests it nears the job
+          # limit on Windows and macOS.
           - shard: site
-            paths: tests/docs
+            paths: tests/docs/test_site_builder.py
+            browser: true
+          - shard: docs
+            paths: tests/docs --ignore=tests/docs/test_site_builder.py
             browser: true
           # Its own shard: with it inside core, Windows runs past the job limit.
           - shard: cli
@@ -116,7 +121,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ github.event_name == 'pull_request' && fromJSON('["windows-latest"]') || fromJSON('["windows-latest", "macos-latest"]') }}
-        shard: [browser, site, cli, core]
+        shard: [browser, site, docs, cli, core]
         include: *shards
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
