@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from musectl.domain.transport import CAPABILITY_TABLE, Capability
+
 ROOT = Path(__file__).resolve().parents[2]
 TEMPLATES = ROOT / ".github" / "ISSUE_TEMPLATE"
 ADVISORY = "https://github.com/ffroliva/musectl/security/advisories/new"
@@ -72,3 +74,20 @@ def test_the_root_policy_names_the_private_channel_and_the_threat_model() -> Non
 def test_contributing_links_the_issue_forms() -> None:
     chooser = "https://github.com/ffroliva/musectl/issues/new/choose"
     assert f"]({chooser})" in _text("CONTRIBUTING.md")
+
+
+def test_the_read_transport_decision_matches_the_capability_table() -> None:
+    page = (ROOT / "docs" / "ARCHITECTURE.md").read_text("utf-8")
+    section = page.partition("\n## Read transport\n")[2].partition("\n## ")[0]
+    rows = dict(
+        re.findall(r"^\| [^|]+ \| `([a-z-]+)` \| ([^|]+) \|$", section, re.MULTILINE)
+    )
+    reads = (
+        Capability.LIST_CONVERSATIONS,
+        Capability.LIST_VOICES,
+        Capability.READ_USAGE,
+    )
+    assert {name: engines.lower() for name, engines in rows.items()} == {
+        read.value: ", ".join(CAPABILITY_TABLE[read]) for read in reads
+    }
+    assert "https://github.com/ffroliva/musectl/issues/46" in section

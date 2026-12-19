@@ -127,6 +127,36 @@ same account (`locks/<account>.lock`), exits 11 at once; nothing queues. A gener
 working, for example on a prompt typed in another window. `credits` does not take the lock; of the `auth`
 commands only `auth logout` does.
 
+## Read transport
+
+musectl adds no HTTP transport for read operations. This was decided on 2026-12-19 for
+[issue #46](https://github.com/ffroliva/musectl/issues/46), which proposes replaying the muse.ai
+frontend's own traffic as plain HTTP for three reads. The issue stays open as deferred.
+
+`CAPABILITY_TABLE` in `domain/transport.py` gives the engines of those reads:
+
+| Read | Capability | Engines |
+|---|---|---|
+| Chat list | `list-conversations` | Noise |
+| Voice list | `list-voices` | Noise |
+| Credits | `read-usage` | browser |
+
+Rationale:
+
+- The chat list and the voice list run over the Noise transport only. They do not drive the page,
+  and they have no browser path to compare an HTTP replay with.
+- Credits are read through the browser. The page gets them from a Next.js server action whose
+  identifiers change with every Muse deployment, so musectl does not call it directly
+  ([OKF-006](okf/006-usage-and-token-balance.md)).
+
+As a consequence, `musectl credits` keeps needing Chromium.
+
+Not measured: no frontend traffic was captured for this decision, no fixtures were made, and no
+HTTP replay was compared with another transport for returned data, latency or failure modes.
+Whether plain HTTP or the Noise transport can return the credits figures is unknown. Answering
+that needs a traffic capture from a signed-in session, which only the account owner can make.
+The first three acceptance criteria of the issue are therefore not met.
+
 ## Testing topology
 
 | Directory | Tests | Needs |
