@@ -86,7 +86,7 @@ musectl video t2v "Waves rolling onto a pebble beach" --aspect 16:9
 
 An MCP client is added with `musectl mcp setup --target claude-desktop` or `--target codex`. The server offers no generation tool until the client's entry sets `MUSECTL_MCP_SPEND` to `true`; see [how to opt in](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md#opt-in-to-generation).
 
-To install from a checkout instead, run `uv tool install .`, or run it apart from the host in a [container](https://github.com/ffroliva/musectl/blob/main/docker/README.md). The [live verification record](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.3.0.md) states what has been run against the live site. `auth login` needs a person at a terminal; it was last run live for [0.2.0](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.2.0.md).
+To install from a checkout instead, run `uv tool install .`, or run it apart from the host in a [container](https://github.com/ffroliva/musectl/blob/main/docker/README.md). The [live verification record](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.3.0.md) states what has been run against the live site. `auth login` needs a person at a terminal; the same record reports that it passed in the live suite run after that release.
 
 ## Examples
 
@@ -163,7 +163,7 @@ No. It deletes the local profile folder: the session, the run history and the co
 
 ### What happens when Muse refuses a prompt or the quota runs out?
 
-It has not been observed. A text reply ends as `no-media` (exit 43) and the prompt is not sent again. See [Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md).
+It has not been observed. A text reply ends as `no-media` (exit 43) and the prompt is not sent again. A page load answered with HTTP status 429, 401 or 403 stops the command before the prompt is sent. Both are tested only on a local page. See [Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md).
 
 ### Which Python version?
 
