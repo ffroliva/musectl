@@ -54,7 +54,7 @@ A mistyped command, subcommand, option or choice exits 2 and suggests the correc
 
 Yes. `musectl mcp run` is a [Model Context Protocol](https://modelcontextprotocol.io) server over stdin and stdout offering tools for speech, image and video generation with spend guards, plus read-only tools for credits, sign-in status, voices, documentation, run history, conversations and their media, the library and workspace files, search and the Feed.
 
-The three generation tools spend quota. They stop after ten attempts per server process by default, refuse a prompt that may have been sent in the last 15 minutes and write only under `--root`. `--no-spend` removes them. Client configuration and every tool are in [MCP.md](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md).
+The three generation tools spend quota, so they are off until `MUSECTL_MCP_SPEND` is set to `true`, `1` or `yes`. Once on, they stop after ten attempts per server process by default, refuse a prompt that may have been sent in the last 15 minutes and write only under `--root`. `--no-spend` removes them whatever the variable says. Client configuration and every tool are in [MCP.md](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md).
 
 ## 60-second quick start
 
@@ -83,6 +83,8 @@ musectl voice tts "The harbour lights came on one after another." --voice Helio 
 musectl image t2i "A stone bridge over a quiet river at dawn" --aspect 16:9
 musectl video t2v "Waves rolling onto a pebble beach" --aspect 16:9
 ```
+
+An MCP client is added with `musectl mcp setup --target claude-desktop` or `--target codex`. The server offers no generation tool until the client's entry sets `MUSECTL_MCP_SPEND` to `true`; see [how to opt in](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md#opt-in-to-generation).
 
 To install from a checkout instead, run `uv tool install .`, or run it apart from the host in a [container](https://github.com/ffroliva/musectl/blob/main/docker/README.md). The [live verification record](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.3.0.md) states what has been run against the live site. `auth login` needs a person at a terminal; it was last run live for [0.2.0](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.2.0.md).
 
@@ -161,7 +163,7 @@ No. It deletes the local profile folder: the session, the run history and the co
 
 ### What happens when Muse refuses a prompt or the quota runs out?
 
-It has not been observed. See [Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md).
+It has not been observed. A text reply ends as `no-media` (exit 43) and the prompt is not sent again. See [Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md).
 
 ### Which Python version?
 

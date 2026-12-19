@@ -35,6 +35,12 @@
           "description": "Where musectl keeps its browser session and run history. Defaults to ~/.musectl.",
           "isRequired": false,
           "isSecret": false
+        },
+        {
+          "name": "MUSECTL_MCP_SPEND",
+          "description": "Set to true, 1 or yes to offer the tools that spend Muse quota. Off otherwise.",
+          "isRequired": false,
+          "isSecret": false
         }
       ]
     }
