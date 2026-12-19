@@ -69,7 +69,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
+        include: &shards
           - shard: browser
             paths: tests/adapters tests/integration
             browser: true
@@ -102,12 +102,64 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
+  # The same shards on Windows and macOS. The Ubuntu run feeds the coverage report, so
+  # these keep no data. Pull requests do not wait for the macOS queue.
+  tests-os:
+    name: Tests (${{ matrix.os }}, ${{ matrix.shard }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 2
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["windows-latest"]') || fromJSON('["windows-latest", "macos-latest"]') }}
+        shard: [browser, site, core]
+        include: *shards
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - if: matrix.browser
+        run: uv run --frozen playwright install --only-shell chromium
+      - name: pytest (${{ matrix.shard }})
+        shell: bash
+        env:
+          PATHS: ${{ matrix.paths }}
+        run: uv run --frozen pytest $PATHS -q -n auto --no-cov -rs
+
+  # The README's install, with the wheel this commit builds. Nothing contacts muse.ai.
+  first-run:
+    name: First run (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 2
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["windows-latest", "ubuntu-latest"]') || fromJSON('["windows-latest", "macos-latest", "ubuntu-latest"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv build --wheel
+      - run: uvx --from playwright==1.65.3 playwright install chromium
+      - name: Launch the browser and run the installed commands
+        shell: bash
+        env:
+          MUSECTL_HOME: ${{ runner.temp }}/musectl
+        run: |
+          wheel=$(echo dist/*.whl)
+          run() { uv run --isolated --no-project --python 3.12 --with "$wheel" "$@"; }
+          run python -c "from playwright.sync_api import sync_playwright; p = sync_playwright().start(); p.chromium.launch(headless=True).close(); p.stop()"
+          run musectl --version
+          run musectl docs
+
   # The required check. It runs even when a needed job fails, is skipped or is
   # cancelled, because a skipped required check counts as passed. The result check
   # comes first, so the coverage steps after it run only when every needed job succeeded.
   verdict:
     name: Lint, types and tests
-    needs: [static, tests]
+    needs: [static, tests, tests-os, first-run]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 3

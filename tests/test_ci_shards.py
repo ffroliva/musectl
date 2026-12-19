@@ -6,6 +6,7 @@ job keys by four, inline ``needs`` lists and one ``include`` entry per shard.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -161,6 +162,57 @@ def test_the_verdict_passes_only_when_every_result_is_success(
         capture_output=True,
     )
     assert (done.returncode == 0) is passes
+
+
+def _runners(job: str) -> tuple[set[str], set[str]]:
+    """The runners of a pull request and of every other event."""
+    found = re.search(
+        r"os: \$\{\{ github\.event_name == 'pull_request' && "
+        r"fromJSON\('(.+?)'\) \|\| fromJSON\('(.+?)'\) \}\}\n",
+        _jobs().get(job, ""),
+    )
+    assert found, f"{job} has no per-event runner matrix"
+    pull_request, other = (set(json.loads(group)) for group in found.groups())
+    return pull_request, other
+
+
+def test_windows_runs_on_pull_requests_and_macos_joins_on_pushes() -> None:
+    windows = {"windows-latest"}
+    assert _runners("tests-os") == (windows, windows | {"macos-latest"})
+    linux = windows | {"ubuntu-latest"}
+    assert _runners("first-run") == (linux, linux | {"macos-latest"})
+    for job in ("tests-os", "first-run"):
+        assert "runs-on: ${{ matrix.os }}" in _jobs()[job]
+
+
+def test_the_other_systems_run_the_same_shards_without_coverage() -> None:
+    jobs = _jobs()
+    job = jobs.get("tests-os", "")
+    assert "include: &shards\n" in jobs["tests"]
+    assert "include: *shards\n" in job
+    # An axis: without it each include entry overwrites the one before it.
+    names = ", ".join(name for name, _, _ in _shards())
+    assert f"shard: [{names}]\n" in job
+    install = job.split("playwright install")[0].rsplit("- ", 1)[1]
+    assert "if: matrix.browser" in install
+    # pwsh, the Windows default, neither expands nor splits $PATHS.
+    assert "shell: bash" in job
+    assert "run: uv run --frozen pytest $PATHS -q -n auto --no-cov -rs\n" in job
+    assert "upload-artifact" not in job
+
+
+def test_the_first_run_follows_the_readme_with_the_built_wheel() -> None:
+    job = _jobs().get("first-run", "")
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    browser = re.search(r"^uvx --from playwright\S+ .+$", readme, flags=re.MULTILINE)
+    assert browser
+    assert browser.group(0) in job
+    assert "uv build --wheel" in job
+    assert "chromium.launch(headless=True)" in job
+    assert "musectl --version" in job
+    assert "musectl docs" in job
+    assert "shell: bash" in job
+    assert "uv sync" not in job
 
 
 def test_every_job_has_a_timeout_and_the_critical_path_fits_the_budget() -> None:
