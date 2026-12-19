@@ -222,6 +222,7 @@ registry descriptions is a manual step ([#45](https://github.com/ffroliva/musect
 
 | Issue | Rules |
 |---|---|
+| [#37](https://github.com/ffroliva/musectl/issues/37) Never report success on an ambiguous result match | 1 |
 | [#38](https://github.com/ffroliva/musectl/issues/38) Type refusals, exhausted quota and account limits | 5 |
 | [#39](https://github.com/ffroliva/musectl/issues/39) Verify the first run on macOS and Linux | 5, 10 |
 | [#40](https://github.com/ffroliva/musectl/issues/40) Make telemetry opt-in everywhere | 8 |
