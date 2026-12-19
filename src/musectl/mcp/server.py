@@ -45,8 +45,10 @@ reports the per-process generation limit.
 """
 
 NO_SPEND_NOTE = (
-    "\nThe operator started this server in no-spend mode (`--no-spend`): it offers no "
-    "tool that generates media.\n"
+    "\nThis server is in no-spend mode and offers no tool that generates media: the "
+    "operator started it with `--no-spend`, or `MUSECTL_MCP_SPEND` is not `true`, `1` or "
+    "`yes`. Only the operator can opt in, by setting that variable, leaving `--no-spend` "
+    "out and restarting the server.\n"
 )
 
 

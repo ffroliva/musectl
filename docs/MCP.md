@@ -9,21 +9,60 @@ package without an install, with `uvx musectl mcp run`; this needs
 
 ## Add the server to a client
 
-Whether the three generation tools, which spend quota, are offered at start depends on the
-install path:
+Generation tools are disabled by default. Set `MUSECTL_MCP_SPEND` to `true`, `1` or `yes` to
+opt in.
 
 | Install path | Generation tools at start | Live record |
 |---|---|---|
-| `musectl mcp setup` | On | Not verified |
-| Codex plugin | On | Not verified |
+| `musectl mcp setup` | Off | Not verified |
+| Codex plugin | Off | Not verified |
 | Claude Code plugin | Off until the box is ticked | Not verified |
 | `.mcpb` bundle | Off until the box is ticked | Not verified |
-| `uvx musectl mcp run` | On | Not verified |
+| `uvx musectl mcp run` | Off | Not verified |
 
 The box is the `acknowledgeSpending` setting, which the plugin and the bundle pass to the server
 as `MUSECTL_MCP_SPEND` (see [Start](#start)). Neither client documents how it writes a boolean,
 and the tick-box has not been verified end to end. The Microsoft Store build of Claude Desktop
 is not verified.
+
+### Opt in to generation
+
+In a JSON client configuration, add `env` to the `musectl` entry and keep its `args`:
+
+```json
+{
+  "mcpServers": {
+    "musectl": {
+      "command": "uvx",
+      "args": ["musectl", "mcp", "run"],
+      "env": {"MUSECTL_MCP_SPEND": "true"}
+    }
+  }
+}
+```
+
+In the Codex `config.toml`:
+
+```toml
+[mcp_servers.musectl]
+command = "uvx"
+args = ["musectl", "mcp", "run"]
+env = { MUSECTL_MCP_SPEND = "true" }
+```
+
+- **`musectl mcp setup`:** the command writes no variable, so it is added to the entry by hand.
+  Running the command again leaves an existing entry unchanged.
+- **Codex plugin:** its `codex.mcp.json` declares no variable. An entry of the user's own goes
+  in `config.toml`, as above. How Codex combines the two is not verified.
+- **Claude Code plugin and `.mcpb` bundle:** tick the box.
+- **`uvx musectl mcp run`:** set the variable in the client's entry, or in the environment that
+  starts the server.
+- **MCP Registry (`server.json`):** set the declared `MUSECTL_MCP_SPEND` variable.
+- **Smithery (`smithery.yaml`):** turn `acknowledgeSpending` on.
+- **Glama (`glama.json`):** the file declares no variable, so it is set in the environment of the
+  hosted server. Whether `mcp-proxy` passes it on is not verified.
+
+No opt-in above has a live record: each path is unverified.
 
 ### Claude Desktop or Codex: `musectl mcp setup`
 
@@ -97,7 +136,7 @@ with one plugin, `plugins/musectl`: the `uvx musectl mcp run` entry in `.mcp.jso
 on how to use the tools. The plugin is off by default and asks for an acknowledgement that its tools
 can spend Muse quota; until the box is ticked, the server starts without the generation tools.
 `.codex-plugin/plugin.json` points Codex at the same skill and at `codex.mcp.json`, the same
-entry without the variable, so the generation tools start on.
+entry without the variable, so the generation tools start off.
 Installing either plugin has no live record yet: this path is not verified.
 
 ### First run
@@ -127,10 +166,9 @@ musectl mcp run --no-spend --root musectl-output
 | `--root DIR` | The folder for files that the server's tools write. Default: `musectl-output` under the server's working directory. Not created at start, so the read-only tools below also work in a folder the server cannot write to. |
 | `--max-generations N` | Per-process limit for the three generation tools; at least 1, default 10. The read-only tools are not counted. |
 
-The environment variable `MUSECTL_MCP_SPEND` does the work of `--no-spend` for a client that
-can only set variables. When it is set, only `true`, `1` or `yes` (in any case) keeps the three
-generation tools; any other value, empty text included, behaves as `--no-spend`. When it is
-unset, it changes nothing. `--no-spend` wins over it.
+The three generation tools are offered only when the environment variable `MUSECTL_MCP_SPEND`
+is `true`, `1` or `yes` (in any case). Unset, empty or any other value behaves as
+`--no-spend`. `--no-spend` wins over the variable.
 
 A client entry passes these options after `mcp run`, for example
 `"args": ["musectl", "mcp", "run", "--no-spend"]` with `"command": "uvx"`.

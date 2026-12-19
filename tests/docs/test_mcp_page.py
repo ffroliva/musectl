@@ -26,6 +26,7 @@ def _page(name: str) -> str:
     [
         ("USAGE.md", "serves the read-only commands as tools"),
         ("MCP.md", "None of the tools below generates media"),
+        ("MCP.md", "the generation tools start on"),
     ],
 )
 def test_no_page_says_the_server_cannot_generate(name: str, stale: str) -> None:
@@ -35,11 +36,11 @@ def test_no_page_says_the_server_cannot_generate(name: str, stale: str) -> None:
 @pytest.mark.parametrize(
     ("path", "start"),
     [
-        ("`musectl mcp setup`", "On"),
-        ("Codex plugin", "On"),
+        ("`musectl mcp setup`", "Off"),
+        ("Codex plugin", "Off"),
         ("Claude Code plugin", "Off until the box is ticked"),
         ("`.mcpb` bundle", "Off until the box is ticked"),
-        ("`uvx musectl mcp run`", "On"),
+        ("`uvx musectl mcp run`", "Off"),
     ],
 )
 def test_each_install_path_states_its_start_and_is_not_verified(

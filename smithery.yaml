@@ -6,9 +6,16 @@ startCommand:
       musectlHome:
         type: string
         description: "Where musectl keeps its browser session and run history"
+      acknowledgeSpending:
+        type: boolean
+        default: false
+        description: "Offer the speech, image and video tools, which spend the Muse account's quota"
   commandFunction: |-
     (config) => ({
       command: 'uvx',
       args: ['musectl', 'mcp', 'run'],
-      env: config.musectlHome ? { MUSECTL_HOME: config.musectlHome } : {}
+      env: {
+        ...(config.musectlHome ? { MUSECTL_HOME: config.musectlHome } : {}),
+        ...(config.acknowledgeSpending === true ? { MUSECTL_MCP_SPEND: 'true' } : {})
+      }
     })

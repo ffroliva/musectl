@@ -72,7 +72,7 @@ async def _run(args: argparse.Namespace, deps: Deps) -> Result:
     # A client's tick-box arrives here. No client documents how it writes a boolean, so
     # anything but a clear yes, an unsubstituted ${...} literal included, spends nothing.
     spend = os.environ.get("MUSECTL_MCP_SPEND")
-    refused = spend is not None and spend.lower() not in ("true", "1", "yes")
+    refused = spend is None or spend.lower() not in ("true", "1", "yes")
     settings = server.McpSettings(
         args.root or Path.cwd() / "musectl-output",
         args.no_spend or refused,

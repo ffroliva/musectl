@@ -35,6 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **MCP generation is off unless `MUSECTL_MCP_SPEND` is `true`, `1` or `yes`.** Existing
+  `musectl mcp setup` entries, the Codex plugin and `uvx musectl mcp run` lose the generation
+  tools on upgrade until the variable is set, with `"env": {"MUSECTL_MCP_SPEND": "true"}` in a
+  JSON entry or `env = { MUSECTL_MCP_SPEND = "true" }` in the Codex `config.toml`.
 - `musectl auth logout` deletes the whole profile folder, run history and conversation cache
   included, not only the session and cache. It asks first; `--yes` (`-y`) skips the question and is
   required when standard input is not a terminal or with `--json`.
