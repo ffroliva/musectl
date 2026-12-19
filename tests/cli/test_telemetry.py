@@ -493,3 +493,14 @@ def test_telemetry_on_names_the_consent_file_it_cannot_write(
     error = json.loads(capsys.readouterr().out)["error"]
     assert "telemetry.consent" in error["detail"]
     assert telemetry_upload.upload_disabled_reason(home) == "notice not shown yet"
+
+
+def test_telemetry_on_creates_the_database_that_holds_the_notice(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home = _clean_env(monkeypatch)
+
+    assert run(["telemetry", "on", "--json"], _no_deps) == 0  # type: ignore[arg-type]
+    capsys.readouterr()
+    assert (home / "telemetry.db").is_file()
+    assert telemetry_upload.upload_disabled_reason(home) is None
