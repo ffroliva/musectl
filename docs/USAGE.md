@@ -627,6 +627,8 @@ start), and `--max-generations N` sets the per-process limit for tools that gene
 least 1, default 10). `--json`
 applies to a failure before the server starts. The tools and their results are in
 [MCP server](MCP.md).
+`--no-content-reads` removes the tools that read chats, Feed, library and files; see
+[Returned content](MCP.md#returned-content).
 
 ```sh
 musectl mcp run --no-spend

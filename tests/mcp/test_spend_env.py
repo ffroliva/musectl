@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import tomllib
 from collections.abc import Callable
 from contextlib import nullcontext
@@ -12,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from musectl.cli import Deps, build_parser
+from musectl.cli import Deps, build_parser, run
 from musectl.mcp import server, setup
 from tests.conftest import FakeGateway
 from tests.memory_history import MemoryHistory
@@ -123,6 +124,32 @@ def _codex_setup_entry(folder: Path) -> dict[str, Any]:
     return tomllib.loads(path.read_text(encoding="utf-8"))["mcp_servers"]["musectl"]
 
 
+def _smithery_entry(config: dict[str, Any]) -> dict[str, Any]:
+    """smithery.yaml's ``commandFunction`` entry for ``config``, read without JavaScript.
+
+    A line of the ``env`` block in a form not known here fails, so none slips past.
+    """
+    text = (ROOT / "smithery.yaml").read_text(encoding="utf-8")
+    [args] = re.findall(r"args: (\[[^\]]*\])", text)
+    [block] = re.findall(r"env: \{\n(.*?)\n +\}\n", text, re.DOTALL)
+    env: dict[str, str] = {}
+    for line in block.splitlines():
+        line = line.strip().rstrip(",")
+        if spread := re.fullmatch(
+            r"\.\.\.\(config\.(\w+)( === true)? \? \{ (\w+): ('\w+'|config\.\w+) \} : \{\}\)",
+            line,
+        ):
+            key, strict, name, value = spread.groups()
+            given = config.get(key)
+            if given is True if strict else bool(given):
+                env[name] = str(config.get(value[7:])) if "." in value else value[1:-1]
+        else:
+            fixed = re.fullmatch(r"(\w+): '([^']*)'", line)
+            assert fixed, f"unknown line in the env block of smithery.yaml: {line}"
+            env[fixed[1]] = fixed[2]
+    return {"args": json.loads(args.replace("'", '"')), "env": env}
+
+
 _CLIENTS: dict[str, Callable[[Path], dict[str, Any]]] = {
     "claude-plugin": lambda _: _at(
         "plugins/musectl/.mcp.json", "mcpServers", "musectl"
@@ -132,8 +159,11 @@ _CLIENTS: dict[str, Callable[[Path], dict[str, Any]]] = {
     ),
     "mcpb": lambda _: _at("mcpb/manifest.json", "server", "mcp_config"),
     "server.json": lambda _: _registry_entry(),
-    # smithery.yaml builds its entry in JavaScript; unconfigured, it sets no variable.
-    "smithery": lambda _: {"args": ["musectl", "mcp", "run"]},
+    "smithery": lambda _: _smithery_entry({}),
+    "glama": lambda _: {
+        "args": _json("glama.json")["cmdArguments"],
+        "env": _json("glama.json").get("env", {}),
+    },
     "setup-claude-desktop": lambda _: setup.claude_desktop_entry(),
     "setup-codex": _codex_setup_entry,
 }
@@ -168,3 +198,21 @@ def test_the_registry_listings_declare_the_variable() -> None:
         "config.acknowledgeSpending === true ? { MUSECTL_MCP_SPEND: 'true' } : {}"
         in smithery
     )
+
+
+@pytest.mark.parametrize("ticked", [False, True])
+def test_the_smithery_box_sets_the_variable(ticked: bool) -> None:
+    env = _smithery_entry({"acknowledgeSpending": ticked})["env"]
+    assert env == ({"MUSECTL_MCP_SPEND": "true"} if ticked else {})
+
+
+def test_both_setup_messages_say_generation_is_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    for outcome in ("Added the musectl server", "left unchanged"):
+        assert run(["mcp", "setup", "--target", "codex"], lambda: pytest.fail()) == 0
+        message = " ".join(capsys.readouterr().out.split())
+        assert outcome in message
+        assert "Generation tools are off unless" in message
+        assert "MUSECTL_MCP_SPEND" in message

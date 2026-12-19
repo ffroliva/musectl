@@ -23,7 +23,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     leaf.add_argument(
         "--no-content-reads",
         action="store_true",
-        help="offer no tool that returns content from muse.ai",
+        help="remove the tools that read chats, Feed, library and files",
     )
     leaf.add_argument(
         "--root",
@@ -59,6 +59,10 @@ def _setup(args: argparse.Namespace) -> Result:
         f"Added the musectl server to {path}. Restart the client to load it."
         if changed
         else f"{path} already has a musectl entry; it was left unchanged."
+    )
+    text += (
+        "\nGeneration tools are off unless the entry sets MUSECTL_MCP_SPEND to true, 1 "
+        "or yes."
     )
     data: dict[str, object] = {
         "status": "ok",

@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
@@ -24,13 +24,14 @@ from musectl.domain.problem import (
     MuseProblem,
     duplicate_prompt,
     invalid_input,
+    no_media,
     spend_limit,
 )
 from musectl.domain.requests import is_image
 from musectl.domain.speech import parse_speaker
 from musectl.mcp.paths import confine
 from musectl.mcp.result import answer
-from musectl.mcp.server import McpSettings
+from musectl.mcp.server import CONTENT_WARNING, McpSettings
 
 DUPLICATE_WINDOW_S = 900
 # The longest result deadline (video). A run with no recorded end, left by a killed
@@ -62,6 +63,8 @@ def register(server: MCPServer, deps: Deps, settings: McpSettings) -> None:
         return
     guarded = _SpendGuard(deps.history, settings.max_generations).run
     guarded_deps = deps
+    if settings.no_content_reads:
+        guarded = _without_reply(guarded)
 
     @server.tool(
         name="musectl_voice_tts",
@@ -69,6 +72,7 @@ def register(server: MCPServer, deps: Deps, settings: McpSettings) -> None:
             "Generate speech and save an MP3 under the MCP root. `chat` is main (default), "
             "new (a new side chat) or a conversation id. Never call again after "
             "a timeout; check `musectl_history` first."
+            f" {CONTENT_WARNING}"
         ),
     )
     async def musectl_voice_tts(
@@ -107,6 +111,7 @@ def register(server: MCPServer, deps: Deps, settings: McpSettings) -> None:
             "Generate an image, or edit reference images when refs are supplied. `chat` "
             "is main (default), new (a new side chat) or a conversation id. Never "
             "call again after a timeout; check `musectl_history` first."
+            f" {CONTENT_WARNING}"
         ),
     )
     async def musectl_generate_image(
@@ -146,6 +151,7 @@ def register(server: MCPServer, deps: Deps, settings: McpSettings) -> None:
             "Generate video in t2v, i2v or r2v mode. `chat` is main (default), new (a "
             "new side chat) or a conversation id. Never call again after a timeout; "
             "check `musectl_history` first."
+            f" {CONTENT_WARNING}"
         ),
     )
     async def musectl_generate_video(
@@ -179,6 +185,25 @@ def register(server: MCPServer, deps: Deps, settings: McpSettings) -> None:
         return await _answer_guarded(
             guarded, command, prompt, work, ctx, repeat, tool="musectl_generate_video"
         )
+
+
+def _without_reply(guarded: Any) -> Any:
+    """``guarded``, with Muse's reply left out of a ``no-media`` error."""
+
+    async def run(*args: Any) -> Any:
+        try:
+            return await guarded(*args)
+        except MuseProblem as exc:
+            if exc.problem.type.endswith("#" + no_media.slug):
+                # The whole detail: the reply is in it, with any usage figures after it.
+                exc.problem = replace(
+                    exc.problem,
+                    detail="Muse's reply is withheld (--no-content-reads); ask the "
+                    "person to check the chat.",
+                )
+            raise
+
+    return run
 
 
 class _SpendGuard:

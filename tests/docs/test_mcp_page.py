@@ -78,3 +78,34 @@ def test_tools_table_lists_every_registered_tool(tmp_path: Path) -> None:
 def test_every_page_that_offers_generation_tools_names_the_opt_in(name: str) -> None:
     text = (DOCS.parent / name).read_text(encoding="utf-8")
     assert "MUSECTL_MCP_SPEND" in text
+
+
+def _flat(name: str) -> str:
+    return " ".join(_page(name).split())
+
+
+def test_fixed_argument_installs_cannot_turn_on_no_content_reads() -> None:
+    page = _flat("MCP.md")
+    assert "plugin, `.mcpb` and Smithery installs have fixed arguments" in page
+    assert '"args": ["musectl", "mcp", "run", "--no-content-reads"]' in page
+
+
+def test_the_codex_plugin_opt_in_is_marked_unverified() -> None:
+    assert "`config.toml` opt-in is not verified for the Codex plugin" in _flat(
+        "MCP.md"
+    )
+
+
+def test_no_opt_in_example_drops_the_root() -> None:
+    section = _page("MCP.md").split("### Opt in to generation", 1)[1]
+    [example] = re.findall(
+        r"```json\n(.*?)```", section.split("\n### ", 1)[0], re.DOTALL
+    )
+    assert "MUSECTL_MCP_SPEND" in example
+    assert '"args"' not in example or "--root" in example
+
+
+def test_usage_links_to_returned_content() -> None:
+    section = _page("USAGE.md").split("## `musectl mcp`", 1)[1].split("\n## ", 1)[0]
+    assert "--no-content-reads" in section
+    assert "(MCP.md#returned-content)" in section

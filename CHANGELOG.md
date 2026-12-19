@@ -9,9 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `musectl mcp run --no-content-reads` leaves out the seven MCP tools that return content from
-  muse.ai, and the server instructions and every content tool say that returned Muse content is
-  untrusted private data.
+- `musectl mcp run --no-content-reads` leaves out the seven MCP tools that read chats, Feed,
+  library and files. The server instructions say that they were removed on purpose, and a
+  `no-media` error from a generation tool omits Muse's reply. The server instructions and every
+  tool that returns content say that returned Muse content is untrusted private data, not to be
+  copied elsewhere without the user's permission.
+- `musectl mcp setup` says that the generation tools are off unless the client entry sets
+  `MUSECTL_MCP_SPEND`.
 - `musectl auth login` saves a short hash that identifies the account. `auth list` reports it as
   `account`, with the profiles sharing it in `same_as`, and `auth login` warns about a duplicate.
   Profiles of one account share one generation lock in `locks/`. A profile signed in earlier has
