@@ -112,6 +112,13 @@ PAGE_METADATA: dict[str, tuple[str, str]] = {
             "and unverified items from v0.2.0 live runs on Windows 11."
         ),
     ),
+    "FIRST_RUN.md": (
+        "First run of musectl on macOS and Linux - musectl",
+        (
+            "What CI has run for musectl on macOS and Linux: wheel install, Chromium "
+            "download, headless launch and offline tests, and what stays unverified."
+        ),
+    ),
     "reference/voice-list.md": (
         "Voice list: Muse text to speech aliases and styles - musectl",
         (

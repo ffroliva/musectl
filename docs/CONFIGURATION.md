@@ -16,7 +16,8 @@ uvx --from playwright==1.65.3 playwright install chromium
 From a checkout, use `uv tool install .` instead of the first line. Both `musectl` and
 `mctl` are installed.
 
-Windows is the only platform measured. macOS and Linux are unverified.
+Only Windows has been run against muse.ai. What has been run on macOS and Linux is in the
+[first-run record](FIRST_RUN.md).
 
 ## Environment variables
 
