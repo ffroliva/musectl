@@ -29,8 +29,9 @@ xhost -si:localuser:#1000
 
 `auth login` opens a browser window, so this step needs a display. The `xhost` commands open it
 to the local user with id 1000, the container's user, and close it again. On Windows with WSLg,
-run it from inside WSL with `X11_SOCKET=/mnt/wslg/.X11-unix` set. Sign-in inside the container
-is not verified, and neither is the use of a `session.json` made on the host.
+run it from inside WSL with `X11_SOCKET=/mnt/wslg/.X11-unix` set. For macOS, and for Docker
+Desktop on Windows outside WSL, no sign-in path is known. Sign-in inside the container is not
+verified, and neither is the use of a `session.json` made on the host.
 
 ## Run a command
 
