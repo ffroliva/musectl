@@ -118,7 +118,8 @@ neither has its own problem type; this is not yet mechanised
 ([#51](https://github.com/ffroliva/musectl/issues/51)). What muse.ai shows for a locked or limited
 account is unobserved too ([#38](https://github.com/ffroliva/musectl/issues/38)). A status 429 is read
 on the page load, on Settings, at sign-in and over Noise. One that arrives after a prompt is sent
-is not detected, and the run fails later for another reason, such as a timeout. No check tells whether a page labels a
+is not detected, and the run fails later for another reason, such as a timeout
+([#38](https://github.com/ffroliva/musectl/issues/38)). No check tells whether a page labels a
 claim as measured, tested on the local page only, or unmeasured
 ([#45](https://github.com/ffroliva/musectl/issues/45)).
 
