@@ -271,37 +271,102 @@ def _replies(fake_hatch, key, *statuses: int) -> list[int]:
     return sent
 
 
-@pytest.mark.parametrize(("status", "slug"), [(429, "rate-limited"), (503, "network")])
-def test_429_retries_with_backoff_then_rate_limited(fake_hatch, status, slug) -> None:
+def test_503_retries_with_backoff_then_network(fake_hatch) -> None:
     from tests.pacing import FakeClock, clocked_pacer
 
     clock = FakeClock()
-    sent = _replies(fake_hatch, _SESSIONS, status)
+    sent = _replies(fake_hatch, _SESSIONS, 503)
     gateway = _counting_gateway(fake_hatch, clocked_pacer(clock))
     pending = gateway.list_conversations(5)
     with pytest.raises(MuseProblem) as raised:
         asyncio.run(pending)
-    assert raised.value.problem.type.endswith("#" + slug)
+    assert raised.value.problem.type.endswith("#network")
     assert len(sent) == 4
     assert clock.slept == [pytest.approx(d) for d in (2.0, 5.0, 15.0)]
 
 
-@pytest.mark.parametrize("status", [429, 503])
-def test_503_retries_run_out_into_the_browser_fallback(fake_hatch, status) -> None:
+@pytest.mark.parametrize("statuses", [(429,), (503, 429)])
+def test_a_429_read_ends_as_rate_limited_without_a_further_request(
+    fake_hatch, statuses
+) -> None:
     from musectl.domain.problem import NotSent
 
-    _replies(fake_hatch, _SESSIONS, status)
+    sent = _replies(fake_hatch, _SESSIONS, *statuses)
+    gateway = _counting_gateway(fake_hatch, quiet_pacer())
+    pending = gateway.list_conversations(5)
+    with pytest.raises(MuseProblem) as raised:
+        asyncio.run(pending)
+    assert sent == list(statuses)
+    assert raised.value.problem.type.endswith("#rate-limited")
+    assert not isinstance(raised.value, NotSent)  # no other engine may take over
+
+
+def test_a_429_read_makes_the_next_request_wait(fake_hatch) -> None:
+    from tests.pacing import FakeClock, clocked_pacer
+
+    clock = FakeClock()
+    sent = _replies(fake_hatch, _SESSIONS, 429, 200)
+    gateway = _counting_gateway(fake_hatch, clocked_pacer(clock))
+    pending = gateway.list_conversations(5)
+    with pytest.raises(MuseProblem):
+        asyncio.run(pending)
+    assert clock.slept == []
+    assert asyncio.run(gateway.list_conversations(5)) == []
+    assert sent == [429, 200]
+    assert clock.slept == [pytest.approx(2.0)]
+
+
+@pytest.mark.parametrize("refused", ["bootstrap", "upgrade", "read"])
+def test_auth_status_does_not_open_the_browser_after_a_429(
+    fake_hatch, monkeypatch, capsys, refused
+) -> None:
+    from contextlib import nullcontext
+
+    from musectl.cli import Deps, run
+    from musectl.domain.problem import rate_limited
+    from tests.conftest import FakeGateway
+    from tests.memory_history import MemoryHistory
+
+    async def refused_boot(_):
+        raise rate_limited.not_sent("HTTP status 429 from Muse at /")
+
+    browser_calls: list[str] = []
+
+    class Browser(FakeGateway):
+        async def check_session(self) -> bool:
+            browser_calls.append("check_session")
+            return True
+
+    pings = _replies(fake_hatch, ("POST", "/api/ping"), 429)
+    gateway = _counting_gateway(fake_hatch, quiet_pacer())
+    if refused == "bootstrap":
+        monkeypatch.setattr(gateway, "_bootstrap_factory", refused_boot)
+    if refused == "upgrade":
+        monkeypatch.setattr(fake_hatch, "upgrade_status", 429)
+    deps = Deps(Browser(), nullcontext, MemoryHistory(), session=gateway)
+    code = run(["--transport", "auto", "auth", "status", "--json"], deps)
+    captured = capsys.readouterr()
+    assert (code, browser_calls) == (42, [])
+    assert json.loads(captured.out)["error"]["type"].endswith("#rate-limited")
+    assert captured.err == ""
+    assert len(pings) == (1 if refused == "read" else 0)
+
+
+def test_503_retries_run_out_into_the_browser_fallback(fake_hatch) -> None:
+    from musectl.domain.problem import NotSent
+
+    _replies(fake_hatch, _SESSIONS, 503)
     gateway = _counting_gateway(fake_hatch, quiet_pacer())
     pending = gateway.list_conversations(5)
     with pytest.raises(NotSent):
         asyncio.run(pending)
 
 
-def test_429_then_200_returns_the_body(fake_hatch) -> None:
-    sent = _replies(fake_hatch, _SESSIONS, 429, 200)
+def test_503_then_200_returns_the_body(fake_hatch) -> None:
+    sent = _replies(fake_hatch, _SESSIONS, 503, 200)
     gateway = _counting_gateway(fake_hatch, quiet_pacer())
     assert asyncio.run(gateway.list_conversations(5)) == []
-    assert sent == [429, 200]
+    assert sent == [503, 200]
 
 
 def test_409_is_busy_without_retry(fake_hatch) -> None:
@@ -328,7 +393,7 @@ def test_retries_consume_budget_and_obey_gap(fake_hatch) -> None:
     from tests.pacing import FakeClock, clocked_pacer
 
     clock = FakeClock()
-    sent = _replies(fake_hatch, _SESSIONS, 429)
+    sent = _replies(fake_hatch, _SESSIONS, 503)
     pacer = clocked_pacer(clock, budget=2, backoff_s=(0.0, 0.0, 0.0))
     gateway = _counting_gateway(fake_hatch, pacer)
     pending = gateway.list_conversations(5)
@@ -471,11 +536,11 @@ def test_a_rate_limited_bootstrap_makes_the_next_request_wait(fake_hatch) -> Non
 
 
 def test_retries_outside_a_session_reuse_one_connection(fake_hatch) -> None:
-    sent = _replies(fake_hatch, _SESSIONS, 429, 429, 200)
+    sent = _replies(fake_hatch, _SESSIONS, 503, 503, 200)
     opened: list[object] = []
     gateway = _counting_gateway(fake_hatch, quiet_pacer(), opened)
     assert asyncio.run(gateway.list_conversations(5)) == []
-    assert sent == [429, 429, 200]
+    assert sent == [503, 503, 200]
     assert len(opened) == 1
 
 

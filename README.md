@@ -161,7 +161,7 @@ No. It deletes the local profile folder: the session, the run history and the co
 
 ### What happens when Muse refuses a prompt or the quota runs out?
 
-It has not been observed. See [Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md).
+It has not been observed. A text reply ends as `no-media` (exit 43) and the prompt is not sent again. See [Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md).
 
 ### Which Python version?
 

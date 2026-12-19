@@ -193,7 +193,10 @@ def test_problem_kinds_contract_and_frozen_objects():
             502,
             43,
             False,
-            "Read Muse's reply, check `musectl credits`, and check the chat.",
+            (
+                "Muse may have refused the prompt, or the quota may be used up. "
+                "Read Muse's reply, check `musectl credits`, and check the chat."
+            ),
         ),
         "capture-failed": (
             "The result could not be downloaded",
