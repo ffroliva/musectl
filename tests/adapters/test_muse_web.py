@@ -325,7 +325,7 @@ def test_composer_that_cannot_be_filled_is_page_changed(muse, store):
 
 @pytest.mark.parametrize("locale", ["es", "ja", "translated_send"])
 def test_localized_audio_submits_once(muse, store, locale):
-    gw = gateway(muse, store, f"e2e-audio&{locale}", ShortLoad)
+    gw = gateway(muse, store, f"e2e-audio&{locale}")
     assert generate(gw) == b"ID3-ours"
     assert muse.submissions == 1
 
@@ -1160,7 +1160,7 @@ def test_window_closed_during_login_is_login_timeout(muse, store, monkeypatch, w
 
 @pytest.mark.parametrize("scenario", ["audio", "audio&es", "audio&ja"])
 def test_read_usage_from_settings(muse, store, scenario):
-    gw = gateway(muse, store, scenario, ShortLoad)
+    gw = gateway(muse, store, scenario)
     usage = _run(gw, gw.read_usage())
     assert usage.plan == "Muse Free"
     assert usage.percent_used == 1

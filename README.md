@@ -64,7 +64,9 @@ The three generation tools spend quota, so they are off until `MUSECTL_MCP_SPEND
 - a Muse account that can use the muse.ai chat;
 - a display for the one-time sign-in.
 
-Windows is the only platform measured. macOS and Linux are unverified.
+Only Windows has been run against muse.ai. On macOS and Linux, CI installs the package and runs the
+tests that do not contact muse.ai; sign-in and generation there are unverified
+([first-run record](https://github.com/ffroliva/musectl/blob/main/docs/FIRST_RUN.md)).
 
 ```bash
 # 1 · Install, then download the browser
@@ -202,7 +204,7 @@ musectl / mctl
 **Remaining limits.**
 
 - The site can change at any time; then commands fail with exit 43 rather than guess.
-- Only Windows has been measured.
+- Only Windows has been run against muse.ai.
 - A dropped attachment, or a browser crash while files attach or the message box is filled, is reported as `page-changed`.
 
 The full list is in [KNOWN_ISSUES.md](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md).

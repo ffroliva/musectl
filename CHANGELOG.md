@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   copied elsewhere without the user's permission.
 - `musectl mcp setup` says that the generation tools are off unless the client entry sets
   `MUSECTL_MCP_SPEND`.
+- CI runs the test shards on Windows and macOS, and installs the built wheel for a first run on
+  Windows, macOS and Ubuntu. Pull requests leave macOS out (#39).
+
 - `musectl auth login` saves a short hash that identifies the account. `auth list` reports it as
   `account`, with the profiles sharing it in `same_as`, and `auth login` warns about a duplicate.
   Profiles of one account share one generation lock in `locks/`. A profile signed in earlier has
@@ -46,6 +49,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `musectl mcp setup` entries, the Codex plugin and `uvx musectl mcp run` lose the generation
   tools on upgrade until the variable is set, with `"env": {"MUSECTL_MCP_SPEND": "true"}` in a
   JSON entry or `env = { MUSECTL_MCP_SPEND = "true" }` in the Codex `config.toml`.
+- The weekly usage upload happens only after `musectl telemetry on`, on every machine; the rule
+  that asked for consent by time zone is removed. Every install without a recorded consent stops
+  uploading, including one where `musectl telemetry on` was run outside the EU/EEA. An install
+  that was told the upload needed no consent prints the notice once more. `musectl telemetry on`
+  prints what is sent and records the notice as seen. Local counting stays on
+  ([#40](https://github.com/ffroliva/musectl/issues/40)).
 - `musectl auth logout` deletes the whole profile folder, run history and conversation cache
   included, not only the session and cache. It asks first; `--yes` (`-y`) skips the question and is
   required when standard input is not a terminal or with `--json`.
@@ -54,6 +63,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The documentation site keeps its header when a docs page is opened from the home page: the header no longer turns black and hides the project name.
+- The documentation site keeps the repository button on screen while the search box is open.
+- The full-screen search on small screens no longer covers the number of matching documents.
 - CLI and MCP generation require a single full prompt match. A shortened row, a longer
   message containing the prompt or duplicate matches no longer suffice to save media.
   A rendering that drops literal characters reports `submit-unconfirmed`.
