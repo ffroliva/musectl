@@ -12,7 +12,7 @@ body:
     id: version
     attributes:
       label: musectl version
-      description: Output of `musectl --version`. With the Claude Code or Codex plugin, which starts musectl through `uvx`, run `uvx musectl --version`. The .mcpb bundle installs the musectl version of its GitHub Release: enter that release's version.
+      description: Output of `musectl --version`. With the Claude Code or Codex plugin, which starts musectl through `uvx`, run `uvx musectl --version`. For the .mcpb bundle, enter the version of the GitHub Release it came from.
     validations:
       required: true
   - type: input

@@ -159,3 +159,11 @@ def test_the_read_transport_decision_is_written_for_any_reader(narration: str) -
     section = page.partition("## Read transport")[2].partition("## Testing")[0]
     assert section
     assert narration not in section
+
+
+@pytest.mark.parametrize("name", ["bug_report", "config", "feature_request"])
+def test_no_unquoted_form_value_holds_a_colon(name: str) -> None:
+    """``key: a: b`` is not YAML, and GitHub drops a form it cannot read."""
+    form = (TEMPLATES / f"{name}.yml").read_text("utf-8")
+    plain = r"^[ -]*(?:name|about|label|description|placeholder): ([^\"'|>\n].*)$"
+    assert [v for v in re.findall(plain, form, re.MULTILINE) if ": " in v] == []
