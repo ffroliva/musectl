@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A root `SECURITY.md`, and bug report and feature request forms that say what never to attach
+  to a report.
+
 - `musectl auth login` saves a short hash that identifies the account. `auth list` reports it as
   `account`, with the profiles sharing it in `same_as`, and `auth login` warns about a duplicate.
   Profiles of one account share one generation lock in `locks/`. A profile signed in earlier has
