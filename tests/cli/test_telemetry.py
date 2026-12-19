@@ -392,7 +392,6 @@ def test_telemetry_show_prints_the_next_report(
 def test_telemetry_show_reports_an_unreadable_database_as_invalid_input(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], damage: str
 ) -> None:
-    import contextlib
 
     home, _ = _noticed_with_a_due_week(monkeypatch)
     with contextlib.closing(SqliteTelemetry(home).connect(create=False)) as connection:
@@ -407,7 +406,6 @@ def test_telemetry_show_reports_an_unreadable_database_as_invalid_input(
 def test_telemetry_on_changes_nothing_when_the_database_is_locked(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    import contextlib
 
     home, _ = _noticed_with_a_due_week(monkeypatch)
     assert run(["telemetry", "off"], _no_deps) == 0  # type: ignore[arg-type]
@@ -472,15 +470,28 @@ def test_telemetry_off_delete_withdraws_consent_when_the_database_stays(
 
 
 def test_telemetry_off_opts_out_even_when_consent_cannot_be_withdrawn(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     home = _clean_env(monkeypatch)
     (home / telemetry_upload.CONSENT_FILE).mkdir(parents=True)  # cannot be unlinked
 
-    with contextlib.suppress(OSError):
-        run(["telemetry", "off"], _no_deps)  # type: ignore[arg-type]
+    assert run(["telemetry", "off", "--json"], _no_deps) == 2  # type: ignore[arg-type]
 
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert "telemetry.consent" in error["detail"]
     assert (home / "telemetry.off").is_file()
+
+
+def test_telemetry_on_keeps_no_consent_when_the_opt_out_cannot_be_removed(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home = _clean_env(monkeypatch)
+    (home / "telemetry.off").mkdir(parents=True)  # cannot be unlinked
+
+    assert run(["telemetry", "on", "--json"], _no_deps) == 2  # type: ignore[arg-type]
+
+    capsys.readouterr()
+    assert telemetry_upload.consent_at(home) is None
 
 
 def test_telemetry_on_names_the_consent_file_it_cannot_write(

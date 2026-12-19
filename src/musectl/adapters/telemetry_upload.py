@@ -126,7 +126,10 @@ def opt_in(home: Path, *, now: datetime | None = None) -> None:
 
 def withdraw_consent(home: Path) -> None:
     """Remove recorded upload consent, if any."""
-    (home / CONSENT_FILE).unlink(missing_ok=True)
+    try:
+        (home / CONSENT_FILE).unlink(missing_ok=True)
+    except OSError:
+        raise invalid_input("telemetry.consent could not be removed") from None
 
 
 # --- local state ----------------------------------------------------------------------

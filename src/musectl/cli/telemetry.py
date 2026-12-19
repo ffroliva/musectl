@@ -158,7 +158,7 @@ def _on(args: argparse.Namespace) -> Result:
     import sqlite3
 
     upload = configurator.telemetry_upload()
-    from musectl.domain.problem import busy, invalid_input
+    from musectl.domain.problem import MuseProblem, busy, invalid_input
 
     store = _store()
     # The opt-out file goes last, so a failure before it leaves telemetry off.
@@ -170,7 +170,11 @@ def _on(args: argparse.Namespace) -> Result:
         raise invalid_input("telemetry.db could not be updated") from None
     except (sqlite3.Error, OSError):
         raise invalid_input("telemetry.db could not be updated") from None
-    removed, status = store.enable()
+    try:
+        removed, status = store.enable()
+    except MuseProblem:
+        upload.withdraw_consent(store.home)  # `on` failed, so no consent stays
+        raise
     if status.enabled:
         text = "Local telemetry enabled."
     elif removed:
