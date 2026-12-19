@@ -160,10 +160,7 @@ _CLIENTS: dict[str, Callable[[Path], dict[str, Any]]] = {
     "mcpb": lambda _: _at("mcpb/manifest.json", "server", "mcp_config"),
     "server.json": lambda _: _registry_entry(),
     "smithery": lambda _: _smithery_entry({}),
-    "glama": lambda _: {
-        "args": _json("glama.json")["cmdArguments"],
-        "env": _json("glama.json").get("env", {}),
-    },
+    "glama": lambda _: {"args": _json("glama.json")["cmdArguments"]},
     "setup-claude-desktop": lambda _: setup.claude_desktop_entry(),
     "setup-codex": _codex_setup_entry,
 }
