@@ -257,6 +257,8 @@ def test_mcp_run_keeps_the_profile_it_started_on(tmp_path, monkeypatch, deps) ->
         seen.append(configurator.profile())
 
     monkeypatch.setattr(mcp_server, "serve_stdio", serve)
-    args = argparse.Namespace(root=tmp_path / "out", no_spend=True, max_generations=1)
+    args = argparse.Namespace(
+        root=tmp_path / "out", no_spend=True, max_generations=1, no_content_reads=False
+    )
     asyncio.run(mcp_cli._run(args, replace(deps, profile="work")))
     assert seen == ["work"]

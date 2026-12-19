@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `musectl mcp run --no-content-reads` leaves out the seven MCP tools that return content from
+  muse.ai, and the server instructions and every content tool say that returned Muse content is
+  untrusted private data.
 - `musectl auth login` saves a short hash that identifies the account. `auth list` reports it as
   `account`, with the profiles sharing it in `same_as`, and `auth login` warns about a duplicate.
   Profiles of one account share one generation lock in `locks/`. A profile signed in earlier has

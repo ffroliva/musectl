@@ -21,6 +21,11 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         "--no-spend", action="store_true", help="offer no tool that spends quota"
     )
     leaf.add_argument(
+        "--no-content-reads",
+        action="store_true",
+        help="offer no tool that returns content from muse.ai",
+    )
+    leaf.add_argument(
         "--root",
         type=Path,
         help="folder for files the tools write (default: ./musectl-output)",
@@ -77,6 +82,7 @@ async def _run(args: argparse.Namespace, deps: Deps) -> Result:
         args.root or Path.cwd() / "musectl-output",
         args.no_spend or refused,
         args.max_generations,
+        args.no_content_reads,
     )
     # The server keeps the profile it started on, even if the settings change while it runs.
     configurator.use_profile(deps.profile)
