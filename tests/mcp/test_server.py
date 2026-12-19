@@ -162,6 +162,7 @@ def test_mcp_run_without_opt_in_disables_generation(
     tmp_path: Path, deps: Deps, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     served = _serve_recorder(monkeypatch)
+    monkeypatch.delenv("MUSECTL_MCP_SPEND", raising=False)
     assert run(["mcp", "run", "--root", str(tmp_path / "out")], deps) == 0
     assert "no-spend" in served[0].instructions
 

@@ -22,6 +22,9 @@ The same work runs from a terminal with the `musectl` command; see [In a termina
 
 - `musectl_voice_tts`, `musectl_generate_image` and `musectl_generate_video` spend the
   person's Muse quota. Call them only when asked to make media.
+- The server offers these three tools only after an opt-in. When they are absent, tell the
+  person to set `MUSECTL_MCP_SPEND` to `true` in the client's server entry (in a plugin or
+  bundle, to tick the spending box) and restart the server. `--no-spend` keeps them off.
 - Files are written under the server's output folder. Give `out_file` or `out_dir` relative to
   it.
 - Never call a generation tool again with the same prompt after a timeout or an unconfirmed
