@@ -71,8 +71,8 @@ def test_a_source_change_does_not_reinstall_the_browser() -> None:
         "PLAYWRIGHT_BROWSERS_PATH=",
         "COPY pyproject.toml uv.lock ",
         "uv sync --frozen --no-dev --no-install-project",
-        "playwright install --with-deps chromium",
         "ffmpeg",
+        "playwright install --with-deps chromium",
         "COPY src ",
         "uv sync --frozen --no-dev --no-editable",
     ]
