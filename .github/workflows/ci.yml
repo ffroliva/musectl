@@ -71,7 +71,11 @@ jobs:
       matrix:
         include: &shards
           - shard: browser
-            paths: tests/adapters tests/integration
+            paths: tests/adapters
+            browser: true
+          # Apart from the adapter tests: together they near the job limit on macOS.
+          - shard: integration
+            paths: tests/integration
             browser: true
           # The site builder has its own shard: with the other page tests it nears the job
           # limit on Windows and macOS.
@@ -125,7 +129,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ github.event_name == 'pull_request' && fromJSON('["windows-latest"]') || fromJSON('["windows-latest", "macos-latest"]') }}
-        shard: [browser, site, docs, cli, mcp, core]
+        shard: [browser, integration, site, docs, cli, mcp, core]
         include: *shards
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
