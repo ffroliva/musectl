@@ -46,6 +46,7 @@ extra_css:
 extra_javascript:
   - javascripts/play.js
   - javascripts/burst.js
+  - javascripts/header.js
 
 markdown_extensions:
   - admonition
