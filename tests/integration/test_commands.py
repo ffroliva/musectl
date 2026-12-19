@@ -9,6 +9,7 @@ from collections.abc import AsyncGenerator, Callable, Iterator
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Any, TypeVar, cast
+from urllib.parse import quote
 
 import pytest
 from playwright.async_api import Browser, Page
@@ -565,6 +566,258 @@ def test_foreign_result_is_not_saved(
     assert body["error"]["retryable"] is False
     assert not target.exists()
     assert muse.submissions == 1
+
+
+# A page load Muse refuses, with the full chat page unless the body is empty.
+BLOCKED_LOADS = [
+    ("status=429", "rate-limited", 42),
+    ("status=429&empty=1", "rate-limited", 42),
+    ("status=401", "not-logged-in", 3),
+    ("status=403", "not-logged-in", 3),
+    ("status=503", "network", 42),
+    ("status=503&empty=1", "network", 42),
+]
+
+
+@covers("voice tts", "image t2i", "video t2v")
+@pytest.mark.parametrize(
+    ("argv", "scenario"),
+    [
+        (["voice", "tts", "Hello there.", "--voice", "Helio"], "e2e-audio"),
+        (["image", "t2i", "a quiet harbour"], "e2e-image"),
+        (["video", "t2v", "a lighthouse beam turns"], "e2e-video"),
+    ],
+)
+@pytest.mark.parametrize(("blocked", "slug", "exit_code"), BLOCKED_LOADS)
+def test_blocked_page_load_sends_nothing(
+    muse,
+    _pool,
+    store,
+    tmp_path,
+    capsys,
+    monkeypatch,
+    argv,
+    scenario,
+    blocked,
+    slug,
+    exit_code,
+):
+    out = tmp_path / "out"
+    code, body = _run_json(
+        [*argv, "--out-dir", str(out), "--json"],
+        _deps(muse, store, f"{scenario}&{blocked}", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert muse.submissions == 0
+    assert code == exit_code
+    assert body["error"]["type"].endswith("#" + slug)
+    assert [path for path in out.rglob("*") if path.is_file()] == []
+
+
+@covers("credits", "auth status")
+@pytest.mark.parametrize("argv", [["credits"], ["auth", "status"]])
+@pytest.mark.parametrize(("blocked", "slug", "exit_code"), BLOCKED_LOADS)
+def test_blocked_page_load_ends_a_browser_read(
+    muse, _pool, store, capsys, monkeypatch, argv, blocked, slug, exit_code
+):
+    code, body = _run_json(
+        ["--transport", "browser", *argv, "--json"],
+        _deps(muse, store, f"e2e-audio&{blocked}", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == exit_code
+    assert body["error"]["type"].endswith("#" + slug)
+
+
+@covers("auth status")
+@pytest.mark.parametrize("status", [401, 403])
+def test_auth_status_names_the_refused_page_load_status(
+    muse, _pool, store, capsys, monkeypatch, status
+):
+    code, body = _run_json(
+        ["--transport", "browser", "auth", "status", "--json"],
+        _deps(muse, store, f"e2e-audio&status={status}", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 3
+    assert f"HTTP status {status}" in body["error"]["detail"]
+
+
+@covers("credits", "auth status", "voice tts")
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["credits"],
+        ["auth", "status"],
+        ["voice", "tts", "Hello there.", "--voice", "Helio"],
+    ],
+)
+def test_a_server_error_page_load_is_network(
+    muse, _pool, store, capsys, monkeypatch, argv
+):
+    code, body = _run_json(
+        ["--transport", "browser", *argv, "--json"],
+        _deps(muse, store, "e2e-audio&status=503&empty=1", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert muse.submissions == 0
+    assert code == 42
+    assert body["error"]["type"].endswith("#network")
+    assert "HTTP status 503" in body["error"]["detail"]
+
+
+@covers("auth login")
+@pytest.mark.parametrize("limited", ["page load", "sign-in check"])
+def test_auth_login_stops_at_a_rate_limit(
+    muse, _pool, tmp_path, capsys, monkeypatch, limited
+):
+    scenario = "auth_later"
+    if limited == "page load":
+        scenario += "&status=429"
+    else:
+        muse.check_status = 429
+    session = SessionStore(tmp_path / "fresh-home")
+    code, body = _run_json(
+        ["auth", "login", "--json"],
+        _deps(muse, session, scenario, _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 42
+    assert body["error"]["type"].endswith("#rate-limited")
+    assert not session.state_path.exists()
+
+
+@covers("credits")
+def test_credits_rate_limited_settings_request(muse, _pool, store, capsys, monkeypatch):
+    muse.usage_status = 429
+    monkeypatch.setattr(E2EGateway, "load_timeout_s", 2.0)
+    code, body = _run_json(
+        ["credits", "--json"],
+        _deps(muse, store, "e2e-audio", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 42
+    assert body["error"]["type"].endswith("#rate-limited")
+
+
+@covers("credits")
+def test_credits_ignores_another_limited_action_when_usage_arrives(
+    muse, _pool, store, capsys, monkeypatch
+):
+    code, body = _run_json(
+        ["credits", "--json"],
+        _deps(muse, store, "other429", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 0, body
+
+
+@covers("auth login")
+def test_auth_login_waits_past_a_refused_first_load(
+    muse, _pool, tmp_path, capsys, monkeypatch
+):
+    session = SessionStore(tmp_path / "fresh-home")
+    code, _ = _run_json(
+        ["auth", "login", "--json"],
+        _deps(muse, session, "auth_later&status=401", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 0
+    assert muse.login_checks == [False, True]
+    assert session.state_path.is_file()
+
+
+@covers("mcp run")
+@pytest.mark.parametrize(
+    ("status", "slug", "exit_code"),
+    [(429, "rate-limited", 42), (401, "not-logged-in", 3), (403, "not-logged-in", 3)],
+)
+def test_mcp_generation_refused_at_page_load_is_not_a_sent_prompt(
+    muse, _pool, store, tmp_path, capsys, monkeypatch, status, slug, exit_code
+):
+    from mcp import Client
+
+    from musectl.mcp import server
+
+    errors: list[dict[str, Any]] = []
+
+    async def serve(mcp_server: Any) -> None:  # an in-memory client instead of stdio
+        async with Client(mcp_server) as client:
+            for tool, arguments in (
+                ("musectl_voice_tts", {"text": "Hello there.", "voice": "Helio"}),
+                ("musectl_generate_image", {"prompt": "a quiet harbour"}),
+                ("musectl_generate_video", {"prompt": "a lighthouse"}),
+            ):
+                for _ in range(2):  # a repeat must not be a duplicate prompt
+                    answer = await client.call_tool(tool, arguments)
+                    assert answer.is_error
+                    errors.append(answer.structured_content["error"])
+
+    monkeypatch.setattr(server, "serve_stdio", serve)
+    monkeypatch.setenv("MUSECTL_MCP_SPEND", "true")
+    argv = ["mcp", "run", "--root", str(tmp_path / "out"), "--json"]
+    code, _ = _run_json(
+        [*argv, "--max-generations", "1"],  # used up if a refused call counted
+        _deps(muse, store, f"e2e-audio&status={status}", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 0
+    assert muse.submissions == 0
+    assert [(e["type"].rsplit("#", 1)[1], e["exit_code"]) for e in errors] == [
+        (slug, exit_code)
+    ] * 6
+
+
+@covers("voice tts", "image t2i", "video t2v")
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["voice", "tts", "Hello there.", "--voice", "Helio"],
+        ["image", "t2i", "a quiet harbour"],
+        ["video", "t2v", "a lighthouse beam turns"],
+    ],
+    ids=["audio", "image", "video"],
+)
+@pytest.mark.parametrize(
+    "reply", ["I cannot help with that request.", "You have used up your quota."]
+)
+def test_a_refusal_or_quota_reply_is_no_media_and_is_sent_once(
+    muse, _pool, store, tmp_path, capsys, monkeypatch, argv, reply
+):
+    monkeypatch.setattr(E2EGateway, "media_quiet_s", 0.3)
+    code, body = _run_json(
+        [*argv, "--out-dir", str(tmp_path / "out"), "--json"],
+        _deps(muse, store, f"textonly&reply={quote(reply)}", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    error = body["error"]
+    assert code == 43
+    assert error["type"].endswith("#no-media")
+    assert error["detail"] == reply
+    assert error["retryable"] is False
+    assert muse.submissions == 1
+    assert "refused the prompt" in error["remediation"]
+    assert "quota may be used up" in error["remediation"]
 
 
 @covers("voice tts")

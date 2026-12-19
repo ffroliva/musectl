@@ -46,7 +46,9 @@ async def test_auto_falls_back_only_before_dispatch():
     assert seen == [Engine.NOISE, Engine.BROWSER]
 
 
-@pytest.mark.parametrize("kind", [busy, invalid_input, interrupted, not_logged_in])
+@pytest.mark.parametrize(
+    "kind", [busy, invalid_input, interrupted, not_logged_in, rate_limited]
+)
 @async_test
 async def test_fallback_only_for_network_and_protocol_changed(kind):
     calls = []
@@ -62,15 +64,14 @@ async def test_fallback_only_for_network_and_protocol_changed(kind):
     assert calls == [Engine.NOISE]
 
 
-@pytest.mark.parametrize("kind", [protocol_changed, rate_limited])
 @async_test
-async def test_protocol_changed_can_fall_back(kind):
+async def test_protocol_changed_can_fall_back():
     calls = []
 
     async def attempt(engine):
         calls.append(engine)
         if engine == Engine.NOISE:
-            raise kind.not_sent("x")
+            raise protocol_changed.not_sent("x")
         return 1
 
     assert (

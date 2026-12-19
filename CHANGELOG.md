@@ -61,7 +61,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `musectl_list_voices` MCP tool returns the voice catalog, as `musectl voice list --json`
   does, with the same filters and `refresh`, instead of the documented subset.
 
+- A rate limit (HTTP status 429) stops the command. A read answered with 429 is no longer retried
+  after 2, 5 and 15 s, so `chat sync` and `chat media` stop at the first one; a 503 is still
+  retried. `auth status` with `--transport auto` ends as `rate-limited` (exit 42) instead of
+  trying the browser (#38).
+- The advice of a `no-media` problem names a refused prompt and a used-up quota as possible
+  causes (#38).
+
 ### Fixed
+
+- A page load that muse.ai answers with HTTP status 429, 401, 403 or 5xx stops a generation
+  command, `credits` and `auth status` over the browser, even when the page shows the chat; no
+  prompt is sent. 429 is `rate-limited` (exit 42), 401 and 403 are `not-logged-in` (exit 3) and 5xx
+  is `network` (exit 42). `auth status` names the status. A 429 or 5xx without a page was reported
+  as `not-logged-in` (#38).
+- `auth login` ends as `rate-limited` at once when its page load is answered with 429, instead of
+  waiting 300 s for sign-in; after 401 or 403 it keeps waiting (#38).
+- `credits` ends as `rate-limited` when a Settings request is answered with 429 and no usage
+  figures arrive, instead of `usage-unavailable` (#38).
 
 - The documentation site keeps its header when a docs page is opened from the home page: the header no longer turns black and hides the project name.
 - The documentation site keeps the repository button on screen while the search box is open.
