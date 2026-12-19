@@ -110,16 +110,15 @@ that Muse still answered with HTTP status 503 after the retries also ends with t
 ## rate-limited
 **Exit:** 42. muse.ai answered the page load of a generation command, `credits` or
 `auth status --transport browser` with HTTP status 429; nothing is sent, even when the page shows
-the chat. Over the Noise transport, Muse answered sign-in or the opening of the connection with
-HTTP status 429
-(every request then waits 2 seconds), kept answering a read with
-429 after three retries spaced 2, 5 and 15 seconds apart, or the command used up its budget of
-500 requests (each MCP tool call has its own budget). A read still answered with 503 after the
-retries is [`network`](#network) instead. With `--transport auto`, `auth status` then uses the
-browser. When this happens during `chat sync --all`, the command stops, keeps the conversations
-already saved, reports how many are left and exits 0. During a `chat media` download it stops the
-same way, keeps the files already saved, lists the files not yet tried in `remaining` and exits 0.
-Wait a few minutes, then run the command again.
+the chat. Over the Noise transport, Muse answered sign-in, the opening of the connection or a read
+with HTTP status 429, or the command used up its budget of 500 requests (each MCP tool call has its
+own budget). A request answered with 429 is not retried, the next request waits at least 2 seconds,
+and `auth status` does not turn to the browser. When this happens during `chat sync --all`, the
+command stops, keeps the conversations already saved, reports how many are left and exits 0.
+During a `chat media` download it stops the same way, keeps the files already saved, lists the
+files not yet tried in `remaining` and exits 0. Wait a few minutes, then run the command again. A
+read still answered with 503 after three retries spaced 2, 5 and 15 seconds apart is
+[`network`](#network) instead.
 
 ## page-changed
 **Exit:** 43. An element musectl needs was not on the page, or the page stopped responding,
@@ -150,7 +149,10 @@ still produce it in the chat. Check the muse.ai chat before running again; list 
 
 ## no-media
 **Exit:** 43. Muse answered without the requested media; `detail` carries the start of the
-reply, with links replaced by `[link]`. It may be a refusal or an exhausted quota.
+reply, with links replaced by `[link]`. The prompt was sent, and musectl does not send it again.
+Muse may have refused the prompt, or the quota may be used up: musectl does not tell the two apart,
+because the form muse.ai gives either reply has not been observed. Read the reply and check
+`musectl credits` before running again.
 
 ## capture-failed
 **Exit:** 43. Muse produced the result, but it could not be read from the page or written to

@@ -41,6 +41,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `musectl_list_voices` MCP tool returns the voice catalog, as `musectl voice list --json`
   does, with the same filters and `refresh`, instead of the documented subset.
 
+- A rate limit (HTTP status 429) stops the command. A read answered with 429 is no longer retried
+  after 2, 5 and 15 s, so `chat sync` and `chat media` stop at the first one; a 503 is still
+  retried. `auth status` with `--transport auto` ends as `rate-limited` (exit 42) instead of
+  trying the browser (#38).
+- The advice of a `no-media` problem names a refused prompt and a used-up quota as possible
+  causes (#38).
+
 ### Fixed
 
 - A page load that muse.ai answers with HTTP status 429, 401 or 403 stops the command before the

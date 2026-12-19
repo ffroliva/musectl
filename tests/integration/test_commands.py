@@ -9,6 +9,7 @@ from collections.abc import AsyncGenerator, Callable, Iterator
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Any, TypeVar, cast
+from urllib.parse import quote
 
 import pytest
 from playwright.async_api import Browser, Page
@@ -696,6 +697,31 @@ def test_mcp_generation_refused_at_page_load_is_not_a_sent_prompt(
     assert [(e["type"].rsplit("#", 1)[1], e["exit_code"]) for e in errors] == [
         (slug, exit_code)
     ] * 6
+
+
+@covers("voice tts")
+@pytest.mark.parametrize(
+    "reply", ["I cannot help with that request.", "You have used up your quota."]
+)
+def test_a_refusal_or_quota_reply_is_no_media_and_is_sent_once(
+    muse, _pool, store, tmp_path, capsys, monkeypatch, reply
+):
+    argv = ["voice", "tts", "Hello there.", "--voice", "Helio"]
+    code, body = _run_json(
+        [*argv, "--out-dir", str(tmp_path / "out"), "--json"],
+        _deps(muse, store, f"textonly&reply={quote(reply)}", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    error = body["error"]
+    assert code == 43
+    assert error["type"].endswith("#no-media")
+    assert error["detail"] == reply
+    assert error["retryable"] is False
+    assert muse.submissions == 1
+    assert "refused the prompt" in error["remediation"]
+    assert "quota may be used up" in error["remediation"]
 
 
 @covers("voice tts")

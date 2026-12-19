@@ -67,7 +67,8 @@ CAPABILITY_TABLE: Mapping[Capability, tuple[Engine, ...]] = MappingProxyType(
         },
     }
 )
-FALLBACK_SLUGS = frozenset({"network", "protocol-changed", "rate-limited"})
+# Not ``rate-limited``: the browser would reach the same limited account.
+FALLBACK_SLUGS = frozenset({"network", "protocol-changed"})
 
 
 def engines_for(

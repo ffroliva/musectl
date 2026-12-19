@@ -70,8 +70,9 @@ virtual machine or open a WebSocket. The browser adapter saves the confirmed sta
    unwritable target fails before quota is spent.
 3. The lock is taken. The run is recorded in the history before the prompt is sent, and its
    outcome afterwards; a history that cannot be written prints a warning and stops nothing.
-4. The gateway opens muse.ai headlessly with the saved session, waits for the chat history to
-   load, and stops if Muse is still answering.
+4. The gateway opens muse.ai headlessly with the saved session. It stops if the page load is
+   answered with HTTP status 429, 401 or 403, whatever the page shows; otherwise it waits for the
+   chat history to load, and stops if Muse is still answering.
 5. Input files are attached, the message box is filled, and the gateway waits for an
    unambiguous, enabled submit control, including for prompts without files.
 6. The rows already in the chat are recorded, then Enter is pressed. From this point nothing
