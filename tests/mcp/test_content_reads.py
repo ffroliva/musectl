@@ -143,6 +143,8 @@ def test_no_content_reads_withholds_the_reply_from_a_no_media_error(
     result: Any = asyncio.run(server.call_tool(tool, {**arguments, "cost": cost}))
     assert result.structured_content["error"]["type"].endswith("#no-media")
     assert ("the harbour reply" in result.model_dump_json()) is not no_content_reads
+    # Nor may the error send the agent to fetch the reply itself.
+    assert ("Read Muse's reply" in result.model_dump_json()) is not no_content_reads
 
 
 def test_no_content_reads_says_the_tools_were_removed_on_purpose(

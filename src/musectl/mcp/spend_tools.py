@@ -200,6 +200,8 @@ def _without_reply(guarded: Any) -> Any:
                     exc.problem,
                     detail="Muse's reply is withheld (--no-content-reads); ask the "
                     "person to check the chat.",
+                    remediation="Check `musectl credits`, and ask the person to "
+                    "check the chat.",
                 )
             raise
 
