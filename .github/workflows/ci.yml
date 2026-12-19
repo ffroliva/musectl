@@ -76,9 +76,13 @@ jobs:
           - shard: site
             paths: tests/docs
             browser: true
+          # Its own shard: with it inside core, Windows runs past the job limit.
+          - shard: cli
+            paths: tests/cli
+            browser: false
           # Everything else, so that a new test directory runs without an edit here.
           - shard: core
-            paths: tests --ignore=tests/adapters --ignore=tests/integration --ignore=tests/docs
+            paths: tests --ignore=tests/adapters --ignore=tests/integration --ignore=tests/docs --ignore=tests/cli
             browser: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -112,7 +116,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ github.event_name == 'pull_request' && fromJSON('["windows-latest"]') || fromJSON('["windows-latest", "macos-latest"]') }}
-        shard: [browser, site, core]
+        shard: [browser, site, cli, core]
         include: *shards
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

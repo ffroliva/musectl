@@ -76,16 +76,17 @@ SonarQube Cloud job, at three. A job that exceeds its limit is cancelled, and th
 | Lint and types | `ruff check`, `ruff format --check` and `pyright` |
 | Tests (browser) | `tests/adapters/` and `tests/integration/` |
 | Tests (site) | `tests/docs/` |
+| Tests (cli) | `tests/cli/`, with no browser installed |
 | Tests (core) | Every other test, with no browser installed |
-| Tests (system, shard) | The same three shards on Windows, joined by macOS outside pull requests, without coverage data |
+| Tests (system, shard) | The same four shards on Windows, joined by macOS outside pull requests, without coverage data |
 | First run (system) | The wheel of this commit in an isolated environment: the README browser install, a headless launch, `--version` and `docs`, on Windows and Ubuntu, joined by macOS outside pull requests |
-| Lint, types and tests | The required check: it fails unless every job above succeeds, then combines the data of the three Ubuntu shards, fails under 90 % coverage and warns under 95 % |
+| Lint, types and tests | The required check: it fails unless every job above succeeds, then combines the data of the four Ubuntu shards, fails under 90 % coverage and warns under 95 % |
 | SonarQube Cloud | Sends the combined coverage to SonarQube Cloud when a token is available. It is not a required check: it does not wait for the quality gate, and a failed upload does not block a merge |
 | Secrets, dependencies and workflows | The secret scan, `pip-audit` and `zizmor` |
 | Dependency review | Pull requests, while the repository is public |
 
 A new test directory runs in the core shard without a change to the workflow. A test that drives a
-browser belongs in one of the two other shards, which install headless Chromium. The documentation
+browser belongs in the browser or the site shard, which install headless Chromium. The documentation
 tests read one site, built once per test run by the `built_site` fixture in
 `tests/docs/conftest.py`. `tests/test_ci_shards.py` checks that each test file runs in exactly one
 shard, that the required check needs every test job, and that the timeouts fit the budget.
