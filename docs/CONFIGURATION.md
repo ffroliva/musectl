@@ -78,8 +78,8 @@ be fixed with `musectl config set KEY VALUE` or `musectl config unset KEY` (add 
 | `.env` | home folder, and the working directory with `--local` | `config set`, `config unset` |
 | `history.db` | profile folder | generations and `history clear` |
 | `cache.db` | profile folder | `chat list`, `chat show`, `chat sync`, read by `search`; removed content by `auth logout` |
-| `telemetry.db` | home folder | local weekly usage counters, sent weekly ([Privacy](PRIVACY.md#weekly-upload)) |
-| `telemetry.consent` | home folder | `telemetry on` where consent to the weekly upload is required |
+| `telemetry.db` | home folder | local weekly usage counters, sent weekly only after `telemetry on` ([Privacy](PRIVACY.md#weekly-upload)) |
+| `telemetry.consent` | home folder | `telemetry on` (consent to the weekly upload) |
 | `telemetry.off` | home folder | `telemetry off` (keeps local telemetry disabled) |
 | `muse-<command>-<8 hex>.<ext>` | current directory, `--out-dir` or `--out` | generation commands |
 

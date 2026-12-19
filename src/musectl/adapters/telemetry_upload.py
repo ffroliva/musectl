@@ -1,8 +1,9 @@
 """Weekly upload of local telemetry counters: notice, consent, due-week claim and sender.
 
-Everything here is best-effort and fail-closed: when the state cannot be read, nothing is
-sent, and no error reaches the command that triggered it. The network call runs in a
-detached child process (``python -m musectl.adapters.telemetry_upload <week>``).
+Nothing is sent without consent recorded by ``musectl telemetry on``. Everything here is
+best-effort and fail-closed: when the state cannot be read, nothing is sent, and no error
+reaches the command that triggered it. The network call runs in a detached child process
+(``python -m musectl.adapters.telemetry_upload <week>``).
 """
 
 from __future__ import annotations
@@ -16,7 +17,6 @@ import sys
 from collections.abc import Callable
 from contextlib import closing, suppress
 from datetime import UTC, datetime, timedelta
-from functools import cache
 from pathlib import Path
 from typing import Any, TextIO
 from uuid import uuid4
@@ -27,11 +27,11 @@ from musectl.adapters.telemetry_sqlite import (
     SqliteTelemetry,
     telemetry_status,
 )
+from musectl.domain.problem import invalid_input
 from musectl.domain.telemetry import iso_week
 from musectl.domain.telemetry_report import (
     Platform,
     arch_name,
-    consent_required,
     os_name,
     report_body,
     week_start,
@@ -42,28 +42,32 @@ CONSENT_FILE = "telemetry.consent"
 NOTICE_VERSION = 1
 TIMEOUT_S = 5.0
 REPORT_ID_PLACEHOLDER = "<assigned when sent>"
-CONSENT_REASON = "consent needed in this region: run musectl telemetry on"
+CONSENT_REASON = "consent needed: run musectl telemetry on"
 _DAY = timedelta(days=1)
 _WEEK = timedelta(days=7)
 _WEEK_PATTERN = re.compile(r"\d{4}-W\d{2}")
 _RETRY_STATUSES = frozenset({408, 429})
 _STOPPED_STATUS = 410
 _MAX_WEEKS_BACK = 8  # the endpoint refuses older weeks
-_LOCALTIME = "/etc/localtime"
-_TIMEZONE_FILE = Path("/etc/timezone")
 
-_NOTICE_COMMON = (
-    "musectl can send weekly usage totals to help improve it: command and flag names, exit\n"
-    "codes, coarse durations, transport, crash class names, and the musectl, Python, OS and\n"
-    "CPU type. No prompts, paths, account details or machine identifiers.\n"
+_SENT_FACTS = (
+    "command and flag names, exit codes, coarse durations,\n"
+    "transport, crash class names, and the musectl, Python, OS and CPU type. No prompts, paths,\n"
+    "account details or machine identifiers.\n"
 )
-NOTICE_TEXT = _NOTICE_COMMON + (
-    "Turn it off: musectl telemetry off, or set MUSECTL_TELEMETRY=0\n"
-    "See exactly what is sent: musectl telemetry show"
+_SHOW_HINT = "See what would be sent: musectl telemetry show\n"
+NOTICE_TEXT = (
+    "musectl counts its own usage on this machine. With your consent it also sends the weekly\n"
+    f"totals to help improve it: {_SENT_FACTS}"
+    "Nothing is sent unless you run: musectl telemetry on\n"
+    f"{_SHOW_HINT}"
+    "Stop counting too: musectl telemetry off, or set MUSECTL_TELEMETRY=0"
 )
-NOTICE_TEXT_CONSENT = _NOTICE_COMMON + (
-    "In your region nothing is sent unless you agree: musectl telemetry on\n"
-    "(undo: musectl telemetry off). See what would be sent: musectl telemetry show"
+CONSENT_TEXT = (
+    "With this consent musectl sends the weekly totals of weeks that start from now on, to help\n"
+    f"improve it: {_SENT_FACTS}"
+    f"{_SHOW_HINT}"
+    "Stop sending and counting: musectl telemetry off"
 )
 
 _TABLES = (
@@ -81,65 +85,7 @@ _DB_NAME = "telemetry.db"
 Post = Callable[[bytes], int]
 
 
-# --- region and consent ---------------------------------------------------------------
-
-
-def _windows_zone() -> str | None:
-    try:
-        import winreg  # type: ignore[import-not-found]
-
-        with winreg.OpenKey(  # type: ignore[attr-defined]
-            winreg.HKEY_LOCAL_MACHINE,  # type: ignore[attr-defined]
-            r"SYSTEM\CurrentControlSet\Control\TimeZoneInformation",
-        ) as key:
-            value, _ = winreg.QueryValueEx(key, "TimeZoneKeyName")  # type: ignore[attr-defined]
-        return value if isinstance(value, str) and value else None
-    except (ImportError, OSError):
-        return None
-
-
-def _zoneinfo_name(path: str) -> str | None:
-    """``Area/City`` from a path under a ``zoneinfo/`` folder; ``None`` for any other path."""
-    parts = path.split("zoneinfo/", maxsplit=1)
-    if len(parts) == 2 and parts[1]:
-        return parts[1].removeprefix("posix/").removeprefix("right/")
-    return None
-
-
-def _posix_zone() -> str | None:
-    # A copied (not linked) /etc/localtime must still fall back to /etc/timezone.
-    with suppress(OSError):
-        if zone := _zoneinfo_name(os.readlink(_LOCALTIME)):
-            return zone
-    try:
-        return _TIMEZONE_FILE.read_text(encoding="utf-8").strip() or None
-    except (OSError, UnicodeDecodeError):
-        return None
-
-
-def timezone_name() -> str | None:
-    """The local time zone name from ``TZ`` or the OS; ``None`` when it cannot be read."""
-    zone = os.environ.get("TZ", "").strip().removeprefix(":")
-    if zone == _LOCALTIME:
-        zone = ""  # the systemd form: use the system zone
-    if zone.startswith("/"):
-        return _zoneinfo_name(zone)
-    if zone:
-        return zone
-    return _windows_zone() if sys.platform == "win32" else _posix_zone()
-
-
-@cache
-def _known_zones() -> frozenset[str]:
-    """IANA zone names this system knows; empty without a time zone database."""
-    import zoneinfo
-
-    return frozenset(zoneinfo.available_timezones())
-
-
-def consent_region() -> bool:
-    """Whether uploads from this machine need explicit consent (EU/EEA or unknown zone)."""
-    return consent_required(timezone_name(), _known_zones())
+# --- consent --------------------------------------------------------------------------
 
 
 def consent_at(home: Path) -> datetime | None:
@@ -154,52 +100,58 @@ def consent_at(home: Path) -> datetime | None:
     return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
-def _needs_consent(meta: dict[str, str]) -> bool:
-    """Consent is needed if the notice decided so, or if the current zone needs it.
+def give_consent(home: Path, *, now: datetime | None = None) -> None:
+    """Record consent to the upload under the current notice."""
+    moment = now if now is not None else datetime.now(UTC)
+    try:
+        home.mkdir(mode=0o700, parents=True, exist_ok=True)
+        (home / CONSENT_FILE).write_text(
+            f"{moment.isoformat()}\n{NOTICE_VERSION}", encoding="utf-8"
+        )
+    except OSError:
+        raise invalid_input("telemetry.consent could not be written") from None
 
-    The decision is stored when the notice is shown; a notice recorded without one is
-    treated as needing consent. A later change of time zone never lifts it.
+
+def opt_in(home: Path, *, now: datetime | None = None) -> None:
+    """Record the notice as seen and the consent; a failed consent keeps neither.
+
+    Only weeks that start after ``now`` are sent, so no week from before an opt-out is.
     """
-    noticed = meta.get("notice_seen_version") is not None
-    return (noticed and meta.get("consent_required") != "0") or consent_region()
-
-
-def give_consent(home: Path, *, now: datetime | None = None) -> bool:
-    """Record upload consent where it is needed; return whether it was recorded."""
-    if not _needs_consent(_read_meta(home)):
-        return False
     moment = now if now is not None else datetime.now(UTC)
-    home.mkdir(mode=0o700, parents=True, exist_ok=True)
-    (home / CONSENT_FILE).write_text(
-        f"{moment.isoformat()}\n{NOTICE_VERSION}", encoding="utf-8"
-    )
-    return True
-
-
-def restart_upload_window(home: Path, *, now: datetime | None = None) -> None:
-    """Send only weeks that start after ``now``, so no week from before an opt-out is sent."""
-    if not (home / _DB_NAME).is_file():
-        return
-    moment = now if now is not None else datetime.now(UTC)
-    with closing(_open(home)) as connection:
-        connection.execute(_SET_META, ("notice_seen_at", moment.isoformat()))
+    with closing(_open(home, create=True)) as connection:
+        _record_notice(connection, moment)
+        give_consent(home, now=moment)
         connection.execute("COMMIT")
 
 
 def withdraw_consent(home: Path) -> None:
     """Remove recorded upload consent, if any."""
-    (home / CONSENT_FILE).unlink(missing_ok=True)
+    try:
+        (home / CONSENT_FILE).unlink(missing_ok=True)
+    except OSError:
+        raise invalid_input("telemetry.consent could not be removed") from None
 
 
 # --- local state ----------------------------------------------------------------------
 
 
-def _open(home: Path) -> sqlite3.Connection:
-    connection = SqliteTelemetry(home).connect(create=False)
+def _open(home: Path, *, create: bool = False) -> sqlite3.Connection:
+    connection = SqliteTelemetry(home).connect(create=create)
     connection.execute("BEGIN IMMEDIATE")
     for statement in _TABLES:
         connection.execute(statement)
     return connection
+
+
+def _record_notice(connection: sqlite3.Connection, moment: datetime) -> None:
+    connection.executemany(
+        _SET_META,
+        [
+            ("notice_seen_version", str(NOTICE_VERSION)),
+            ("notice_seen_at", moment.isoformat()),
+            ("consent_required", "1"),
+        ],
+    )
 
 
 def _read_meta(home: Path) -> dict[str, str]:
@@ -230,7 +182,7 @@ def upload_disabled_reason(home: Path) -> str | None:
             return "stopped by the server"
         if meta.get("notice_seen_version") != str(NOTICE_VERSION):
             return "notice not shown yet"
-        if _needs_consent(meta) and consent_at(home) is None:
+        if consent_at(home) is None:
             return CONSENT_REASON
         return None
     except Exception:  # noqa: BLE001 - uncertain state keeps uploads off
@@ -240,27 +192,27 @@ def upload_disabled_reason(home: Path) -> str | None:
 def maybe_show_notice(
     home: Path, *, stream: TextIO | None = None, now: datetime | None = None
 ) -> bool:
-    """Print the one-time notice on an interactive stderr and remember it was shown."""
+    """Print the one-time notice on an interactive stderr and remember it was shown.
+
+    A stored ``consent_required`` of ``0`` marks an install that was told the upload ran
+    without consent: without a consent on record it is told once more.
+    """
     out = stream if stream is not None else sys.stderr
     try:
         if not out.isatty() or not telemetry_status(home).enabled or _in_ci():
             return False
         if not (home / _DB_NAME).is_file():
             return False
-        if _read_meta(home).get("notice_seen_version") == str(NOTICE_VERSION):
+        meta = _read_meta(home)
+        told = meta.get("notice_seen_version") == str(NOTICE_VERSION)
+        if told and (
+            meta.get("consent_required") != "0" or consent_at(home) is not None
+        ):
             return False
-        required = consent_region()
-        print(NOTICE_TEXT_CONSENT if required else NOTICE_TEXT, file=out)
+        print(NOTICE_TEXT, file=out)
         moment = now if now is not None else datetime.now(UTC)
         with closing(_open(home)) as connection:
-            connection.executemany(
-                _SET_META,
-                [
-                    ("notice_seen_version", str(NOTICE_VERSION)),
-                    ("notice_seen_at", moment.isoformat()),
-                    ("consent_required", "1" if required else "0"),
-                ],
-            )
+            _record_notice(connection, moment)
             connection.execute("COMMIT")
         return True
     except Exception:  # noqa: BLE001 - the notice must never affect a command
@@ -278,12 +230,10 @@ def _cutoff(
     if meta.get("notice_seen_version") != str(NOTICE_VERSION) or seen_at is None:
         return None
     cutoff = datetime.fromisoformat(seen_at)
-    if not ignore_consent and _needs_consent(meta):
-        consent = consent_at(home)
-        if consent is None:
-            return None
-        cutoff = max(cutoff, consent)
-    return cutoff
+    if ignore_consent:
+        return cutoff
+    consent = consent_at(home)
+    return None if consent is None else max(cutoff, consent)
 
 
 def _due_weeks(
@@ -467,6 +417,10 @@ def send(home: Path, week: str, *, post: Post = post_report) -> None:
         if upload_disabled_reason(home) is not None:
             return
         with closing(_open(home)) as connection:
+            # The claim may be stale: `off` then `on` since it was made moves the cutoff.
+            cutoff = _cutoff(home, dict(connection.execute(_READ_META).fetchall()))
+            if cutoff is None or week_start(week) <= cutoff:
+                return
             row = connection.execute(
                 "SELECT report_id FROM reports WHERE week = ? AND sent_at IS NULL",
                 (week,),
