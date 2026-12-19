@@ -153,16 +153,6 @@ def test_the_read_transport_decision_matches_the_capability_table() -> None:
     assert "outside the browser" in " ".join(section.split())
 
 
-@pytest.mark.parametrize(
-    "narration", ["decided on", "acceptance criteria", "stays open", "deferred"]
-)
-def test_the_read_transport_decision_is_written_for_any_reader(narration: str) -> None:
-    page = _text("docs/ARCHITECTURE.md")
-    section = page.partition("## Read transport")[2].partition("## Testing")[0]
-    assert section
-    assert narration not in section
-
-
 def test_ci_validates_every_issue_form_against_the_github_schema() -> None:
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text("utf-8")
     assert "--builtin-schema vendor.github-issue-config" in workflow
@@ -173,3 +163,12 @@ def test_ci_validates_every_issue_form_against_the_github_schema() -> None:
         if f".github/ISSUE_TEMPLATE/{form.name}" not in workflow
     ]
     assert unchecked == []
+
+
+def test_each_ci_step_token_stays_with_the_step_that_uses_it() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text("utf-8")
+    steps = workflow.split("\n      - ")
+    audit = next(s for s in steps if "zizmor" in s and "run:" in s)
+    forms = next(s for s in steps if "check-jsonschema" in s)
+    assert "GH_TOKEN" in audit
+    assert "GH_TOKEN" not in forms

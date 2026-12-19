@@ -279,6 +279,8 @@ jobs:
         run: uv run --frozen pip-audit --skip-editable
       - name: Workflow and Dependabot audit
         run: uv run --frozen zizmor .
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # GitHub silently drops an issue form that does not match its schema.
       - name: Issue forms
         run: |
@@ -287,8 +289,6 @@ jobs:
             .github/ISSUE_TEMPLATE/other.yml
           uvx check-jsonschema@0.40.0 --builtin-schema vendor.github-issue-config \
             .github/ISSUE_TEMPLATE/config.yml
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   dependency-review:
     name: Dependency review
