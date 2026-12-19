@@ -64,7 +64,7 @@ Living list of behaviour that is broken, surprising or limited by design, with w
 
 - **Status:** Open · **Affected:** every generation command
 - **Issue:** none
-- **Cause:** `no-media` is reported when Muse answers with text. A reply holding only media of another kind ends as `generation-timeout`.
+- **Cause:** `no-media` (or `quota-exhausted`, when the quota is used up) is reported when Muse answers with text. A reply holding only media of another kind ends as `generation-timeout`.
 - **Workaround:** read the reply in the muse.ai chat.
 
 ### Markdown in prompts is only partly measured

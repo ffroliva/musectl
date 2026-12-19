@@ -156,7 +156,7 @@ still produce it in the chat. Check the muse.ai chat before running again; list 
 **Exit:** 43. Muse answered without the requested media; `detail` carries the start of the
 reply, with links replaced by `[link]`. The prompt was sent, and musectl does not send it again.
 After such a reply the generation command reads the usage once, in the page already open, and
-appends the quota status to `detail`. A used-up quota is
+appends the quota status to `detail`; `--cost` then reads the usage again, as it does after any run. A used-up quota is
 [`quota-exhausted`](#quota-exhausted) instead. A usage read that fails leaves `no-media` with no
 status.
 

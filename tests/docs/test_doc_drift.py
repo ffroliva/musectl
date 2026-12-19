@@ -80,6 +80,16 @@ def _walk(
                 yield from _walk(child, f"{path} {name}")
 
 
+def test_every_generation_exit_code_list_names_quota_exhausted() -> None:
+    usage = _read(DOCS / "USAGE.md")
+    for command in ("voice tts", "image t2i", "video t2v"):
+        section = usage.split(f"## `musectl {command}`", 1)[1]
+        codes = section.split("**Exit codes:**", 1)[1].split(".", 1)[0]
+        assert "47" in codes, command
+    skill = _read(ROOT / "plugins" / "musectl" / "skills" / "musectl" / "SKILL.md")
+    assert "47 " in skill
+
+
 def test_usage_names_every_command_and_option() -> None:
     usage = _read(DOCS / "USAGE.md")
     missing = []

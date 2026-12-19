@@ -97,6 +97,7 @@ def test_subscription_of_another_shape_is_usage_unavailable(subscription):
         (140, "EXHAUSTED", True),
         (100, "SUFFICIENT", False),  # OKF-008: the top-up balance carries on
         (99, "EXHAUSTED", False),
+        (100, None, False),  # no status says nothing
     ],
 )
 def test_the_quota_is_exhausted_only_at_100_percent_and_not_sufficient(

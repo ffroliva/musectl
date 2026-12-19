@@ -35,7 +35,8 @@ class Usage:
     @property
     def exhausted(self) -> bool:
         """Both: at 100 % a top-up balance keeps the status "SUFFICIENT" (OKF-008)."""
-        return self.quota_status != "SUFFICIENT" and self.percent_used >= 100
+        status = self.quota_status  # none reported says nothing
+        return bool(status) and status != "SUFFICIENT" and self.percent_used >= 100
 
 
 def parse_usage(payload: str) -> Usage:
