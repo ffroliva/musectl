@@ -84,6 +84,13 @@ saved session.
 
 ## What is verified
 
-Not verified: the build of the image, sign-in inside the container, the X11 and WSLg paths, a host session used in the
+The [`Docker image` workflow](../.github/workflows/docker.yml) builds the image on Linux (amd64)
+and then, with the container's network off, checks the version, the shipped documentation,
+ffmpeg, a headless Chromium launch with its sandbox state, the 12 MCP tools offered with
+spending off, the non-root user and the writable folders. It also reads every layer for session
+files, browser captures and musectl home content, and prints the image size. The result of its
+latest run is the evidence; this page does not repeat it.
+
+Not verified: sign-in inside the container, the X11 and WSLg paths, a host session used in the
 container, any request to muse.ai, any generation, an MCP client on the host, other processor
 architectures, and Docker Desktop on Windows or macOS.

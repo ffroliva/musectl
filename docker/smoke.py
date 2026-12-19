@@ -50,7 +50,7 @@ async def tool_names() -> list[str]:
     # The whole environment: the client's default drops MUSECTL_MCP_SPEND.
     server = StdioServerParameters(
         command="musectl",
-        args=["mcp", "run", "--root", os.environ.get("SMOKE_ROOT", "/output")],
+        args=["mcp", "run", "--root", "/output"],
         env=dict(os.environ),
     )
     async with Client(server) as client:
@@ -65,7 +65,9 @@ def main() -> None:
     print(output("musectl", "--version"))
     check(bool(output("musectl", "docs")), "the image holds no documentation")
     print(output("ffmpeg", "-version").splitlines()[0])
-    print("Chromium sandbox:", sandbox_flags())
+    sandbox = sandbox_flags()
+    print("Chromium sandbox:", sandbox)
+    check(sandbox.startswith("off"), "docker/README.md states that the sandbox is off")
     names = asyncio.run(tool_names())
     print("MCP tools:", len(names), ", ".join(sorted(names)))
     check(len(names) == 12, "the MCP server must offer the 12 read tools only")
