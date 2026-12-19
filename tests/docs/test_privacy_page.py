@@ -301,7 +301,8 @@ def _current_pages() -> dict[str, str]:
         for path in DOCS.rglob("*.md")
         if not path.name.startswith("LIVE_VERIFICATION_")
     ]
-    pages += [DOCS / "llms.txt", *(ROOT / "plugins").rglob("*.md")]
+    pages += [ROOT / "llms.txt", DOCS / "llms.txt"]
+    pages += [*(ROOT / "plugins").rglob("*.md"), *(ROOT / "skills").rglob("*.md")]
     found = {
         path.relative_to(ROOT).as_posix(): path.read_text(encoding="utf-8")
         for path in pages
