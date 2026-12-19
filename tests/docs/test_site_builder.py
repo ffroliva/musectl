@@ -371,6 +371,7 @@ def test_mkdocs_nav_grouped_into_start_use_reference() -> None:
         "      - Development: DEVELOPMENT.md",
         "      - Security: SECURITY.md",
         "      - Privacy: PRIVACY.md",
+        "      - First run: FIRST_RUN.md",
         "      - Live verification v0.3.0: LIVE_VERIFICATION_v0.3.0.md",
         "      - Live verification v0.2.0: LIVE_VERIFICATION_v0.2.0.md",
     ]
@@ -1007,11 +1008,19 @@ def test_copy_buttons_burst_confetti_for_install_and_emoji_elsewhere(
     try:
 
         def burst(selector: str) -> list[str]:
-            page.evaluate(
-                "() => document.querySelectorAll('.nb-burst').forEach(e => e.remove())"
-            )
+            # Pieces remove themselves after about a second, so record them as they appear.
+            page.evaluate("""() => {
+              document.querySelectorAll('.nb-burst').forEach((e) => e.remove());
+              window.nbBursts = [];
+              window.nbWatch?.disconnect();
+              window.nbWatch = new MutationObserver((changes) => changes.forEach(
+                (change) => change.addedNodes.forEach((node) => {
+                  if (node.classList?.contains('nb-burst')) window.nbBursts.push(node.textContent);
+                })));
+              window.nbWatch.observe(document.body, { childList: true });
+            }""")
             page.locator(selector).first.click()
-            return page.locator(".nb-burst").all_text_contents()
+            return page.evaluate("() => window.nbBursts")
 
         page.goto(f"{site_origin}/")
         install = burst('.nb-step-copy[data-nb-copy-static="uv tool install musectl"]')
@@ -1292,6 +1301,74 @@ def test_home_works_after_instant_navigation(
         _follow(page, '.nb-nav-actions a[href*="usage"]', f"{_SITE}usage/")
         _follow(page, "a.md-header__brand", _SITE)
         assert _use_home(page) == step
+    finally:
+        context.close()
+
+
+_HEADER = """() => ({
+  sheets: [...document.querySelectorAll('head link[rel=stylesheet]')]
+    .map((link) => link.href.split('/').pop()),
+  header: getComputedStyle(document.querySelector('.md-header')).backgroundColor,
+  brand: getComputedStyle(document.querySelector('.md-header .nb-brand-name')).color,
+})"""
+
+
+_WATCH_EXTRA = """() => {
+  window.nbExtraDetached = false;
+  new MutationObserver((changes) => changes.forEach((change) => change.removedNodes.forEach((node) => {
+    if (node.href?.endsWith('stylesheets/extra.css')) window.nbExtraDetached = true;
+  }))).observe(document.head, { childList: true, subtree: true });
+}"""
+
+# A detached stylesheet stops applying until it loads again.
+_EXTRA_STAYS = """() => !window.nbExtraDetached
+  && !!document.head.querySelector(':scope > link[href$="stylesheets/extra.css"]')"""
+
+
+def test_header_keeps_its_colours_while_analytics_has_not_answered(
+    browser: Browser, built_site: Path
+) -> None:
+    """Instant navigation works before DOMContentLoaded, which waits for module scripts."""
+    context = _published(browser, built_site)
+    held: list[Route] = []
+    try:
+        direct = context.new_page()
+        direct.goto(f"{_SITE}usage/", wait_until="networkidle")
+        expected = direct.evaluate(_HEADER)
+        page = context.new_page()
+        page.route("**/beacon.min.js*", lambda route: held.append(route))
+        # Instant navigation starts once the theme has read the sitemap. home.js never starts here.
+        with page.expect_response("**/sitemap.xml"):
+            page.goto(_SITE, wait_until="commit")
+        page.wait_for_timeout(500)
+        _follow(page, '.nb-nav-actions a[href*="usage"]', f"{_SITE}usage/")
+        expect(page.locator(".md-content h1")).to_be_visible()
+        assert held, "the analytics script was not requested"
+        assert page.evaluate(_HEADER) == expected
+    finally:
+        context.close()
+
+
+def test_header_keeps_its_colours_after_instant_navigation_from_home(
+    browser: Browser, built_site: Path
+) -> None:
+    """A reordered stylesheet paints the header black and hides the black wordmark."""
+    context = _published(browser, built_site)
+    try:
+        direct = context.new_page()
+        direct.goto(f"{_SITE}usage/", wait_until="networkidle")
+        expected = direct.evaluate(_HEADER)
+        page = context.new_page()
+        page.goto(_SITE, wait_until="networkidle")
+        page.evaluate(_WATCH_EXTRA)
+        for _ in range(2):
+            _follow(page, '.nb-nav-actions a[href*="usage"]', f"{_SITE}usage/")
+            expect(page.locator(".md-content h1")).to_be_visible()
+            assert page.evaluate(_HEADER) == expected
+            assert page.evaluate(_EXTRA_STAYS)
+            _follow(page, "a.md-header__brand", _SITE)
+            page.locator(".md-container .nb-js-ready").wait_for(timeout=5000)
+            assert page.evaluate(_EXTRA_STAYS)
     finally:
         context.close()
 
@@ -1630,3 +1707,47 @@ def test_builder_refuses_the_prompts_the_cli_refuses(
             page.locator(f"[data-{card}-prompt]").fill(prompt)
             assert warn.is_visible() == refused, prompt
             assert copy.is_disabled() == refused, prompt
+
+
+_SEARCH_SETTLED = """() => document.querySelector('#__search').checked && document.getAnimations()
+  .every((a) => a.timeline !== document.timeline || a.playState !== 'running')"""
+
+
+@pytest.mark.parametrize("width", [960, 1100, 1280, 1600])
+def test_open_search_keeps_the_header_inside_the_window(
+    browser: Browser, site_origin: str, width: int
+) -> None:
+    page = browser.new_page(viewport={"width": width, "height": 700})
+    try:
+        page.goto(f"{site_origin}/usage/")
+        page.locator(".md-search__input").click()
+        page.wait_for_function(_SEARCH_SETTLED)
+        repo = page.locator(".md-header__source").bounding_box()
+        search = page.locator(".md-search__inner").bounding_box()
+        results = page.locator(".md-search__scrollwrap").bounding_box()
+        assert repo
+        assert search
+        assert results
+        assert repo["x"] + repo["width"] <= width
+        assert results["width"] <= search["width"]
+    finally:
+        page.close()
+
+
+def test_open_search_on_a_phone_does_not_cover_the_result_count(
+    browser: Browser, site_origin: str
+) -> None:
+    page = browser.new_page(viewport={"width": 390, "height": 700})
+    try:
+        page.goto(f"{site_origin}/usage/")
+        page.locator("label[for=__search].md-header__button").click()
+        page.locator(".md-search__input").press_sequentially("voice")
+        page.locator(".md-search-result__meta", has_text="matching").wait_for()
+        page.wait_for_function(_SEARCH_SETTLED)
+        field = page.locator(".md-search__input").bounding_box()
+        count = page.locator(".md-search-result__meta").bounding_box()
+        assert field
+        assert count
+        assert field["y"] + field["height"] <= count["y"]
+    finally:
+        page.close()

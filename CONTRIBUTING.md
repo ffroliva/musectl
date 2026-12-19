@@ -37,6 +37,9 @@ Coverage must stay at 90 % or above. More detail is in
 7. **Update the documents** the change touches, and add a line under `[Unreleased]` in
    [CHANGELOG.md](CHANGELOG.md).
 
+A pull request records the delivery gates in its description; the form lists them, and the
+[workflow skill](skills/workflow/SKILL.md#gates) says what each one needs.
+
 ## Working with a coding agent
 
 The project workflow is written as skills in [skills/](skills/README.md), with routing in

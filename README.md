@@ -54,7 +54,7 @@ A mistyped command, subcommand, option or choice exits 2 and suggests the correc
 
 Yes. `musectl mcp run` is a [Model Context Protocol](https://modelcontextprotocol.io) server over stdin and stdout offering tools for speech, image and video generation with spend guards, plus read-only tools for credits, sign-in status, voices, documentation, run history, conversations and their media, the library and workspace files, search and the Feed.
 
-The three generation tools spend quota. They stop after ten attempts per server process by default, refuse a prompt that may have been sent in the last 15 minutes and write only under `--root`. `--no-spend` removes them. Client configuration and every tool are in [MCP.md](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md).
+The three generation tools spend quota, so they are off until `MUSECTL_MCP_SPEND` is set to `true`, `1` or `yes`. Once on, they stop after ten attempts per server process by default, refuse a prompt that may have been sent in the last 15 minutes and write only under `--root`. `--no-spend` removes them whatever the variable says. Client configuration and every tool are in [MCP.md](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md).
 
 ## 60-second quick start
 
@@ -64,7 +64,9 @@ The three generation tools spend quota. They stop after ten attempts per server 
 - a Muse account that can use the muse.ai chat;
 - a display for the one-time sign-in.
 
-Windows is the only platform measured. macOS and Linux are unverified.
+Only Windows has been run against muse.ai. On macOS and Linux, CI installs the package and runs the
+tests that do not contact muse.ai; sign-in and generation there are unverified
+([first-run record](https://github.com/ffroliva/musectl/blob/main/docs/FIRST_RUN.md)).
 
 ```bash
 # 1 · Install, then download the browser
@@ -82,7 +84,9 @@ musectl image t2i "A stone bridge over a quiet river at dawn" --aspect 16:9
 musectl video t2v "Waves rolling onto a pebble beach" --aspect 16:9
 ```
 
-To install from a checkout instead, run `uv tool install .`. The [live verification record](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.3.0.md) states what has been run against the live site. `auth login` needs a person at a terminal; it was last run live for [0.2.0](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.2.0.md).
+An MCP client is added with `musectl mcp setup --target claude-desktop` or `--target codex`. The server offers no generation tool until the client's entry sets `MUSECTL_MCP_SPEND` to `true`; see [how to opt in](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md#opt-in-to-generation).
+
+To install from a checkout instead, run `uv tool install .`, or run it apart from the host in a [container](https://github.com/ffroliva/musectl/blob/main/docker/README.md). The [live verification record](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.3.0.md) states what has been run against the live site. `auth login` needs a person at a terminal; it was last run live for [0.2.0](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.2.0.md).
 
 ## Examples
 
@@ -159,7 +163,7 @@ No. It deletes the local profile folder: the session, the run history and the co
 
 ### What happens when Muse refuses a prompt or the quota runs out?
 
-It has not been observed. See [Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md).
+It has not been observed. A text reply ends as `no-media` (exit 43) and the prompt is not sent again. See [Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md).
 
 ### Which Python version?
 
@@ -200,7 +204,7 @@ musectl / mctl
 **Remaining limits.**
 
 - The site can change at any time; then commands fail with exit 43 rather than guess.
-- Only Windows has been measured.
+- Only Windows has been run against muse.ai.
 - A dropped attachment, or a browser crash while files attach or the message box is filled, is reported as `page-changed`.
 
 The full list is in [KNOWN_ISSUES.md](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md).

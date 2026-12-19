@@ -50,6 +50,18 @@ def pytest_terminal_summary(
         terminalreporter.write_line(warning, yellow=True, bold=True)
 
 
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """CI runs a slow shard in halves: ``PYTEST_SLICE=1/2`` keeps every other test.
+
+    Only under ``CI``, so that a variable left in a shell never skips tests locally.
+    """
+    # Popped, so that a pytest run started by a test is not sliced again.
+    chosen = os.environ.pop("PYTEST_SLICE", "")
+    if chosen and os.environ.get("CI"):
+        part, parts = map(int, chosen.split("/"))
+        items[:] = items[part - 1 :: parts]
+
+
 def pytest_configure(config: pytest.Config) -> None:
     config.stash[_STARTED] = time.monotonic()
     for name in REPOSITORY_VARIABLES:
@@ -126,14 +138,3 @@ def gateway() -> FakeGateway:
 @pytest.fixture
 def deps(gateway: FakeGateway) -> Deps:
     return Deps(gateway, nullcontext, MemoryHistory())
-
-
-@pytest.fixture
-def known_zones(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Pin the IANA zones the system knows, so consent tests do not depend on tzdata."""
-    from musectl.adapters import telemetry_upload
-
-    zones = frozenset(
-        {"America/New_York", "Asia/Tokyo", "Europe/Berlin", "Europe/Paris"}
-    )
-    monkeypatch.setattr(telemetry_upload, "_known_zones", lambda: zones)

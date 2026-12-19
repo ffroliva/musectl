@@ -8,7 +8,7 @@ musectl runs on one user's machine and acts with that user's muse.ai session.
 |---|---|---|
 | Saved session (`session.json`, temporary `musectl-profile-*/` during sign-in) | Whoever copies it can use the account | Only muse.ai cookies and origin storage are saved; the sign-in profile is deleted after each login, or by the next login or logout if it could not be; a login that keeps no muse.ai data saves nothing; owner-only modes on macOS and Linux; folder permissions on Windows |
 | Quota and tokens | Spent by an unintended or repeated prompt | Checks before sending; one generation at a time; no automatic resend |
-| MCP account quota and local files | An agent spends quota or reaches files outside its output area | `--no-spend`; per-process generation limit; duplicate-prompt window; resolved paths stay under `--root` and outside the musectl home |
+| MCP account quota and local files | An agent spends quota or reaches files outside its output area | Generation off until `MUSECTL_MCP_SPEND` is set; `--no-spend`; per-process generation limit; duplicate-prompt window; resolved paths stay under `--root` and outside the musectl home |
 | Local files | Overwritten by a result | Existing files are never overwritten |
 | Error messages | A session URL or link leaks into logs | Unexpected errors name the error class only; links in Muse's replies are replaced with `[link]` |
 | Speech prompt | A crafted speaker or voice value adds a parameter to the message | Restricted characters; values starting with `-` or containing ` --` are refused |
@@ -20,7 +20,7 @@ folder, and the security of muse.ai itself.
 
 - It does not ask for, read or store a password.
 - It sends no telemetry other than the weekly report of usage counters described in
-  [Privacy](PRIVACY.md#weekly-upload). The browser transport's traffic is that of the browser it drives.
+  [Privacy](PRIVACY.md#weekly-upload), and sends that only after `musectl telemetry on`. The browser transport's traffic is that of the browser it drives.
   The Noise transport is a network client of its own: it sends the saved session cookies to
   `muse.ai` over HTTPS, then opens a TLS WebSocket to the Hatch endpoint (`hatch.metaaivm.com`)
   secured with `Noise_XX_25519_AESGCM_SHA256`. See [Privacy](PRIVACY.md#noise-transport).

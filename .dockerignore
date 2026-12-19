@@ -1,0 +1,19 @@
+# An allow list: what is not named here never reaches the build context.
+*
+!src
+!docs
+!pyproject.toml
+!uv.lock
+!hatch_build.py
+!README.md
+!LICENSE
+!THIRD_PARTY_NOTICES.md
+
+# The last match wins: these stay out of the allowed folders as well.
+**/session.json
+**/.auth
+**/.musectl*
+**/*.har
+**/.local
+**/.env*
+**/__pycache__

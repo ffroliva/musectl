@@ -180,6 +180,7 @@ no_media = ProblemKind(
     502,
     43,
     False,
+    "Muse may have refused the prompt, or the quota may be used up. "
     "Read Muse's reply, check `musectl credits`, and check the chat.",
 )
 capture_failed = ProblemKind(

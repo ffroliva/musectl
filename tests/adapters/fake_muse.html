@@ -152,6 +152,8 @@ function stop(label, on) {
 }
 
 // Settings -> menu item -> the usage server action.
+const action = path => fetch(path,
+  {method: 'POST', headers: {'next-action': 'x', accept: 'text/x-component'}});
 const settings = toolbar.querySelector('button');
 settings.setAttribute('aria-label', labelFor('Settings', 'Ajustes', '設定'));
 if (s === 'nosettings') settings.remove();
@@ -159,7 +161,11 @@ settings.onclick = () => {
   const item = el('div', labelFor('Settings', 'Ajustes', '設定'));
   item.setAttribute('role', 'menuitem');
   item.dataset.pelClick = 'settings_nav_click';
-  item.onclick = () => { if (s !== 'nousage') fetch('/usage', {method: 'POST'}); };
+  item.onclick = () => {
+    // other429: another server action is limited while Settings loads.
+    if (s === 'other429') action('/limited');
+    if (s !== 'nousage') action('/usage');
+  };
   document.getElementById('menu').append(item);
 };
 
@@ -481,7 +487,8 @@ function answer(prompt, files) {
   }
   log.append(userRow('u1', prompt, false));
   if (s === 'textonly') {
-    at(100, () => log.append(textRow('a-1', "Sorry, I can't make audio now. See https://x.example/help, "
+    // reply= sets the text; what muse.ai answers to a refusal or a used-up quota is not observed.
+    at(100, () => log.append(textRow('a-1', q.get('reply') ?? "Sorry, I can't make audio now. See https://x.example/help, "
       + 'www.example.com/x or muse.ai/settings. ' + 'More words follow here. '.repeat(10))));
     // A later turn, not ours, with its own card.
     at(200, () => { log.append(userRow('u2', 'something else', false)); log.append(cardRow('a-2', 'ID3-other', false)); });

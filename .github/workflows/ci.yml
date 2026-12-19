@@ -69,16 +69,45 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - shard: browser
+        include: &shards
+          # The slow browser groups run as two halves, so that each job stays inside its limit on
+          # Windows and macOS.
+          - shard: browser-1
             paths: tests/adapters tests/integration
             browser: true
-          - shard: site
-            paths: tests/docs
+            slice: 1/2
+          - shard: browser-2
+            paths: tests/adapters tests/integration
             browser: true
+            slice: 2/2
+          # The site builder apart from the other page tests.
+          - shard: site-1
+            paths: tests/docs/test_site_builder.py
+            browser: true
+            slice: 1/2
+          - shard: site-2
+            paths: tests/docs/test_site_builder.py
+            browser: true
+            slice: 2/2
+          - shard: docs-1
+            paths: tests/docs --ignore=tests/docs/test_site_builder.py
+            browser: true
+            slice: 1/2
+          - shard: docs-2
+            paths: tests/docs --ignore=tests/docs/test_site_builder.py
+            browser: true
+            slice: 2/2
+          # Its own shard: with it inside core, Windows runs past the job limit.
+          - shard: cli
+            paths: tests/cli
+            browser: false
+          # The slowest part of core on Windows.
+          - shard: mcp
+            paths: tests/mcp
+            browser: false
           # Everything else, so that a new test directory runs without an edit here.
           - shard: core
-            paths: tests --ignore=tests/adapters --ignore=tests/integration --ignore=tests/docs
+            paths: tests --ignore=tests/adapters --ignore=tests/integration --ignore=tests/docs --ignore=tests/cli --ignore=tests/mcp
             browser: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -93,6 +122,7 @@ jobs:
         env:
           COVERAGE_FILE: .coverage.${{ matrix.shard }}
           PATHS: ${{ matrix.paths }}
+          PYTEST_SLICE: ${{ matrix.slice }}
         # One shard covers part of the code; the required check enforces the floor.
         run: uv run --frozen pytest $PATHS -q -n auto --cov --cov-fail-under=0 --cov-report=
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -102,12 +132,74 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
+  # The same shards on Windows and macOS. The Ubuntu run feeds the coverage report, so
+  # these keep no data. Pull requests do not wait for the macOS queue.
+  tests-os:
+    name: Tests (${{ matrix.os }}, ${{ matrix.shard }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 2
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["windows-latest"]') || fromJSON('["windows-latest", "macos-latest"]') }}
+        shard: [browser-1, browser-2, site-1, site-2, docs-1, docs-2, cli, mcp, core]
+        include: *shards
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        # Saving the cache after the tests takes longer (22 s on macOS) than installing.
+        with:
+          enable-cache: false
+          python-version: "3.12"
+      - if: matrix.browser
+        run: uv run --frozen playwright install --only-shell chromium
+      - name: pytest (${{ matrix.shard }})
+        shell: bash
+        env:
+          PATHS: ${{ matrix.paths }}
+          PYTEST_SLICE: ${{ matrix.slice }}
+        run: uv run --frozen pytest $PATHS -q -n auto --no-cov -rs
+
+  # The README's install, with the wheel this commit builds and a clean cache.
+  # Nothing contacts muse.ai.
+  first-run:
+    name: First run (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 2
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["windows-latest", "ubuntu-latest"]') || fromJSON('["windows-latest", "macos-latest", "ubuntu-latest"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - run: uv build --wheel
+      - run: uvx --from playwright==1.65.3 playwright install chromium
+      - name: Launch the browser and run the installed commands
+        shell: bash
+        env:
+          MUSECTL_HOME: ${{ runner.temp }}/musectl
+        run: |
+          wheel=$(echo dist/*.whl)
+          uv run --isolated --no-project --python 3.12 --with "$wheel" python -c "from playwright.sync_api import sync_playwright; p = sync_playwright().start(); p.chromium.launch(headless=True).close(); p.stop()"
+          uv tool install "$wheel"
+          export PATH="$(uv tool dir --bin):$PATH"
+          musectl --version
+          mctl --version
+          musectl docs
+
   # The required check. It runs even when a needed job fails, is skipped or is
   # cancelled, because a skipped required check counts as passed. The result check
   # comes first, so the coverage steps after it run only when every needed job succeeded.
   verdict:
     name: Lint, types and tests
-    needs: [static, tests]
+    needs: [static, tests, tests-os, first-run]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 3

@@ -37,7 +37,9 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     show.add_argument("--json", action="store_true", help=_JSON_HELP)
     show.set_defaults(offline=_show)
 
-    enable = commands.add_parser("on", help="enable local usage telemetry")
+    enable = commands.add_parser(
+        "on", help="enable local usage telemetry and consent to the weekly upload"
+    )
     enable.add_argument("--json", action="store_true", help=_JSON_HELP)
     enable.set_defaults(offline=_on)
 
@@ -156,20 +158,23 @@ def _on(args: argparse.Namespace) -> Result:
     import sqlite3
 
     upload = configurator.telemetry_upload()
-    from musectl.domain.problem import busy, invalid_input
+    from musectl.domain.problem import MuseProblem, busy, invalid_input
 
     store = _store()
     # The opt-out file goes last, so a failure before it leaves telemetry off.
     try:
-        upload.restart_upload_window(store.home)
-        consent = upload.give_consent(store.home)
+        upload.opt_in(store.home)
     except sqlite3.OperationalError as error:
         if "locked" in str(error) or "busy" in str(error):
             raise busy("telemetry.db is in use by another musectl process") from None
         raise invalid_input("telemetry.db could not be updated") from None
     except (sqlite3.Error, OSError):
         raise invalid_input("telemetry.db could not be updated") from None
-    removed, status = store.enable()
+    try:
+        removed, status = store.enable()
+    except MuseProblem:
+        upload.withdraw_consent(store.home)  # `on` failed, so no consent stays
+        raise
     if status.enabled:
         text = "Local telemetry enabled."
     elif removed:
@@ -186,19 +191,20 @@ def _on(args: argparse.Namespace) -> Result:
         "enabled": status.enabled,
         "reason": status.reason,
         "removed_sentinel": removed,
-        "consent_recorded": consent,
+        "consent_recorded": True,
+        "notice": upload.CONSENT_TEXT,
     }
-    if consent:
-        text += " Upload consent recorded."
-    return Result(data, text)
+    return Result(data, f"{text} Upload consent recorded.\n{upload.CONSENT_TEXT}")
 
 
 def _off(args: argparse.Namespace) -> Result:
     upload = configurator.telemetry_upload()
 
     store = _store()
-    deleted, status = store.disable(delete=args.delete)
-    upload.withdraw_consent(store.home)
+    try:
+        upload.withdraw_consent(store.home)
+    finally:  # a failed withdrawal must still leave counting off
+        deleted, status = store.disable(delete=args.delete)
     if args.delete:
         text = (
             "Local telemetry disabled and database deleted."
