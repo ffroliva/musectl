@@ -13,5 +13,9 @@ description: Use when a feature needs a task-by-task implementation plan before 
 4. End with the definition of done: `check`, `branch-review`, CI, and the live proof if the
    change needs one.
 
+5. Have the plan reviewed by reviewers who did not write it, from at least two angles. Repeat
+   until each approves the same revision, then record the gates in the tracker beside the plan
+   (`skills/workflow/SKILL.md`).
+
 Plans are untracked working material. Nothing committed links into `.local/`. Show the plan
 and wait for approval before executing it.

@@ -66,3 +66,17 @@ def test_no_text_is_left_over_from_another_project() -> None:
     for name in SKILLS:
         text = (ROOT / "skills" / name / "SKILL.md").read_text("utf-8")
         assert not foreign.search(text), name
+
+
+def test_the_pull_request_template_records_every_workflow_gate() -> None:
+    workflow = (ROOT / "skills/workflow/SKILL.md").read_text("utf-8")
+    assert "## Gates" in workflow, "the workflow skill has no gate table"
+    table = workflow.split("## Gates", 1)[1].split("\n## ", 1)[0]
+    gates = re.findall(r"^\| (?!Gate \||-)([^|]+?) +\|", table, re.MULTILINE)
+    assert gates
+    template = ROOT / ".github/pull_request_template.md"
+    assert template.is_file(), "no pull request template records the gates"
+    boxes = re.findall(
+        r"^- \[ \] ([^:\n]+):", template.read_text("utf-8"), re.MULTILINE
+    )
+    assert boxes == gates

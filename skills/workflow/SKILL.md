@@ -28,6 +28,25 @@ An issue already fixed on `develop` or in a release ends the run: report where i
 5. Pull request into `develop` (`--body-file`), then `sonar` and CI.
 6. `live-verify` when the change touches what muse.ai does. It needs the owner.
 
+## Gates
+
+Every branch passes these in order. A gate is passed when its evidence exists, and a later
+commit reopens both reviews. The pull request records each gate
+(`.github/pull_request_template.md`); work with several branches also keeps one row per branch
+and one column per gate in `.local/plans/<date>-<slug>/TRACKER.md`.
+
+| Gate | Evidence |
+|---|---|
+| Plan approved | Every reviewer approves the same revision; `n/a` for a bug fix without a plan |
+| Red test | The new tests fail on `develop` without the change, on their assertions |
+| Check | `check` is green |
+| CI | Required checks and the quality gate are green |
+| Correctness review | `branch-review` or `pr-council-review` verdict and the commit reviewed |
+| Lean review | A separate pass: what could be deleted, what breaks under load, what risk is untested |
+| Findings closed | Each finding has a test that failed first, or a stated reason to leave it |
+| Follow-ups filed | Every unmet criterion or new fault has an issue that carries its plan |
+| Live proof | `live-verify` when the change touches what muse.ai does, else `n/a` |
+
 ## Stops
 
 - A STOP verdict, a failing gate or a review finding that stays open ends the run. Report it.
