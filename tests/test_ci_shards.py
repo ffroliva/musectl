@@ -81,7 +81,7 @@ def test_every_test_file_runs_in_exactly_one_shard() -> None:
 
 
 def test_a_new_test_directory_lands_in_the_last_shard_without_an_edit() -> None:
-    assert _shards_running("tests/mcp/test_server.py") == [_shards()[-1][0]]
+    assert _shards_running("tests/new_area/test_new.py") == [_shards()[-1][0]]
     assert _shards_running("tests/test_new.py") == [_shards()[-1][0]]
 
 
@@ -199,6 +199,8 @@ def test_the_other_systems_run_the_same_shards_without_coverage() -> None:
     assert "shell: bash" in job
     assert "run: uv run --frozen pytest $PATHS -q -n auto --no-cov -rs\n" in job
     assert "upload-artifact" not in job
+    # The oldest supported Python, not whatever the runner image ships.
+    assert 'python-version: "3.12"\n' in job
 
 
 def test_the_first_run_follows_the_readme_with_the_built_wheel() -> None:
@@ -209,7 +211,11 @@ def test_the_first_run_follows_the_readme_with_the_built_wheel() -> None:
     assert browser.group(0) in job
     assert "uv build --wheel" in job
     assert "chromium.launch(headless=True)" in job
+    # As the README installs it: a tool install, both command names, a clean cache.
+    assert 'uv tool install "$wheel"' in job
+    assert "enable-cache: false" in job
     assert "musectl --version" in job
+    assert "mctl --version" in job
     assert "musectl docs" in job
     assert "shell: bash" in job
     assert "uv sync" not in job
@@ -222,6 +228,7 @@ def test_every_job_has_a_timeout_and_the_critical_path_fits_the_budget() -> None
     # One minute leaves no margin for setup on a slow runner.
     limits = {key: _key(job, "timeout-minutes") for key, job in jobs.items()}
     assert (limits["static"], limits["tests"], limits["verdict"]) == ("2", "2", "3")
+    assert (limits["tests-os"], limits["first-run"]) == ("2", "2")
 
     def longest(key: str) -> int:
         before = max((longest(n) for n in _needs(jobs[key])), default=0)

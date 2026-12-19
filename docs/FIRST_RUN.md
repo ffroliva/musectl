@@ -7,7 +7,8 @@ in the [live verification records](INDEX.md) and has been measured on Windows on
 
 Source: commit `5c3480a`, version 0.4.0rc1,
 [CI run 50532522205](https://github.com/ffroliva/musectl/actions/runs/50532522205). Each job
-starts from a fresh GitHub-hosted runner with Python 3.12. No step contacts muse.ai.
+starts from a fresh GitHub-hosted runner. The install steps used Python 3.12; the tests ran on
+Python 3.15.3 on macOS and 3.14.4 on Linux. No step contacts muse.ai.
 
 | Step | macOS (`macos-26-arm64`, image 20261215.0569.1) | Linux (`ubuntu-26.04`, image 20261214.36.1) |
 |---|---|---|
@@ -19,6 +20,9 @@ starts from a fresh GitHub-hosted runner with Python 3.12. No step contacts muse
 
 The tests include the POSIX permission checks: the home folder ends at mode `0700` and
 `session.json` at `0600`.
+
+The runner images already ship the system libraries Chromium needs. A minimal Linux install may
+need `playwright install --with-deps chromium`.
 
 ## Not run
 

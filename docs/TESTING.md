@@ -79,9 +79,9 @@ SonarQube Cloud job, at three. A job that exceeds its limit is cancelled, and th
 | Tests (docs) | The other tests in `tests/docs/` |
 | Tests (cli) | `tests/cli/`, with no browser installed |
 | Tests (core) | Every other test, with no browser installed |
-| Tests (system, shard) | The same five shards on Windows, joined by macOS outside pull requests, without coverage data |
+| Tests (system, shard) | The same six shards on Windows, joined by macOS outside pull requests, without coverage data |
 | First run (system) | The wheel of this commit in an isolated environment: the README browser install, a headless launch, `--version` and `docs`, on Windows and Ubuntu, joined by macOS outside pull requests |
-| Lint, types and tests | The required check: it fails unless every job above succeeds, then combines the data of the five Ubuntu shards, fails under 90 % coverage and warns under 95 % |
+| Lint, types and tests | The required check: it fails unless every job above succeeds, then combines the data of the six Ubuntu shards, fails under 90 % coverage and warns under 95 % |
 | SonarQube Cloud | Sends the combined coverage to SonarQube Cloud when a token is available. It is not a required check: it does not wait for the quality gate, and a failed upload does not block a merge |
 | Secrets, dependencies and workflows | The secret scan, `pip-audit` and `zizmor` |
 | Dependency review | Pull requests, while the repository is public |
