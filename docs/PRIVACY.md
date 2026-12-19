@@ -145,6 +145,13 @@ Noise transport, which makes no browser. With `auto`, the Noise transport is tri
 browser is used only when it fails before anything is sent. `--debug-wire` prints the shape of the Noise
 traffic (routes, key names and value types) to stderr and never a value, token, cookie or text.
 
+### Sign-in verification
+
+During interactive sign-in the browser supplies the cookies applicable to
+`https://muse.ai/api/auth/check`. The command sends them directly to that endpoint
+in a POST request with an empty JSON object when the cookie header changes.
+It saves the browser state only after Muse accepts the cookies.
+
 ### Noise transport
 
 `musectl auth status` and the `musectl chat` commands use the Noise transport, as does

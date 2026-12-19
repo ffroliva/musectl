@@ -10,16 +10,18 @@ from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
-from urllib.parse import quote, unquote, urlsplit, urlunsplit
+from urllib.parse import quote, unquote, urljoin, urlsplit, urlunsplit
 
 from playwright.async_api import BrowserContext, Page, Response, async_playwright
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
+from musectl.adapters.noise.bootstrap import AUTH_CHECK_PATH, authenticated
 from musectl.adapters.session_store import (
     NO_SESSION,
     SESSION_DOMAINS,
     SessionStore,
+    cookie_header,
     keep_session_domains,
 )
 from musectl.domain.conversation import (
@@ -48,27 +50,33 @@ from musectl.domain.problem import (
 from musectl.domain.usage import Usage, parse_usage
 
 MUSE_URL = "https://muse.ai"
-COMPOSER = 'textarea[placeholder="Message"]'
+COMPOSER = 'textarea[data-hatch-composer-prehydration-input="true"]'
 HISTORY_DONE = '[role="log"][data-initial-history-motion="complete"]'
-WORKING = 'button[aria-label="Stop"], button[aria-label="Stop task"]'
+WORKING = '[data-pel-click="chat_stop_response"], [data-pel-click="status_activity_stop_click"]'
 FILE_INPUT = 'input[type="file"]'
-_REMOVE = 'button[aria-label="Remove attachment"]'
-_SEND = 'button[aria-label="Send"]'
+_REMOVE = '[data-pel-click="chat_remove_attachment_click"]'
+_SEND = (
+    f':is(form:has({COMPOSER}) button[type="submit"], button[data-pel-click="chat_send_message"])'
+    ':not([data-testid="hatch-inline-approval-card"] *, [role="log"] *)'
+)
 _HUNG = "the page stopped responding; nothing was sent"
+_BUSY = "Muse is still answering another prompt"
 # Send stays disabled (either form) until every attachment has uploaded.
-_SEND_READY_JS = """() => {
-  const b = document.querySelector('button[aria-label="Send"]');
-  return !!b && !b.disabled && b.getAttribute('aria-disabled') !== 'true';
+_SEND_READY_JS = """selector => {
+  const buttons = [...document.querySelectorAll(selector)].filter(b => b.checkVisibility());
+  const [b] = buttons;
+  return buttons.length === 1 && !b.disabled && b.getAttribute('aria-disabled') !== 'true';
 }"""
 # What makes a result card of each kind ready to open: audio has Play from the
 # start; image and video cards are lazy and show their opener once in view.
 _OPENER = {
-    MediaKind.AUDIO: 'button[aria-label="Play"]',
-    MediaKind.IMAGE: 'button[aria-label^="Open generated image "]',
-    MediaKind.VIDEO: '[role="button"][aria-label^="Open "]',
+    MediaKind.AUDIO: 'button:has(+ [role="slider"])',
+    MediaKind.IMAGE: "button[data-hatch-thread-media]",
+    MediaKind.VIDEO: '[role="button"][data-hatch-thread-media]',
 }
 PLACEHOLDER = '[data-testid="chat-video-placeholder"]'
 VIEWER = "[data-hatch-media-lightbox]"  # not any dialog: others can come first
+_CLOSE = 'button[data-pel-click="media_close"]'
 THUMB_WIDTH = 498  # the viewer's gallery thumbnails; the opened image is wider
 
 # Our user row, among the user rows after every baseline row. Row and prompt are
@@ -235,7 +243,7 @@ _VIEW_JS = f"""async ([baseline, prompt, kind, opener, tries, limit]) => {{
     }}
     return src ? await ({_B64})([src, limit]) : '';
   }} finally {{
-    viewer()?.querySelector('button[aria-label="Close"]')?.click();
+    viewer()?.querySelector('{_CLOSE}')?.click();
   }}
 }}"""
 
@@ -347,6 +355,27 @@ class PlaywrightGateway:
         self.store = store
         self.url = url
 
+    async def _signed_in_state(self, ctx: BrowserContext) -> dict[str, Any]:
+        origin = urljoin(self.url, "/")
+        check_url = urljoin(origin, AUTH_CHECK_PATH)
+        host = urlsplit(origin).hostname or ""
+        previous = ""
+        while True:
+            cookies = await ctx.cookies(check_url)
+            header = cookie_header(cookies, host)
+            if (
+                header
+                and header != previous
+                and await authenticated(header, origin, self.load_timeout_s)
+            ):
+                state = await ctx.storage_state()
+                # The user may have switched accounts during the request.
+                if cookie_header(await ctx.cookies(check_url), host) == header:
+                    return cast(dict[str, Any], state)
+                continue
+            previous = header
+            await asyncio.sleep(self.poll_s)
+
     async def login(self, timeout_s: float) -> tuple[list[str], list[str]]:
         # The profile outlives the browser: it is removed only after ctx.close().
         with self.store.login_profile() as profile:
@@ -361,18 +390,18 @@ class PlaywrightGateway:
                     page = await _first_page(ctx)
                     await self._goto(page)
                     try:
-                        await page.wait_for_selector(COMPOSER, timeout=timeout_s * 1000)
-                        state = await ctx.storage_state()
-                    except PlaywrightTimeoutError as exc:
+                        async with asyncio.timeout(timeout_s):
+                            state = await self._signed_in_state(ctx)
+                    except TimeoutError as exc:
                         raise login_timeout(
-                            f"the chat did not open within {timeout_s:g} s"
+                            f"Muse did not confirm sign-in within {timeout_s:g} s"
                         ) from exc
                     except PlaywrightError as exc:
                         raise login_timeout(
                             "the window was closed before sign-in finished"
                         ) from exc
                     state, kept, dropped = keep_session_domains(
-                        cast(dict[str, Any], state), self.session_domains
+                        state, self.session_domains
                     )
                     if not state["cookies"] and not state["origins"]:
                         # An earlier saved session stays as it was.
@@ -413,8 +442,7 @@ class PlaywrightGateway:
                 )
             except PlaywrightError as exc:
                 raise page_changed("the message box could not be filled") from exc
-            if turn.files:
-                await self._await_upload(page, len(turn.files))
+            await self._await_send(page, len(turn.files))
             await self._check_chat(page, turn.chat)  # still there after the upload
             # Read last: a row another client adds during the upload is not ours.
             baseline = await self._message_ids(page)
@@ -443,7 +471,7 @@ class PlaywrightGateway:
             # page.evaluate has no timeout: a hung renderer would hold the lock.
             async with asyncio.timeout(self.load_timeout_s):
                 if await page.evaluate(_WORKING_JS):
-                    raise busy("Muse is still answering another prompt")
+                    raise busy(_BUSY)
         except PlaywrightError as exc:
             if isinstance(chat, ConversationId) and await self._lost(page, chat):
                 raise _wrong_chat(chat) from exc
@@ -455,6 +483,9 @@ class PlaywrightGateway:
         """The rows already in the chat, which cannot be this turn's."""
         try:
             async with asyncio.timeout(self.load_timeout_s):
+                # Another client may have started a turn during the upload.
+                if await page.evaluate(_WORKING_JS):
+                    raise busy(_BUSY)
                 return await page.eval_on_selector_all(
                     "[data-message-id]", "rs => rs.map(r => r.dataset.messageId)"
                 )
@@ -561,20 +592,31 @@ class PlaywrightGateway:
         except PlaywrightError as exc:
             raise page_changed("the attachments did not load") from exc
 
-    async def _await_upload(self, page: Page, files: int) -> None:
-        """Wait until the attachments have uploaded: Enter does not send before."""
+    async def _await_send(self, page: Page, files: int) -> None:
+        """Require a recognized, enabled send control before pressing Enter."""
         try:
             await page.wait_for_function(
-                _SEND_READY_JS, timeout=self.upload_timeout_s * 1000
+                _SEND_READY_JS,
+                arg=_SEND,
+                timeout=(self.upload_timeout_s if files else self.load_timeout_s)
+                * 1000,
             )
         except PlaywrightTimeoutError as exc:
+            if not files:
+                raise page_changed(
+                    "the Send button was not ready; nothing was sent"
+                ) from exc
             if await self._count(page, _SEND):
                 # Still disabled and nothing sent: a slow upload is worth a retry.
                 raise network("the attachments did not finish uploading") from exc
             raise page_changed("the Send button was not found") from exc
         except PlaywrightError as exc:
+            if not files:
+                raise page_changed(
+                    "the Send button could not be checked; nothing was sent"
+                ) from exc
             raise network("the browser failed while the files uploaded") from exc
-        if await self._count(page, _REMOVE) < files:
+        if files and await self._count(page, _REMOVE) < files:
             raise page_changed("an attachment was dropped while uploading")
 
     async def _count(self, page: Page, selector: str) -> int:
@@ -660,8 +702,12 @@ class PlaywrightGateway:
         timeout_ms = self.load_timeout_s * 1000
         page.on("response", on_response)
         try:
-            await page.click('button[aria-label="Settings"]', timeout=timeout_ms)
-            menu = page.get_by_role("menuitem", name="Settings")
+            await page.locator(
+                'button[data-pel-click="settings_menu_open_click"]'
+            ).click(timeout=timeout_ms)
+            menu = page.locator(
+                '[role="menuitem"][data-pel-click="settings_nav_click"]'
+            )
             await menu.click(timeout=timeout_ms)
         except PlaywrightError as exc:
             raise usage_unavailable("the Settings menu did not open") from exc

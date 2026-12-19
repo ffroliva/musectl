@@ -4,11 +4,14 @@
 <html>
 <head><meta charset="utf-8"><title>fake muse</title></head>
 <body>
-<div id="toolbar"><button aria-label="Settings">S</button></div>
-<div id="menu"></div>
+<div id="toolbar"><button aria-haspopup="menu" data-pel-click="settings_menu_open_click">S</button></div>
+<div id="menu" role="menu"></div>
+<div data-testid="hatch-inline-approval-card"><button data-pel-click="chat_send_message">Send</button></div>
 <script>
 const q = new URLSearchParams(location.search);
 const s = q.get('s') || 'audio';
+const translated = q.has('es') || q.has('ja');
+const labelFor = (en, es, ja) => q.has('ja') ? ja : q.has('es') ? es : en;
 // Side chats, as measured on muse.ai: /thread/<id> opens a chat, /thread/new an empty
 // one that takes an id once the prompt is sent, and an unknown id falls back to "/"
 // before the history loads. "broken" stands for an id whose page never loads.
@@ -55,10 +58,10 @@ function cardRow(id, bytes, busy) {
   card.dataset.testid = 'hatch-chat-attachment-presentation-audio';
   const play = el('button');
   play.type = 'button';
-  play.setAttribute('aria-label', 'Play');
+  play.setAttribute('aria-label', q.has('translated_play') ? 'Reproducir' : labelFor('Play', 'Reproducir', '再生'));
   // A dead card has a Play button that never loads anything; so does a card
   // that is still busy or while Muse works (but 'lingering', whose card is done).
-  const working = () => s !== 'lingering' && !!toolbar.querySelector('[aria-label^="Stop"]');
+  const working = () => s !== 'lingering' && stops.size > 0;
   if (bytes) play.onclick = () => {
     if (play.closest('[aria-busy="true"]') || working()) return;
     if (s === 'hangplay') for (;;) {}
@@ -67,7 +70,9 @@ function cardRow(id, bytes, busy) {
     if (s === 'revoked') URL.revokeObjectURL(a.src);
     document.body.append(a);
   };
-  card.append(play, el('span', '0:00'));
+  const slider = el('div');
+  slider.setAttribute('role', 'slider');
+  card.append(play, slider, el('span', '0:00'));
   return row(id, 'assistant', [card], busy);
 }
 // Image and video cards, built from musectl_capture.html. Cards are lazy:
@@ -88,10 +93,12 @@ function mediaRow(id, kind, tag, preparing) {
   }
   if (kind === 'image') gallery.push(tag);
   const seen = new IntersectionObserver(entries => {
-    if (!entries.some(e => e.isIntersecting) || card.querySelector('[aria-label^="Open"]')) return;
+    if (!entries.some(e => e.isIntersecting) || card.querySelector('[data-hatch-thread-media]')) return;
     const open = el(kind === 'image' ? 'button' : 'div');
+    open.dataset.hatchThreadMedia = tag;
     if (kind === 'image') open.setAttribute('aria-label', `Open generated image ${ALT}`);
     else { open.setAttribute('role', 'button'); open.setAttribute('aria-label', `Open animated video ${tag}.mp4`); }
+    if (translated) open.setAttribute('aria-label', labelFor('', 'Abrir', '開く'));
     open.append(el('img'));
     // While the placeholder shows, the viewer does not open.
     open.onclick = () => { if (!card.querySelector('[data-testid="chat-video-placeholder"]')) viewer(kind, tag); };
@@ -117,40 +124,65 @@ function viewer(kind, tag) {
       s === 'video-big' ? blob('x'.repeat(2048), 'video/mp4') : blob(`ftyp-${tag}`, 'video/mp4');
     d.append(v);
   }
-  const close = el('button', 'Close');
-  close.setAttribute('aria-label', 'Close');
+  const close = el('button', labelFor('Close', 'Cerrar', '閉じる'));
+  close.setAttribute('aria-label', close.textContent);
+  close.dataset.pelClick = 'media_close';
   close.onclick = () => d.remove();
   d.append(close);
   document.body.append(d);
 }
 
 function setBusy(r, busy) { r.firstChild.setAttribute('aria-busy', busy ? 'true' : 'false'); }
+const stops = new Map();
 function stop(label, on) {
-  const old = toolbar.querySelector(`[aria-label="${label}"]`);
-  if (on && !old) { const b = el('button', label); b.setAttribute('aria-label', label); toolbar.append(b); }
-  if (!on && old) old.remove();
+  if (on && !stops.has(label)) {
+    const b = el('button', labelFor(label, 'Detener', '停止'));
+    b.setAttribute('aria-label', b.textContent);
+    b.dataset.pelClick = label === 'Stop' ? 'chat_stop_response' : 'status_activity_stop_click';
+    toolbar.append(b);
+    stops.set(label, b);
+  }
+  if (!on) { stops.get(label)?.remove(); stops.delete(label); }
 }
 
 // Settings -> menu item -> the usage server action.
-const settings = toolbar.querySelector('[aria-label="Settings"]');
+const settings = toolbar.querySelector('button');
+settings.setAttribute('aria-label', labelFor('Settings', 'Ajustes', '設定'));
 if (s === 'nosettings') settings.remove();
 settings.onclick = () => {
-  const item = el('div', 'Settings');
+  const item = el('div', labelFor('Settings', 'Ajustes', '設定'));
   item.setAttribute('role', 'menuitem');
+  item.dataset.pelClick = 'settings_nav_click';
   item.onclick = () => { if (s !== 'nousage') fetch('/usage', {method: 'POST'}); };
   document.getElementById('menu').append(item);
 };
 
 let log;
-if (s !== 'nocomposer') {
+if (s === 'auth_api' || s === 'auth_rejected') {
+  // A sign-in form can contain a text area unrelated to the chat.
+  document.body.append(document.createElement('textarea'));
+} else if (s !== 'nocomposer') {
+  if (s === 'auth_later') {
+    setTimeout(() => { document.cookie = 'muse_session=e2e-token; Path=/'; }, 500);
+  }
   const composer = document.createElement('textarea');
-  composer.setAttribute('placeholder', 'Message');
-  composer.setAttribute('aria-label', 'Message');
-  document.body.append(composer);
+  composer.setAttribute('data-hatch-composer-prehydration-input', 'true');
+  const label = s.startsWith('auth_') ? 'Mensaje' : labelFor('Message', 'Mensaje', 'メッセージ');
+  composer.setAttribute('placeholder', label);
+  composer.setAttribute('aria-label', label);
+  const form = el('form');
+  form.onsubmit = e => e.preventDefault();
+  document.body.append(form);
+  form.append(composer);
   // Send stays disabled while attachments upload, and Enter then sends nothing.
-  const send = el('button', 'Send');
-  send.setAttribute('aria-label', 'Send');
-  document.body.append(send);
+  const send = el('button', labelFor('Send', 'Enviar', '送信'));
+  send.setAttribute('aria-label', q.has('translated_send') ? 'Enviar' : send.textContent);
+  if (!q.has('es')) {
+    send.type = 'button';
+    send.dataset.pelClick = 'chat_send_message';
+  } else send.type = 'submit';
+  if (s !== 'missing-send') form.append(send);
+  if (s === 'duplicate-send') form.append(send.cloneNode(true));
   const sendOff = () => send.disabled || send.getAttribute('aria-disabled') === 'true';
   composer.addEventListener('keydown', e => {
     if (e.key !== 'Enter' || e.shiftKey) return;
@@ -159,7 +191,7 @@ if (s !== 'nocomposer') {
     const prompt = composer.value;
     composer.value = '';
     // Answer once the server has counted the prompt, so the count cannot race.
-    const attached = document.querySelectorAll('[aria-label="Remove attachment"]');
+    const attached = document.querySelectorAll('.fake-attachment');
     attached.forEach(b => b.remove());
     if (thread === 'new' && q.get('newid') !== 'none') {
       history.replaceState(null, '', '/thread/side-1' + location.search);
@@ -177,8 +209,11 @@ if (s !== 'nocomposer') {
     // As measured: the Remove buttons show at once, Send only after the upload.
     for (const f of input.files) {
       const b = el('button', f.name);
-      b.setAttribute('aria-label', 'Remove attachment');
-      document.body.append(b);
+      b.className = 'fake-attachment';
+      b.type = 'button';
+      b.dataset.pelClick = 'chat_remove_attachment_click';
+      b.setAttribute('aria-label', labelFor('Remove attachment', 'Quitar archivo', '添付を削除'));
+      form.append(b);
     }
     if (s === 'slowupload') {
       send.setAttribute('aria-disabled', 'true');
@@ -188,13 +223,13 @@ if (s !== 'nocomposer') {
     } else if (s === 'dropupload') {
       // One upload fails: its chip goes, and Send is enabled for the rest.
       send.disabled = true;
-      at(300, () => { document.querySelector('[aria-label="Remove attachment"]').remove(); send.disabled = false; });
+      at(300, () => { document.querySelector('.fake-attachment').remove(); send.disabled = false; });
     } else {
       send.disabled = true;
       if (s !== 'stuckupload') at(e2e ? 20 : 300, () => { send.disabled = false; });
     }
   };
-  document.body.append(input);
+  form.append(input);
   if (s === 'foreign') composer.addEventListener('input', () => {
     // Another client sends a prompt that starts like ours while our file uploads.
     log.append(userRow('o1', composer.value + ' and more', false));
@@ -206,6 +241,7 @@ if (s !== 'nocomposer') {
   document.body.append(log);
   if (s === 'busy') stop('Stop', true);
   if (s === 'busytask') stop('Stop task', true);
+  if (s === 'busy-on-input') composer.addEventListener('input', () => stop('Stop', true));
   if (q.get('late')) composer.addEventListener('input', toMain, {once: true});
   // hide=1: the box stays in the page but is hidden, which is not how muse.ai was
   // measured, but must read the same.

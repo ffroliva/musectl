@@ -8,7 +8,7 @@ import re
 import shutil
 import tempfile
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import AbstractContextManager, contextmanager, nullcontext, suppress
 from pathlib import Path
 from typing import Any
@@ -31,6 +31,32 @@ _OLD_PROFILE = re.compile(r"profile-[a-z0-9_]{8}")
 def _allowed(host: str, domains: tuple[str, ...]) -> bool:
     host = host.lower().lstrip(".")
     return any(host == d or host.endswith("." + d) for d in domains)
+
+
+def cookie_header(cookies: Iterable[object], domain: str) -> str:
+    """Format only valid cookies for the requested domain."""
+    target = (domain.lower().lstrip("."),)
+    pairs: list[str] = []
+    for entry in cookies:
+        if not isinstance(entry, dict):
+            continue
+        cookie_domain = entry.get("domain")
+        name = entry.get("name")
+        value = entry.get("value")
+        if (
+            not isinstance(cookie_domain, str)
+            or not _allowed(cookie_domain, target)
+            or not isinstance(name, str)
+            or not name
+            or not isinstance(value, str)
+            or "\r" in name
+            or "\n" in name
+            or "\r" in value
+            or "\n" in value
+        ):
+            continue
+        pairs.append(f"{name}={value}")
+    return "; ".join(pairs)
 
 
 def keep_session_domains(
@@ -99,28 +125,7 @@ class SessionStore:
         cookies = state.get("cookies", [])
         if not isinstance(cookies, list):
             raise not_logged_in.not_sent(_UNREADABLE)
-        target = (domain.lower().lstrip("."),)
-        pairs: list[str] = []
-        for entry in cookies:
-            if not isinstance(entry, dict):
-                continue
-            cookie_domain = entry.get("domain")
-            name = entry.get("name")
-            value = entry.get("value")
-            if (
-                not isinstance(cookie_domain, str)
-                or not _allowed(cookie_domain, target)
-                or not isinstance(name, str)
-                or not name
-                or not isinstance(value, str)
-                or "\r" in name
-                or "\n" in name
-                or "\r" in value
-                or "\n" in value
-            ):
-                continue
-            pairs.append(f"{name}={value}")
-        return "; ".join(pairs)
+        return cookie_header(cookies, domain)
 
     def _make_home(self) -> None:
         try:

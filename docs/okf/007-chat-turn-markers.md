@@ -9,6 +9,11 @@ and `tools/inspect/observe_playwright.py` (headless Playwright, one two-voice tu
 
 The composer `textarea[placeholder="Message"]` is usable before the chat history exists.
 
+In `tests/adapters/muse_turn_capture.html`, the composer also carries
+`data-hatch-composer-prehydration-input="true"`. The audio playback button immediately
+precedes the slider within the audio card. On 2026-12-18 a local Chromium test matched
+both controls after removing the placeholder and accessible labels.
+
 | Time after load (headless) | `[role="log"]` | Message rows |
 |---|---|---|
 | 1.2 s (composer visible) | absent | 0 |
@@ -29,6 +34,15 @@ would then pass as new.
 | Finished | the audio card is present and no `Stop` button. `Stop task` can stay a few seconds longer |
 | Refused | unknown: not observed |
 | Out of quota | unknown: not observed |
+
+## Control identifiers
+
+On 2026-12-18 the public JavaScript linked from [Muse](https://muse.ai/) defines
+`chat_send_message`, `chat_stop_response`, `status_activity_stop_click`,
+`chat_remove_attachment_click`, `settings_menu_open_click` and `settings_nav_click`.
+The click handler registration code sets `data-pel-click` from the event name or action
+target. The local page tests use these identifiers with English, Spanish and Japanese
+labels. The public scripts do not establish which signed-in elements carry each identifier.
 
 ## Measured runs
 

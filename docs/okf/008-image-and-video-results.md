@@ -95,6 +95,12 @@ Cards are lazy: an image card has no `img` or button until it is scrolled into v
 The viewer is a `[role="dialog"]`, but it is told apart by `data-hatch-media-lightbox`: another
 dialog can come first in the page.
 
+The redacted capture in `tests/adapters/musectl_capture.html` contains
+`data-hatch-thread-media` on the image button and on the video element with
+`role="button"`. Both viewers have a close button with `data-pel-click="media_close"`.
+On 2026-12-18 a local Chromium test matched these controls after removing all accessible
+labels and placeholder text from the capture.
+
 The full file is read by fetching the element's source inside the page. Headless Chromium
 returned the same byte counts as the desktop browser and reports H.264 playback support.
 
