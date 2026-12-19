@@ -530,6 +530,69 @@ def test_auth_login_status_logout_lifecycle(
 
 
 @covers("voice tts")
+@pytest.mark.parametrize(
+    ("scenario", "slug"),
+    [
+        ("other-shortened", "submit-unconfirmed"),
+        ("e2e-audio&conflict=transient", "ambiguous-result"),
+    ],
+)
+def test_foreign_result_is_not_saved(
+    muse, _pool, store, tmp_path, capsys, monkeypatch, scenario, slug
+):
+    monkeypatch.setattr(E2EGateway, "accept_timeout_s", 0.5)
+    target = tmp_path / "foreign.mp3"
+    argv = [
+        "voice",
+        "tts",
+        "A detailed description. " * (40 if scenario == "other-shortened" else 1),
+        "--voice",
+        "Calming Shawl",
+        "--out-file",
+        str(target),
+        "--json",
+    ]
+    from musectl.adapters.output import FileOutput
+
+    monkeypatch.setattr(
+        FileOutput, "write", lambda *args: pytest.fail("unexpected write")
+    )
+    deps = _deps(muse, store, scenario, _pool)
+    code, body = _run_json(argv, deps, capsys, monkeypatch, _pool)
+    assert code == 44
+    assert deps.history.runs(1, True)[0].problem_type == slug
+    assert body["error"]["type"].endswith("#" + slug)
+    assert body["error"]["retryable"] is False
+    assert not target.exists()
+    assert muse.submissions == 1
+
+
+@covers("voice tts")
+def test_existing_result_refused_before_submission(
+    muse, _pool, store, tmp_path, capsys, monkeypatch
+):
+    target = tmp_path / "existing.mp3"
+    target.write_bytes(b"original")
+    argv = [
+        "voice",
+        "tts",
+        "Hello",
+        "--voice",
+        "Helio",
+        "--out-file",
+        str(target),
+        "--json",
+    ]
+    code, body = _run_json(
+        argv, _deps(muse, store, "e2e-audio", _pool), capsys, monkeypatch, _pool
+    )
+    assert code == 2
+    assert body["error"]["type"].endswith("#invalid-input")
+    assert target.read_bytes() == b"original"
+    assert muse.submissions == 0
+
+
+@covers("voice tts")
 def test_voice_tts_single_speaker(
     muse: FakeMuse,
     _pool: BrowserPool,

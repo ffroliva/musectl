@@ -41,7 +41,7 @@ from tests.adapters.fake_muse import (
 from tests.memory_history import MemoryHistory
 
 PROMPT = 'Generate audio:\n--voice "Calming Shawl"\n--text "Hello there."'
-# The page shows at most 766 characters of this prompt.
+MARKDOWN_PROMPT = 'Generate **audio**:\n--voice "Calming_Shawl"\n--text "`Hi` #1."'
 LONG_PROMPT = (
     "Generate audio for the opening scene of the documentary we planned:\n"
     '--voice "Calming Shawl"\n--text "Hello there."'
@@ -354,6 +354,21 @@ def test_media_controls_match_redacted_captures_without_labels(muse, store):
             await page.set_content(
                 re.sub(r' (?:aria-label|placeholder)="[^"]*"', "", markup)
             )
+            prompt = await page.locator('[data-message-role="user"] p').text_content()
+            tracker = await page.evaluate_handle(
+                muse_web._TRACK_JS,
+                [[], prompt, "audio", muse_web._OPENER[MediaKind.AUDIO]],
+            )
+            snap = await tracker.evaluate("t => t.snapshot()")
+            assert snap["ready"]
+            await page.locator('[data-message-role="user"] p').evaluate(
+                r"p => p.textContent = p.textContent.replaceAll('\n', '\r\n')"
+            )
+            assert (await tracker.evaluate("t => t.snapshot()"))["ready"]
+            await page.locator('[data-message-role="user"] p').evaluate(
+                "p => p.textContent += ' more'"
+            )
+            assert (await tracker.evaluate("t => t.snapshot()"))["conflict"]
             assert await page.locator(muse_web.COMPOSER).count() == 1
             for kind, opener in muse_web._OPENER.items():
                 card = page.get_by_test_id(
@@ -486,10 +501,73 @@ def test_waits_for_a_busy_card_without_any_stop_button(muse, store):
     assert generate(gateway(muse, store, "cardbusy")) == b"ID3-ours"
 
 
-def test_long_first_line_is_matched_when_its_row_is_cut(muse, store):
+@pytest.mark.parametrize(
+    "prompt,other",
+    [
+        ("balance +40", "balance -40"),
+        ("C#", "C"),
+        ("Case", "case"),
+        ("a  b", "a b"),
+        ("Hi 🐈", "Hi 🐕"),
+        ("?!", "!!"),
+    ],
+)
+def test_distinct_bodies_never_match(muse, store, prompt, other):
+    from urllib.parse import quote
+
+    gw = gateway(muse, store, "different-body&body=" + quote(other), Short)
+    problem = problem_of(lambda: generate(gw, prompt=prompt))
+    assert slug(problem) == "submit-unconfirmed"
+
+
+@pytest.mark.parametrize("prompt", ["?!", "You: C# 🐈", "a  b", "a\r\nb"])
+def test_exact_body_without_label(muse, store, prompt):
+    assert (
+        generate(gateway(muse, store, "e2e-audio&bare"), prompt=prompt) == b"ID3-ours"
+    )
+
+
+@pytest.mark.parametrize("kind", list(MediaKind))
+@pytest.mark.parametrize(
+    "conflict",
+    ["duplicate", "transient", "row", "card", "source", "late-source", "failed-read"],
+)
+def test_conflict_during_capture_discards_bytes(muse, store, kind, conflict):
+    gw = gateway(muse, store, f"e2e-{kind.value}&conflict={conflict}")
+    problem = problem_of(lambda: generate(gw, kind=kind))
+    assert slug(problem) == "ambiguous-result"
+    assert problem.retryable is False
+    assert muse.submissions == 1
+
+
+@pytest.mark.parametrize(
+    ("scenario", "kind"),
+    [
+        ("deadcard&playing", MediaKind.AUDIO),
+        ("e2e-video&stale", MediaKind.VIDEO),
+        ("e2e-audio&conflict=stalled-read", MediaKind.AUDIO),
+    ],
+)
+def test_conflict_precedes_capture_timeout(muse, store, scenario, kind):
+    gw = gateway(muse, store, scenario, Short)
+    assert slug(problem_of(lambda: generate(gw, 1, kind=kind))) == "ambiguous-result"
+
+
+def test_provisional_foreign_row_is_a_turn_boundary(muse, store):
+    gw = gateway(muse, store, "missing-id")
+    assert slug(problem_of(lambda: generate(gw, 0.6))) == "generation-timeout"
+
+
+def test_audio_replaced_before_first_poll_is_ambiguous(muse, store):
+    gw = gateway(muse, store, "e2e-audio&conflict=swap")
+    assert slug(problem_of(lambda: generate(gw))) == "ambiguous-result"
+
+
+@pytest.mark.parametrize("scenario", ["full-long", "expand"])
+def test_long_prompt_is_matched_when_shown_in_full(muse, store, scenario):
     prompt = LONG_PROMPT + " more detail" * 100
     assert len(prompt) > 766
-    gw = gateway(muse, store, "audio")
+    gw = gateway(muse, store, scenario)
     assert generate(gw, prompt=prompt) == b"ID3-ours"
 
 
@@ -503,11 +581,22 @@ def test_shortened_foreign_prefix_is_not_taken_for_a_prompt_of_766(muse, store):
     assert muse.submissions == 1
 
 
-def test_shortened_prefix_fallback_changes_after_766(muse, store):
-    prompt = "Generate audio:\n" + "x" * (767 - len("Generate audio:\n"))
-    assert (
-        generate(gateway(muse, store, "other-shortened"), prompt=prompt) == b"ID3-other"
-    )
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        "longer",
+        "prefixed",
+        "identical",
+        "split-body",
+        "extra-block",
+        "line-break",
+        "unknown-label",
+    ],
+)
+def test_ambiguous_prompt_is_not_taken(muse, store, scenario):
+    problem = problem_of(lambda: generate(gateway(muse, store, scenario, Short)))
+    assert slug(problem) == "submit-unconfirmed"
+    assert muse.submissions == 1
 
 
 def test_lone_different_cut_row_is_not_taken(muse, store):
@@ -531,18 +620,10 @@ def test_boundary_counts_unicode_code_points(muse, store):
     assert muse.submissions == 1
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=pytest.fail.Exception,
-    reason=(
-        "a lone shortened row for a prompt longer than 766 characters is "
-        "indistinguishable from our own; longer live rendering is unmeasured"
-    ),
-)
 def test_other_clients_shortened_copy_not_taken(muse, store):
     prompt = "Generate audio for this scene: " + ("a detailed description " * 45)
     problem = problem_of(
-        lambda: generate(gateway(muse, store, "other-shortened"), prompt=prompt)
+        lambda: generate(gateway(muse, store, "other-shortened", Short), prompt=prompt)
     )
     assert slug(problem) == "submit-unconfirmed"
 
@@ -555,9 +636,19 @@ def test_another_runs_row_with_the_same_first_line_is_not_ours(muse, store):
     assert generate(gateway(muse, store, "other")) == b"ID3-ours"
 
 
-def test_prompt_with_markdown_marks_is_found_in_the_rendered_row(muse, store):
-    prompt = 'Generate **audio**:\n--voice "Calming_Shawl"\n--text "`Hi` #1."'
-    assert generate(gateway(muse, store, "markdown"), prompt=prompt) == b"ID3-ours"
+def test_markdown_prompt_must_retain_literal_characters(muse, store):
+    assert (
+        generate(gateway(muse, store, "e2e-audio"), prompt=MARKDOWN_PROMPT)
+        == b"ID3-ours"
+    )
+
+
+def test_lossy_markdown_cannot_confirm_the_prompt(muse, store):
+    gw = gateway(muse, store, "markdown", Short)
+    problem = problem_of(lambda: generate(gw, prompt=MARKDOWN_PROMPT))
+    assert slug(problem) == "submit-unconfirmed"
+    assert problem.retryable is False
+    assert muse.submissions == 1
 
 
 def test_our_row_that_stays_busy_is_submit_unconfirmed(muse, store):

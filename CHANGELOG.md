@@ -43,6 +43,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- CLI and MCP generation require a single full prompt match. A shortened row, a longer
+  message containing the prompt or duplicate matches no longer suffice to save media.
+  A rendering that drops literal characters reports `submit-unconfirmed`.
+  Loss of attribution after acceptance reports `ambiguous-result` (exit 44) before saving (#37).
+
 - `auth login` verifies cookies directly with Muse in any display language. A visible
   composer cannot override a failed check ([#33](https://github.com/ffroliva/musectl/issues/33)).
 - The browser driver uses DOM structure and control attributes independently of translated

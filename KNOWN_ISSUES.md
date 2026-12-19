@@ -38,11 +38,11 @@ Living list of behaviour that is broken, surprising or limited by design, with w
 - **Cause:** what muse.ai shows when it refuses a prompt or runs out of quota has not been observed. Such a run may end as `no-media` (exit 43).
 - **Workaround:** read the reply in the muse.ai chat, and check `musectl credits`.
 
-### A shortened chat message can be confused with another tab's prompt
+### Another tab can send an indistinguishable prompt
 
-- **Status:** Open · **Affected:** prompts longer than 766 characters when the only candidate row is shortened; another tab's identical or longer prompt can be selected at any length
-- **Cause:** OKF-007 measured a 766-character message shown in full; longer messages and their display are unknown. For longer prompts, one shortened candidate row can be mistaken for this run, and its result can be saved successfully with exit 0, so the command gives no prompt to check. A full prompt match is selected even when other candidates exist; when there is no full match, the shortened-row fallback is used only for a single candidate. If another tab's identical prompt, or a longer prompt containing this prompt, lands first, that row is selected.
-- **Workaround:** check the muse.ai chat after each command with a prompt longer than 766 characters.
+- **Status:** Open · **Affected:** concurrent submissions to the same chat
+- **Cause:** A single new row with the same complete prompt does not identify the sending tab. If only the other tab's matching row is visible at capture time, its result can be selected.
+- **Workaround:** Avoid concurrent submissions to the same chat. If the command reports [`submit-unconfirmed`](docs/problems.md#submit-unconfirmed) or [`ambiguous-result`](docs/problems.md#ambiguous-result), check the chat before submitting again.
 
 ### A dropped attachment is reported as `page-changed`
 
