@@ -187,6 +187,14 @@ jobs:
         run: uv run --frozen pip-audit --skip-editable
       - name: Workflow and Dependabot audit
         run: uv run --frozen zizmor .
+      # GitHub silently drops an issue form that does not match its schema.
+      - name: Issue forms
+        run: |
+          uvx check-jsonschema@0.40.0 --builtin-schema vendor.github-issue-forms \
+            .github/ISSUE_TEMPLATE/bug_report.yml .github/ISSUE_TEMPLATE/feature_request.yml \
+            .github/ISSUE_TEMPLATE/other.yml
+          uvx check-jsonschema@0.40.0 --builtin-schema vendor.github-issue-config \
+            .github/ISSUE_TEMPLATE/config.yml
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

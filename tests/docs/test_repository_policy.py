@@ -37,6 +37,7 @@ def _text(path: str) -> str:
         "docs/SECURITY.md",
         ".github/ISSUE_TEMPLATE/bug_report.yml",
         ".github/ISSUE_TEMPLATE/feature_request.yml",
+        ".github/ISSUE_TEMPLATE/other.yml",
     ],
 )
 def test_every_reporting_place_carries_the_same_warning(path: str) -> None:
@@ -92,16 +93,17 @@ def test_the_bug_form_links_the_known_issues_of_the_release() -> None:
     assert "/blob/develop/" not in form
 
 
-def test_the_bug_form_has_a_required_redaction_checkbox() -> None:
-    form = _text(".github/ISSUE_TEMPLATE/bug_report.yml")
+@pytest.mark.parametrize("name", ["bug_report", "other"])
+def test_the_form_has_a_required_redaction_checkbox(name: str) -> None:
+    form = _text(f".github/ISSUE_TEMPLATE/{name}.yml")
     box = form.split("- type: checkboxes", 1)[-1]
     assert "id: redaction" in box
     assert "required: true" in box
 
 
-def test_blank_issues_are_on_and_security_reports_go_to_the_advisory_form() -> None:
+def test_blank_issues_are_off_and_security_reports_go_to_the_advisory_form() -> None:
     config = _text(".github/ISSUE_TEMPLATE/config.yml")
-    assert "blank_issues_enabled: true" in config
+    assert "blank_issues_enabled: false" in config
     assert ADVISORY in config
 
 
@@ -161,9 +163,13 @@ def test_the_read_transport_decision_is_written_for_any_reader(narration: str) -
     assert narration not in section
 
 
-@pytest.mark.parametrize("name", ["bug_report", "config", "feature_request"])
-def test_no_unquoted_form_value_holds_a_colon(name: str) -> None:
-    """``key: a: b`` is not YAML, and GitHub drops a form it cannot read."""
-    form = (TEMPLATES / f"{name}.yml").read_text("utf-8")
-    plain = r"^[ -]*(?:name|about|label|description|placeholder): ([^\"'|>\n].*)$"
-    assert [v for v in re.findall(plain, form, re.MULTILINE) if ": " in v] == []
+def test_ci_validates_every_issue_form_against_the_github_schema() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text("utf-8")
+    assert "--builtin-schema vendor.github-issue-config" in workflow
+    assert "--builtin-schema vendor.github-issue-forms" in workflow
+    unchecked = [
+        form.name
+        for form in sorted(TEMPLATES.glob("*.yml"))
+        if f".github/ISSUE_TEMPLATE/{form.name}" not in workflow
+    ]
+    assert unchecked == []
