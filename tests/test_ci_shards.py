@@ -95,12 +95,12 @@ def test_every_test_file_runs_once_in_one_shard_or_across_all_its_slices() -> No
         assert len({tuple(p) for name, p, _ in _shards() if name in running}) == 1
 
 
-def _collected(slice_of: str) -> list[str]:
+def _collected(slice_of: str, ci: str = "true") -> list[str]:
     command = [sys.executable, "-m", "pytest", "tests/test_ci_shards.py"]
     done = subprocess.run(
         [*command, "--collect-only", "-q", "-p", "no:cacheprovider"],
         cwd=ROOT,
-        env=os.environ | {"PYTEST_SLICE": slice_of},
+        env=os.environ | {"PYTEST_SLICE": slice_of, "CI": ci},
         check=True,
         capture_output=True,
         text=True,
@@ -114,6 +114,10 @@ def test_the_slices_of_a_shard_split_its_tests_between_them() -> None:
     assert second
     assert not set(first) & set(second)
     assert sorted(first + second) == sorted(everything)
+
+
+def test_a_slice_left_in_a_local_shell_skips_nothing() -> None:
+    assert _collected("1/2", ci="") == _collected("", ci="")
 
 
 def test_a_new_test_directory_lands_in_the_last_shard_without_an_edit() -> None:
