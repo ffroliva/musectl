@@ -34,6 +34,7 @@ from musectl.domain.media import MAX_BYTES, Generated, MediaKind, Turn
 from musectl.domain.problem import (
     NO_CHAT_DETAIL,
     MuseProblem,
+    ambiguous_result,
     browser_unavailable,
     busy,
     capture_failed,
@@ -79,69 +80,68 @@ VIEWER = "[data-hatch-media-lightbox]"  # not any dialog: others can come first
 _CLOSE = 'button[data-pel-click="media_close"]'
 THUMB_WIDTH = 498  # the viewer's gallery thumbnails; the opened image is wider
 
-# Our user row, among the user rows after every baseline row. Row and prompt are
-# compared as letters and digits only, lower-case, so markdown rendering and
-# spacing do not matter. A candidate shows the head (the first line's first 40
-# kept characters); ours is the first that shows the whole prompt. The
-# 766-character row was measured in OKF-007; beyond that, truncation is an
-# assumption. For a prompt longer than 766 characters, a lone candidate showing
-# its start is taken. A lone shortened row cannot be distinguished from a
-# same-prefix prompt sent by another tab (see KNOWN_ISSUES.md). A row's id changes
-# while it saves, so it is found by position on every
-# call, never by id. Its followers are the assistant rows up to the next user
-# row. If no baseline row is left, the history was re-rendered and our turn
-# cannot be told from an older one: nothing is ours.
-_LOCATE = r"""(baseline, prompt) => {
-  const norm = s => (s || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-  const whole = norm(prompt);
-  const head = norm(prompt.trim().split('\n')[0]).slice(0, 40);
-  const rows = [...document.querySelectorAll('[data-message-id]')];
-  const base = new Set(baseline);
+# The redacted turn has a separate, copy-excluded speaker label and a single
+# prompt paragraph. Never infer a label from the prompt's language or punctuation.
+_LOCATE = r"""(base, prompt, kind) => {
+  const rows = [...document.querySelectorAll('[data-message-id], [data-message-role="user"]')];
   let start = rows.length;
   while (start > 0 && !base.has(rows[start - 1].dataset.messageId)) start--;
   if (start === 0 && base.size) return null;
-  const candidates = rows.slice(start).filter(r => r.dataset.messageRole === 'user'
-    && norm(r.innerText).includes(head));
-  // Only a lone row can be a cut-off match, and only for prompts over 766 characters.
-  const cut = r => { const t = norm(r.innerText); return whole.startsWith(t.slice(t.indexOf(head))); };
-  const mine = candidates.find(r => norm(r.innerText).includes(whole))
-    || ([...prompt].length > 766 && candidates.length === 1 && cut(candidates[0])
-      ? candidates[0] : null);
-  if (!mine) return null;
+  const lf = text => text.replace(/\r\n?/g, '\n');
+  const matches = rows.slice(start).filter(r => {
+    if (r.dataset.messageRole !== 'user') return false;
+    const boxes = r.querySelectorAll('[aria-busy]');
+    if (boxes.length !== 1 || !prompt) return false;
+    const nodes = [...boxes[0].childNodes];
+    if (nodes[0]?.matches?.('span[data-copy-exclude="true"]')) nodes.shift();
+    const [body, ...attachments] = nodes;
+    return body?.matches?.('p[dir="auto"]') && !body.childElementCount &&
+      lf(body.textContent) === lf(prompt) && attachments.every(node => node.nodeName === 'IMG');
+  });
+  if (matches.length !== 1 || !matches[0].dataset.messageId) return null;
+  const [mine] = matches;
   const followers = [];
   for (const r of rows.slice(rows.indexOf(mine) + 1)) {
     if (r.dataset.messageRole === 'user') break;
     if (r.dataset.messageRole === 'assistant') followers.push(r);
   }
-  return {mine, followers};
+  const sel = `[data-testid="hatch-chat-attachment-presentation-${kind}"]`;
+  const card = followers.flatMap(r => [...r.querySelectorAll(sel)]).at(-1);
+  return {mine, followers, card};
 }"""
 
 _WORKING_JS = f"""() => [...document.querySelectorAll('{WORKING}')]
   .some(b => b.checkVisibility())"""
 
-# Our row's last result card of the asked kind, or undefined.
-_OUR_CARD = f"""(baseline, prompt, kind) => {{
-  const t = ({_LOCATE})(baseline, prompt);
-  const sel = `[data-testid="hatch-chat-attachment-presentation-${{kind}}"]`;
-  const cards = t ? t.followers.flatMap(r => [...r.querySelectorAll(sel)]) : [];
-  return cards[cards.length - 1];
-}}"""
-
-_SNAPSHOT_JS = f"""([baseline, prompt, kind, opener]) => {{
-  const t = ({_LOCATE})(baseline, prompt);
+# A handle keeps node identity across polls without exposing state on the page.
+_TRACK_JS = f"""([baseline, prompt, kind, opener]) => {{
+  const base = new Set(baseline);
+  const locate = () => ({_LOCATE})(base, prompt, kind);
   const busy = r => !!r.querySelector('[aria-busy="true"]');
-  const followers = t ? t.followers : [];
-  const card = ({_OUR_CARD})(baseline, prompt, kind);
-  if (card) card.scrollIntoView({{block: 'center'}});  // lazy cards render in view
+  let accepted, selected;
   return {{
-    found: !!t,
-    mineBusy: !!t && busy(t.mine),
-    replyBusy: followers.some(busy),
-    card: !!card,
-    ready: !!card && !!card.querySelector(opener)
-      && !card.querySelector('{PLACEHOLDER}'),
-    text: followers.map(r => r.innerText.trim()).filter(Boolean).join('\\n'),
-    working: ({_WORKING_JS})(),
+    snapshot() {{
+      const {{mine, followers = [], card}} = locate() || {{}};
+      if (accepted && accepted !== mine) return {{conflict: true}};
+      if (mine && !busy(mine)) accepted = mine;
+      selected = card;
+      if (card) card.scrollIntoView({{block: 'center'}});
+      return {{
+        accepted: !!accepted,
+        idle: !!mine && !busy(mine) && !followers.some(busy) && !({_WORKING_JS})(),
+        card: !!card,
+        ready: !!card && !!card.querySelector(opener)
+          && !card.querySelector('{PLACEHOLDER}'),
+        text: followers.map(r => r.innerText.trim()).filter(Boolean).join('\\n'),
+      }};
+    }},
+    capture(read, tries, limit) {{
+      const current = () => {{
+        const turn = locate();
+        return turn?.mine === accepted && turn?.card === selected;
+      }};
+      return read(selected, opener, kind, current, tries, limit);
+    }},
   }};
 }}"""
 
@@ -198,52 +198,65 @@ _B64 = r"""async ([src, limit]) => {
 # Play-capture, adapted from dtthaison/muse-mcp internal/musepage/page.go (MIT):
 # a card has no <audio> until Play is pressed; Play loads a blob: URL into a
 # page-wide player, which is paused and read from inside the page.
-_CAPTURE_JS = f"""async ([baseline, prompt, kind, opener, tries, limit]) => {{
-  const card = ({_OUR_CARD})(baseline, prompt, kind);
-  const play = card && card.querySelector(opener);
-  if (!play) return '';
+_CAPTURE_JS = f"""async (card, opener, kind, current, tries, limit) => {{
+  const audio = kind === 'audio';
   const srcOf = a => a.currentSrc || a.src || '';
-  const before = new Set([...document.querySelectorAll('audio')].map(srcOf));
-  play.click();
-  let src = '';
-  for (let i = 0; i < tries && !src; i++) {{
-    await new Promise(r => setTimeout(r, 100));
-    const a = [...document.querySelectorAll('audio')].find(
-      a => srcOf(a).startsWith('blob:') && (!before.has(srcOf(a)) || !a.paused));
-    if (a) {{ a.pause(); src = srcOf(a); }}
-  }}
-  return src ? await ({_B64})([src, limit]) : '';
-}}"""
-
-# Image and video: the card opens a viewer dialog holding the full file. The
-# image viewer is a gallery of every chat image, so the opened one is told by
-# size, never by alt: two prompts can give the same alt.
-_VIEW_JS = f"""async ([baseline, prompt, kind, opener, tries, limit]) => {{
-  const card = ({_OUR_CARD})(baseline, prompt, kind);
-  const open = card && card.querySelector(opener);
-  if (!open) return '';
-  open.click();
+  const players = () => [...document.querySelectorAll('audio')];
+  const before = new Set(audio ? players().map(srcOf) : []);
   const viewer = () => document.querySelector('{VIEWER}');
-  const full = () => {{
-    const d = viewer();
-    if (!d) return '';
-    if (kind === 'video') {{
-      const v = d.querySelector('video');
-      return v ? v.currentSrc || v.src : '';
-    }}
-    const big = [...d.querySelectorAll('img')].filter(i => i.naturalWidth > {THUMB_WIDTH})
-      .sort((a, b) => b.naturalWidth - a.naturalWidth)[0];
-    return big ? big.currentSrc || big.src : '';
+  if (audio ? players().some(a => !a.paused) : viewer()) return '!ambiguous';
+  const lost = Promise.withResolvers();
+  let chosen, src, gallery, conflict = false;
+  const candidates = () => {{
+    if (audio) return players().filter(a => srcOf(a).startsWith('blob:') &&
+      (a === chosen || !before.has(srcOf(a)) || !a.paused));
+    // The image gallery also shows thumbnails of earlier results.
+    if (kind === 'video') return document.querySelectorAll('{VIEWER} video');
+    const images = [...document.querySelectorAll('{VIEWER} img')];
+    // Existing lazy thumbnails can stay unloaded. A new unmeasured source
+    // during the read could be another full image.
+    if (!chosen) gallery = new Map(images.map(image => [image, image.src]));
+    return images.filter(image => image.naturalWidth > {THUMB_WIDTH} ||
+      (!image.naturalWidth && gallery.get(image) !== image.src));
   }};
-  try {{
-    let src = '';
-    for (let i = 0; i < tries && !src; i++) {{
-      await new Promise(r => setTimeout(r, 100));
-      src = full();
+  const check = () => {{
+    const sources = candidates();
+    if (!current() || sources.length > 1 ||
+        (chosen && (sources[0] !== chosen || srcOf(chosen) !== src))) {{
+      conflict = true;
+      lost.resolve('!ambiguous');
     }}
-    return src ? await ({_B64})([src, limit]) : '';
+    if (!chosen && !conflict && sources[0] && srcOf(sources[0])) {{
+      chosen = sources[0];
+      src = srcOf(chosen);
+      if (audio) chosen.pause();
+    }}
+  }};
+  if (!current()) return '!ambiguous';
+  const open = card.querySelector(opener);
+  if (!open) return '';
+  const observer = new MutationObserver(check);
+  observer.observe(document, {{subtree: true, childList: true, characterData: true,
+    attributeFilter: ['data-message-id', 'data-message-role', 'data-testid', 'dir',
+      'aria-busy', 'data-copy-exclude', 'src', 'data-hatch-media-lightbox']}});
+  try {{
+    open.click();
+    for (let i = 0; i < tries && !src && !conflict; i++) {{
+      await new Promise(r => setTimeout(r, 100));
+      check();
+    }}
+    if (conflict) return '!ambiguous';
+    if (!src) return '';
+    const data = await Promise.race([({_B64})([src, limit]), lost.promise]);
+    check();
+    return conflict ? '!ambiguous' : data;
+  }} catch (error) {{
+    check();
+    if (conflict) return '!ambiguous';
+    throw error;
   }} finally {{
-    viewer()?.querySelector('{_CLOSE}')?.click();
+    observer.disconnect();
+    if (!audio) viewer()?.querySelector('{_CLOSE}')?.click();
   }}
 }}"""
 
@@ -279,23 +292,30 @@ class _Watch:
         if not self._accept(snap, now):
             return False
         self.card = self.card or snap["card"]
-        idle = not (snap["working"] or snap["mineBusy"] or snap["replyBusy"])
+        idle = snap["idle"]
         late = now - self.start > self.deadline_s
         if snap["ready"] and (idle or late):
             return True
-        if late and self.card:
-            raise capture_failed("the result was still being prepared")
         if late:
-            raise generation_timeout(f"no result within {self.deadline_s:g} s")
+            raise self.timeout_problem("the result was still being prepared")
         # A card still being prepared is not a text-only reply.
         self._settle(snap["text"] if idle and not self.card else "", now)
         return False
 
+    def timeout_problem(self, card_detail: str) -> MuseProblem:
+        if self.card:
+            return capture_failed(card_detail)
+        if self.accepted:
+            return generation_timeout(f"no result within {self.deadline_s:g} s")
+        return submit_unconfirmed("the prompt was not confirmed in time")
+
     def _accept(self, snap: dict[str, Any], now: float) -> bool:
         """Whether our row has shown; too long without it is a problem."""
-        self.accepted = self.accepted or (snap["found"] and not snap["mineBusy"])
+        if snap.get("conflict"):
+            raise ambiguous_result("the accepted prompt no longer has a unique match")
+        self.accepted = snap["accepted"]
         if not self.accepted and now - self.start > self.accept_s:
-            raise submit_unconfirmed("the prompt did not show in the chat")
+            raise submit_unconfirmed("the chat did not show a unique full prompt match")
         return self.accepted
 
     def _settle(self, text: str, now: float) -> None:
@@ -640,35 +660,36 @@ class PlaywrightGateway:
         try:
             # page.evaluate has no timeout: a hung renderer would block for ever.
             async with asyncio.timeout(turn.deadline_s + self._capture_s(turn.kind)):
+                tracker = await page.evaluate_handle(_TRACK_JS, args)
                 await page.press(COMPOSER, "Enter")
                 clock = asyncio.get_running_loop().time
                 watch.begin(clock())
                 while True:
-                    snap: dict[str, Any] = await page.evaluate(_SNAPSHOT_JS, args)
+                    snap: dict[str, Any] = await page.evaluate(
+                        "t => t.snapshot()", tracker
+                    )
                     if watch.ready(snap, clock()):
-                        return await self._capture(page, turn.kind, args)
+                        return await self._capture(page, turn.kind, [tracker])
                     await asyncio.sleep(self.poll_s)
         except TimeoutError as exc:
-            if watch.card:
-                raise capture_failed("the result did not load in time") from exc
-            if watch.accepted:
-                raise generation_timeout(
-                    f"no result within {turn.deadline_s:g} s"
-                ) from exc
-            raise submit_unconfirmed("the prompt was not confirmed in time") from exc
+            raise watch.timeout_problem("the result did not load in time") from exc
 
     async def _capture(self, page: Page, kind: MediaKind, args: list[Any]) -> bytes:
         tries = max(1, round(self._capture_s(kind) / 0.1))
-        audio = kind is MediaKind.AUDIO
         try:
             b64: str = await page.evaluate(
-                _CAPTURE_JS if audio else _VIEW_JS, [*args, tries, MAX_BYTES[kind]]
+                f"([t,n,max]) => t.capture({_CAPTURE_JS}, n, max)",
+                [*args, tries, MAX_BYTES[kind]],
             )
         except PlaywrightError as exc:
             raise capture_failed(f"the {kind} could not be read") from exc
+        if b64 == "!ambiguous":
+            raise ambiguous_result("the turn, card or media source became ambiguous")
         if not b64:
             raise capture_failed(
-                "Play did not load the audio" if audio else f"the {kind} did not open"
+                "Play did not load the audio"
+                if kind is MediaKind.AUDIO
+                else f"the {kind} did not open"
             )
         if b64.startswith("!refused:"):
             detail = (

@@ -156,7 +156,15 @@ submit_unconfirmed = ProblemKind(
     504,
     44,
     False,
-    _CHECK_CHAT,
+    _CHECK_CHAT + " Quota may have been spent.",
+)
+ambiguous_result = ProblemKind(
+    "ambiguous-result",
+    "The result could not be attributed to the accepted prompt",
+    409,
+    44,
+    False,
+    "Quota may have been spent. Check the muse.ai chat before submitting again.",
 )
 generation_timeout = ProblemKind(
     "generation-timeout",
@@ -270,6 +278,7 @@ ALL_KINDS: tuple[ProblemKind, ...] = (
     page_changed,
     usage_unavailable,
     submit_unconfirmed,
+    ambiguous_result,
     generation_timeout,
     no_media,
     capture_failed,

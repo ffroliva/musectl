@@ -42,6 +42,7 @@ musectl never resends a prompt by itself, and no failure that follows sending is
 | [`page-changed`](#page-changed) | 43 | 502 | false | No |
 | [`usage-unavailable`](#usage-unavailable) | 43 | 502 | true | No |
 | [`submit-unconfirmed`](#submit-unconfirmed) | 44 | 504 | false | Perhaps |
+| [`ambiguous-result`](#ambiguous-result) | 44 | 409 | false | Yes |
 | [`generation-timeout`](#generation-timeout) | 44 | 504 | false | Yes |
 | [`no-media`](#no-media) | 43 | 502 | false | Yes |
 | [`capture-failed`](#capture-failed) | 43 | 502 | false | Yes |
@@ -68,7 +69,7 @@ musectl never resends a prompt by itself, and no failure that follows sending is
 | 24 | The browser could not be started |
 | 42 | Muse could not be reached, limited the requests, or an upload did not finish |
 | 43 | Muse's page, service reply or result was not as expected |
-| 44 | Timed out, or the prompt may have been sent unconfirmed; check the chat |
+| 44 | Timeout, unconfirmed submission or ambiguous result. Check the chat. |
 | 130 | Interrupted (`Ctrl+C`); if generating, check the chat before retrying |
 
 ## invalid-input
@@ -127,8 +128,16 @@ response had an unexpected shape. See
 [OKF-006](okf/006-usage-and-token-balance.md) for the expected response.
 
 ## submit-unconfirmed
-**Exit:** 44. The prompt may have been sent, but it did not appear in the chat, or the
-browser failed afterwards. Check the chat before running the command again.
+**Exit:** 44. The prompt may have been sent, but the browser failed or the chat did
+not confirm a unique full match before the deadline. A shortened row alone or two
+matching rows cannot confirm the prompt. This also applies when Markdown rendering removes
+literal characters from the message. The CLI and MCP tools report failure without
+saving the result. Quota may have been spent. Check the chat before submitting again.
+
+## ambiguous-result
+**Exit:** 44. The chat confirmed the prompt, but the result could no longer be linked
+to that turn. The CLI and MCP tools discard the media. Quota may have been spent.
+Check the muse.ai chat before running again.
 
 ## generation-timeout
 **Exit:** 44. The prompt was accepted and no result arrived before the deadline. Muse may

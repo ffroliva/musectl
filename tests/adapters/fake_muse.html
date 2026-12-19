@@ -46,11 +46,14 @@ function userRow(id, prompt, busy) {
   // Rows up to 766 characters show whole; truncation beyond it is unmeasured.
   // 'markdown' renders the prompt as markdown: the marks do not show.
   const shown = s === 'markdown' ? prompt.replace(/[*_`#]/g, '') : prompt;
-  const limit = s === 'other-prefix' ? 40 : 766;
+  const limit = s === 'other-prefix' ? 40 : s === 'full-long' ? Infinity : 766;
   const chars = [...shown];
   const p = el('p', chars.length > limit ? chars.slice(0, limit).join('') + '...' : shown);
   p.style.whiteSpace = 'pre-wrap';
-  return row(id, 'user', [el('span', 'You:'), p], busy);
+  const label = el('span', labelFor('You:', 'Tú:', 'あなた：'));
+  label.dataset.copyExclude = 'true';
+  p.dir = 'auto';
+  return row(id, 'user', q.has('bare') ? [p] : [label, p], busy);
 }
 function textRow(id, text) { return row(id, 'assistant', [el('p', text)], false); }
 function cardRow(id, bytes, busy) {
@@ -101,7 +104,9 @@ function mediaRow(id, kind, tag, preparing) {
     if (translated) open.setAttribute('aria-label', labelFor('', 'Abrir', '開く'));
     open.append(el('img'));
     // While the placeholder shows, the viewer does not open.
-    open.onclick = () => { if (!card.querySelector('[data-testid="chat-video-placeholder"]')) viewer(kind, tag); };
+    open.onclick = () => {
+      if (!q.has('stale') && !card.querySelector('[data-testid="chat-video-placeholder"]')) viewer(kind, tag);
+    };
     card.append(open);
   });
   seen.observe(card);
@@ -113,6 +118,7 @@ function viewer(kind, tag) {
   d.setAttribute('role', 'dialog');
   d.dataset.hatchMediaLightbox = 'true';
   for (const t of gallery) { const i = el('img'); i.alt = ALT; i.src = svg(498, t); d.append(i); }
+  if (q.has('lazy')) d.append(el('img'));
   if (kind === 'image' && s !== 'nofull') {
     const i = el('img'); i.alt = ALT; i.src = s === 'e2e-image' ? '/media/image.webp' : svg(1152, tag); d.append(i);
   } else {
@@ -283,7 +289,94 @@ if (s === 'auth_api' || s === 'auth_rejected') {
 
 const hang = () => { for (;;) {} };
 
+// Trigger changes at the click or byte-read boundary without timing assumptions.
+function interfere(phase, card) {
+  const user = [...log.querySelectorAll('[data-message-role="user"]')].at(-1);
+  const conflict = q.get('conflict');
+  if (phase === 'click') {
+    if (conflict === 'loading-thumbnail') {
+      const full = document.querySelector('[data-hatch-media-lightbox] img:last-of-type');
+      const extra = full.cloneNode();
+      const pending = el('img');
+      for (const image of [full, extra]) {
+        Object.defineProperty(image, 'naturalWidth', {value: 1152});
+      }
+      full.after(extra, pending);
+      queueMicrotask(() => { extra.remove(); pending.remove(); });
+    }
+    if (conflict === 'swap') {
+      const audio = [...document.querySelectorAll('audio')].at(-1);
+      queueMicrotask(() => { audio.src = blob('ID3-other', 'audio/mpeg'); });
+    }
+    if (conflict === 'duplicate') log.append(user.cloneNode(true));
+    if (conflict === 'row') user.replaceWith(user.cloneNode(true));
+    if (conflict === 'card') card.replaceWith(card.cloneNode(true));
+  }
+  if ((phase === 'click' && conflict === 'source') ||
+      (phase === 'read' && conflict === 'late-source')) {
+    const source = document.querySelector('[data-hatch-media-lightbox] video') ||
+      document.querySelector('[data-hatch-media-lightbox] img:last-of-type') ||
+      [...document.querySelectorAll('audio')].at(-1);
+    const extra = source.cloneNode();
+    extra.src = source.tagName === 'IMG' ? svg(1152, 'other') : blob('other', 'audio/mpeg');
+    // The second image can still be loading when the first byte read finishes.
+    if (phase === 'read' && source.tagName === 'IMG') {
+      Object.defineProperty(extra, 'naturalWidth', {value: 0});
+    }
+    source.after(extra);
+  } else if (phase === 'read' && ['transient', 'failed-read', 'stalled-read'].includes(conflict)) {
+    const copy = user.cloneNode(true);
+    log.append(copy);
+    queueMicrotask(() => copy.remove());
+  }
+}
+if (q.has('conflict')) {
+  document.addEventListener('click', event => {
+    const card = event.target.closest('[data-testid^="hatch-chat-attachment-presentation-"]');
+    if (card) interfere('click', card);
+  });
+  const original = Blob.prototype.arrayBuffer;
+  Blob.prototype.arrayBuffer = function() {
+    interfere('read');
+    if (q.get('conflict') === 'stalled-read') return new Promise(() => {});
+    if (q.get('conflict') === 'failed-read') return Promise.reject(new Error('read failed'));
+    return original.call(this);
+  };
+}
+
 function answer(prompt, files) {
+  if (q.has('playing')) {
+    const a = el('audio');
+    a.src = blob('ID3-other', 'audio/mpeg');
+    Object.defineProperty(a, 'paused', {value: false});
+    document.body.append(a);
+  }
+  if (q.has('stale')) viewer('video', 'old');
+  if (s === 'missing-id') {
+    const other = userRow('o1', 'other prompt', false);
+    delete other.dataset.messageId;
+    log.append(userRow('u1', prompt, false), other, cardRow('o2', 'ID3-other', false));
+    return;
+  }
+  if (['split-body', 'extra-block', 'line-break', 'unknown-label'].includes(s)) {
+    const user = userRow('o1', prompt, false);
+    if (s === 'split-body') user.firstChild.append(el('p', 'more text'));
+    if (s === 'extra-block') user.firstChild.append(el('div', 'more text'));
+    if (s === 'line-break') user.querySelector('p').firstChild.splitText(1).before(el('br'));
+    if (s === 'unknown-label') user.querySelector('span').removeAttribute('data-copy-exclude');
+    log.append(user, cardRow('o2', 'ID3-other', false));
+    return;
+  }
+  if (s === 'different-body') {
+    log.append(userRow('o1', q.get('body'), false), cardRow('o2', 'ID3-other', false));
+    return;
+  }
+  if (s === 'expand') {
+    const user = userRow('u1', prompt, false);
+    log.append(user, cardRow('a-1', 'ID3-ours', false));
+    at(100, () => { user.querySelector('p').textContent = prompt; });
+    return;
+  }
   if (s === 'other-prefix') {
     // Deliberately hostile setup: a foreign row shares only a shortened prefix.
     log.append(userRow('o1', prompt, false), cardRow('o2', 'ID3-other', false));
@@ -300,9 +393,11 @@ function answer(prompt, files) {
     );
     return;
   }
-  if (s === 'other-shortened') {
-    const other = userRow('o1', prompt, false);
+  if (['other-shortened', 'longer', 'prefixed', 'identical'].includes(s)) {
+    const text = s === 'prefixed' ? 'Earlier ' + prompt : prompt + ' extra';
+    const other = userRow('o1', s === 'identical' ? prompt : text, false);
     log.append(other, cardRow('o2', 'ID3-other', false));
+    if (s === 'identical') log.append(userRow('u1', prompt, false));
     return;
   }
   if (s === 'stranger') {
@@ -330,7 +425,7 @@ function answer(prompt, files) {
     if (s !== 'videostuck') at(e2e ? 40 : 700, () => c.querySelector('[data-testid="chat-video-placeholder"]')?.remove());
     return;
   }
-  if (s === 'e2e-audio') {
+  if (s === 'e2e-audio' || s === 'full-long') {
     log.append(userRow('u1', prompt, false));
     at(20, () => log.append(cardRow('a-1', 'ID3-ours', false)));
     return;

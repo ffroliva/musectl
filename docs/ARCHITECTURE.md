@@ -102,15 +102,17 @@ observed markers are recorded in [OKF-007](okf/007-chat-turn-markers.md) and
 - The chat history loads after the message box. musectl waits until the history is
   complete; otherwise an old clip would pass as new.
 - The message ids present just before Enter are the baseline.
-- The turn's row is a user row after the baseline whose letters and digits match the prompt.
-  Case, spacing and punctuation are ignored, so markdown rendering does not matter. If the
-  whole prompt appears in a row, that row is selected. A shortened row is considered only
-  when the prompt is longer than 766 characters and the row is the sole candidate after the
-  baseline. OKF-007 measured messages up to 766 characters in full; truncation beyond that
-  length is unmeasured.
+- Exactly one new user row must contain the complete prompt in its message paragraph.
+  Line endings are normalized to LF. Case, spacing, punctuation and Unicode are preserved.
+  A missing or ambiguous match at the acceptance deadline produces
+  [`submit-unconfirmed`](problems.md#submit-unconfirmed).
 - The result is the last card of the requested kind in the assistant rows between that row
-  and the next user row.
-- If the history was re-rendered and no baseline row is left, nothing is matched.
+  and the next user row. The accepted row can change its ID without changing its DOM node.
+  Capture checks the row and card before opening the media and after reading the bytes.
+  An observed loss of attribution produces [`ambiguous-result`](problems.md#ambiguous-result)
+  before any file is written.
+- A nonempty baseline must retain at least one row. Visible text alone cannot distinguish
+  a single identical submission from another tab.
 - A text-only reply that stays unchanged is reported as
   [`no-media`](problems.md#no-media).
 
