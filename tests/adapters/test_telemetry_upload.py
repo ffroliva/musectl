@@ -11,7 +11,6 @@ import io
 import json
 import os
 import threading
-import types
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -35,10 +34,9 @@ class _Tty(io.StringIO):
 
 
 @pytest.fixture
-def home(monkeypatch: pytest.MonkeyPatch, known_zones: None) -> Path:
+def home(monkeypatch: pytest.MonkeyPatch) -> Path:
     for name in ("MUSECTL_TELEMETRY", "DO_NOT_TRACK", "CI"):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("TZ", "America/New_York")
     return Path(os.environ["MUSECTL_HOME"])
 
 
@@ -54,24 +52,94 @@ def _noticed(home: Path, at: datetime = NOTICE_AT) -> None:
     assert upload.maybe_show_notice(home, stream=_Tty(), now=at)
 
 
+def _opted_in(home: Path) -> None:
+    _noticed(home)
+    upload.give_consent(home, now=NOTICE_AT)
+
+
+def _set_decision(home: Path, value: str) -> None:
+    """Leave the stored decision as an earlier release wrote it."""
+    with contextlib.closing(SqliteTelemetry(home).connect(create=False)) as connection:
+        connection.execute(
+            "UPDATE meta SET value = ? WHERE key = 'consent_required'", (value,)
+        )
+
+
+def _decision(home: Path) -> str:
+    with contextlib.closing(SqliteTelemetry(home).connect(create=False)) as connection:
+        return connection.execute(
+            "SELECT value FROM meta WHERE key = 'consent_required'"
+        ).fetchone()[0]
+
+
+def _capture_senders(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+    started: list[list[str]] = []
+    monkeypatch.setattr(
+        upload.subprocess, "Popen", lambda cmd, **_: started.append(cmd)
+    )
+    return started
+
+
+def test_a_fresh_install_posts_nothing_before_telemetry_on(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TZ", "Eastern Standard Time")
+    started = _capture_senders(monkeypatch)
+    _noticed(home)
+    _record(home, IN_W45)
+
+    assert not upload.maybe_upload(home, now=NOW)
+    assert started == []
+    assert upload.claim_due_week(home, NOW) is None
+    assert upload.next_report(home, NOW) is None
+
+
+def test_an_opt_out_install_posts_nothing_and_is_told_once(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TZ", "Eastern Standard Time")
+    started = _capture_senders(monkeypatch)
+    _noticed(home)
+    _set_decision(home, "0")
+    _record(home, IN_W45)
+
+    # A run without a terminal never shows the notice, and must not send either.
+    assert not upload.maybe_upload(home, now=NOW)
+    assert started == []
+    assert upload.claim_due_week(home, NOW) is None
+    assert upload.next_report(home, NOW) is None
+
+    stream = _Tty()
+    assert upload.maybe_show_notice(home, stream=stream, now=NOTICE_AT)
+    assert "Nothing is sent unless you run: musectl telemetry on" in stream.getvalue()
+    assert _decision(home) == "1"
+    assert not upload.maybe_show_notice(home, stream=_Tty(), now=NOTICE_AT)
+    assert not upload.maybe_upload(home, now=NOW)
+    assert started == []
+
+
+@pytest.mark.parametrize("decision", ["0", "1"])
+def test_an_existing_consent_still_posts_without_a_new_notice(
+    home: Path, monkeypatch: pytest.MonkeyPatch, decision: str
+) -> None:
+    started = _capture_senders(monkeypatch)
+    _opted_in(home)
+    _set_decision(home, decision)
+    _record(home, IN_W45)
+
+    assert not upload.maybe_show_notice(home, stream=_Tty(), now=NOW)
+    assert upload.maybe_upload(home, now=NOW)
+    assert len(started) == 1
+
+
 def test_notice_prints_once_on_an_interactive_stderr(home: Path) -> None:
     _record(home, NOTICE_AT)
     stream = _Tty()
 
     assert upload.maybe_show_notice(home, stream=stream, now=NOTICE_AT)
+    assert "Nothing is sent unless you run: musectl telemetry on" in stream.getvalue()
     assert "musectl telemetry off" in stream.getvalue()
     assert not upload.maybe_show_notice(home, stream=_Tty(), now=NOTICE_AT)
-
-
-def test_notice_in_a_consent_region_asks_for_consent(
-    home: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("TZ", "Europe/Berlin")
-    _record(home, NOTICE_AT)
-    stream = _Tty()
-
-    assert upload.maybe_show_notice(home, stream=stream, now=NOTICE_AT)
-    assert "nothing is sent unless you agree" in stream.getvalue()
 
 
 @pytest.mark.parametrize(
@@ -96,11 +164,9 @@ def test_notice_needs_a_terminal_and_a_database(home: Path) -> None:
 def test_upload_reasons_in_order(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert upload.upload_disabled_reason(home) == "notice not shown yet"
     _noticed(home)
-    assert upload.upload_disabled_reason(home) is None
+    assert upload.upload_disabled_reason(home) == upload.CONSENT_REASON
 
-    monkeypatch.setenv("TZ", "Europe/Berlin")
-    assert "consent needed" in str(upload.upload_disabled_reason(home))
-    assert upload.give_consent(home)
+    upload.give_consent(home, now=NOTICE_AT)
     assert upload.upload_disabled_reason(home) is None
 
     monkeypatch.setenv("CI", "1")
@@ -116,15 +182,13 @@ def test_unreadable_state_keeps_uploads_off(home: Path) -> None:
     assert upload.upload_disabled_reason(home) == "local telemetry state unreadable"
 
 
-def test_consent_outside_the_region_is_not_recorded(home: Path) -> None:
-    assert not upload.give_consent(home)
-    assert not (home / upload.CONSENT_FILE).exists()
+def test_consent_is_recorded_without_a_notice_or_a_database(home: Path) -> None:
+    upload.give_consent(home, now=NOTICE_AT)
+
+    assert upload.consent_at(home) == NOTICE_AT
 
 
-def test_consent_to_an_older_notice_does_not_count(
-    home: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("TZ", "Europe/Paris")
+def test_consent_to_an_older_notice_does_not_count(home: Path) -> None:
     home.mkdir(parents=True, exist_ok=True)
     (home / upload.CONSENT_FILE).write_text("2026-11-01T00:00:00\n0", encoding="utf-8")
     assert upload.consent_at(home) is None
@@ -138,7 +202,7 @@ def test_consent_to_an_older_notice_does_not_count(
 def test_claim_takes_completed_weeks_after_the_notice_oldest_first_once_a_day(
     home: Path,
 ) -> None:
-    _noticed(home)
+    _opted_in(home)
     _record(home, IN_W45, IN_W46, NOW)
 
     assert upload.claim_due_week(home, NOW) == "2026-W45"
@@ -147,14 +211,14 @@ def test_claim_takes_completed_weeks_after_the_notice_oldest_first_once_a_day(
 
 
 def test_claim_skips_the_notice_week_and_the_running_week(home: Path) -> None:
-    _noticed(home)
+    _opted_in(home)
     _record(home, NOW)
 
     assert upload.claim_due_week(home, NOW) is None
 
 
 def test_a_week_is_due_only_a_full_day_after_it_ends(home: Path) -> None:
-    _noticed(home)
+    _opted_in(home)
     _record(home, IN_W45)
     w45_end = datetime(2026, 11, 9, tzinfo=UTC)
 
@@ -163,10 +227,7 @@ def test_a_week_is_due_only_a_full_day_after_it_ends(home: Path) -> None:
     assert upload.claim_due_week(home, w45_end + timedelta(days=1)) == "2026-W45"
 
 
-def test_claim_in_a_consent_region_waits_for_weeks_after_consent(
-    home: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("TZ", "Europe/Berlin")
+def test_claim_waits_for_weeks_after_consent(home: Path) -> None:
     _noticed(home)
     _record(home, IN_W45, IN_W46)
     assert upload.claim_due_week(home, NOW) is None
@@ -176,7 +237,7 @@ def test_claim_in_a_consent_region_waits_for_weeks_after_consent(
 
 
 def test_show_and_send_use_the_same_exact_body(home: Path) -> None:
-    _noticed(home)
+    _opted_in(home)
     _record(home, IN_W45)
     week = upload.claim_due_week(home, NOW)
     shown = upload.next_report(home, NOW)
@@ -204,7 +265,7 @@ def _reports_rows(home: Path) -> int:
 
 
 def test_show_is_read_only_and_marks_an_unassigned_report_id(home: Path) -> None:
-    _noticed(home)
+    _opted_in(home)
     _record(home, IN_W45)
     db = home / "telemetry.db"
     db.chmod(0o444)
@@ -218,10 +279,7 @@ def test_show_is_read_only_and_marks_an_unassigned_report_id(home: Path) -> None
     assert _reports_rows(home) == 0
 
 
-def test_show_applies_the_consent_cutoff_of_the_sender(
-    home: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("TZ", "Europe/Berlin")
+def test_show_applies_the_consent_cutoff_of_the_sender(home: Path) -> None:
     _noticed(home)
     _record(home, IN_W45, IN_W46)
     assert upload.next_report(home, NOW) is None  # no consent: nothing will be sent
@@ -248,7 +306,7 @@ def test_show_applies_the_consent_cutoff_of_the_sender(
 def test_show_raises_on_unreadable_state(home: Path, damage: str) -> None:
     import sqlite3
 
-    _noticed(home)
+    _opted_in(home)
     _record(home, IN_W45)
     with contextlib.closing(SqliteTelemetry(home).connect(create=False)) as connection:
         connection.execute(damage)
@@ -266,7 +324,7 @@ def test_report_version_falls_back_when_musectl_is_not_installed(
         raise metadata.PackageNotFoundError("musectl")
 
     monkeypatch.setattr(metadata, "version", missing)
-    _noticed(home)
+    _opted_in(home)
     _record(home, IN_W45)
     shown = upload.next_report(home, NOW)
     assert shown is not None
@@ -285,7 +343,7 @@ def test_next_report_is_none_when_off_or_nothing_recorded(
 
 @pytest.mark.parametrize("status", [200, 202, 204, 302, 400, 404, 405, 413])
 def test_closing_replies_mark_the_week_sent(home: Path, status: int) -> None:
-    _noticed(home)
+    _opted_in(home)
     _record(home, IN_W45, IN_W46)
     upload.send(home, str(upload.claim_due_week(home, NOW)), post=lambda _: status)
 
@@ -296,7 +354,7 @@ def test_closing_replies_mark_the_week_sent(home: Path, status: int) -> None:
 def test_retryable_replies_leave_the_week_for_a_later_day(
     home: Path, status: int
 ) -> None:
-    _noticed(home)
+    _opted_in(home)
     _record(home, IN_W45)
     upload.send(home, str(upload.claim_due_week(home, NOW)), post=lambda _: status)
 
@@ -306,7 +364,7 @@ def test_retryable_replies_leave_the_week_for_a_later_day(
 def test_weeks_the_endpoint_would_refuse_as_too_old_are_closed_unsent(
     home: Path,
 ) -> None:
-    _noticed(home)
+    _opted_in(home)
     _record(home, IN_W45, IN_W46)
     later = NOW + timedelta(weeks=7)  # W45 is now 9 weeks back, W46 is 8
 
@@ -315,7 +373,7 @@ def test_weeks_the_endpoint_would_refuse_as_too_old_are_closed_unsent(
 
 
 def test_gone_stops_uploads_for_good(home: Path) -> None:
-    _noticed(home)
+    _opted_in(home)
     _record(home, IN_W45)
     upload.send(home, str(upload.claim_due_week(home, NOW)), post=lambda _: 410)
 
@@ -324,7 +382,7 @@ def test_gone_stops_uploads_for_good(home: Path) -> None:
 
 
 def test_send_never_raises_and_skips_an_unclaimed_week(home: Path) -> None:
-    _noticed(home)
+    _opted_in(home)
     _record(home, IN_W45)
 
     def boom(_: bytes) -> int:
@@ -339,7 +397,7 @@ def test_send_never_raises_and_skips_an_unclaimed_week(home: Path) -> None:
 def test_send_does_nothing_when_uploads_are_off(
     home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _noticed(home)
+    _opted_in(home)
     _record(home, IN_W45)
     week = str(upload.claim_due_week(home, NOW))
     monkeypatch.setenv("DO_NOT_TRACK", "1")
@@ -350,7 +408,7 @@ def test_send_does_nothing_when_uploads_are_off(
 def test_maybe_upload_spawns_one_detached_sender(
     home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _noticed(home)
+    _opted_in(home)
     _record(home, IN_W45)
     calls: list[tuple[list[str], dict[str, object]]] = []
     monkeypatch.setattr(
@@ -372,7 +430,7 @@ def test_maybe_upload_is_silent_when_off_or_failing(
     home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert not upload.maybe_upload(home, now=NOW)
-    _noticed(home)
+    _opted_in(home)
     _record(home, IN_W45)
 
     def broken(*_: object, **__: object) -> None:
@@ -403,101 +461,6 @@ def test_main_sends_only_a_well_formed_week(
     assert upload.main(["../etc"]) == 0
     assert upload.main([]) == 0
     assert weeks == ["2026-W45"]
-
-
-def test_timezone_name_prefers_tz(
-    monkeypatch: pytest.MonkeyPatch, known_zones: None
-) -> None:
-    monkeypatch.setenv("TZ", "Asia/Tokyo")
-    assert upload.timezone_name() == "Asia/Tokyo"
-    assert not upload.consent_region()
-
-
-def test_timezone_name_falls_back_to_the_os(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("TZ", raising=False)
-    zone = upload.timezone_name()
-    assert zone is None or isinstance(zone, str)
-
-
-def _fake_system_zone(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    *,
-    link: str | None,
-    file: str | None,
-) -> None:
-    def readlink(path: str) -> str:
-        assert path == "/etc/localtime"
-        if link is None:
-            raise OSError("not a symbolic link")  # a copied /etc/localtime
-        return link
-
-    timezone_file = tmp_path / "timezone"
-    if file is not None:
-        timezone_file.write_text(file, encoding="utf-8")
-    monkeypatch.setattr(upload.sys, "platform", "linux")
-    monkeypatch.setattr(upload.os, "readlink", readlink)
-    monkeypatch.setattr(upload, "_TIMEZONE_FILE", timezone_file)
-
-
-@pytest.mark.parametrize(
-    ("link", "file", "expected"),
-    [
-        ("/usr/share/zoneinfo/Europe/Berlin", None, "Europe/Berlin"),
-        ("../usr/share/zoneinfo/posix/Asia/Tokyo", None, "Asia/Tokyo"),
-        (None, "Europe/Lisbon\n", "Europe/Lisbon"),
-        ("/etc/somewhere-else", "Asia/Tokyo\n", "Asia/Tokyo"),
-        (None, None, None),
-    ],
-)
-def test_posix_zone_falls_back_to_etc_timezone(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    link: str | None,
-    file: str | None,
-    expected: str | None,
-) -> None:
-    monkeypatch.delenv("TZ", raising=False)
-    _fake_system_zone(monkeypatch, tmp_path, link=link, file=file)
-    assert upload.timezone_name() == expected
-
-
-@pytest.mark.parametrize(
-    ("tz", "expected"),
-    [
-        (":Europe/Berlin", "Europe/Berlin"),
-        ("/usr/share/zoneinfo/Asia/Tokyo", "Asia/Tokyo"),
-        (":/usr/share/zoneinfo/right/Europe/Paris", "Europe/Paris"),
-        (":/etc/localtime", "Europe/Rome"),  # systemd form: the system zone
-        ("/etc/localtime", "Europe/Rome"),
-        ("/opt/zones/custom", None),
-    ],
-)
-def test_timezone_name_resolves_tz_forms(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, tz: str, expected: str | None
-) -> None:
-    monkeypatch.setenv("TZ", tz)
-    _fake_system_zone(monkeypatch, tmp_path, link=None, file="Europe/Rome")
-    assert upload.timezone_name() == expected
-
-
-@pytest.mark.parametrize(
-    ("value", "expected"),
-    [("", None), ("W. Europe Standard Time", "W. Europe Standard Time")],
-)
-def test_windows_zone_treats_an_empty_key_name_as_unknown(
-    monkeypatch: pytest.MonkeyPatch, value: str, expected: str | None
-) -> None:
-    fake = types.SimpleNamespace(
-        HKEY_LOCAL_MACHINE=0,
-        OpenKey=lambda *_: contextlib.nullcontext(),
-        QueryValueEx=lambda *_: (value, 1),
-    )
-    monkeypatch.delenv("TZ", raising=False)
-    monkeypatch.setattr(upload.sys, "platform", "win32")
-    monkeypatch.setitem(upload.sys.modules, "winreg", fake)
-    assert upload.timezone_name() == expected
-    assert upload.consent_region()
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -544,56 +507,11 @@ def test_post_report_sends_json_and_does_not_follow_redirects(server: str) -> No
     assert _Handler.received[0][2] == b'{"a": 1}'
 
 
-@pytest.mark.parametrize(
-    "tz", ["posix/Europe/Paris", "right/Europe/Berlin", "europe/paris", "Mars/Olympus"]
-)
-def test_consent_region_sees_through_other_spellings(
-    monkeypatch: pytest.MonkeyPatch, known_zones: None, tz: str
-) -> None:
-    monkeypatch.setenv("TZ", tz)
-    assert upload.consent_region()
-
-
-def test_known_zones_come_from_the_zone_database() -> None:
-    import zoneinfo
-
-    assert upload._known_zones() == frozenset(zoneinfo.available_timezones())
-
-
-@pytest.mark.parametrize("later_tz", ["America/New_York", "Asia/Tokyo"])
-def test_a_time_zone_change_after_the_notice_does_not_lift_consent(
-    home: Path, monkeypatch: pytest.MonkeyPatch, later_tz: str
-) -> None:
-    monkeypatch.setenv("TZ", "Europe/Berlin")
-    _noticed(home)
-    _record(home, IN_W45, IN_W46)
-    monkeypatch.setenv("TZ", later_tz)
-
-    assert upload.upload_disabled_reason(home) == upload.CONSENT_REASON
-    assert upload.claim_due_week(home, NOW) is None
-    assert upload.next_report(home, NOW) is None
-
-    assert upload.give_consent(home, now=IN_W45)
-    assert upload.upload_disabled_reason(home) is None
-    assert upload.claim_due_week(home, NOW) == "2026-W46"
-
-
 def test_a_notice_without_a_stored_decision_requires_consent(home: Path) -> None:
     _noticed(home)
     _record(home, IN_W45)
     with contextlib.closing(SqliteTelemetry(home).connect(create=False)) as connection:
         connection.execute("DELETE FROM meta WHERE key = 'consent_required'")
-
-    assert upload.upload_disabled_reason(home) == upload.CONSENT_REASON
-    assert upload.claim_due_week(home, NOW) is None
-
-
-def test_the_current_zone_also_requires_consent(
-    home: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _noticed(home)  # outside the region
-    _record(home, IN_W45)
-    monkeypatch.setenv("TZ", "Europe/Paris")
 
     assert upload.upload_disabled_reason(home) == upload.CONSENT_REASON
     assert upload.claim_due_week(home, NOW) is None

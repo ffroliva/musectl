@@ -240,8 +240,7 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
         "MUSECTL_TELEMETRY",
         "MUSECTL_TRANSPORT",
         "DO_NOT_TRACK",
-        "CI",  # with TZ, decides whether the weekly upload may run and needs consent
-        "TZ",
+        "CI",  # stops the weekly upload and its notice
         "APPDATA",  # these three locate the client configuration of ``mcp setup``
         "XDG_CONFIG_HOME",
         "CODEX_HOME",
@@ -282,6 +281,52 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
     mkdocs_yml = MKDOCS_YML.read_text(encoding="utf-8")
     assert "font: false" in mkdocs_yml
     assert "analytics:" not in mkdocs_yml
+
+
+# The upload needs `musectl telemetry on` everywhere: no page may describe another rule.
+_STALE_UPLOAD = re.compile(
+    r"\bEU\b|\bEEA\b|\bin (?:this|your) region\b|\bwhere consent\b|\bthe region is\b",
+    re.IGNORECASE,
+)
+
+
+def _current_pages() -> dict[str, str]:
+    """Pages that describe today's behaviour; released notes and live records do not."""
+    pages = [
+        ROOT / name
+        for name in ("README.md", "DISCLAIMER.md", "KNOWN_ISSUES.md", "SECURITY.md")
+    ]
+    pages += [
+        path
+        for path in DOCS.rglob("*.md")
+        if not path.name.startswith("LIVE_VERIFICATION_")
+    ]
+    pages += [DOCS / "llms.txt", *(ROOT / "plugins").rglob("*.md")]
+    found = {
+        path.relative_to(ROOT).as_posix(): path.read_text(encoding="utf-8")
+        for path in pages
+        if path.is_file()
+    }
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    unreleased = changelog.split("## [Unreleased]", 1)[1].split("\n## [", 1)[0]
+    found["CHANGELOG.md [Unreleased]"] = unreleased
+    return found
+
+
+def test_no_current_page_calls_the_upload_opt_out_or_region_based() -> None:
+    from musectl.adapters.telemetry_upload import NOTICE_TEXT
+
+    pages = {**_current_pages(), "the notice": NOTICE_TEXT}
+    stale = [
+        f"{name}: {match.group()}"
+        for name, text in pages.items()
+        for match in _STALE_UPLOAD.finditer(" ".join(text.split()))
+    ]
+    assert stale == []
+
+    privacy = " ".join(pages["docs/PRIVACY.md"].split())
+    assert "Nothing is sent until `musectl telemetry on` has been run" in privacy
+    assert "cannot be deleted for one installation" in privacy
 
 
 def test_privacy_reference_checker_rejects_invented_items() -> None:

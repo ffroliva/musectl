@@ -35,6 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The weekly usage upload happens only after `musectl telemetry on`, on every machine; the rule
+  that asked for consent by time zone is removed. An install that was uploading without that
+  command stops, and prints the notice once more. Local counting stays on
+  ([#40](https://github.com/ffroliva/musectl/issues/40)).
 - `musectl auth logout` deletes the whole profile folder, run history and conversation cache
   included, not only the session and cache. It asks first; `--yes` (`-y`) skips the question and is
   required when standard input is not a terminal or with `--json`.
