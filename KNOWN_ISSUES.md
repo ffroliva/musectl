@@ -11,7 +11,8 @@ Living list of behaviour that is broken, surprising or limited by design, with w
 - **Status: Resolved, unreleased**: fixed, and listed under `[Unreleased]` in the changelog.
 - **Status: Resolved**: fixed in version `X.Y.Z`; the entry is kept for searchability.
 - **Issue:** `#N` names the issue that tracks the entry, or `none`. Every open entry has this
-  field. The changelog's Fixed bullets carry the same number as `(#N)`.
+  field. The changelog's Fixed bullets carry the same number as `(#N)`, or
+  `(part of #N)` when the issue stays open.
 
 ---
 
@@ -131,6 +132,7 @@ None.
 - **Issue:** #16
 - **Cause:** the cache stored the main chat under `main`, and `chat show` or `chat sync` with its conversation id stored the same messages again under the id.
 - **Resolution:** `chat list` and `chat sync --all` record the main chat's conversation id. `chat show ID` and `chat sync ID` with that id then store under `main`, and messages already cached under the id join the main chat.
+- **Workaround:** until a release carries the fix, read the main chat without an id, or as `main` (`musectl chat show`, `musectl chat sync`); `chat sync --all` already stores it under `main`.
 
 ### A speaker turn of punctuation only is accepted
 

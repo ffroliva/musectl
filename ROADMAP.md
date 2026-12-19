@@ -8,7 +8,7 @@ scheduled. Each item names the issue that tracks it, or says that none does.
 
 ## Verification
 
-- Measure sign-in and generation on macOS and Linux. Only Windows has been run against muse.ai (#39).
+- Measure sign-in and generation on macOS and Linux. Only Windows has been run against muse.ai (no issue).
 - Measure plans other than Free (no issue).
 
 ## Failure reporting

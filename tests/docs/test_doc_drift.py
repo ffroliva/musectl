@@ -197,11 +197,23 @@ def test_authentication_exit_3_causes_include_a_slow_page() -> None:
 _BULLET = re.compile(r"^- .*(?:\n[ \t]+\S.*)*", re.MULTILINE)
 _ISSUE = re.compile(r"#(\d+)")
 _ISSUE_FIELD = re.compile(r"^- \*\*Issue:\*\* (?:none|#\d+(?:, #\d+)*)$", re.MULTILINE)
+_STATUS = re.compile(
+    r"Open(?:, by design)?|Mitigated|Resolved, unreleased"
+    r"|Resolved in \d+\.\d+\.\d+(?:rc\d+)?"
+)
+# "(part of #38)" marks a Fixed bullet that leaves the issue open.
+_PARTIAL = re.compile(r"part of \[?#\d+")
 _FIXED_LENGTH = re.compile(
     r"\balways \d+[ -]?s(?:ec(?:ond)?s?)?\b"
-    r"|\bclips?\b[^.]{0,120}?\b(?:is|are) \d+[ -]?s(?:ec(?:ond)?s?)?\b",
+    r"|\bclips?\b.{0,120}?\b(?:is|are) \d+[ -]?s(?:ec(?:ond)?s?)?\b",
     re.IGNORECASE,
 )
+# The usual clip length, unless the words before it say that it is not fixed.
+_TEN_SECONDS = re.compile(
+    r"(?<!usual )(?<!usually )(?<!than )(?<![<.])\b10[ -]?s(?:ec(?:ond)?s?)?\b",
+    re.IGNORECASE,
+)
+_CLIP = re.compile(r"clip|video|mp4", re.IGNORECASE)
 
 
 def _entries(known: str) -> list[tuple[str, str, str]]:
@@ -224,7 +236,32 @@ def _fixed_issues(changelog: str) -> set[str]:
     blocks = re.findall(
         r"^### Fixed\n(.*?)(?=^##|\Z)", changelog, re.MULTILINE | re.DOTALL
     )
-    return {n for b in blocks for x in _BULLET.findall(b) for n in _ISSUE.findall(x)}
+    bullets = [_PARTIAL.sub("", x) for b in blocks for x in _BULLET.findall(b)]
+    return {n for x in bullets for n in _ISSUE.findall(x)}
+
+
+def unknown_statuses(known: str) -> list[str]:
+    return [
+        f"{title}: status {status!r}"
+        for title, status, _ in _entries(known)
+        if not _STATUS.fullmatch(status)
+    ]
+
+
+def unlisted_resolutions(known: str, changelog: str) -> list[str]:
+    section = re.search(
+        r"^## \[Unreleased\](.*?)(?=^## |\Z)", changelog, re.MULTILINE | re.DOTALL
+    )
+    listed = set(_ISSUE.findall(section[1])) if section else set()
+    bad = []
+    for title, status, body in _entries(known):
+        if status != "Resolved, unreleased":
+            continue
+        named = _named(body)
+        if not named:
+            bad.append(f"{title}: no issue to look up under [Unreleased]")
+        bad += [f"{title}: #{n} is not under [Unreleased]" for n in named - listed]
+    return bad
 
 
 def unreleased_resolutions(known: str, changelog: str) -> list[str]:
@@ -250,6 +287,11 @@ def stale_open_issues(known: str, changelog: str) -> list[str]:
 
 
 def stale_roadmap(roadmap: str, known: str, changelog: str) -> list[str]:
+    """Roadmap bullets that name a finished issue, or neither an issue nor none.
+
+    Limit: a bullet marked "(no issue)" passes even when its work is done, because
+    nothing links it to a changelog or known-issue entry.
+    """
     done = _fixed_issues(changelog)
     for _, status, body in _entries(known):
         if status.startswith("Resolved"):
@@ -265,7 +307,13 @@ def stale_roadmap(roadmap: str, known: str, changelog: str) -> list[str]:
 
 
 def fixed_clip_lengths(page: str) -> list[str]:
-    return _FIXED_LENGTH.findall(" ".join(page.split()))
+    """Sentences that give a clip a fixed length. A dot inside a word ends none."""
+    return [
+        sentence
+        for sentence in re.split(r"(?<=\S[.!?])\s+", " ".join(page.split()))
+        if _FIXED_LENGTH.search(sentence)
+        or (_TEN_SECONDS.search(sentence) and _CLIP.search(sentence))
+    ]
 
 
 def _claim_pages() -> list[Path]:
@@ -273,6 +321,9 @@ def _claim_pages() -> list[Path]:
     pages = [ROOT / "README.md", ROOT / "llms.txt", ROOT / "KNOWN_ISSUES.md"]
     pages += [ROOT / "ROADMAP.md", DOCS / "llms.txt"]
     pages.append(ROOT / "website" / "overrides" / "main.html")
+    pages.append(ROOT / "website" / "hooks.py")
+    pages += sorted((ROOT / "src" / "musectl" / "cli").glob("*.py"))
+    pages += sorted((DOCS / "javascripts").glob("*.js"))
     return pages + [
         p for p in DOCS.glob("*.md") if not p.name.startswith("LIVE_VERIFICATION")
     ]
@@ -281,6 +332,15 @@ def _claim_pages() -> list[Path]:
 def test_resolved_known_issues_name_a_released_version() -> None:
     known, changelog = _read(ROOT / "KNOWN_ISSUES.md"), _read(ROOT / "CHANGELOG.md")
     assert not unreleased_resolutions(known, changelog)
+
+
+def test_every_known_issue_has_a_recognised_status() -> None:
+    assert not unknown_statuses(_read(ROOT / "KNOWN_ISSUES.md"))
+
+
+def test_unreleased_resolutions_are_in_the_changelog() -> None:
+    known, changelog = _read(ROOT / "KNOWN_ISSUES.md"), _read(ROOT / "CHANGELOG.md")
+    assert not unlisted_resolutions(known, changelog)
 
 
 def test_open_known_issues_are_not_fixed() -> None:
@@ -334,6 +394,31 @@ def test_an_open_entry_for_a_fixed_issue_or_without_one_is_reported() -> None:
     ]
 
 
+def test_an_unreleased_resolution_missing_from_the_changelog_is_reported() -> None:
+    entry = "### {}\n\n- **Status:** Resolved, unreleased\n- **Issue:** {}\n\n"
+    known = entry.format("A", "#8") + entry.format("B", "none")
+    changelog = _STALE_CHANGELOG + "\n### Fixed\n\n- Older (#8).\n"
+    assert unlisted_resolutions(known, changelog) == [
+        "A: #8 is not under [Unreleased]",
+        "B: no issue to look up under [Unreleased]",
+    ]
+    assert not unlisted_resolutions(entry.format("C", "#5"), _STALE_CHANGELOG)
+
+
+def test_a_missing_or_unrecognised_status_is_reported() -> None:
+    known = "### A\n\n- **Issue:** #5\n\n### B\n\n- **Status:** Fixed\n"
+    assert unknown_statuses(known) == ["A: status ''", "B: status 'Fixed'"]
+
+
+def test_a_partial_fix_leaves_its_issue_open() -> None:
+    changelog = (
+        "## [Unreleased]\n\n### Fixed\n\n- Some of it (part of #38).\n"
+        "- More (part of [#39](https://example.test/issues/39)). All of this (#40).\n"
+    )
+    entry = "### A\n\n- **Status:** Open\n- **Issue:** #38, #39, #40\n"
+    assert stale_open_issues(entry, changelog) == ["A: #40 is fixed"]
+
+
 def test_a_finished_or_unnamed_roadmap_bullet_is_reported() -> None:
     known = "### A\n\n- **Status:** Resolved, unreleased\n- **Issue:** #7\n"
     roadmap = "- Fixed already (#5).\n- Resolved already (#7).\n- Nameless.\n"
@@ -346,6 +431,48 @@ def test_a_fixed_clip_length_is_reported() -> None:
         "Video clips are always 10 s.",
         "MP4 H.264 + AAC \u00b7 always 10 s",
         "Every clip from <code>video t2v</code> is\n10 seconds long.",
+        "10-second video clips",
+        "MP4 H.264 + AAC, 10 s",
+        "<code>video r2v</code> guides a 10 s clip",
+        "Video clips in H.264 are 10 s.",
+        "Clips are always 8 s.",
+        'kind === "video" ? "Auto \\u00b7 10 s" : ""',
     ):
         assert fixed_clip_lengths(stale), stale
-    assert not fixed_clip_lengths("Without a length, clips are usually 10 s long.")
+    for true in (
+        "Without a length, clips are usually 10 s long.",
+        "Runs of the usual 10 s clips take 49 to 58 seconds.",
+        "Can a video clip be longer or shorter than 10 seconds?",
+        "A 2 second request gave a 4 second clip cut to 2 s.",
+        "video duration: a coarse bucket (<10s, <1m)",
+        "A video is saved. The command waits 10 s.",
+    ):
+        assert not fixed_clip_lengths(true), true
+
+
+# Each gate of the release skill, in order, with words its RELEASE.md step holds.
+_GATES = (
+    ("`changelog`", "[Unreleased]"),
+    ("descriptions", "refresh the descriptions"),
+    ("`check`", "uv run pytest"),
+    ("`live-verify`", "live suite"),
+    ("`doc-review`", "git commit -S"),
+    ("CI", "gh workflow run ci.yml"),
+    ("tag", "git tag -s"),
+    ("go-ahead", "go-ahead"),
+    ("Publish", "git push origin vX.Y.Z"),
+)
+
+
+def test_the_release_gates_point_at_their_checklist_steps() -> None:
+    checklist = _read(ROOT / "RELEASE.md").split("## Release checklist\n")[1]
+    parts = re.split(r"^(\d+)\. ", checklist.split("\n## ")[0], flags=re.MULTILINE)
+    steps = dict(zip(parts[1::2], parts[2::2], strict=True))
+    table = _read(ROOT / "skills" / "release" / "SKILL.md")
+    rows = re.findall(r"^\| (\d+) \|([^|]*)\|([^|]*)\|", table, re.MULTILINE)
+    assert [int(order) for order, _, _ in rows] == list(range(1, len(_GATES) + 1))
+    for (_, gate, cell), (name, words) in zip(rows, _GATES, strict=True):
+        assert name in gate, gate
+        step = re.search(r"\d+", cell)
+        assert step, gate
+        assert words in " ".join(steps[step[0]].split()), f"{gate}: step {step[0]}"

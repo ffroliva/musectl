@@ -70,8 +70,9 @@ Every publishing job is skipped when the repository is private.
 4. When a user-visible claim changed (a length, a format, a command, a platform or a limit),
    refresh the descriptions that PyPI and the registries show. PyPI takes `README.md` and the
    `description` in `pyproject.toml`; the Official MCP Registry takes `server.json`; the bundle
-   and the plugins take `mcpb/manifest.json` and the two `plugin.json` files. A published
-   version keeps its description, so the change goes in before the tag.
+   and the plugins take `mcpb/manifest.json`, the two `plugin.json` files and
+   `.claude-plugin/marketplace.json`. A published version keeps its description, so the change
+   goes in before the tag.
 5. Run the local checks:
 
    ```bash
@@ -96,6 +97,7 @@ Every publishing job is skipped when the repository is private.
    ```bash
    git add pyproject.toml uv.lock server.json mcpb/manifest.json mcpb/pyproject.toml \
      plugins/musectl/.claude-plugin/plugin.json .codex-plugin/plugin.json \
+     .claude-plugin/marketplace.json \
      CHANGELOG.md KNOWN_ISSUES.md README.md docs/LIVE_VERIFICATION_vX.Y.Z.md
    git commit -S -m "chore(release): vX.Y.Z"
    ```

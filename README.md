@@ -101,8 +101,8 @@ Outputs from the 0.2.0 live verification: a `t2i` image, an `i2i` image and a fr
 | `voice tts` | MP3, 24 kHz mono | 17 to 38 s per run |
 | `image t2i` | WebP: 2048x1152, 1152x2048 or 1600x1600 with `--aspect` (1920x1280 seen without it) | 20 to 39 s |
 | `image i2i` | WebP in the requested aspect | 25 to 45 s |
-| `video t2v`, `video r2v` | MP4 H.264 and AAC, 10 s, 1280x720 or 720x1280 (`r2v` has also given 1248x704, with and without `--aspect`) | 49 to 66 s |
-| `video i2v` | MP4, 10 s, the source picture's shape (704x1248 or 1248x704 measured) | 52 to 66 s |
+| `video t2v`, `video r2v` | MP4 H.264 and AAC, usually 10 s, 1280x720 or 720x1280 (`r2v` has also given 1248x704, with and without `--aspect`) | 49 to 66 s |
+| `video i2v` | MP4, usually 10 s, the source picture's shape (704x1248 or 1248x704 measured) | 52 to 66 s |
 
 Measured on 2026-12-13 on Windows 11, with one account on the Free plan. Other plans are unknown.
 
@@ -127,7 +127,7 @@ A file is named `muse-<command>-<8 hex>.<ext>` in the current directory unless `
 - **Fails loudly.** When the muse.ai page is not as expected, the run stops with exit 43 instead of guessing.
 - **The session stays local.** It is stored in `~/.musectl` (move it with `MUSECTL_HOME`). It holds live cookies: treat it like a password.
 
-Measured on the Free plan: speech and images moved the weekly usage percentage by at most one point, and one video used 2 to 3 points. `musectl credits` shows the current figure.
+Measured on the Free plan: speech and images moved the weekly usage percentage by at most one point, and one video of the usual 10 s used 2 to 3 points. `musectl credits` shows the current figure.
 
 ## Frequently asked questions
 

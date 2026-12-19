@@ -69,7 +69,7 @@ musectl voice tts --text-file dialogue.txt --speaker "Marcus=Helio" --speaker "E
 
 ## Make a picture, then animate it
 
-The first command draws the frame. The second uses it as the first frame of a 10 s clip, so the
+The first command draws the frame. The second uses it as the first frame of a clip, so the
 clip takes the shape of the picture.
 
 ```sh
@@ -116,7 +116,7 @@ speech file over the sound of a clip:
 ffmpeg -i bridge.mp4 -i narration.mp3 -filter_complex "[0:a][1:a]amix=inputs=2:duration=first:normalize=0[a]" -map 0:v -map "[a]" -c:v copy narrated.mp4
 ```
 
-The result is as long as the clip, so narration longer than 10 s is cut off. This step costs no
+The result is as long as the clip, so longer narration is cut off. This step costs no
 quota.
 
 ## Use it from a script or an agent

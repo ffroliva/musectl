@@ -56,7 +56,7 @@ EXAMPLES = {
 
 # Options people expect from other tools, and why there is none.
 _ABSENT = {
-    "--duration": "Muse offers no duration control; every clip is 10 s",
+    "--duration": "Muse has no duration flag; write the length in the prompt",
     "--model": "Muse offers no model control here",
     "--count": "Muse offers no count control here",
 }
