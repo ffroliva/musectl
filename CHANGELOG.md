@@ -78,11 +78,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   command, `credits` and `auth status` over the browser, even when the page shows the chat; no
   prompt is sent. 429 is `rate-limited` (exit 42), 401 and 403 are `not-logged-in` (exit 3) and 5xx
   is `network` (exit 42). `auth status` names the status. A 429 or 5xx without a page was reported
-  as `not-logged-in` (#38).
+  as `not-logged-in` (part of #38).
 - `auth login` ends as `rate-limited` at once when its page load is answered with 429, instead of
-  waiting 300 s for sign-in; after 401 or 403 it keeps waiting (#38).
+  waiting 300 s for sign-in; after 401 or 403 it keeps waiting (part of #38).
 - `credits` ends as `rate-limited` when a Settings request is answered with 429 and no usage
-  figures arrive, instead of `usage-unavailable` (#38).
+  figures arrive, instead of `usage-unavailable` (part of #38).
 
 - The documentation site keeps its header when a docs page is opened from the home page: the header no longer turns black and hides the project name.
 - The documentation site keeps the repository button on screen while the search box is open.
@@ -97,11 +97,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The browser driver uses DOM structure and control attributes independently of translated
   labels. Generation stops before submission if the submit control is missing or ambiguous.
 - The documentation no longer states that every video clip is 10 seconds long: a length in
-  seconds written in the prompt has been followed, from 4 to 30 seconds.
+  seconds written in the prompt has been followed, from 4 to 30 seconds. `video --help` and the
+  advice on a `--duration` flag say the same.
 - The main chat has one cache key, whichever form reads it. `chat list` and `chat sync --all`
   record the main chat's conversation id; `chat show ID` and `chat sync ID` with that id then
   store under `main`, and messages already cached under the id join the main chat. `chat list
-  --cached` lists the main chat once, and `search` returns each of its messages once.
+  --cached` lists the main chat once, and `search` returns each of its messages once (#16).
 
 ## [0.4.0rc1] - 2026-12-16
 

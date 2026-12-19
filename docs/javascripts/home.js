@@ -1606,10 +1606,10 @@ function reducedMotion() {
           ? config.aspectDimensions[kind][aspect]
           : "";
       if (aspect) {
-        const suffix = kind === "video" ? " \u00b7 10 s" : "";
+        const suffix = kind === "video" ? " \u00b7 usually 10 s" : "";
         metaEl.textContent = aspect + (dims ? " \u00b7 " + dims : "") + suffix;
       } else {
-        metaEl.textContent = kind === "video" ? "Auto \u00b7 10 s" : "Auto (Muse chooses)";
+        metaEl.textContent = kind === "video" ? "Auto \u00b7 usually 10 s" : "Auto (Muse chooses)";
       }
     }
 

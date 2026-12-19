@@ -4,9 +4,9 @@
 
 ## Key facts
 
-- Commands `musectl` and `mctl`: `auth login|status|logout`, `credits`, `voice tts|list`, `image t2i|i2i`, `video t2v|i2v|r2v`, `history list|clear`, `mcp run`, `docs`.
+- Commands `musectl` and `mctl`: `auth login|status|logout|list|use`, `credits`, `voice tts|list`, `image t2i|i2i`, `video t2v|i2v|r2v`, `chat list|show|sync|media`, `search`, `library list|get`, `files ls|get`, `feed sync|show`, `history list|clear`, `config list|get|set|unset|path`, `telemetry status|show|on|off`, `mcp run|setup`, `docs`.
 - Python 3.12+. Only Windows has been run against muse.ai; on macOS and Linux only CI's install and offline tests have run.
-- Video clips are always 10 s. There is no `--duration`, `--model` or `--count`.
+- Video clips are usually 10 s; a length in seconds written in the prompt has been followed, from 4 to 30 seconds. There is no `--duration`, `--model` or `--count`.
 - `--aspect`: images take 16:9, 9:16 or 1:1; `video t2v` and `r2v` take 16:9 or 9:16; `video i2v` has none.
 - `--json` prints one object; failures are RFC 9457 problem details with `retryable`, `remediation` and `exit_code`.
 - A prompt is never re-sent automatically, and one generation runs at a time.

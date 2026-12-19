@@ -102,7 +102,7 @@ def test_trailing_output_option_is_a_usage_error_without_a_traceback(
 @pytest.mark.parametrize(
     ("argv", "words"),
     [
-        (["video", "t2v", "x", "--duration", "5"], "every clip is 10 s"),
+        (["video", "t2v", "x", "--duration", "5"], "write the length in the prompt"),
         (["video", "t2v", "x", "--model", "m"], "no model control"),
         (["image", "t2i", "x", "--count", "2"], "no count control"),
         (["video", "i2v", "x.png", "--aspect", "9:16"], "source picture's shape"),

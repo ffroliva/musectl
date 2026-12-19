@@ -17,7 +17,7 @@ from musectl.domain.requests import ASPECTS, MediaRequest, Mode, is_image
 
 def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     """Add the ``video`` group."""
-    video = sub.add_parser("video", help="generate 10 s video clips")
+    video = sub.add_parser("video", help="generate video clips")
     commands = video.add_subparsers(dest="video_command", required=True)
 
     t2v = commands.add_parser("t2v", help="text to video")
