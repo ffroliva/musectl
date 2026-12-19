@@ -16,7 +16,8 @@ uvx --from playwright==1.65.3 playwright install chromium
 From a checkout, use `uv tool install .` instead of the first line. Both `musectl` and
 `mctl` are installed.
 
-Windows is the only platform measured. macOS and Linux are unverified.
+Only Windows has been run against muse.ai. What has been run on macOS and Linux is in the
+[first-run record](FIRST_RUN.md).
 
 ## Environment variables
 
@@ -77,8 +78,8 @@ be fixed with `musectl config set KEY VALUE` or `musectl config unset KEY` (add 
 | `.env` | home folder, and the working directory with `--local` | `config set`, `config unset` |
 | `history.db` | profile folder | generations and `history clear` |
 | `cache.db` | profile folder | `chat list`, `chat show`, `chat sync`, read by `search`; removed content by `auth logout` |
-| `telemetry.db` | home folder | local weekly usage counters, sent weekly ([Privacy](PRIVACY.md#weekly-upload)) |
-| `telemetry.consent` | home folder | `telemetry on` where consent to the weekly upload is required |
+| `telemetry.db` | home folder | local weekly usage counters, sent weekly only after `telemetry on` ([Privacy](PRIVACY.md#weekly-upload)) |
+| `telemetry.consent` | home folder | `telemetry on` (consent to the weekly upload) |
 | `telemetry.off` | home folder | `telemetry off` (keeps local telemetry disabled) |
 | `muse-<command>-<8 hex>.<ext>` | current directory, `--out-dir` or `--out` | generation commands |
 

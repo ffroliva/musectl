@@ -639,12 +639,32 @@ body {
    5. Search box & results dialog
    ========================================================================== */
 
+/* The open search takes the free space only, so the repo button stays on screen. */
+@media screen and (min-width: 60em) {
+  .md-search {
+    min-width: 0;
+  }
+
+  .md-search__inner,
+  .md-search__scrollwrap {
+    max-width: 100%;
+  }
+
+  /* The compact field is for the header bar; the full-screen search keeps its own height. */
+  .md-search__form {
+    height: 2rem;
+  }
+
+  .md-search__output {
+    top: 2rem;
+  }
+}
+
 .md-search__form {
   background-color: var(--nb-surface);
   border: var(--nb-border-sm);
   border-radius: var(--nb-radius);
   box-shadow: var(--nb-shadow-sm);
-  height: 2rem;
   transition: transform var(--nb-ease), box-shadow var(--nb-ease), background-color var(--nb-ease);
 }
 
@@ -664,6 +684,7 @@ body {
 }
 
 .md-search__input {
+  height: 100%; /* inside the form's border, on every screen width */
   color: var(--nb-fg);
   font-family: var(--nb-font-body);
   font-size: 0.82rem;
@@ -701,7 +722,6 @@ label.md-search__icon {
 }
 
 .md-search__output {
-  top: 2rem;
   background-color: var(--nb-surface);
   border: var(--nb-border);
   border-top: none;
