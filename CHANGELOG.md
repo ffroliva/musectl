@@ -43,6 +43,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The documentation site keeps its header when a docs page is opened from the home page: the header no longer turns black and hides the project name.
+- The documentation site keeps the repository button on screen while the search box is open.
+- The full-screen search on small screens no longer covers the number of matching documents.
 - CLI and MCP generation require a single full prompt match. A shortened row, a longer
   message containing the prompt or duplicate matches no longer suffice to save media.
   A rendering that drops literal characters reports `submit-unconfirmed`.
