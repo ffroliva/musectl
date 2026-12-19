@@ -1312,4 +1312,14 @@
     <script src="{{ (script.path if script.path is defined else script) | url }}" defer></script>
   {% endfor %}
   <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "d894697066694ef7b98ebad4f9e9224a"}'></script>
+  <script>
+    /* Instant navigation from the home page re-adds the theme CSS after extra.css: put it back behind. */
+    document.addEventListener("DOMContentLoaded", () => {
+      document$.subscribe(() => {
+        const theme = [...document.head.querySelectorAll('link[href*="assets/stylesheets/"]')].pop();
+        const extra = document.head.querySelector('link[href$="stylesheets/extra.css"]');
+        if (theme && extra && theme.compareDocumentPosition(extra) & Node.DOCUMENT_POSITION_PRECEDING) theme.after(extra);
+      });
+    });
+  </script>
 {% endblock %}

@@ -1296,6 +1296,35 @@ def test_home_works_after_instant_navigation(
         context.close()
 
 
+_HEADER = """() => ({
+  sheets: [...document.querySelectorAll('head link[rel=stylesheet]')]
+    .map((link) => link.href.split('/').pop()),
+  header: getComputedStyle(document.querySelector('.md-header')).backgroundColor,
+  brand: getComputedStyle(document.querySelector('.md-header .nb-brand-name')).color,
+})"""
+
+
+def test_header_keeps_its_colours_after_instant_navigation_from_home(
+    browser: Browser, built_site: Path
+) -> None:
+    """A reordered stylesheet paints the header black and hides the black wordmark."""
+    context = _published(browser, built_site)
+    try:
+        direct = context.new_page()
+        direct.goto(f"{_SITE}usage/", wait_until="networkidle")
+        expected = direct.evaluate(_HEADER)
+        page = context.new_page()
+        page.goto(_SITE, wait_until="networkidle")
+        for _ in range(2):
+            _follow(page, '.nb-nav-actions a[href*="usage"]', f"{_SITE}usage/")
+            expect(page.locator(".md-content h1")).to_be_visible()
+            assert page.evaluate(_HEADER) == expected
+            _follow(page, "a.md-header__brand", _SITE)
+            page.locator(".md-container .nb-js-ready").wait_for(timeout=5000)
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize("script", [True, False], ids=["home.js-lost", "no-scripts"])
 def test_every_card_is_readable_without_the_home_script(
     browser: Browser, site_origin: str, script: bool
