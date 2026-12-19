@@ -32,6 +32,11 @@ class Usage:
     topup_balance: int | None
     topup_total: int | None
 
+    @property
+    def exhausted(self) -> bool:
+        """Both: at 100 % a top-up balance keeps the status "SUFFICIENT" (OKF-008)."""
+        return self.quota_status != "SUFFICIENT" and self.percent_used >= 100
+
 
 def parse_usage(payload: str) -> Usage:
     sub = _find_subscription(payload)

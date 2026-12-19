@@ -45,9 +45,10 @@ def test_handshake_and_one_request(fake_hatch) -> None:
     asyncio.run(run())
 
 
-def test_upgrade_401_is_not_logged_in(fake_hatch) -> None:
+@pytest.mark.parametrize("status", [401, 403])
+def test_a_refused_upgrade_is_not_logged_in(fake_hatch, status) -> None:
     async def run() -> None:
-        fake_hatch.upgrade_status = 401
+        fake_hatch.upgrade_status = status
         flow_arg = Flow()
         with pytest.raises(MuseProblem) as caught:
             await HatchConnection.open(

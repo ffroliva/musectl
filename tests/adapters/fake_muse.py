@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import struct
 import threading
 import time
@@ -19,11 +20,19 @@ from playwright.async_api import Error as PlaywrightError
 from musectl.adapters.muse_web import PlaywrightGateway
 
 PAGE = (Path(__file__).parent / "fake_muse.html").read_bytes()
-USAGE_BODY = (
-    b'0:{"a":"$@1"}\n'
-    b'1:{"success":true,"subscription":{"tier":{"name":"Muse Free"},"usage":'
-    b'{"percentUsed":1,"resetsAt":1780272000,"quotaStatus":"SUFFICIENT"}}}\n'
-)
+
+
+def make_usage_body(percent: object = 1, status: str = "SUFFICIENT") -> bytes:
+    """The usage server action's reply; the quota resets on 2026-06-01 00:00 UTC."""
+    usage = {"percentUsed": percent, "resetsAt": 1780272000, "quotaStatus": status}
+    record = {
+        "success": True,
+        "subscription": {"tier": {"name": "Muse Free"}, "usage": usage},
+    }
+    return f'0:{{"a":"$@1"}}\n1:{json.dumps(record)}\n'.encode()
+
+
+USAGE_BODY = make_usage_body()
 AUTH_COOKIE_NAME = "muse_session"
 AUTH_COOKIE_VALUE = "e2e-token"
 AUTH_COOKIE = f"{AUTH_COOKIE_NAME}={AUTH_COOKIE_VALUE}"
@@ -109,6 +118,8 @@ class FakeMuse(ThreadingHTTPServer):
     video_bytes = DEFAULT_MP4
     check_status = 200  # POST /api/auth/check
     usage_status = 200  # the usage server action
+    usage_body = USAGE_BODY
+    usage_reads = 0
 
     def __init__(self) -> None:
         super().__init__(("127.0.0.1", 0), Handler)
@@ -129,6 +140,8 @@ class FakeMuse(ThreadingHTTPServer):
         self.video_bytes = DEFAULT_MP4
         self.check_status = 200
         self.usage_status = 200
+        self.usage_body = USAGE_BODY
+        self.usage_reads = 0
 
     def url(self, scenario: str) -> str:
         host, port = self.server_address[:2]
@@ -199,8 +212,10 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/limited":
             self._send("text/plain", b"", status=429)
         else:
+            if self.path == "/usage":
+                self.server.usage_reads += 1
             status = self.server.usage_status
-            body = USAGE_BODY if status == 200 else b""
+            body = self.server.usage_body if status == 200 else b""
             self._send("text/x-component", body, status=status)
 
     def _send(

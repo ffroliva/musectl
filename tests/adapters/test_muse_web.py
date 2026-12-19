@@ -36,6 +36,7 @@ from tests.adapters.fake_muse import (
     BrowserPool,
     FakeMuse,
     Fast,
+    make_usage_body,
     start_fake_muse,
 )
 from tests.memory_history import MemoryHistory
@@ -690,7 +691,8 @@ def test_text_reply_is_no_media_and_a_later_turn_card_is_not_ours(muse, store):
     problem = problem_of(lambda: generate(gateway(muse, store, "textonly")))
     assert slug(problem) == "no-media"
     assert problem.detail.startswith("Sorry, I can't make audio now.")
-    assert len(problem.detail) == 200
+    reply, status = problem.detail.split("; quota status: ")
+    assert (len(reply), status) == (200, "SUFFICIENT")
     for link in ("example", "muse.ai"):
         assert link not in problem.detail
 
@@ -1197,3 +1199,65 @@ def test_a_browser_failure_during_upload_is_retryable(store):
 def test_a_lone_row_with_our_start_but_other_words_is_not_ours(muse, store):
     gw = gateway(muse, store, "stranger", Short)
     assert slug(problem_of(lambda: generate(gw))) == "submit-unconfirmed"
+
+
+# -- quota after a text reply. muse.ai's answer to a used-up quota is not observed:
+# the reply and the status "EXHAUSTED" are invented.
+
+REPLY_SCENARIO = "textonly&reply=No+audio+today."
+
+
+def test_a_text_reply_with_the_quota_used_up_is_quota_exhausted(muse, store):
+    muse.usage_body = make_usage_body(100, "EXHAUSTED")
+    problem = problem_of(lambda: generate(gateway(muse, store, REPLY_SCENARIO)))
+    assert slug(problem) == "quota-exhausted"
+    assert problem.retryable is False
+    # Muse's reply stays out, so --no-content-reads has nothing to withhold.
+    assert problem.detail == (
+        "100% of the weekly quota used, status EXHAUSTED; "
+        "resets 2026-06-01T00:00:00+00:00"
+    )
+    assert (muse.submissions, muse.usage_reads) == (1, 1)
+
+
+@pytest.mark.parametrize(
+    ("percent", "status"), [(100, "SUFFICIENT"), (99, "EXHAUSTED")]
+)
+def test_a_text_reply_with_quota_left_stays_no_media_and_names_the_status(
+    muse, store, percent, status
+):
+    muse.usage_body = make_usage_body(percent, status)
+    problem = problem_of(lambda: generate(gateway(muse, store, REPLY_SCENARIO)))
+    assert slug(problem) == "no-media"
+    assert problem.detail == f"No audio today.; quota status: {status}"
+
+
+@pytest.mark.parametrize(
+    ("status", "body"),
+    [
+        (500, b""),
+        (429, b""),
+        (200, b'1:{"success":true,"subscription":{}}'),
+        (200, make_usage_body("100", "EXHAUSTED")),
+    ],
+    ids=["no answer", "rate limited", "other shape", "percent as text"],
+)
+def test_a_failed_usage_read_leaves_no_media(muse, store, status, body):
+    muse.usage_status, muse.usage_body = status, body
+    gw = gateway(muse, store, REPLY_SCENARIO, ShortLoad)
+    problem = problem_of(lambda: generate(gw))
+    assert slug(problem) == "no-media"
+    assert problem.detail == "No audio today."
+    assert muse.submissions == 1
+
+
+def test_a_usage_read_that_never_ends_leaves_no_media(muse, store, monkeypatch):
+    async def hang(self: Any, page: Page) -> str:
+        await asyncio.sleep(3600)
+        return ""
+
+    monkeypatch.setattr(PlaywrightGateway, "_settings_payload", hang)
+    gw = gateway(muse, store, REPLY_SCENARIO, ShortLoad)
+    problem = problem_of(lambda: generate(gw))
+    assert slug(problem) == "no-media"
+    assert problem.detail == "No audio today."

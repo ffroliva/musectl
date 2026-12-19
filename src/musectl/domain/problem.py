@@ -183,6 +183,15 @@ no_media = ProblemKind(
     "Muse may have refused the prompt, or the quota may be used up. "
     "Read Muse's reply, check `musectl credits`, and check the chat.",
 )
+quota_exhausted = ProblemKind(
+    "quota-exhausted",
+    "Muse replied without the media and the quota is used up",
+    429,
+    47,
+    False,
+    "Run again after the reset time in the detail. "
+    "Check `musectl credits` and the chat first.",
+)
 capture_failed = ProblemKind(
     "capture-failed",
     "The result could not be downloaded",
@@ -282,6 +291,7 @@ ALL_KINDS: tuple[ProblemKind, ...] = (
     ambiguous_result,
     generation_timeout,
     no_media,
+    quota_exhausted,
     capture_failed,
     output_mismatch,
     browser_unavailable,

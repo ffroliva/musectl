@@ -36,7 +36,7 @@ Living list of behaviour that is broken, surprising or limited by design, with w
 
 - **Status:** Open · **Affected:** every generation command
 - **Issue:** #51
-- **Cause:** what muse.ai shows when it refuses a prompt or runs out of quota has not been observed. A text reply ends as `no-media` (exit 43), whatever it says; the prompt is not sent again. That is tested on a local page with invented replies. A page load answered with HTTP status 429, 401 or 403 stops the command before the prompt is sent; that too is tested only on the local page.
+- **Cause:** what muse.ai shows when it refuses a prompt or runs out of quota has not been observed. After a text reply, whatever it says, the usage is read once and the prompt is not sent again. With at least 100 % of the weekly quota used and a status other than `SUFFICIENT`, the run ends as `quota-exhausted` (exit 47); otherwise, or when the read fails, as `no-media` (exit 43). A refusal has no problem type of its own. A limited or locked account has not been observed either. All of this is tested on a local page with invented replies. A page load answered with HTTP status 429, 401 or 403 stops the command before the prompt is sent; that too is tested only on the local page.
 - **Workaround:** read the reply in the muse.ai chat, and check `musectl credits`.
 
 ### Another tab can send an indistinguishable prompt

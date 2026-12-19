@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A generation that ends with a text reply reads the usage once, without sending the prompt
+  again. With at least 100 % of the weekly quota used and a status other than `SUFFICIENT` it
+  fails as `quota-exhausted` (exit 47) with the reset time; otherwise it stays `no-media`, with
+  the quota status added to `detail`. This is tested only on a local page: what muse.ai shows when
+  the quota runs out has not been observed (part of #38).
 - A root `SECURITY.md`, and bug report and feature request forms that say what never to attach
   to a report.
 - `docker/` holds a Dockerfile and a compose file that run musectl apart from the host, with the

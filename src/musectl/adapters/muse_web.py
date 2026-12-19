@@ -7,7 +7,7 @@ import base64
 import re
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, cast
 from urllib.parse import quote, unquote, urljoin, urlsplit, urlunsplit
@@ -33,6 +33,7 @@ from musectl.domain.conversation import (
 from musectl.domain.media import MAX_BYTES, Generated, MediaKind, Turn
 from musectl.domain.problem import (
     NO_CHAT_DETAIL,
+    PROBLEM_BASE,
     MuseProblem,
     ambiguous_result,
     browser_unavailable,
@@ -45,6 +46,7 @@ from musectl.domain.problem import (
     not_found,
     not_logged_in,
     page_changed,
+    quota_exhausted,
     rate_limited,
     submit_unconfirmed,
     usage_unavailable,
@@ -491,9 +493,34 @@ class PlaywrightGateway:
                         "the browser failed after the prompt was sent"
                     ) from exc
             except MuseProblem as exc:
-                name_chat(exc, turn.chat, _side_chat(page.url, turn.chat))
+                chat = _side_chat(page.url, turn.chat)  # before Settings opens
+                if exc.problem.type == PROBLEM_BASE + no_media.slug:
+                    await self._check_quota(page, exc)
+                name_chat(exc, turn.chat, chat)
                 raise
             return Generated(data, _side_chat(page.url, turn.chat))
+
+    async def _check_quota(self, page: Page, exc: MuseProblem) -> None:
+        """Read usage once, to tell a used-up quota from another text reply.
+
+        The prompt is sent: a failed read leaves ``exc`` as it is.
+        """
+        try:
+            async with asyncio.timeout(self.load_timeout_s):
+                usage = parse_usage(await self._settings_payload(page))
+            if usage.exhausted:
+                # Muse's reply is left out: --no-content-reads need not withhold it.
+                exc.problem = quota_exhausted(
+                    f"{usage.percent_used}% of the weekly quota used, status "
+                    f"{usage.quota_status}; resets {usage.resets_at.isoformat()}"
+                ).problem
+            else:
+                exc.problem = replace(
+                    exc.problem,
+                    detail=f"{exc.problem.detail}; quota status: {usage.quota_status}",
+                )
+        except Exception:  # noqa: BLE001 - no read may replace a sent prompt's problem
+            return
 
     async def _await_history(self, page: Page, chat: ChatTarget) -> None:
         """Wait for the chat's history; refuse when Muse is still answering."""

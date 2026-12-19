@@ -131,7 +131,7 @@ musectl voice tts --text-file narration.txt --voice Helio --out-file note.mp3 --
 - Exit code 0 means the file named by `path` is saved.
 - Run a command again only when `error.retryable` is `true`; `error.remediation` says what to do
   otherwise.
-- After exit code 44 or 130, or a failure of type `no-media`, `capture-failed` or
+- After exit code 44 or 130, or a failure of type `no-media`, `quota-exhausted`, `capture-failed` or
   `output-mismatch`, the prompt was or may have been sent. Check the muse.ai chat before anything
   else, so that the same run is not paid for twice.
 - One generation runs at a time. A second one stops with exit code 11 and sends nothing.

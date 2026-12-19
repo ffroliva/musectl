@@ -45,6 +45,7 @@ musectl never resends a prompt by itself, and no failure that follows sending is
 | [`ambiguous-result`](#ambiguous-result) | 44 | 409 | false | Yes |
 | [`generation-timeout`](#generation-timeout) | 44 | 504 | false | Yes |
 | [`no-media`](#no-media) | 43 | 502 | false | Yes |
+| [`quota-exhausted`](#quota-exhausted) | 47 | 429 | false | Yes |
 | [`capture-failed`](#capture-failed) | 43 | 502 | false | Yes |
 | [`output-mismatch`](#output-mismatch) | 43 | 502 | false | Yes |
 | [`browser-unavailable`](#browser-unavailable) | 24 | 500 | false | No |
@@ -70,6 +71,7 @@ musectl never resends a prompt by itself, and no failure that follows sending is
 | 42 | Muse could not be reached, limited the requests, or an upload did not finish |
 | 43 | Muse's page, service reply or result was not as expected |
 | 44 | Timeout, unconfirmed submission or ambiguous result. Check the chat. |
+| 47 | Muse replied without the media and the quota is used up |
 | 130 | Interrupted (`Ctrl+C`); if generating, check the chat before retrying |
 
 ## invalid-input
@@ -153,10 +155,26 @@ still produce it in the chat. Check the muse.ai chat before running again; list 
 ## no-media
 **Exit:** 43. Muse answered without the requested media; `detail` carries the start of the
 reply, with links replaced by `[link]`. The prompt was sent, and musectl does not send it again.
-Muse may have refused the prompt, or the quota may be used up: musectl does not tell the two apart,
-because the form muse.ai gives either reply has not been observed. The handling is tested only on a
-local page with invented replies, as are the page loads refused with HTTP status 401, 403 or 429.
-Read the reply and check `musectl credits` before running again.
+After such a reply the generation command reads the usage once, in the page already open, and
+appends the quota status to `detail`. A used-up quota is
+[`quota-exhausted`](#quota-exhausted) instead. A usage read that fails leaves `no-media` with no
+status.
+
+Muse may have refused the prompt, or the quota may be used up. A refusal has no type of its own,
+because the form muse.ai gives it has not been observed. A limited or locked account has not been
+observed either. The handling is tested only on a local page with invented replies, as are the
+page loads refused with HTTP status 401, 403 or 429. Read the reply and check `musectl credits`
+before running again.
+
+## quota-exhausted
+**Exit:** 47. Muse answered without the requested media, and the usage read that follows showed
+at least 100 % of the weekly quota used with a quota status other than `SUFFICIENT`. `detail`
+names the percentage, the status and the reset time. It leaves out Muse's reply, which is in the
+chat. The prompt was sent, and musectl does not send it again. 100 % alone is not enough: a
+top-up balance keeps generation going with the status `SUFFICIENT`
+([OKF-008](okf/008-image-and-video-results.md)). What muse.ai shows when the quota runs out has
+not been observed: the handling is tested only on a local page with invented replies and an
+invented status.
 
 ## capture-failed
 **Exit:** 43. Muse produced the result, but it could not be read from the page or written to

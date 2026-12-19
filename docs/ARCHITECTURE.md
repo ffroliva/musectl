@@ -116,7 +116,9 @@ observed markers are recorded in [OKF-007](okf/007-chat-turn-markers.md) and
 - A nonempty baseline must retain at least one row. Visible text alone cannot distinguish
   a single identical submission from another tab.
 - A text-only reply that stays unchanged is reported as
-  [`no-media`](problems.md#no-media).
+  [`no-media`](problems.md#no-media), or as
+  [`quota-exhausted`](problems.md#quota-exhausted) when the usage read that follows shows the
+  quota used up.
 
 Audio is captured by pressing Play and reading the loaded file. Images and videos are opened
 in the page's viewer; the full file, not the thumbnail, is read.
