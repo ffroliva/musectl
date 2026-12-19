@@ -36,7 +36,7 @@ Once a prompt may have been sent, nothing sends it again by itself, however the 
 is a new and explicit decision.
 
 **Mechanism:** a run submits once, a problem raised after submission is not retryable, and the MCP
-server refuses a prompt that may have been sent in the last 15 minutes.
+server refuses, for the same command, a prompt that may have been sent in the last 15 minutes.
 
 - `tests/adapters/test_muse_web.py::test_browser_error_after_enter_is_submit_unconfirmed_and_sent_once`
 - `tests/integration/test_commands.py::test_a_refusal_or_quota_reply_is_no_media_and_is_sent_once`
@@ -46,7 +46,8 @@ server refuses a prompt that may have been sent in the last 15 minutes.
 - `tests/mcp/test_spend_window.py::test_a_restarted_server_refuses_from_history_for_each_command`
 
 **Not enforced:** the command line has no duplicate guard, so running a command again sends the
-prompt again. Over MCP, `repeat=true` lifts the guard, and no check shows that a person chose it
+prompt again. The same prompt for another command is sent: `video r2v` after a `video t2v` run that
+timed out is not refused. Over MCP, `repeat=true` lifts the guard, and no check shows that a person chose it
 ([#45](https://github.com/ffroliva/musectl/issues/45)).
 
 ## Rule 3: Refuse before spending
@@ -115,7 +116,9 @@ work.
 **Not enforced:** what muse.ai shows for a refused prompt or an exhausted quota is unobserved, so
 neither has its own problem type; this is not yet mechanised
 ([#51](https://github.com/ffroliva/musectl/issues/51)). What muse.ai shows for a locked or limited
-account is unobserved too ([#38](https://github.com/ffroliva/musectl/issues/38)). No check tells whether a page labels a
+account is unobserved too ([#38](https://github.com/ffroliva/musectl/issues/38)). A status 429 is read
+on the page load, on Settings, at sign-in and over Noise. One that arrives after a prompt is sent
+is not detected, and the run fails later for another reason, such as a timeout. No check tells whether a page labels a
 claim as measured, tested on the local page only, or unmeasured
 ([#45](https://github.com/ffroliva/musectl/issues/45)).
 
