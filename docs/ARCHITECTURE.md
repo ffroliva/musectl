@@ -1,7 +1,7 @@
 # Architecture
 
-musectl is a single Python package arranged as ports and adapters. Its two runtime
-dependencies are Playwright and `mcp`.
+musectl is a single Python package arranged as ports and adapters. Its four runtime
+dependencies are `cryptography`, `mcp`, Playwright and `websockets`.
 
 ## Layers
 
@@ -36,6 +36,7 @@ src/musectl/
 |   |-- library.py        workspace paths, library views, items and pages
 |   |-- media_filter.py   selection of media by type and extension
 |   |-- history.py        run records and prompt hashing
+|   |-- transport.py      transport choices and the engines of each capability
 |   `-- usage.py          plan usage parsing
 |-- application/
 |   |-- ports.py          MuseGateway, Output, Lock, History, LibraryPort, FolderPort
@@ -127,6 +128,36 @@ a crashed process leaves no stale lock. A second generation on the same profile,
 same account (`locks/<account>.lock`), exits 11 at once; nothing queues. A generation also exits 11 when the chat shows that Muse is still
 working, for example on a prompt typed in another window. `credits` does not take the lock; of the `auth`
 commands only `auth logout` does.
+
+## Read transport
+
+musectl has no HTTP transport for read operations.
+[Issue #46](https://github.com/ffroliva/musectl/issues/46) proposes replaying the muse.ai
+frontend's own traffic as plain HTTP for three reads.
+
+`CAPABILITY_TABLE` in `domain/transport.py` gives the engines of those reads:
+
+| Read | Capability | Engines |
+|---|---|---|
+| Chat list | `list-conversations` | Noise |
+| Voice list | `list-voices` | Noise |
+| Credits | `read-usage` | browser |
+
+Rationale:
+
+- The chat list and the voice list run over the Noise transport only. They do not drive the page,
+  and they have no browser path to compare an HTTP replay with.
+- Credits are read through the browser. The page gets them from a Next.js server action whose
+  identifiers change with every Muse deployment, so musectl does not call it directly
+  ([OKF-006](okf/006-usage-and-token-balance.md)).
+
+As a consequence, `musectl credits` keeps needing Chromium.
+
+No HTTP replay of these reads is compared with another transport for returned data, latency
+or failure modes, and no fixtures of one exist. [OKF-006](okf/006-usage-and-token-balance.md)
+records the request and response that carry the credits figures. The open question is whether
+musectl can replay that request outside the browser. Answering it needs a signed-in session,
+which only the account owner can provide.
 
 ## Testing topology
 

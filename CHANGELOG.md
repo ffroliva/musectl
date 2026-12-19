@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A root `SECURITY.md`, and bug report and feature request forms that say what never to attach
+  to a report.
 - `docker/` holds a Dockerfile and a compose file that run musectl apart from the host, with the
   musectl home in a named volume and the MCP generation tools off. No image is published, and
   sign-in inside the container is not verified

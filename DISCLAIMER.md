@@ -68,7 +68,10 @@ The software is provided as is, without warranty. The maintainer and contributor
 ## Reporting issues
 
 - **Security defects:** report them privately as described in [SECURITY](docs/SECURITY.md).
-- **Other problems:** open an issue at [github.com/ffroliva/musectl/issues](https://github.com/ffroliva/musectl/issues). Do not include session files, cookies or captures.
+- **Other problems:** [open an issue](https://github.com/ffroliva/musectl/issues/new/choose).
+
+Never attach `session.json`, cookies, HAR captures, screenshots of a signed-in page or anything
+from the musectl home (`~/.musectl` or `MUSECTL_HOME`).
 
 ## Third-party code
 

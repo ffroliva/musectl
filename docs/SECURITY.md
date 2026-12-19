@@ -39,7 +39,7 @@ folder, and the security of muse.ai itself.
 | Generation history | `~/.musectl/history.db` (or `$MUSECTL_HOME`) |
 
 Keep the home folder out of repositories, shared drives, backups that others can read and bug
-reports. Do not attach HAR captures or screenshots of a signed-in page to an issue.
+reports.
 
 `auth login` saves only cookies whose domain is `muse.ai` or one of its subdomains, and only
 the origin storage of origins on those hosts. Data that other sites used during sign-in set in
@@ -112,5 +112,7 @@ publishing rights; the job that publishes runs no code from the repository.
 Report a security defect privately through
 [GitHub's advisory form](https://github.com/ffroliva/musectl/security/advisories/new), not in a
 public issue. Report other problems at
-[github.com/ffroliva/musectl/issues](https://github.com/ffroliva/musectl/issues). Do not
-include session files, cookies or captures.
+[github.com/ffroliva/musectl/issues](https://github.com/ffroliva/musectl/issues).
+
+Never attach `session.json`, cookies, HAR captures, screenshots of a signed-in page or anything
+from the musectl home (`~/.musectl` or `MUSECTL_HOME`).

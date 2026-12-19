@@ -20,7 +20,7 @@ The tool works on a signed-in Muse session, so Meta's terms apply to the account
 | **Video** | Text-, image- and reference-to-video, MP4 with sound, 16:9 or 9:16, usually 10 s |
 | **For scripts** | `--json` on every generation, typed exit codes, RFC 9457 problem details |
 | **For assistants** | An MCP server (`musectl mcp run`) with speech, image and video generation tools, read-only tools and spend guards |
-| **Requirements** | Python 3.12 or newer, two runtime dependencies (Playwright and `mcp`) and Playwright's Chromium |
+| **Requirements** | Python 3.12 or newer, four runtime dependencies (Playwright, `mcp`, `cryptography` and `websockets`) and Playwright's Chromium |
 | **Maturity** | Beta. Releases are listed in the [changelog](https://github.com/ffroliva/musectl/blob/main/CHANGELOG.md) |
 
 ## What can musectl do?
