@@ -38,7 +38,7 @@ jobs:
       # whole, so .dockerignore has to exclude these names inside them as well.
       - name: Plant private files in the build context
         run: |
-          for file in session.json x.har .musectl/session.json .auth/state .local/notes .env \
+          for file in session.json x.har .musectl/session.json .auth/state .local/notes \
             src/session.json src/musectl/x.har src/musectl/.musectl/history \
             src/.auth/state src/.local/notes src/.env docs/session.json docs/x.har \
             docs/.env.local; do

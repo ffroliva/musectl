@@ -27,11 +27,12 @@ def output(*command: str) -> str:
 
 def sandbox_flags() -> str:
     """Launch both Chromium builds headless and report whether they run sandboxed."""
-    flags: set[bytes] = set()
+    off: list[bool] = []
     with sync_playwright() as playwright:
         # None is the headless shell; "chromium" is the full build for `auth login`.
         for channel in (None, "chromium"):
             browser = playwright.chromium.launch(channel=channel, headless=True)
+            flags: set[bytes] = set()
             try:
                 page = browser.new_page()
                 page.set_content("<p>ok</p>")
@@ -41,9 +42,8 @@ def sandbox_flags() -> str:
                         flags.update(command_line.read_bytes().split(b"\0"))
             finally:
                 browser.close()
-    if not flags:
-        return "unknown (no /proc)"
-    return "off (--no-sandbox)" if b"--no-sandbox" in flags else "on"
+            off.append(b"--no-sandbox" in flags)
+    return "off (--no-sandbox)" if all(off) else "on or unknown"
 
 
 async def tool_names() -> list[str]:

@@ -104,6 +104,6 @@ folders. It also reads every layer for session files, browser captures, `.env` f
 home content, and prints the image size. The result of its latest run is the evidence; this page
 does not repeat it.
 
-Not verified: sign-in inside the container, the X11 and WSLg paths, a host session used in the
-container, any request to muse.ai, any generation, an MCP client on the host, other processor
-architectures, and Docker Desktop on Windows or macOS.
+Not verified: writing to the output folder on the host, sign-in inside the container, the X11
+and WSLg paths, a host session used in the container, any request to muse.ai, any generation, an
+MCP client on the host, other processor architectures, and Docker Desktop on Windows or macOS.
