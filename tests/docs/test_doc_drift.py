@@ -312,7 +312,11 @@ def fixed_clip_lengths(page: str) -> list[str]:
         sentence
         for sentence in re.split(r"(?<=\S[.!?])\s+", " ".join(page.split()))
         if _FIXED_LENGTH.search(sentence)
-        or (_TEN_SECONDS.search(sentence) and _CLIP.search(sentence))
+        or (
+            _TEN_SECONDS.search(sentence)
+            and _CLIP.search(sentence)
+            and "usually" not in sentence.lower()
+        )
     ]
 
 
@@ -446,6 +450,7 @@ def test_a_fixed_clip_length_is_reported() -> None:
         "A 2 second request gave a 4 second clip cut to 2 s.",
         "video duration: a coarse bucket (<10s, <1m)",
         "A video is saved. The command waits 10 s.",
+        "10-second video clips are usually generated.",
     ):
         assert not fixed_clip_lengths(true), true
 
