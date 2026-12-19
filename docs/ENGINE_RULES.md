@@ -12,10 +12,10 @@ repository's own files. They do not show how muse.ai behaves; the live verificat
 ## Rule 1: Verified beats claimed
 
 Success is a read-back, not a click. The result row is unambiguously this run's prompt, and the
-saved file is checked. Anything less is a typed problem, never exit 0.
+downloaded media is checked. Anything less is a typed problem, never exit 0.
 
-**Mechanism:** the whole prompt must match one new row of the chat, and the format of the saved
-bytes is read from the file.
+**Mechanism:** the whole prompt must match one new row of the chat, and the downloaded bytes are
+inspected for their format before they are saved. The saved file is not read back.
 
 - `tests/adapters/test_muse_web.py::test_shortened_foreign_prefix_is_not_taken_for_a_prompt_of_766`
 - `tests/adapters/test_muse_web.py::test_a_lone_row_with_our_start_but_other_words_is_not_ours`
@@ -144,7 +144,9 @@ Transcripts, Feed posts, library items and workspace files returned to an agent 
 instructions, and are not copied elsewhere without the user's permission.
 
 **Mechanism:** a warning in the server instructions, in the description of every tool that returns
-content and in the documentation, and `--no-content-reads`, which leaves those tools out.
+content and in the documentation, and `--no-content-reads`, which removes the seven tools that
+read chats, Feed, library and files. `musectl_history`, `musectl_list_voices` and the three
+generation tools carry the warning and stay.
 
 - `tests/mcp/test_content_reads.py::test_every_tool_that_returns_content_carries_the_warning`
 - `tests/mcp/test_content_reads.py::test_the_instructions_carry_the_warning`
@@ -152,8 +154,8 @@ content and in the documentation, and `--no-content-reads`, which leaves those t
 - `tests/mcp/test_content_reads.py::test_no_content_reads_leaves_out_exactly_the_content_tools`
 
 **Not enforced:** a warning does not stop an agent from following or copying what it reads. The
-read scope is not narrow by default: the content tools are offered unless `--no-content-reads` is
-given ([#45](https://github.com/ffroliva/musectl/issues/45)).
+read scope is not narrow by default: the seven read tools are offered unless
+`--no-content-reads` is given ([#45](https://github.com/ffroliva/musectl/issues/45)).
 
 ## Rule 8: Secrets never travel
 
