@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   musectl home in a named volume and the MCP generation tools off. No image is published, and
   sign-in inside the container is not verified
   ([#52](https://github.com/ffroliva/musectl/issues/52)).
+- `docs/ENGINE_RULES.md` states the ten operating rules, the tests that prove each one and the
+  parts that are not yet enforced ([#45](https://github.com/ffroliva/musectl/issues/45)).
 - `musectl mcp run --no-content-reads` leaves out the seven MCP tools that read chats, Feed,
   library and files. The server instructions say that they were removed on purpose, and a
   `no-media` error from a generation tool omits Muse's reply. The server instructions and every

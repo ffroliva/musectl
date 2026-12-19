@@ -16,6 +16,7 @@ Meta, and a change to the muse.ai page can break it.
 | [Architecture](ARCHITECTURE.md) | Layers, the path of a generation, testing | Changing the code |
 | [Security](SECURITY.md) | Threat model and secrets | Deciding whether and where to run it |
 | [Privacy](PRIVACY.md) | Local storage, network traffic, history controls and website privacy | Checking what is stored or sent |
+| [Engine rules](ENGINE_RULES.md) | The operating rules, their tests and their gaps | Checking a change against them |
 | [Development](DEVELOPMENT.md) | Tests, checks, documentation build | Contributing |
 | [Testing](TESTING.md) | Test tiers, end-to-end and live release gates | Verifying changes or releases |
 | [Live verification v0.3.0](LIVE_VERIFICATION_v0.3.0.md) | What was measured against muse.ai for 0.3.0 | Judging what is proven |

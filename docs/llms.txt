@@ -32,6 +32,7 @@ The complete Markdown of every navigation page is available at https://ffroliva.
 - [Architecture](https://ffroliva.github.io/musectl/architecture/): Layers, headless Chromium driver and result matching.
 - [Security](https://ffroliva.github.io/musectl/security/): Threat model, local cookies, pre-flight checks and no-retry guarantees.
 - [Privacy](https://ffroliva.github.io/musectl/privacy/): Local storage, file permissions, network traffic, history controls and website privacy.
+- [Engine rules](https://ffroliva.github.io/musectl/engine-rules/): The operating rules, the tests that prove them and the parts not yet enforced.
 - [Development](https://ffroliva.github.io/musectl/development/): Local setup, pytest, ruff, pyright, pip-audit and zizmor.
 - [Live verification v0.2.0](https://ffroliva.github.io/musectl/live-verification-v0.2.0/): Measured timings, file formats and unverified items.
 - [Voice list](https://ffroliva.github.io/musectl/reference/voice-list/): Voice aliases and styles for `musectl voice tts`.
