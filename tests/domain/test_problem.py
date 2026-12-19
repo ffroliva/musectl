@@ -21,6 +21,7 @@ from musectl.domain.problem import (
 DOC = Path(__file__).parents[2] / "docs" / "problems.md"
 AFTER_SUBMIT = {
     "submit-unconfirmed",
+    "ambiguous-result",
     "generation-timeout",
     "no-media",
     "capture-failed",
@@ -168,7 +169,17 @@ def test_problem_kinds_contract_and_frozen_objects():
             504,
             44,
             False,
-            "The prompt may have been sent. Check the muse.ai chat before running again.",
+            (
+                "The prompt may have been sent. Check the muse.ai chat before running again. "
+                "Quota may have been spent."
+            ),
+        ),
+        "ambiguous-result": (
+            "The result could not be attributed to the accepted prompt",
+            409,
+            44,
+            False,
+            "Quota may have been spent. Check the muse.ai chat before submitting again.",
         ),
         "generation-timeout": (
             "Muse did not finish in time",

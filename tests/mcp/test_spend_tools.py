@@ -20,7 +20,12 @@ from musectl.cli import Deps
 from musectl.domain.conversation import ChatChoice, ConversationId
 from musectl.domain.history import RunOutcome, RunStart
 from musectl.domain.media import Generated, MediaKind
-from musectl.domain.problem import not_found
+from musectl.domain.problem import (
+    ProblemKind,
+    ambiguous_result,
+    not_found,
+    submit_unconfirmed,
+)
 from musectl.mcp.server import McpSettings, build_server
 from tests.conftest import FakeGateway
 from tests.memory_history import MemoryHistory
@@ -302,6 +307,30 @@ def test_eleventh_spend_call_gets_spend_limit(
     )
     assert _error(result)["type"].endswith("#spend-limit")
     assert len(gateway.turns) == 10
+
+
+@pytest.mark.parametrize("problem", [submit_unconfirmed, ambiguous_result])
+def test_match_failure_keeps_spend_and_duplicate_reservations(
+    tmp_path: Path, gateway: FakeGateway, problem: ProblemKind
+) -> None:
+    db = tmp_path / "history.db"
+
+    def server() -> MCPServer:
+        deps = Deps(gateway, nullcontext, SqliteHistory(db, "store"))
+        return _server(tmp_path / "root", deps, 1)
+
+    first = server()
+    gateway.error = problem("no unique match")
+    result = _call(first, "musectl_generate_image", {"prompt": "a lake"})
+    error = _error(result)
+    assert error["type"].endswith("#" + problem.slug)
+    assert error["retryable"] is False
+    assert SqliteHistory(db, "store").runs(1, True)[0].problem_type == problem.slug
+    second = _call(first, "musectl_generate_image", {"prompt": "a mountain"})
+    assert _error(second)["type"].endswith("#spend-limit")
+    repeat = _call(server(), "musectl_generate_image", {"prompt": "a lake"})
+    assert _error(repeat)["type"].endswith("#duplicate-prompt")
+    assert len(gateway.turns) == 1
 
 
 def test_nothing_sent_failure_refunds_spend_and_duplicate_reservation(
