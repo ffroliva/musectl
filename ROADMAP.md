@@ -8,7 +8,7 @@ scheduled.
 
 ## Verification
 
-- Measure macOS and Linux. Windows is the only platform measured.
+- Measure sign-in and generation on macOS and Linux. Only Windows has been run against muse.ai.
 - Measure plans other than Free.
 
 ## Failure reporting

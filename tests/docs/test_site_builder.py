@@ -371,6 +371,7 @@ def test_mkdocs_nav_grouped_into_start_use_reference() -> None:
         "      - Development: DEVELOPMENT.md",
         "      - Security: SECURITY.md",
         "      - Privacy: PRIVACY.md",
+        "      - First run: FIRST_RUN.md",
         "      - Live verification v0.3.0: LIVE_VERIFICATION_v0.3.0.md",
         "      - Live verification v0.2.0: LIVE_VERIFICATION_v0.2.0.md",
     ]
@@ -1007,11 +1008,19 @@ def test_copy_buttons_burst_confetti_for_install_and_emoji_elsewhere(
     try:
 
         def burst(selector: str) -> list[str]:
-            page.evaluate(
-                "() => document.querySelectorAll('.nb-burst').forEach(e => e.remove())"
-            )
+            # Pieces remove themselves after about a second, so record them as they appear.
+            page.evaluate("""() => {
+              document.querySelectorAll('.nb-burst').forEach((e) => e.remove());
+              window.nbBursts = [];
+              window.nbWatch?.disconnect();
+              window.nbWatch = new MutationObserver((changes) => changes.forEach(
+                (change) => change.addedNodes.forEach((node) => {
+                  if (node.classList?.contains('nb-burst')) window.nbBursts.push(node.textContent);
+                })));
+              window.nbWatch.observe(document.body, { childList: true });
+            }""")
             page.locator(selector).first.click()
-            return page.locator(".nb-burst").all_text_contents()
+            return page.evaluate("() => window.nbBursts")
 
         page.goto(f"{site_origin}/")
         install = burst('.nb-step-copy[data-nb-copy-static="uv tool install musectl"]')

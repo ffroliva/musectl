@@ -20,6 +20,7 @@ Meta, and a change to the muse.ai page can break it.
 | [Testing](TESTING.md) | Test tiers, end-to-end and live release gates | Verifying changes or releases |
 | [Live verification v0.3.0](LIVE_VERIFICATION_v0.3.0.md) | What was measured against muse.ai for 0.3.0 | Judging what is proven |
 | [Live verification v0.2.0](LIVE_VERIFICATION_v0.2.0.md) | What was measured against muse.ai | Judging what is proven |
+| [First run](FIRST_RUN.md) | What has been run on macOS and Linux | Installing on a platform other than Windows |
 | [Voice list](reference/voice-list.md) | Voices for `voice tts` | Choosing a voice |
 | [Voices](VOICES.md) | Voice suggestions, commands and dialogue pairings | Choosing or pairing voices |
 | [Knowledge notes](okf/INDEX.md) | How muse.ai behaves, as observed | The page changed, or a detail is in doubt |
