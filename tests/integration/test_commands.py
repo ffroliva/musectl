@@ -574,6 +574,8 @@ BLOCKED_LOADS = [
     ("status=429&empty=1", "rate-limited", 42),
     ("status=401", "not-logged-in", 3),
     ("status=403", "not-logged-in", 3),
+    ("status=503", "network", 42),
+    ("status=503&empty=1", "network", 42),
 ]
 
 
