@@ -74,10 +74,46 @@ def _test_files() -> list[str]:
     return sorted(f for f in files if not f.startswith(NEVER_IN_CI))
 
 
-def test_every_test_file_runs_in_exactly_one_shard() -> None:
+def _slices() -> dict[str, str]:
+    return dict(
+        re.findall(
+            r"- shard: (\S+)\n\s+paths: .+\n\s+browser: \w+\n\s+slice: (\d+/\d+)\n",
+            _jobs()["tests"],
+        )
+    )
+
+
+def test_every_test_file_runs_once_in_one_shard_or_across_all_its_slices() -> None:
     assert len(_shards()) >= 2
-    wrong = {f: _shards_running(f) for f in _test_files()}
-    assert not {f: s for f, s in wrong.items() if len(s) != 1}
+    sliced = _slices()
+    for test_file in _test_files():
+        running = _shards_running(test_file)
+        parts = sorted(sliced.get(name, "1/1") for name in running)
+        count = len(running)
+        assert count, test_file
+        assert parts == [f"{i}/{count}" for i in range(1, count + 1)], test_file
+        assert len({tuple(p) for name, p, _ in _shards() if name in running}) == 1
+
+
+def _collected(slice_of: str) -> list[str]:
+    command = [sys.executable, "-m", "pytest", "tests/test_ci_shards.py"]
+    done = subprocess.run(
+        [*command, "--collect-only", "-q", "-p", "no:cacheprovider"],
+        cwd=ROOT,
+        env=os.environ | {"PYTEST_SLICE": slice_of},
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return [line for line in done.stdout.splitlines() if "::" in line]
+
+
+def test_the_slices_of_a_shard_split_its_tests_between_them() -> None:
+    everything, first, second = (_collected(part) for part in ("", "1/2", "2/2"))
+    assert first
+    assert second
+    assert not set(first) & set(second)
+    assert sorted(first + second) == sorted(everything)
 
 
 def test_a_new_test_directory_lands_in_the_last_shard_without_an_edit() -> None:
@@ -195,6 +231,8 @@ def test_the_other_systems_run_the_same_shards_without_coverage() -> None:
     assert f"shard: [{names}]\n" in job
     install = job.split("playwright install")[0].rsplit("- ", 1)[1]
     assert "if: matrix.browser" in install
+    for shards_job in (jobs["tests"], job):
+        assert "PYTEST_SLICE: ${{ matrix.slice }}\n" in shards_job
     # pwsh, the Windows default, neither expands nor splits $PATHS.
     assert "shell: bash" in job
     assert "run: uv run --frozen pytest $PATHS -q -n auto --no-cov -rs\n" in job

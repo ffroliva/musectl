@@ -70,21 +70,33 @@ jobs:
       fail-fast: false
       matrix:
         include: &shards
-          - shard: browser
-            paths: tests/adapters
+          # The slow browser groups run as two halves, so that each job stays inside its limit on
+          # Windows and macOS.
+          - shard: browser-1
+            paths: tests/adapters tests/integration
             browser: true
-          # Apart from the adapter tests: together they near the job limit on macOS.
-          - shard: integration
-            paths: tests/integration
+            slice: 1/2
+          - shard: browser-2
+            paths: tests/adapters tests/integration
             browser: true
-          # The site builder has its own shard: with the other page tests it nears the job
-          # limit on Windows and macOS.
-          - shard: site
+            slice: 2/2
+          # The site builder apart from the other page tests.
+          - shard: site-1
             paths: tests/docs/test_site_builder.py
             browser: true
-          - shard: docs
+            slice: 1/2
+          - shard: site-2
+            paths: tests/docs/test_site_builder.py
+            browser: true
+            slice: 2/2
+          - shard: docs-1
             paths: tests/docs --ignore=tests/docs/test_site_builder.py
             browser: true
+            slice: 1/2
+          - shard: docs-2
+            paths: tests/docs --ignore=tests/docs/test_site_builder.py
+            browser: true
+            slice: 2/2
           # Its own shard: with it inside core, Windows runs past the job limit.
           - shard: cli
             paths: tests/cli
@@ -110,6 +122,7 @@ jobs:
         env:
           COVERAGE_FILE: .coverage.${{ matrix.shard }}
           PATHS: ${{ matrix.paths }}
+          PYTEST_SLICE: ${{ matrix.slice }}
         # One shard covers part of the code; the required check enforces the floor.
         run: uv run --frozen pytest $PATHS -q -n auto --cov --cov-fail-under=0 --cov-report=
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -129,7 +142,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ github.event_name == 'pull_request' && fromJSON('["windows-latest"]') || fromJSON('["windows-latest", "macos-latest"]') }}
-        shard: [browser, integration, site, docs, cli, mcp, core]
+        shard: [browser-1, browser-2, site-1, site-2, docs-1, docs-2, cli, mcp, core]
         include: *shards
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -146,6 +159,7 @@ jobs:
         shell: bash
         env:
           PATHS: ${{ matrix.paths }}
+          PYTEST_SLICE: ${{ matrix.slice }}
         run: uv run --frozen pytest $PATHS -q -n auto --no-cov -rs
 
   # The README's install, with the wheel this commit builds and a clean cache.

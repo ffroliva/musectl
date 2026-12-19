@@ -74,24 +74,23 @@ SonarQube Cloud job, at three. A job that exceeds its limit is cancelled, and th
 | Job | What it runs |
 |---|---|
 | Lint and types | `ruff check`, `ruff format --check` and `pyright` |
-| Tests (browser) | `tests/adapters/` |
-| Tests (integration) | `tests/integration/` |
-| Tests (site) | `tests/docs/test_site_builder.py` |
-| Tests (docs) | The other tests in `tests/docs/` |
+| Tests (browser-1, browser-2) | `tests/adapters/` and `tests/integration/`, half each |
+| Tests (site-1, site-2) | `tests/docs/test_site_builder.py`, half each |
+| Tests (docs-1, docs-2) | The other tests in `tests/docs/`, half each |
 | Tests (cli) | `tests/cli/`, with no browser installed |
 | Tests (mcp) | `tests/mcp/`, with no browser installed |
 | Tests (core) | Every other test, with no browser installed |
-| Tests (system, shard) | The same seven shards on Windows, joined by macOS outside pull requests, without coverage data |
+| Tests (system, shard) | The same nine shards on Windows, joined by macOS outside pull requests, without coverage data |
 | First run (system) | The wheel of this commit in an isolated environment: the README browser install, a headless launch, `--version` and `docs`, on Windows and Ubuntu, joined by macOS outside pull requests |
-| Lint, types and tests | The required check: it fails unless every job above succeeds, then combines the data of the seven Ubuntu shards, fails under 90 % coverage and warns under 95 % |
+| Lint, types and tests | The required check: it fails unless every job above succeeds, then combines the data of the nine Ubuntu shards, fails under 90 % coverage and warns under 95 % |
 | SonarQube Cloud | Sends the combined coverage to SonarQube Cloud when a token is available. It is not a required check: it does not wait for the quality gate, and a failed upload does not block a merge |
 | Secrets, dependencies and workflows | The secret scan, `pip-audit` and `zizmor` |
 | Dependency review | Pull requests, while the repository is public |
 
 A new test directory runs in the core shard without a change to the workflow. A test that drives a
-browser belongs in the browser, integration, site or docs shard, which install headless Chromium. The documentation
+browser belongs in a browser, site or docs shard, which install headless Chromium. The documentation
 tests read one site, built once per test run by the `built_site` fixture in
-`tests/docs/conftest.py`. `tests/test_ci_shards.py` checks that each test file runs in exactly one
+`tests/docs/conftest.py`. `tests/test_ci_shards.py` checks that each test runs in exactly one
 shard, that the required check needs every test job, and that the timeouts fit the budget.
 
 ## Time budget
