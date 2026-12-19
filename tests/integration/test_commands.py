@@ -567,6 +567,137 @@ def test_foreign_result_is_not_saved(
     assert muse.submissions == 1
 
 
+# A page load Muse refuses, with the full chat page unless the body is empty.
+BLOCKED_LOADS = [
+    ("status=429", "rate-limited", 42),
+    ("status=429&empty=1", "rate-limited", 42),
+    ("status=401", "not-logged-in", 3),
+    ("status=403", "not-logged-in", 3),
+]
+
+
+@covers("voice tts", "image t2i", "video t2v")
+@pytest.mark.parametrize(
+    ("argv", "scenario"),
+    [
+        (["voice", "tts", "Hello there.", "--voice", "Helio"], "e2e-audio"),
+        (["image", "t2i", "a quiet harbour"], "e2e-image"),
+        (["video", "t2v", "a lighthouse beam turns"], "e2e-video"),
+    ],
+)
+@pytest.mark.parametrize(("blocked", "slug", "exit_code"), BLOCKED_LOADS)
+def test_blocked_page_load_sends_nothing(
+    muse,
+    _pool,
+    store,
+    tmp_path,
+    capsys,
+    monkeypatch,
+    argv,
+    scenario,
+    blocked,
+    slug,
+    exit_code,
+):
+    out = tmp_path / "out"
+    code, body = _run_json(
+        [*argv, "--out-dir", str(out), "--json"],
+        _deps(muse, store, f"{scenario}&{blocked}", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert muse.submissions == 0
+    assert code == exit_code
+    assert body["error"]["type"].endswith("#" + slug)
+    assert [path for path in out.rglob("*") if path.is_file()] == []
+
+
+@covers("credits", "auth status")
+@pytest.mark.parametrize("argv", [["credits"], ["auth", "status"]])
+@pytest.mark.parametrize(("blocked", "slug", "exit_code"), BLOCKED_LOADS)
+def test_blocked_page_load_ends_a_browser_read(
+    muse, _pool, store, capsys, monkeypatch, argv, blocked, slug, exit_code
+):
+    code, body = _run_json(
+        ["--transport", "browser", *argv, "--json"],
+        _deps(muse, store, f"e2e-audio&{blocked}", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == exit_code
+    assert body["error"]["type"].endswith("#" + slug)
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_check_session_is_false_when_the_page_load_is_refused(
+    muse, _pool, store, status
+):
+    gateway = _deps(muse, store, f"e2e-audio&status={status}", _pool).gateway
+    assert _pool.run(gateway.check_session()) is False
+
+
+@covers("auth login")
+def test_auth_login_waits_past_a_refused_first_load(
+    muse, _pool, tmp_path, capsys, monkeypatch
+):
+    session = SessionStore(tmp_path / "fresh-home")
+    code, _ = _run_json(
+        ["auth", "login", "--json"],
+        _deps(muse, session, "auth_later&status=401", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 0
+    assert muse.login_checks == [False, True]
+    assert session.state_path.is_file()
+
+
+@covers("mcp run")
+@pytest.mark.parametrize(
+    ("status", "slug", "exit_code"),
+    [(429, "rate-limited", 42), (401, "not-logged-in", 3), (403, "not-logged-in", 3)],
+)
+def test_mcp_generation_refused_at_page_load_is_not_a_sent_prompt(
+    muse, _pool, store, tmp_path, capsys, monkeypatch, status, slug, exit_code
+):
+    from mcp import Client
+
+    from musectl.mcp import server
+
+    errors: list[dict[str, Any]] = []
+
+    async def serve(mcp_server: Any) -> None:  # an in-memory client instead of stdio
+        async with Client(mcp_server) as client:
+            for tool, arguments in (
+                ("musectl_voice_tts", {"text": "Hello there.", "voice": "Helio"}),
+                ("musectl_generate_image", {"prompt": "a quiet harbour"}),
+                ("musectl_generate_video", {"prompt": "a lighthouse"}),
+            ):
+                for _ in range(2):  # a repeat must not be a duplicate prompt
+                    answer = await client.call_tool(tool, arguments)
+                    assert answer.is_error
+                    errors.append(answer.structured_content["error"])
+
+    monkeypatch.setattr(server, "serve_stdio", serve)
+    monkeypatch.setenv("MUSECTL_MCP_SPEND", "true")
+    argv = ["mcp", "run", "--root", str(tmp_path / "out"), "--json"]
+    code, _ = _run_json(
+        [*argv, "--max-generations", "1"],  # used up if a refused call counted
+        _deps(muse, store, f"e2e-audio&status={status}", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 0
+    assert muse.submissions == 0
+    assert [(e["type"].rsplit("#", 1)[1], e["exit_code"]) for e in errors] == [
+        (slug, exit_code)
+    ] * 6
+
+
 @covers("voice tts")
 def test_existing_result_refused_before_submission(
     muse, _pool, store, tmp_path, capsys, monkeypatch

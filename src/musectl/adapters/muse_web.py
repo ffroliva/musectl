@@ -45,6 +45,7 @@ from musectl.domain.problem import (
     not_found,
     not_logged_in,
     page_changed,
+    rate_limited,
     submit_unconfirmed,
     usage_unavailable,
 )
@@ -62,6 +63,8 @@ _SEND = (
 )
 _HUNG = "the page stopped responding; nothing was sent"
 _BUSY = "Muse is still answering another prompt"
+_SIGN_IN_REFUSED = (401, 403)
+_TOO_MANY = 429
 # Send stays disabled (either form) until every attachment has uploaded.
 _SEND_READY_JS = """selector => {
   const buttons = [...document.querySelectorAll(selector)].filter(b => b.checkVisibility());
@@ -326,6 +329,15 @@ class _Watch:
             raise no_media(_unlink(text)[:200])
 
 
+def _refuse_blocked(status: int | None) -> None:
+    """Stop at a page load Muse refused, even if the page shows the chat."""
+    detail = f"Muse answered the page load with HTTP status {status}"
+    if status == _TOO_MANY:
+        raise rate_limited.not_sent(detail)
+    if status in _SIGN_IN_REFUSED:
+        raise not_logged_in.not_sent(detail)
+
+
 def _chat_path(target: ChatTarget) -> str:
     """The page path of ``target``; muse.ai serves side chats at ``/thread/<id>``."""
     if target is ChatChoice.MAIN:
@@ -443,7 +455,10 @@ class PlaywrightGateway:
         if not self.store.exists():
             raise not_logged_in(NO_SESSION)
         async with self._page() as page:
-            await self._goto(page)
+            status = await self._goto(page)
+            if status in _SIGN_IN_REFUSED:
+                return False
+            _refuse_blocked(status)
             return await self._has_composer(page)
 
     async def generate(self, turn: Turn) -> Generated:
@@ -568,14 +583,18 @@ class PlaywrightGateway:
         path, box = await self._address(page)
         return path != _chat_path(chat) or not box
 
-    async def _goto(self, page: Page, chat: ChatTarget = ChatChoice.MAIN) -> None:
+    async def _goto(self, page: Page, chat: ChatTarget = ChatChoice.MAIN) -> int | None:
+        """Load the chat page; returns the HTTP status, if the load had a response."""
         url = self.url
         if chat is not ChatChoice.MAIN:
             url = urlunsplit(urlsplit(url)._replace(path=_chat_path(chat)))
         try:
-            await page.goto(url, wait_until="load", timeout=self.load_timeout_s * 1000)
+            response = await page.goto(
+                url, wait_until="load", timeout=self.load_timeout_s * 1000
+            )
         except PlaywrightError as exc:
             raise network("muse.ai did not load") from exc
+        return response.status if response else None
 
     async def _has_composer(self, page: Page) -> bool:
         try:
@@ -589,7 +608,7 @@ class PlaywrightGateway:
         return True
 
     async def _open_chat(self, page: Page, chat: ChatTarget = ChatChoice.MAIN) -> None:
-        await self._goto(page, chat)
+        _refuse_blocked(await self._goto(page, chat))
         if not await self._has_composer(page):
             # Measured: signed out, muse.ai moves to "/"; an id it cannot read
             # keeps its address and loses the message box.

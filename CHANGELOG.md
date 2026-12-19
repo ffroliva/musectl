@@ -43,6 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A page load that muse.ai answers with HTTP status 429, 401 or 403 stops the command before the
+  prompt is sent, even when the page shows the chat: 429 is `rate-limited` (exit 42), 401 and 403
+  are `not-logged-in` (exit 3). A 429 without a page was reported as `not-logged-in` (#38).
+
 - CLI and MCP generation require a single full prompt match. A shortened row, a longer
   message containing the prompt or duplicate matches no longer suffice to save media.
   A rendering that drops literal characters reports `submit-unconfirmed`.

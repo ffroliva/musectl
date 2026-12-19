@@ -144,13 +144,18 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/media/video.mp4":
             self._send("video/mp4", self.server.video_bytes)
             return
-        scenario = parse_qs(parsed.query).get("s", [""])[0]
+        query = parse_qs(parsed.query)
+        scenario = query.get("s", [""])[0]
+        # status=N answers the page load with N; empty=1 leaves its body out.
+        status = int(query.get("status", ["200"])[0])
+        page = b"" if "empty" in query else PAGE
         self.server.pages.append(parsed.path)
         if scenario in ("auth_denied", "auth_later"):
             self._send(
                 "text/html; charset=utf-8",
-                PAGE,
+                page,
                 headers={"Set-Cookie": "consent=yes; Path=/"},
+                status=status,
             )
             return
         if scenario in ("auth_login", "auth_api"):
@@ -166,7 +171,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send("text/html; charset=utf-8", SIGN_IN_PAGE)
                 return
             self.server.authed_checks += 1
-        self._send("text/html; charset=utf-8", PAGE)
+        self._send("text/html; charset=utf-8", page, status=status)
 
     def do_POST(self) -> None:
         assert isinstance(self.server, FakeMuse)
@@ -189,9 +194,13 @@ class Handler(BaseHTTPRequestHandler):
             self._send("text/x-component", USAGE_BODY)
 
     def _send(
-        self, kind: str, body: bytes, headers: dict[str, str] | None = None
+        self,
+        kind: str,
+        body: bytes,
+        headers: dict[str, str] | None = None,
+        status: int = 200,
     ) -> None:
-        self.send_response(200)
+        self.send_response(status)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
         for name, value in (headers or {}).items():

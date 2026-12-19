@@ -81,7 +81,9 @@ it for a client configuration that cannot be read, parsed or written; that file 
 unchanged.
 
 ## not-logged-in
-**Exit:** 3. There is no saved session, it cannot be read, or the chat box did not appear.
+**Exit:** 3. There is no saved session, it cannot be read, the chat box did not appear, or
+muse.ai answered the page load with HTTP status 401 or 403. Such a load is refused even when the
+page shows the chat; nothing is sent.
 Over the Noise transport, which opens no page, `auth status` reports `the saved Muse session is
 missing, cannot be read, or is no longer accepted`.
 `auth login` also reports it when sign-in left no cookie and no origin storage of muse.ai; it
@@ -106,7 +108,10 @@ closed first. A visible chat alone does not confirm sign-in.
 that Muse still answered with HTTP status 503 after the retries also ends with this problem.
 
 ## rate-limited
-**Exit:** 42. Muse answered sign-in or the opening of the connection with HTTP status 429
+**Exit:** 42. muse.ai answered the page load of a generation command, `credits` or
+`auth status --transport browser` with HTTP status 429; nothing is sent, even when the page shows
+the chat. Over the Noise transport, Muse answered sign-in or the opening of the connection with
+HTTP status 429
 (every request then waits 2 seconds), kept answering a read with
 429 after three retries spaced 2, 5 and 15 seconds apart, or the command used up its budget of
 500 requests (each MCP tool call has its own budget). A read still answered with 503 after the
