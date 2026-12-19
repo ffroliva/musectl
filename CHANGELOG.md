@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `docker/` holds a Dockerfile and a compose file that run musectl apart from the host, with the
+  musectl home in a named volume and the MCP generation tools off. No image is published, and
+  sign-in inside the container is not verified
+  ([#52](https://github.com/ffroliva/musectl/issues/52)).
+
 - `musectl auth login` saves a short hash that identifies the account. `auth list` reports it as
   `account`, with the profiles sharing it in `same_as`, and `auth login` warns about a duplicate.
   Profiles of one account share one generation lock in `locks/`. A profile signed in earlier has

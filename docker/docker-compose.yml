@@ -1,0 +1,40 @@
+# musectl in a container, with the musectl home in a named volume. See README.md here.
+name: musectl
+
+x-musectl: &musectl
+  build:
+    context: ..
+    dockerfile: docker/Dockerfile
+  image: musectl:local
+  init: true # reaps the browser's child processes
+
+services:
+  # The one-time sign-in. It opens a browser window, so it needs a display.
+  login:
+    <<: *musectl
+    environment:
+      DISPLAY: ${DISPLAY:-:0}
+    volumes:
+      - home:/data
+      - ${X11_SOCKET:-/tmp/.X11-unix}:/tmp/.X11-unix:ro
+    command: ["musectl", "auth", "login"]
+
+  # Any command: docker compose run --rm run musectl ...
+  run:
+    <<: *musectl
+    volumes:
+      - home:/data
+      - ${MUSECTL_OUTPUT:-./output}:/output
+    command: ["musectl", "--help"]
+
+  # The MCP server on stdin and stdout, started by the client. Generation is off.
+  mcp:
+    <<: *musectl
+    stdin_open: true
+    volumes:
+      - home:/data
+      - ${MUSECTL_OUTPUT:-./output}:/output
+    command: ["musectl", "mcp", "run", "--root", "/output"]
+
+volumes:
+  home:

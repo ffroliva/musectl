@@ -4,6 +4,14 @@ Parts of `musectl` are adapted from or bundle assets from the projects below. Th
 texts apply to those parts. The rest of `musectl` is licensed under the MIT License; see
 [LICENSE](LICENSE).
 
+## Container image
+
+`docker/Dockerfile` describes an image that a user builds locally. The package does not contain
+it and the project publishes none. The build downloads the Python base image with its Debian
+packages, FFmpeg (a Debian package), uv, and the Chromium builds that Playwright distributes.
+Each keeps its own licence. The terms of the Debian packages, FFmpeg included, are in
+`/usr/share/doc/<package>/copyright` inside the image.
+
 ## muse-mcp
 
 Source: <https://github.com/dtthaison/muse-mcp>

@@ -1,0 +1,75 @@
+"""Checks a built image from the inside. Nothing here contacts muse.ai.
+
+docker run --rm -i --network none IMAGE python - < docker/smoke.py
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import subprocess
+from contextlib import suppress
+from pathlib import Path
+
+from mcp import Client, StdioServerParameters
+from playwright.sync_api import sync_playwright
+
+
+def check(passed: bool, message: str) -> None:
+    if not passed:
+        raise SystemExit(f"smoke test failed: {message}")
+
+
+def output(*command: str) -> str:
+    done = subprocess.run(command, check=True, capture_output=True, text=True)  # noqa: S603
+    return done.stdout.strip()
+
+
+def sandbox_flags() -> str:
+    """Launch headless Chromium and report whether it runs with its sandbox."""
+    with sync_playwright() as playwright:
+        chromium = playwright.chromium
+        check(Path(chromium.executable_path).is_file(), "no full Chromium for login")
+        browser = chromium.launch(headless=True)
+        try:
+            page = browser.new_page()
+            page.set_content("<p>ok</p>")
+            check(page.inner_text("p") == "ok", "Chromium rendered nothing")
+            flags: set[bytes] = set()
+            for command_line in Path("/proc").glob("[0-9]*/cmdline"):
+                with suppress(OSError):  # the process ended while it was listed
+                    flags.update(command_line.read_bytes().split(b"\0"))
+        finally:
+            browser.close()
+    if not flags:
+        return "unknown (no /proc)"
+    return "off (--no-sandbox)" if b"--no-sandbox" in flags else "on"
+
+
+async def tool_names() -> list[str]:
+    # The whole environment: the client's default drops MUSECTL_MCP_SPEND.
+    server = StdioServerParameters(
+        command="musectl",
+        args=["mcp", "run", "--root", os.environ.get("SMOKE_ROOT", "/output")],
+        env=dict(os.environ),
+    )
+    async with Client(server) as client:
+        return [tool.name for tool in (await client.list_tools()).tools]
+
+
+def main() -> None:
+    check(os.getuid() != 0, "the image runs as root")
+    for folder in (os.environ["MUSECTL_HOME"], "/output"):
+        check(os.access(folder, os.W_OK), f"{folder} is not writable")
+    print("user id:", os.getuid())
+    print(output("musectl", "--version"))
+    check(bool(output("musectl", "docs")), "the image holds no documentation")
+    print(output("ffmpeg", "-version").splitlines()[0])
+    print("Chromium sandbox:", sandbox_flags())
+    names = asyncio.run(tool_names())
+    print("MCP tools:", len(names), ", ".join(sorted(names)))
+    check(len(names) == 12, "the MCP server must offer the 12 read tools only")
+
+
+if __name__ == "__main__":
+    main()
