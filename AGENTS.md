@@ -6,8 +6,8 @@
 ## Project at a glance
 
 - Python 3.12+ CLI (`musectl`, alias `mctl`) that drives the muse.ai chat in a headless Chromium.
-- `uv`-managed, `hatchling` builds, `pytest`, `ruff`, `pyright`. Two runtime dependencies:
-  Playwright and `mcp`.
+- `uv`-managed, `hatchling` builds, `pytest`, `ruff`, `pyright`. Four runtime dependencies:
+  `cryptography`, `mcp`, Playwright and `websockets`.
 - Independent of Meta. Published to PyPI as `musectl`.
 
 ## Skill routing

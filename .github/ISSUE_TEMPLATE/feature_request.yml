@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Never attach `session.json`, cookies, HAR captures, screenshots of a signed-in page or anything from `~/.musectl`.
+        Never attach `session.json`, cookies, HAR captures, screenshots of a signed-in page or anything from the musectl home (`~/.musectl` or `MUSECTL_HOME`).
   - type: textarea
     id: problem
     attributes:

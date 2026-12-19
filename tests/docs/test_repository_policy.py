@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -14,8 +15,10 @@ TEMPLATES = ROOT / ".github" / "ISSUE_TEMPLATE"
 ADVISORY = "https://github.com/ffroliva/musectl/security/advisories/new"
 NEVER_ATTACH = (
     "Never attach `session.json`, cookies, HAR captures, screenshots of a signed-in "
-    "page or anything from `~/.musectl`."
+    "page or anything from the musectl home (`~/.musectl` or `MUSECTL_HOME`)."
 )
+CHOOSER = "https://github.com/ffroliva/musectl/issues/new/choose"
+ALSO_REMOVE = ("local paths", "OS user name", "reply text", "conversation titles")
 
 
 def _text(path: str) -> str:
@@ -29,6 +32,7 @@ def _text(path: str) -> str:
     "path",
     [
         "CONTRIBUTING.md",
+        "DISCLAIMER.md",
         "SECURITY.md",
         "docs/SECURITY.md",
         ".github/ISSUE_TEMPLATE/bug_report.yml",
@@ -43,12 +47,49 @@ def test_every_reporting_place_carries_the_same_warning(path: str) -> None:
     "field", ["install", "command", "exit_code", "problem", "os", "version"]
 )
 def test_the_bug_form_requires_an_answer_for(field: str) -> None:
+    assert "required: true" in _field(field), field
+
+
+def _field(field: str) -> str:
+    """The one block of the bug form with this id."""
     path = TEMPLATES / "bug_report.yml"
     assert path.is_file(), "bug_report.yml is missing"
     blocks = re.split(r"^  - type: ", path.read_text("utf-8"), flags=re.MULTILINE)
     found = [b for b in blocks if f"\n    id: {field}\n" in b]
     assert len(found) == 1, field
-    assert "required: true" in found[0], field
+    return " ".join(found[0].split())
+
+
+@pytest.mark.parametrize("term", ALSO_REMOVE)
+@pytest.mark.parametrize("field", ["problem", "redaction"])
+def test_the_bug_form_says_what_to_remove(field: str, term: str) -> None:
+    assert term in _field(field)
+
+
+@pytest.mark.parametrize("term", ALSO_REMOVE)
+@pytest.mark.parametrize("path", ["CONTRIBUTING.md", "SECURITY.md"])
+def test_the_reporting_pages_say_what_to_remove(path: str, term: str) -> None:
+    assert term in _text(path)
+
+
+@pytest.mark.parametrize(
+    ("field", "answer"), [("exit_code", "`0`"), ("problem", '"none"')]
+)
+def test_a_bug_without_a_failure_can_be_reported(field: str, answer: str) -> None:
+    block = _field(field)
+    assert "succeeded" in block
+    assert answer in block
+
+
+@pytest.mark.parametrize("source", ["uvx musectl --version", ".mcpb"])
+def test_the_bug_form_says_where_to_find_the_version(source: str) -> None:
+    assert source in _field("version")
+
+
+def test_the_bug_form_links_the_known_issues_of_the_release() -> None:
+    form = _text(".github/ISSUE_TEMPLATE/bug_report.yml")
+    assert "/blob/main/KNOWN_ISSUES.md" in form
+    assert "/blob/develop/" not in form
 
 
 def test_the_bug_form_has_a_required_redaction_checkbox() -> None:
@@ -58,9 +99,9 @@ def test_the_bug_form_has_a_required_redaction_checkbox() -> None:
     assert "required: true" in box
 
 
-def test_blank_issues_are_off_and_security_reports_go_to_the_advisory_form() -> None:
+def test_blank_issues_are_on_and_security_reports_go_to_the_advisory_form() -> None:
     config = _text(".github/ISSUE_TEMPLATE/config.yml")
-    assert "blank_issues_enabled: false" in config
+    assert "blank_issues_enabled: true" in config
     assert ADVISORY in config
 
 
@@ -71,9 +112,24 @@ def test_the_root_policy_names_the_private_channel_and_the_threat_model() -> Non
     assert "## Supported versions" in policy
 
 
-def test_contributing_links_the_issue_forms() -> None:
-    chooser = "https://github.com/ffroliva/musectl/issues/new/choose"
-    assert f"]({chooser})" in _text("CONTRIBUTING.md")
+@pytest.mark.parametrize("path", ["CONTRIBUTING.md", "DISCLAIMER.md"])
+def test_the_page_links_the_issue_forms(path: str) -> None:
+    assert f"]({CHOOSER})" in _text(path)
+
+
+@pytest.mark.parametrize("path", ["AGENTS.md", "docs/ARCHITECTURE.md"])
+def test_the_page_names_every_runtime_dependency(path: str) -> None:
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]
+    names = [re.split(r"[^\w-]", spec)[0] for spec in project["dependencies"]]
+    page = _text(path).lower()
+    count = {4: "four"}[len(names)]
+    assert f"{count} runtime dependencies" in page
+    assert [name for name in names if name not in page] == []
+
+
+def test_the_folder_layout_lists_the_transport_module() -> None:
+    layout = _text("docs/ARCHITECTURE.md").partition("## Folder layout")[2]
+    assert "transport.py" in layout.partition("## Sign-in")[0]
 
 
 def test_the_read_transport_decision_matches_the_capability_table() -> None:
@@ -91,3 +147,15 @@ def test_the_read_transport_decision_matches_the_capability_table() -> None:
         read.value: ", ".join(CAPABILITY_TABLE[read]) for read in reads
     }
     assert "https://github.com/ffroliva/musectl/issues/46" in section
+    assert "(okf/006-usage-and-token-balance.md)" in section
+    assert "outside the browser" in " ".join(section.split())
+
+
+@pytest.mark.parametrize(
+    "narration", ["decided on", "acceptance criteria", "stays open", "deferred"]
+)
+def test_the_read_transport_decision_is_written_for_any_reader(narration: str) -> None:
+    page = _text("docs/ARCHITECTURE.md")
+    section = page.partition("## Read transport")[2].partition("## Testing")[0]
+    assert section
+    assert narration not in section

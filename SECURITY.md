@@ -14,7 +14,9 @@ public issue.
 ## What never to attach
 
 Never attach `session.json`, cookies, HAR captures, screenshots of a signed-in page or anything
-from `~/.musectl`.
+from the musectl home (`~/.musectl` or `MUSECTL_HOME`).
+Before posting output, remove local paths (they carry the OS user name), Muse's reply
+text and conversation titles.
 
 The saved session gives access to the account. What to do after exposing it, and the threat
 model, are in [docs/SECURITY.md](docs/SECURITY.md).

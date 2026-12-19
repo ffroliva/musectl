@@ -64,7 +64,9 @@ A bug report asks for the install method, the command, the exit code, the proble
 [SECURITY.md](SECURITY.md) describes.
 
 Never attach `session.json`, cookies, HAR captures, screenshots of a signed-in page or anything
-from `~/.musectl`.
+from the musectl home (`~/.musectl` or `MUSECTL_HOME`).
+Before posting output, remove local paths (they carry the OS user name), Muse's reply
+text and conversation titles.
 
 ## Third-party code
 

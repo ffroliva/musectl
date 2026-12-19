@@ -115,4 +115,4 @@ public issue. Report other problems at
 [github.com/ffroliva/musectl/issues](https://github.com/ffroliva/musectl/issues).
 
 Never attach `session.json`, cookies, HAR captures, screenshots of a signed-in page or anything
-from `~/.musectl`.
+from the musectl home (`~/.musectl` or `MUSECTL_HOME`).

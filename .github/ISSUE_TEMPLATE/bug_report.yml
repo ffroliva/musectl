@@ -5,14 +5,14 @@ body:
   - type: markdown
     attributes:
       value: |
-        Never attach `session.json`, cookies, HAR captures, screenshots of a signed-in page or anything from `~/.musectl`.
+        Never attach `session.json`, cookies, HAR captures, screenshots of a signed-in page or anything from the musectl home (`~/.musectl` or `MUSECTL_HOME`).
 
-        Report a security defect [privately](https://github.com/ffroliva/musectl/security/advisories/new), not here. [KNOWN_ISSUES.md](https://github.com/ffroliva/musectl/blob/develop/KNOWN_ISSUES.md) lists known limits and workarounds.
+        Report a security defect [privately](https://github.com/ffroliva/musectl/security/advisories/new), not here. [KNOWN_ISSUES.md](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md) lists known limits and workarounds.
   - type: input
     id: version
     attributes:
       label: musectl version
-      description: Output of `musectl --version`.
+      description: Output of `musectl --version`. With the Claude Code or Codex plugin, which starts musectl through `uvx`, run `uvx musectl --version`. The .mcpb bundle installs the musectl version of its GitHub Release: enter that release's version.
     validations:
       required: true
   - type: input
@@ -50,14 +50,14 @@ body:
     id: exit_code
     attributes:
       label: Exit code
-      description: The exit code of the command, or "none" for an MCP tool call.
+      description: The exit code of the command (`0` when it succeeded), or "none" for an MCP tool call.
     validations:
       required: true
   - type: textarea
     id: problem
     attributes:
       label: Problem object
-      description: The JSON that `--json` printed, or the failed MCP result. Do not re-run a generation to collect it, because that spends quota; without one, paste the error text you have.
+      description: The JSON that `--json` printed, or the failed MCP result. Do not re-run a generation to collect it, because that spends quota; without one, paste the error text you have. Remove local paths (they carry the OS user name), Muse's reply text and conversation titles. If the command succeeded and there is no failure, enter "none".
       render: json
     validations:
       required: true
@@ -72,5 +72,5 @@ body:
     attributes:
       label: Redaction
       options:
-        - label: I attached no session file, cookie, HAR capture, signed-in screenshot or file from the musectl home, and removed links, account emails and private prompt text.
+        - label: I attached no session file, cookie, HAR capture, signed-in screenshot or file from the musectl home, and removed links, account emails, private prompt text, local paths (they carry the OS user name), Muse's reply text and conversation titles.
           required: true
