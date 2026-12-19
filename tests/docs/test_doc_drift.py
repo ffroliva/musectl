@@ -312,11 +312,7 @@ def fixed_clip_lengths(page: str) -> list[str]:
         sentence
         for sentence in re.split(r"(?<=\S[.!?])\s+", " ".join(page.split()))
         if _FIXED_LENGTH.search(sentence)
-        or (
-            _TEN_SECONDS.search(sentence)
-            and _CLIP.search(sentence)
-            and "usually" not in sentence.lower()
-        )
+        or (_TEN_SECONDS.search(sentence) and _CLIP.search(sentence))
     ]
 
 
@@ -328,6 +324,10 @@ def _claim_pages() -> list[Path]:
     pages.append(ROOT / "website" / "hooks.py")
     pages += sorted((ROOT / "src" / "musectl" / "cli").glob("*.py"))
     pages += sorted((DOCS / "javascripts").glob("*.js"))
+    pages += sorted((ROOT / "src" / "musectl" / "mcp").glob("*.py"))
+    pages += sorted((ROOT / "skills").rglob("*.md"))
+    pages += [ROOT / "server.json", ROOT / "mcpb" / "manifest.json"]
+    pages.append(ROOT / "pyproject.toml")
     return pages + [
         p for p in DOCS.glob("*.md") if not p.name.startswith("LIVE_VERIFICATION")
     ]
@@ -440,6 +440,7 @@ def test_a_fixed_clip_length_is_reported() -> None:
         "<code>video r2v</code> guides a 10 s clip",
         "Video clips in H.264 are 10 s.",
         "Clips are always 8 s.",
+        "Runs usually take 55 s and give a 10-second video clip.",
         'kind === "video" ? "Auto \\u00b7 10 s" : ""',
     ):
         assert fixed_clip_lengths(stale), stale
@@ -450,7 +451,6 @@ def test_a_fixed_clip_length_is_reported() -> None:
         "A 2 second request gave a 4 second clip cut to 2 s.",
         "video duration: a coarse bucket (<10s, <1m)",
         "A video is saved. The command waits 10 s.",
-        "10-second video clips are usually generated.",
     ):
         assert not fixed_clip_lengths(true), true
 
