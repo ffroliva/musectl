@@ -123,6 +123,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        # Saving the cache after the tests takes longer (22 s on macOS) than installing.
+        with:
+          enable-cache: false
       - if: matrix.browser
         run: uv run --frozen playwright install --only-shell chromium
       - name: pytest (${{ matrix.shard }})
