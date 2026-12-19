@@ -8,7 +8,7 @@ musectl runs on one user's machine and acts with that user's muse.ai session.
 |---|---|---|
 | Saved session (`session.json`, temporary `musectl-profile-*/` during sign-in) | Whoever copies it can use the account | Only muse.ai cookies and origin storage are saved; the sign-in profile is deleted after each login, or by the next login or logout if it could not be; a login that keeps no muse.ai data saves nothing; owner-only modes on macOS and Linux; folder permissions on Windows |
 | Quota and tokens | Spent by an unintended or repeated prompt | Checks before sending; one generation at a time; no automatic resend |
-| MCP account quota and local files | An agent spends quota or reaches files outside its output area | `--no-spend`; per-process generation limit; duplicate-prompt window; resolved paths stay under `--root` and outside the musectl home |
+| MCP account quota and local files | An agent spends quota or reaches files outside its output area | Generation off until `MUSECTL_MCP_SPEND` is set; `--no-spend`; per-process generation limit; duplicate-prompt window; resolved paths stay under `--root` and outside the musectl home |
 | Local files | Overwritten by a result | Existing files are never overwritten |
 | Error messages | A session URL or link leaks into logs | Unexpected errors name the error class only; links in Muse's replies are replaced with `[link]` |
 | Speech prompt | A crafted speaker or voice value adds a parameter to the message | Restricted characters; values starting with `-` or containing ` --` are refused |

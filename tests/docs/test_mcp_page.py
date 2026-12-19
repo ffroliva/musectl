@@ -69,3 +69,12 @@ def test_tools_table_lists_every_registered_tool(tmp_path: Path) -> None:
     table = _page("MCP.md").split("## Tools", 1)[1].split("\n## ", 1)[0]
     documented = set(re.findall(r"^\| `(musectl_\w+)`", table, re.MULTILINE | re.ASCII))
     assert documented == registered
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["llms.txt", "docs/llms.txt", "docs/SECURITY.md", "website/overrides/main.html"],
+)
+def test_every_page_that_offers_generation_tools_names_the_opt_in(name: str) -> None:
+    text = (DOCS.parent / name).read_text(encoding="utf-8")
+    assert "MUSECTL_MCP_SPEND" in text
