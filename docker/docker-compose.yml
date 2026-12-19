@@ -2,17 +2,20 @@
 name: musectl
 
 x-musectl: &musectl
-  build:
-    context: ..
-    dockerfile: docker/Dockerfile
   image: musectl:local
   init: true # reaps the browser's child processes
+  environment: &privacy
+    # No value: passed through when the host sets it, unset otherwise.
+    MUSECTL_TELEMETRY:
+    DO_NOT_TRACK:
 
 services:
   # The one-time sign-in. It opens a browser window, so it needs a display.
   login:
     <<: *musectl
+    pull_policy: never
     environment:
+      <<: *privacy
       DISPLAY: ${DISPLAY:-:0}
     volumes:
       - home:/data
@@ -20,8 +23,12 @@ services:
     command: ["musectl", "auth", "login"]
 
   # Any command: docker compose run --rm run musectl ...
+  # The only service with `build`: three builds of one tag can collide.
   run:
     <<: *musectl
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
     volumes:
       - home:/data
       - ${MUSECTL_OUTPUT:-./output}:/output
@@ -30,6 +37,7 @@ services:
   # The MCP server on stdin and stdout, started by the client. Generation is off.
   mcp:
     <<: *musectl
+    pull_policy: never
     stdin_open: true
     volumes:
       - home:/data

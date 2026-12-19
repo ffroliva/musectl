@@ -14,7 +14,7 @@ from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
 
 # One whole part of a path, at any depth.
-PRIVATE = ("session.json", ".auth", ".musectl*", "*.har", ".local")
+PRIVATE = ("session.json", ".auth", ".musectl*", "*.har", ".local", ".env*")
 
 
 def is_private(name: str) -> bool:

@@ -26,21 +26,21 @@ def output(*command: str) -> str:
 
 
 def sandbox_flags() -> str:
-    """Launch headless Chromium and report whether it runs with its sandbox."""
+    """Launch both Chromium builds headless and report whether they run sandboxed."""
+    flags: set[bytes] = set()
     with sync_playwright() as playwright:
-        chromium = playwright.chromium
-        check(Path(chromium.executable_path).is_file(), "no full Chromium for login")
-        browser = chromium.launch(headless=True)
-        try:
-            page = browser.new_page()
-            page.set_content("<p>ok</p>")
-            check(page.inner_text("p") == "ok", "Chromium rendered nothing")
-            flags: set[bytes] = set()
-            for command_line in Path("/proc").glob("[0-9]*/cmdline"):
-                with suppress(OSError):  # the process ended while it was listed
-                    flags.update(command_line.read_bytes().split(b"\0"))
-        finally:
-            browser.close()
+        # None is the headless shell; "chromium" is the full build for `auth login`.
+        for channel in (None, "chromium"):
+            browser = playwright.chromium.launch(channel=channel, headless=True)
+            try:
+                page = browser.new_page()
+                page.set_content("<p>ok</p>")
+                check(page.inner_text("p") == "ok", "Chromium rendered nothing")
+                for command_line in Path("/proc").glob("[0-9]*/cmdline"):
+                    with suppress(OSError):  # the process ended while it was listed
+                        flags.update(command_line.read_bytes().split(b"\0"))
+            finally:
+                browser.close()
     if not flags:
         return "unknown (no /proc)"
     return "off (--no-sandbox)" if b"--no-sandbox" in flags else "on"

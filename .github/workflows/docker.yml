@@ -11,6 +11,10 @@ on:
       - uv.lock
       - hatch_build.py
       - src/**
+      - docs/**
+      - README.md
+      - LICENSE
+      - THIRD_PARTY_NOTICES.md
       - .github/workflows/docker.yml
   workflow_dispatch:
 
@@ -34,23 +38,29 @@ jobs:
       # whole, so .dockerignore has to exclude these names inside them as well.
       - name: Plant private files in the build context
         run: |
-          for file in session.json x.har .musectl/session.json .auth/state .local/notes \
+          for file in session.json x.har .musectl/session.json .auth/state .local/notes .env \
             src/session.json src/musectl/x.har src/musectl/.musectl/history \
-            src/.auth/state src/.local/notes docs/session.json docs/x.har; do
+            src/.auth/state src/.local/notes src/.env docs/session.json docs/x.har \
+            docs/.env.local; do
             mkdir -p "$(dirname "$file")"
             echo planted > "$file"
           done
       - name: Build the image
         run: |
-          docker build --file docker/Dockerfile --tag musectl:ci .
-          docker compose --file docker/docker-compose.yml config --quiet
+          docker compose --file docker/docker-compose.yml build
+      # mcp has no `build`: it must run the image above, and get only what the host sets.
+      - name: Compose passes the telemetry opt-outs through
+        run: |
+          unset DO_NOT_TRACK
+          MUSECTL_TELEMETRY=0 docker compose --file docker/docker-compose.yml run --rm -T mcp \
+            sh -c 'test "$MUSECTL_TELEMETRY" = 0 && test -z "${DO_NOT_TRACK+set}"'
       - name: Smoke test with no network
         run: |
           docker run --rm --interactive --network none --env MUSECTL_TELEMETRY=0 \
-            musectl:ci python - < docker/smoke.py
+            musectl:local python - < docker/smoke.py
       - name: No private file in any layer
         run: |
-          docker save --output "$RUNNER_TEMP/image.tar" musectl:ci
+          docker save --output "$RUNNER_TEMP/image.tar" musectl:local
           python3 -I docker/scan_layers.py "$RUNNER_TEMP/image.tar"
       - name: Image size
-        run: docker image ls musectl:ci --format 'Image size {{.Size}}' | tee -a "$GITHUB_STEP_SUMMARY"
+        run: docker image ls musectl:local --format 'Image size {{.Size}}' | tee -a "$GITHUB_STEP_SUMMARY"
