@@ -83,9 +83,10 @@ Living list of behaviour that is broken, surprising or limited by design, with w
 ### Browser controls depend on the page structure
 
 - **Status:** Open · **Affected:** browser generation and `credits`
-- **Cause:** the saved page captures cover the composer and media controls. Local tests
-  cover Spanish and Japanese labels. The current live markup for the submit, stop,
-  attachment and settings controls is unverified.
+- **Cause:** the saved page captures cover the composer and media controls. The public
+  scripts define the [control identifiers](docs/okf/007-chat-turn-markers.md#control-identifiers)
+  used in local tests with Spanish and Japanese labels. Their placement on signed-in
+  submit, stop, attachment and settings controls remains unverified.
 
 ### Each command runs on one transport
 

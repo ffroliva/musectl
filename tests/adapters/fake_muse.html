@@ -4,9 +4,9 @@
 <html>
 <head><meta charset="utf-8"><title>fake muse</title></head>
 <body>
-<div id="toolbar"><button aria-haspopup="menu" data-pel-click="settings_menu_open">S</button></div>
+<div id="toolbar"><button aria-haspopup="menu" data-pel-click="settings_menu_open_click">S</button></div>
 <div id="menu" role="menu"></div>
-<div data-testid="hatch-inline-approval-card"><button data-pel-click="chat_send">Send</button></div>
+<div data-testid="hatch-inline-approval-card"><button data-pel-click="chat_send_message">Send</button></div>
 <script>
 const q = new URLSearchParams(location.search);
 const s = q.get('s') || 'audio';
@@ -138,7 +138,7 @@ function stop(label, on) {
   if (on && !stops.has(label)) {
     const b = el('button', labelFor(label, 'Detener', '停止'));
     b.setAttribute('aria-label', b.textContent);
-    b.dataset.pelClick = label === 'Stop' ? 'chat_stop' : 'chat_stop_task';
+    b.dataset.pelClick = label === 'Stop' ? 'chat_stop_response' : 'status_activity_stop_click';
     toolbar.append(b);
     stops.set(label, b);
   }
@@ -152,7 +152,7 @@ if (s === 'nosettings') settings.remove();
 settings.onclick = () => {
   const item = el('div', labelFor('Settings', 'Ajustes', '設定'));
   item.setAttribute('role', 'menuitem');
-  item.dataset.pelClick = 'settings_open';
+  item.dataset.pelClick = 'settings_nav_click';
   item.onclick = () => { if (s !== 'nousage') fetch('/usage', {method: 'POST'}); };
   document.getElementById('menu').append(item);
 };
@@ -177,9 +177,9 @@ if (s === 'auth_api' || s === 'auth_rejected') {
   // Send stays disabled while attachments upload, and Enter then sends nothing.
   const send = el('button', labelFor('Send', 'Enviar', '送信'));
   send.setAttribute('aria-label', q.has('translated_send') ? 'Enviar' : send.textContent);
-  if (q.has('ja')) {
+  if (!q.has('es')) {
     send.type = 'button';
-    send.dataset.pelClick = 'chat_send';
+    send.dataset.pelClick = 'chat_send_message';
   } else send.type = 'submit';
   if (s !== 'missing-send') form.append(send);
   if (s === 'duplicate-send') form.append(send.cloneNode(true));
@@ -211,7 +211,7 @@ if (s === 'auth_api' || s === 'auth_rejected') {
       const b = el('button', f.name);
       b.className = 'fake-attachment';
       b.type = 'button';
-      b.dataset.pelClick = 'chat_attachment_remove';
+      b.dataset.pelClick = 'chat_remove_attachment_click';
       b.setAttribute('aria-label', labelFor('Remove attachment', 'Quitar archivo', '添付を削除'));
       form.append(b);
     }
@@ -241,6 +241,7 @@ if (s === 'auth_api' || s === 'auth_rejected') {
   document.body.append(log);
   if (s === 'busy') stop('Stop', true);
   if (s === 'busytask') stop('Stop task', true);
+  if (s === 'busy-on-input') composer.addEventListener('input', () => stop('Stop', true));
   if (q.get('late')) composer.addEventListener('input', toMain, {once: true});
   // hide=1: the box stays in the page but is hidden, which is not how muse.ai was
   // measured, but must read the same.

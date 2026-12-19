@@ -52,17 +52,15 @@ from musectl.domain.usage import Usage, parse_usage
 MUSE_URL = "https://muse.ai"
 COMPOSER = 'textarea[data-hatch-composer-prehydration-input="true"]'
 HISTORY_DONE = '[role="log"][data-initial-history-motion="complete"]'
-WORKING = (
-    'button[data-pel-click="chat_stop"], button[data-pel-click="chat_stop_task"], '
-    '[data-hatch-chat-column] [role="status"]:not(:empty)'
-)
+WORKING = '[data-pel-click="chat_stop_response"], [data-pel-click="status_activity_stop_click"]'
 FILE_INPUT = 'input[type="file"]'
-_REMOVE = 'button[data-pel-click="chat_attachment_remove"]'
+_REMOVE = '[data-pel-click="chat_remove_attachment_click"]'
 _SEND = (
-    f':is(form:has({COMPOSER}) button[type="submit"], button[data-pel-click="chat_send"])'
+    f':is(form:has({COMPOSER}) button[type="submit"], button[data-pel-click="chat_send_message"])'
     ':not([data-testid="hatch-inline-approval-card"] *, [role="log"] *)'
 )
 _HUNG = "the page stopped responding; nothing was sent"
+_BUSY = "Muse is still answering another prompt"
 # Send stays disabled (either form) until every attachment has uploaded.
 _SEND_READY_JS = """selector => {
   const buttons = [...document.querySelectorAll(selector)].filter(b => b.checkVisibility());
@@ -473,7 +471,7 @@ class PlaywrightGateway:
             # page.evaluate has no timeout: a hung renderer would hold the lock.
             async with asyncio.timeout(self.load_timeout_s):
                 if await page.evaluate(_WORKING_JS):
-                    raise busy("Muse is still answering another prompt")
+                    raise busy(_BUSY)
         except PlaywrightError as exc:
             if isinstance(chat, ConversationId) and await self._lost(page, chat):
                 raise _wrong_chat(chat) from exc
@@ -485,6 +483,9 @@ class PlaywrightGateway:
         """The rows already in the chat, which cannot be this turn's."""
         try:
             async with asyncio.timeout(self.load_timeout_s):
+                # Another client may have started a turn during the upload.
+                if await page.evaluate(_WORKING_JS):
+                    raise busy(_BUSY)
                 return await page.eval_on_selector_all(
                     "[data-message-id]", "rs => rs.map(r => r.dataset.messageId)"
                 )
@@ -702,9 +703,11 @@ class PlaywrightGateway:
         page.on("response", on_response)
         try:
             await page.locator(
-                'button[aria-haspopup="menu"][data-pel-click="settings_menu_open"]'
+                'button[data-pel-click="settings_menu_open_click"]'
             ).click(timeout=timeout_ms)
-            menu = page.locator('[role="menuitem"][data-pel-click="settings_open"]')
+            menu = page.locator(
+                '[role="menuitem"][data-pel-click="settings_nav_click"]'
+            )
             await menu.click(timeout=timeout_ms)
         except PlaywrightError as exc:
             raise usage_unavailable("the Settings menu did not open") from exc

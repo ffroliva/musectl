@@ -35,6 +35,15 @@ would then pass as new.
 | Refused | unknown: not observed |
 | Out of quota | unknown: not observed |
 
+## Control identifiers
+
+On 2026-12-18 the public JavaScript linked from [Muse](https://muse.ai/) defines
+`chat_send_message`, `chat_stop_response`, `status_activity_stop_click`,
+`chat_remove_attachment_click`, `settings_menu_open_click` and `settings_nav_click`.
+The click handler registration code sets `data-pel-click` from the event name or action
+target. The local page tests use these identifiers with English, Spanish and Japanese
+labels. The public scripts do not establish which signed-in elements carry each identifier.
+
 ## Measured runs
 
 | Run | Accepted | Result card | Audio | Size | Weekly usage before → after |

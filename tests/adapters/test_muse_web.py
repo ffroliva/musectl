@@ -367,7 +367,9 @@ def test_media_controls_match_redacted_captures_without_labels(muse, store):
     _run(gw, check())
 
 
-@pytest.mark.parametrize("scenario", ["busy", "busytask", "busy&es", "busytask&ja"])
+@pytest.mark.parametrize(
+    "scenario", ["busy", "busytask", "busy&es", "busytask&ja", "busy-on-input&es"]
+)
 def test_muse_still_working_is_busy_and_nothing_is_sent(muse, store, scenario):
     gw = gateway(muse, store, scenario)
     assert slug(problem_of(lambda: generate(gw))) == "busy"
