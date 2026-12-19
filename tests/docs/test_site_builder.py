@@ -1659,3 +1659,49 @@ def test_builder_refuses_the_prompts_the_cli_refuses(
             page.locator(f"[data-{card}-prompt]").fill(prompt)
             assert warn.is_visible() == refused, prompt
             assert copy.is_disabled() == refused, prompt
+
+
+@pytest.mark.parametrize("width", [960, 1100, 1280, 1600])
+def test_open_search_keeps_the_header_inside_the_window(
+    browser: Browser, site_origin: str, width: int
+) -> None:
+    page = browser.new_page(viewport={"width": width, "height": 700})
+    try:
+        page.goto(f"{site_origin}/usage/")
+        page.locator(".md-search__input").click()
+        page.evaluate(
+            "() => Promise.all(document.getAnimations()"
+            ".filter(a => a.timeline === document.timeline).map(a => a.finished))"
+        )
+        repo = page.locator(".md-header__source").bounding_box()
+        search = page.locator(".md-search__inner").bounding_box()
+        results = page.locator(".md-search__scrollwrap").bounding_box()
+        assert repo
+        assert search
+        assert results
+        assert repo["x"] + repo["width"] <= width
+        assert results["width"] <= search["width"]
+    finally:
+        page.close()
+
+
+def test_open_search_on_a_phone_does_not_cover_the_result_count(
+    browser: Browser, site_origin: str
+) -> None:
+    page = browser.new_page(viewport={"width": 390, "height": 700})
+    try:
+        page.goto(f"{site_origin}/usage/")
+        page.locator("label[for=__search].md-header__button").click()
+        page.locator(".md-search__input").press_sequentially("voice")
+        page.locator(".md-search-result__meta", has_text="matching").wait_for()
+        page.evaluate(
+            "() => Promise.all(document.getAnimations()"
+            ".filter(a => a.timeline === document.timeline).map(a => a.finished))"
+        )
+        field = page.locator(".md-search__input").bounding_box()
+        count = page.locator(".md-search-result__meta").bounding_box()
+        assert field
+        assert count
+        assert field["y"] + field["height"] <= count["y"]
+    finally:
+        page.close()
