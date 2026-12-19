@@ -86,7 +86,7 @@ musectl video t2v "Waves rolling onto a pebble beach" --aspect 16:9
 
 An MCP client is added with `musectl mcp setup --target claude-desktop` or `--target codex`. The server offers no generation tool until the client's entry sets `MUSECTL_MCP_SPEND` to `true`; see [how to opt in](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md#opt-in-to-generation).
 
-To install from a checkout instead, run `uv tool install .`, or run it apart from the host in a [container](https://github.com/ffroliva/musectl/blob/main/docker/README.md). The [live verification record](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.3.0.md) states what has been run against the live site. `auth login` needs a person at a terminal; it was last run live for [0.2.0](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.2.0.md).
+To install from a checkout instead, run `uv tool install .`, or run it apart from the host in a [container](https://github.com/ffroliva/musectl/blob/main/docker/README.md). The [live verification record](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.3.0.md) states what has been run against the live site. `auth login` needs a person at a terminal; the same record reports that it passed in the live suite run after that release.
 
 ## Examples
 
@@ -101,8 +101,8 @@ Outputs from the 0.2.0 live verification: a `t2i` image, an `i2i` image and a fr
 | `voice tts` | MP3, 24 kHz mono | 17 to 38 s per run |
 | `image t2i` | WebP: 2048x1152, 1152x2048 or 1600x1600 with `--aspect` (1920x1280 seen without it) | 20 to 39 s |
 | `image i2i` | WebP in the requested aspect | 25 to 45 s |
-| `video t2v`, `video r2v` | MP4 H.264 and AAC, 10 s, 1280x720 or 720x1280 (`r2v` has also given 1248x704, with and without `--aspect`) | 49 to 66 s |
-| `video i2v` | MP4, 10 s, the source picture's shape (704x1248 or 1248x704 measured) | 52 to 66 s |
+| `video t2v`, `video r2v` | MP4 H.264 and AAC, usually 10 s, 1280x720 or 720x1280 (`r2v` has also given 1248x704, with and without `--aspect`) | 49 to 66 s |
+| `video i2v` | MP4, usually 10 s, the source picture's shape (704x1248 or 1248x704 measured) | 52 to 66 s |
 
 Measured on 2026-12-13 on Windows 11, with one account on the Free plan. Other plans are unknown.
 
@@ -127,7 +127,7 @@ A file is named `muse-<command>-<8 hex>.<ext>` in the current directory unless `
 - **Fails loudly.** When the muse.ai page is not as expected, the run stops with exit 43 instead of guessing.
 - **The session stays local.** It is stored in `~/.musectl` (move it with `MUSECTL_HOME`). It holds live cookies: treat it like a password.
 
-Measured on the Free plan: speech and images moved the weekly usage percentage by at most one point, and one video used 2 to 3 points. `musectl credits` shows the current figure.
+Measured on the Free plan: speech and images moved the weekly usage percentage by at most one point, and one video of the usual 10 s used 2 to 3 points. `musectl credits` shows the current figure.
 
 ## Frequently asked questions
 
@@ -163,7 +163,7 @@ No. It deletes the local profile folder: the session, the run history and the co
 
 ### What happens when Muse refuses a prompt or the quota runs out?
 
-It has not been observed. A text reply ends as `no-media` (exit 43) and the prompt is not sent again. See [Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md).
+It has not been observed. A text reply ends as `no-media` (exit 43) and the prompt is not sent again. A page load answered with HTTP status 429, 401 or 403 stops the command before the prompt is sent. Both are tested only on a local page. See [Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md).
 
 ### Which Python version?
 

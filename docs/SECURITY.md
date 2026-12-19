@@ -20,7 +20,7 @@ folder, and the security of muse.ai itself.
 
 - It does not ask for, read or store a password.
 - It sends no telemetry other than the weekly report of usage counters described in
-  [Privacy](PRIVACY.md#weekly-upload), and sends that only after `musectl telemetry on`. The browser transport's traffic is that of the browser it drives.
+  [Privacy](PRIVACY.md#weekly-upload), and sends that only after `musectl telemetry on`. An installation whose earlier notice announced an upload without consent sends nothing until then. The browser transport's traffic is that of the browser it drives.
   The Noise transport is a network client of its own: it sends the saved session cookies to
   `muse.ai` over HTTPS, then opens a TLS WebSocket to the Hatch endpoint (`hatch.metaaivm.com`)
   secured with `Noise_XX_25519_AESGCM_SHA256`. See [Privacy](PRIVACY.md#noise-transport).

@@ -154,8 +154,9 @@ still produce it in the chat. Check the muse.ai chat before running again; list 
 **Exit:** 43. Muse answered without the requested media; `detail` carries the start of the
 reply, with links replaced by `[link]`. The prompt was sent, and musectl does not send it again.
 Muse may have refused the prompt, or the quota may be used up: musectl does not tell the two apart,
-because the form muse.ai gives either reply has not been observed. Read the reply and check
-`musectl credits` before running again.
+because the form muse.ai gives either reply has not been observed. The handling is tested only on a
+local page with invented replies, as are the page loads refused with HTTP status 401, 403 or 429.
+Read the reply and check `musectl credits` before running again.
 
 ## capture-failed
 **Exit:** 43. Muse produced the result, but it could not be read from the page or written to

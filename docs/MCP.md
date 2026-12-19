@@ -23,7 +23,9 @@ musectl mcp run --no-content-reads
 them by name is refused as unknown. Every other tool stays, `musectl_history` and
 `musectl_list_voices` included. The server instructions then say that the tools were removed on
 purpose. A generation that returns no media then fails without Muse's reply, which the
-[`no-media`](problems.md#no-media) error otherwise quotes. The option is off by default.
+[`no-media`](problems.md#no-media) error otherwise quotes. The option is off by default: generation
+is off by default as well, so reading chats, Feed, library and files is most of what a new
+installation offers. An installation that needs no reads turns the option on.
 
 The plugin, `.mcpb` and Smithery installs have fixed arguments and no setting for this option,
 so they cannot turn it on. A hand-written client entry, used in place of one of them, can:

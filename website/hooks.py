@@ -24,7 +24,7 @@ PAGE_METADATA: dict[str, tuple[str, str]] = {
         "Muse commands: speech, image and video reference - musectl",
         (
             "Full musectl and mctl command reference for Muse text to speech (voice tts), "
-            "image t2i/i2i, 10 s video t2v/i2v/r2v, credits, --json output and exit codes."
+            "image t2i/i2i, video t2v/i2v/r2v, credits, --json output and exit codes."
         ),
     ),
     "RECIPES.md": (
