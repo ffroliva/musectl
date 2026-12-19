@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 from datetime import UTC, datetime, timedelta
@@ -31,9 +32,6 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.delenv("MUSECTL_TELEMETRY", raising=False)
     monkeypatch.delenv("DO_NOT_TRACK", raising=False)
     monkeypatch.delenv("CI", raising=False)
-    monkeypatch.setenv("TZ", "America/New_York")
-    zones = frozenset({"America/New_York", "Europe/Berlin"})
-    monkeypatch.setattr(telemetry_upload, "_known_zones", lambda: zones)
     return Path(os.environ["MUSECTL_HOME"])
 
 
@@ -148,7 +146,8 @@ def test_telemetry_off_on_and_delete_lifecycle(
         "enabled": True,
         "reason": "enabled",
         "removed_sentinel": True,
-        "consent_recorded": False,
+        "consent_recorded": True,
+        "notice": telemetry_upload.CONSENT_TEXT,
     }
     assert not store.sentinel_path.exists()
 
@@ -157,7 +156,7 @@ def test_telemetry_off_on_and_delete_lifecycle(
     assert "enabled" in capsys.readouterr().out.lower()
 
     # Telemetry commands themselves were never counted.
-    assert not store.db_path.exists()
+    assert store.weeks_stored() == 0
 
 
 def test_telemetry_on_does_not_override_env_var_and_says_so(
@@ -174,7 +173,8 @@ def test_telemetry_on_does_not_override_env_var_and_says_so(
         "enabled": False,
         "reason": "DO_NOT_TRACK",
         "removed_sentinel": True,
-        "consent_recorded": False,
+        "consent_recorded": True,
+        "notice": telemetry_upload.CONSENT_TEXT,
     }
     assert not (home / "telemetry.off").exists()
 
@@ -281,13 +281,11 @@ def test_telemetry_advice_and_typo_repairs(argv: list[str], expected: str) -> No
     assert expected in note
 
 
-def test_upload_status_show_and_consent_in_a_consent_region(
+def test_upload_status_show_and_consent(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from musectl.adapters import telemetry_upload
 
     home = _clean_env(monkeypatch)
-    monkeypatch.setenv("TZ", "Europe/Berlin")
     store = SqliteTelemetry(home)
     noticed = datetime.now(UTC) - timedelta(weeks=3)
     store.record(TelemetryEvent(command="credits"), now=noticed)
@@ -331,13 +329,13 @@ def test_upload_status_show_and_consent_in_a_consent_region(
 def test_telemetry_on_never_sends_weeks_recorded_before_an_opt_out(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from musectl.adapters import telemetry_upload
 
     home = _clean_env(monkeypatch)
     store = SqliteTelemetry(home)
     noticed = datetime.now(UTC) - timedelta(weeks=5)
     store.record(TelemetryEvent(command="credits"), now=noticed)
     assert telemetry_upload.maybe_show_notice(home, stream=_Tty(), now=noticed)  # type: ignore[arg-type]
+    telemetry_upload.give_consent(home, now=noticed)
     opted_out = datetime.now(UTC) - timedelta(weeks=3)
     store.record(TelemetryEvent(command="credits"), now=opted_out)
     assert telemetry_upload.claim_due_week(home, datetime.now(UTC)) == iso_week(
@@ -354,13 +352,13 @@ def test_telemetry_on_never_sends_weeks_recorded_before_an_opt_out(
 
 
 def _noticed_with_a_due_week(monkeypatch: pytest.MonkeyPatch) -> tuple[Path, datetime]:
-    from musectl.adapters import telemetry_upload
 
     home = _clean_env(monkeypatch)
     store = SqliteTelemetry(home)
     noticed = datetime.now(UTC) - timedelta(weeks=3)
     store.record(TelemetryEvent(command="credits"), now=noticed)
     assert telemetry_upload.maybe_show_notice(home, stream=_Tty(), now=noticed)  # type: ignore[arg-type]
+    telemetry_upload.give_consent(home, now=noticed)
     due = datetime.now(UTC) - timedelta(weeks=2)
     store.record(TelemetryEvent(command="credits", flags=("--json",)), now=due)
     return home, due
@@ -394,7 +392,6 @@ def test_telemetry_show_prints_the_next_report(
 def test_telemetry_show_reports_an_unreadable_database_as_invalid_input(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], damage: str
 ) -> None:
-    import contextlib
 
     home, _ = _noticed_with_a_due_week(monkeypatch)
     with contextlib.closing(SqliteTelemetry(home).connect(create=False)) as connection:
@@ -409,12 +406,8 @@ def test_telemetry_show_reports_an_unreadable_database_as_invalid_input(
 def test_telemetry_on_changes_nothing_when_the_database_is_locked(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    import contextlib
-
-    from musectl.adapters import telemetry_upload
 
     home, _ = _noticed_with_a_due_week(monkeypatch)
-    monkeypatch.setenv("TZ", "Europe/Berlin")
     assert run(["telemetry", "off"], _no_deps) == 0  # type: ignore[arg-type]
     capsys.readouterr()
 
@@ -428,3 +421,97 @@ def test_telemetry_on_changes_nothing_when_the_database_is_locked(
     assert code == error["exit_code"]
     assert (home / "telemetry.off").exists()
     assert not (home / telemetry_upload.CONSENT_FILE).exists()
+
+
+def test_telemetry_on_records_the_notice_and_says_what_is_sent(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home = _clean_env(monkeypatch)
+    store = SqliteTelemetry(home)
+    store.record(
+        TelemetryEvent(command="credits"), now=datetime.now(UTC) - timedelta(weeks=2)
+    )
+
+    assert run(["telemetry", "on", "--json"], _no_deps) == 0  # type: ignore[arg-type]
+    body = json.loads(capsys.readouterr().out)
+    assert telemetry_upload.upload_disabled_reason(home) is None
+    assert "command and flag names" in body["notice"]
+    assert not telemetry_upload.maybe_show_notice(home, stream=_Tty())  # type: ignore[arg-type]
+
+    # The week from before the consent stays; a later one is sent.
+    next_week = datetime.now(UTC) + timedelta(weeks=1)
+    store.record(TelemetryEvent(command="credits"), now=next_week)
+    later = next_week + timedelta(weeks=2)
+    assert telemetry_upload.claim_due_week(home, later) == iso_week(next_week)
+
+    assert run(["telemetry", "on"], _no_deps) == 0  # type: ignore[arg-type]
+    text = capsys.readouterr().out
+    assert "command and flag names" in text
+    assert "No prompts, paths" in text
+    assert "unless you run" not in text
+
+
+def test_telemetry_off_delete_withdraws_consent_when_the_database_stays(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home, _ = _noticed_with_a_due_week(monkeypatch)
+    real_unlink = Path.unlink
+
+    def held(path: Path, missing_ok: bool = False) -> None:
+        if path.name.startswith("telemetry.db"):
+            raise PermissionError("held")
+        real_unlink(path, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", held)
+
+    assert run(["telemetry", "off", "--delete", "--json"], _no_deps) == 2  # type: ignore[arg-type]
+    capsys.readouterr()
+    assert telemetry_upload.consent_at(home) is None
+
+
+def test_telemetry_off_opts_out_even_when_consent_cannot_be_withdrawn(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home = _clean_env(monkeypatch)
+    (home / telemetry_upload.CONSENT_FILE).mkdir(parents=True)  # cannot be unlinked
+
+    assert run(["telemetry", "off", "--json"], _no_deps) == 2  # type: ignore[arg-type]
+
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert "telemetry.consent" in error["detail"]
+    assert (home / "telemetry.off").is_file()
+
+
+def test_telemetry_on_keeps_no_consent_when_the_opt_out_cannot_be_removed(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home = _clean_env(monkeypatch)
+    (home / "telemetry.off").mkdir(parents=True)  # cannot be unlinked
+
+    assert run(["telemetry", "on", "--json"], _no_deps) == 2  # type: ignore[arg-type]
+
+    capsys.readouterr()
+    assert telemetry_upload.consent_at(home) is None
+
+
+def test_telemetry_on_names_the_consent_file_it_cannot_write(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home = _clean_env(monkeypatch)
+    (home / telemetry_upload.CONSENT_FILE).mkdir(parents=True)
+
+    assert run(["telemetry", "on", "--json"], _no_deps) == 2  # type: ignore[arg-type]
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert "telemetry.consent" in error["detail"]
+    assert telemetry_upload.upload_disabled_reason(home) == "notice not shown yet"
+
+
+def test_telemetry_on_creates_the_database_that_holds_the_notice(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home = _clean_env(monkeypatch)
+
+    assert run(["telemetry", "on", "--json"], _no_deps) == 0  # type: ignore[arg-type]
+    capsys.readouterr()
+    assert (home / "telemetry.db").is_file()
+    assert telemetry_upload.upload_disabled_reason(home) is None
