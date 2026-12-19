@@ -86,7 +86,7 @@ musectl video t2v "Waves rolling onto a pebble beach" --aspect 16:9
 
 An MCP client is added with `musectl mcp setup --target claude-desktop` or `--target codex`. The server offers no generation tool until the client's entry sets `MUSECTL_MCP_SPEND` to `true`; see [how to opt in](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md#opt-in-to-generation).
 
-To install from a checkout instead, run `uv tool install .`. The [live verification record](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.3.0.md) states what has been run against the live site. `auth login` needs a person at a terminal; it was last run live for [0.2.0](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.2.0.md).
+To install from a checkout instead, run `uv tool install .`, or run it apart from the host in a [container](https://github.com/ffroliva/musectl/blob/main/docker/README.md). The [live verification record](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.3.0.md) states what has been run against the live site. `auth login` needs a person at a terminal; it was last run live for [0.2.0](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.2.0.md).
 
 ## Examples
 

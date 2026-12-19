@@ -1,0 +1,66 @@
+name: Docker image
+
+# Builds docker/Dockerfile, runs it and reads its layers. Not a required check, and
+# nothing is published; ci.yml keeps its own time budget.
+on:
+  pull_request:
+    paths:
+      - docker/**
+      - .dockerignore
+      - pyproject.toml
+      - uv.lock
+      - hatch_build.py
+      - src/**
+      - docs/**
+      - README.md
+      - LICENSE
+      - THIRD_PARTY_NOTICES.md
+      - .github/workflows/docker.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    name: Build and check the image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # Dummies of what must never reach a layer. The allow-list takes src and docs
+      # whole, so .dockerignore has to exclude these names inside them as well.
+      - name: Plant private files in the build context
+        run: |
+          for file in session.json x.har .musectl/session.json .auth/state .local/notes \
+            src/session.json src/musectl/x.har src/musectl/.musectl/history \
+            src/.auth/state src/.local/notes src/.env docs/session.json docs/x.har \
+            docs/.env.local; do
+            mkdir -p "$(dirname "$file")"
+            echo planted > "$file"
+          done
+      - name: Build the image
+        run: |
+          docker compose --file docker/docker-compose.yml build
+      # mcp has no `build`: it must run the image above, and get only what the host sets.
+      - name: Compose passes the telemetry opt-outs through
+        run: |
+          unset DO_NOT_TRACK
+          MUSECTL_TELEMETRY=0 docker compose --file docker/docker-compose.yml run --rm -T mcp \
+            sh -c 'test "$MUSECTL_TELEMETRY" = 0 && test -z "${DO_NOT_TRACK+set}"'
+      - name: Smoke test with no network
+        run: |
+          docker run --rm --interactive --network none --env MUSECTL_TELEMETRY=0 \
+            musectl:local python - < docker/smoke.py
+      - name: No private file in any layer
+        run: |
+          docker save --output "$RUNNER_TEMP/image.tar" musectl:local
+          python3 -I docker/scan_layers.py "$RUNNER_TEMP/image.tar"
+      - name: Image size
+        run: docker image ls musectl:local --format 'Image size {{.Size}}' | tee -a "$GITHUB_STEP_SUMMARY"
