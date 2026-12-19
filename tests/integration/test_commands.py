@@ -631,12 +631,97 @@ def test_blocked_page_load_ends_a_browser_read(
     assert body["error"]["type"].endswith("#" + slug)
 
 
+@covers("auth status")
 @pytest.mark.parametrize("status", [401, 403])
-def test_check_session_is_false_when_the_page_load_is_refused(
-    muse, _pool, store, status
+def test_auth_status_names_the_refused_page_load_status(
+    muse, _pool, store, capsys, monkeypatch, status
 ):
-    gateway = _deps(muse, store, f"e2e-audio&status={status}", _pool).gateway
-    assert _pool.run(gateway.check_session()) is False
+    code, body = _run_json(
+        ["--transport", "browser", "auth", "status", "--json"],
+        _deps(muse, store, f"e2e-audio&status={status}", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 3
+    assert f"HTTP status {status}" in body["error"]["detail"]
+
+
+@covers("credits", "auth status", "voice tts")
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["credits"],
+        ["auth", "status"],
+        ["voice", "tts", "Hello there.", "--voice", "Helio"],
+    ],
+)
+def test_a_server_error_page_load_is_network(
+    muse, _pool, store, capsys, monkeypatch, argv
+):
+    code, body = _run_json(
+        ["--transport", "browser", *argv, "--json"],
+        _deps(muse, store, "e2e-audio&status=503&empty=1", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert muse.submissions == 0
+    assert code == 42
+    assert body["error"]["type"].endswith("#network")
+    assert "HTTP status 503" in body["error"]["detail"]
+
+
+@covers("auth login")
+@pytest.mark.parametrize("limited", ["page load", "sign-in check"])
+def test_auth_login_stops_at_a_rate_limit(
+    muse, _pool, tmp_path, capsys, monkeypatch, limited
+):
+    scenario = "auth_later"
+    if limited == "page load":
+        scenario += "&status=429"
+    else:
+        muse.check_status = 429
+    session = SessionStore(tmp_path / "fresh-home")
+    code, body = _run_json(
+        ["auth", "login", "--json"],
+        _deps(muse, session, scenario, _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 42
+    assert body["error"]["type"].endswith("#rate-limited")
+    assert not session.state_path.exists()
+
+
+@covers("credits")
+def test_credits_rate_limited_settings_request(muse, _pool, store, capsys, monkeypatch):
+    muse.usage_status = 429
+    monkeypatch.setattr(E2EGateway, "load_timeout_s", 2.0)
+    code, body = _run_json(
+        ["credits", "--json"],
+        _deps(muse, store, "e2e-audio", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 42
+    assert body["error"]["type"].endswith("#rate-limited")
+
+
+@covers("credits")
+def test_credits_ignores_another_limited_action_when_usage_arrives(
+    muse, _pool, store, capsys, monkeypatch
+):
+    code, body = _run_json(
+        ["credits", "--json"],
+        _deps(muse, store, "other429", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 0, body
 
 
 @covers("auth login")
@@ -699,14 +784,23 @@ def test_mcp_generation_refused_at_page_load_is_not_a_sent_prompt(
     ] * 6
 
 
-@covers("voice tts")
+@covers("voice tts", "image t2i", "video t2v")
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["voice", "tts", "Hello there.", "--voice", "Helio"],
+        ["image", "t2i", "a quiet harbour"],
+        ["video", "t2v", "a lighthouse beam turns"],
+    ],
+    ids=["audio", "image", "video"],
+)
 @pytest.mark.parametrize(
     "reply", ["I cannot help with that request.", "You have used up your quota."]
 )
 def test_a_refusal_or_quota_reply_is_no_media_and_is_sent_once(
-    muse, _pool, store, tmp_path, capsys, monkeypatch, reply
+    muse, _pool, store, tmp_path, capsys, monkeypatch, argv, reply
 ):
-    argv = ["voice", "tts", "Hello there.", "--voice", "Helio"]
+    monkeypatch.setattr(E2EGateway, "media_quiet_s", 0.3)
     code, body = _run_json(
         [*argv, "--out-dir", str(tmp_path / "out"), "--json"],
         _deps(muse, store, f"textonly&reply={quote(reply)}", _pool),

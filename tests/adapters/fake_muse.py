@@ -107,6 +107,8 @@ class FakeMuse(ThreadingHTTPServer):
     files = 0  # attachments sent with the last prompt
     image_bytes = DEFAULT_WEBP
     video_bytes = DEFAULT_MP4
+    check_status = 200  # POST /api/auth/check
+    usage_status = 200  # the usage server action
 
     def __init__(self) -> None:
         super().__init__(("127.0.0.1", 0), Handler)
@@ -125,6 +127,8 @@ class FakeMuse(ThreadingHTTPServer):
         self.login_checks.clear()
         self.image_bytes = DEFAULT_WEBP
         self.video_bytes = DEFAULT_MP4
+        self.check_status = 200
+        self.usage_status = 200
 
     def url(self, scenario: str) -> str:
         host, port = self.server_address[:2]
@@ -181,7 +185,9 @@ class Handler(BaseHTTPRequestHandler):
             signed_in = AUTH_COOKIE in (self.headers.get("Cookie") or "")
             self.server.login_checks.append(signed_in)
             self._send(
-                "application/json", b'{"ok":true}' if signed_in else b'{"ok":false}'
+                "application/json",
+                b'{"ok":true}' if signed_in else b'{"ok":false}',
+                status=self.server.check_status,
             )
         elif self.path.startswith("/submit?files="):
             time.sleep(self.server.submit_delay_s)
@@ -190,8 +196,12 @@ class Handler(BaseHTTPRequestHandler):
             if body:
                 self.server.prompts.append(body.decode("utf-8", errors="replace"))
             self._send("text/plain", b"")
+        elif self.path == "/limited":
+            self._send("text/plain", b"", status=429)
         else:
-            self._send("text/x-component", USAGE_BODY)
+            status = self.server.usage_status
+            body = USAGE_BODY if status == 200 else b""
+            self._send("text/x-component", body, status=status)
 
     def _send(
         self,

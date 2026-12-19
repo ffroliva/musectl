@@ -330,12 +330,14 @@ class _Watch:
 
 
 def _refuse_blocked(status: int | None) -> None:
-    """Stop at a page load Muse refused, even if the page shows the chat."""
+    """Stop at a page load Muse refused or failed, even if the page shows the chat."""
     detail = f"Muse answered the page load with HTTP status {status}"
     if status == _TOO_MANY:
         raise rate_limited.not_sent(detail)
     if status in _SIGN_IN_REFUSED:
         raise not_logged_in.not_sent(detail)
+    if status is not None and status >= 500:
+        raise network.not_sent(detail)
 
 
 def _chat_path(target: ChatTarget) -> str:
@@ -420,7 +422,9 @@ class PlaywrightGateway:
                     raise browser_unavailable("the browser did not start") from exc
                 try:
                     page = await _first_page(ctx)
-                    await self._goto(page)
+                    status = await self._goto(page)
+                    if status == _TOO_MANY:  # a 401 or 403 is what the user signs in at
+                        _refuse_blocked(status)
                     try:
                         async with asyncio.timeout(timeout_s):
                             state = await self._signed_in_state(ctx)
@@ -455,10 +459,7 @@ class PlaywrightGateway:
         if not self.store.exists():
             raise not_logged_in(NO_SESSION)
         async with self._page() as page:
-            status = await self._goto(page)
-            if status in _SIGN_IN_REFUSED:
-                return False
-            _refuse_blocked(status)
+            _refuse_blocked(await self._goto(page))
             return await self._has_composer(page)
 
     async def generate(self, turn: Turn) -> Generated:
@@ -726,8 +727,15 @@ class PlaywrightGateway:
         # The server action id changes on every Muse deploy, so match the
         # response by content rather than by request.
         found: asyncio.Future[str] = asyncio.get_running_loop().create_future()
+        limited = False
 
         async def on_response(resp: Response) -> None:
+            nonlocal limited
+            # A 429 has no body to match, and another server action can draw one
+            # too: it counts only if no usage arrives.
+            if resp.status == _TOO_MANY and "next-action" in resp.request.headers:
+                limited = True
+                return
             if found.done() or "text/x-component" not in (
                 resp.headers.get("content-type") or ""
             ):
@@ -754,6 +762,10 @@ class PlaywrightGateway:
         try:
             return await asyncio.wait_for(found, self.load_timeout_s)
         except TimeoutError as exc:
+            if limited:
+                raise rate_limited.not_sent(
+                    "Muse answered a Settings request with HTTP status 429"
+                ) from exc
             raise usage_unavailable(
                 "Settings opened but no usage response arrived"
             ) from exc

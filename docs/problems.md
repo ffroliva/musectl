@@ -83,7 +83,7 @@ unchanged.
 ## not-logged-in
 **Exit:** 3. There is no saved session, it cannot be read, the chat box did not appear, or
 muse.ai answered the page load with HTTP status 401 or 403. Such a load is refused even when the
-page shows the chat; nothing is sent.
+page shows the chat; nothing is sent. `auth login` is the exception: it keeps waiting for sign-in.
 Over the Noise transport, which opens no page, `auth status` reports `the saved Muse session is
 missing, cannot be read, or is no longer accepted`.
 `auth login` also reports it when sign-in left no cookie and no origin storage of muse.ai; it
@@ -103,16 +103,19 @@ reports it when another `musectl` process holds `telemetry.db`; it then changes 
 closed first. A visible chat alone does not confirm sign-in.
 
 ## network
-**Exit:** 42. muse.ai could not be opened, or the upload of the attached files did not finish
-(too slow, or the browser failed while it ran); nothing was sent. Over the Noise transport, a read
+**Exit:** 42. muse.ai could not be opened, it answered the page load of a generation command, of
+`credits` or of `auth status` over the browser with an HTTP 5xx status, or the upload of the
+attached files did not finish (too slow, or the browser failed while it ran); nothing was sent. Over the Noise transport, a read
 that Muse still answered with HTTP status 503 after the retries also ends with this problem.
 
 ## rate-limited
-**Exit:** 42. muse.ai answered the page load of a generation command, of `credits` or of
-`auth status` over the browser with HTTP status 429; nothing is sent, even when the page shows
-the chat. Over the Noise transport, Muse answered sign-in, the opening of the connection or a read
-with HTTP status 429, or the command used up its budget of 500 requests (each MCP tool call has its
-own budget). A request answered with 429 is not retried, the next request waits at least 2 seconds,
+**Exit:** 42. muse.ai answered with HTTP status 429 the page load of a generation command, of
+`credits`, of `auth status` over the browser or of `auth login`, or the `auth login` sign-in check;
+nothing is sent, even when the page shows the chat. `credits` also reports it when a Settings
+request is answered with 429 and no usage figures arrive. Over the Noise transport, Muse answered
+sign-in, the opening of the connection or a read with HTTP status 429, or the command used up its
+budget of 500 requests (each MCP tool call has its own budget). A Noise request answered with 429
+is not retried, the next Noise request of the same command or MCP server waits at least 2 seconds,
 and `auth status` does not turn to the browser. When this happens during `chat sync --all`, the
 command stops, keeps the conversations already saved, reports how many are left and exits 0.
 During a `chat media` download it stops the same way, keeps the files already saved, lists the

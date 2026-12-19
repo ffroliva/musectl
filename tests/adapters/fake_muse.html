@@ -152,6 +152,8 @@ function stop(label, on) {
 }
 
 // Settings -> menu item -> the usage server action.
+const action = path => fetch(path,
+  {method: 'POST', headers: {'next-action': 'x', accept: 'text/x-component'}});
 const settings = toolbar.querySelector('button');
 settings.setAttribute('aria-label', labelFor('Settings', 'Ajustes', '設定'));
 if (s === 'nosettings') settings.remove();
@@ -159,7 +161,11 @@ settings.onclick = () => {
   const item = el('div', labelFor('Settings', 'Ajustes', '設定'));
   item.setAttribute('role', 'menuitem');
   item.dataset.pelClick = 'settings_nav_click';
-  item.onclick = () => { if (s !== 'nousage') fetch('/usage', {method: 'POST'}); };
+  item.onclick = () => {
+    // other429: another server action is limited while Settings loads.
+    if (s === 'other429') action('/limited');
+    if (s !== 'nousage') action('/usage');
+  };
   document.getElementById('menu').append(item);
 };
 
