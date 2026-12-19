@@ -67,7 +67,7 @@ CAPABILITY_TABLE: Mapping[Capability, tuple[Engine, ...]] = MappingProxyType(
         },
     }
 )
-# Not ``rate-limited``: the browser would reach the same limited account.
+# Not ``rate-limited``: a limit ends the command, it is not gone around.
 FALLBACK_SLUGS = frozenset({"network", "protocol-changed"})
 
 

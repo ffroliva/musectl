@@ -171,8 +171,8 @@ reached: `auto` (the default), `noise` or `browser`; the flag wins over the vari
 `auth status` uses the Noise transport when it is available and the browser otherwise; when the
 Noise transport fails before anything is sent with a `network` or `protocol-changed` problem, it
 prints `noise transport unavailable (<slug>); using the browser` on standard error and uses the
-browser. A `rate-limited` problem ends the command instead: the browser would reach the same
-limited account. An explicit `--transport` never falls back. Generation commands and `credits` use the
+browser. A `rate-limited` problem ends the command instead: musectl does not go around a limit.
+An explicit `--transport` never falls back. Generation commands and `credits` use the
 browser. A command that the chosen transport cannot run exits 2. `search` and `chat show
 --cached` read only the local cache and refuse an explicit `--transport`; `feed show`, `history`,
 `config`, `telemetry` and `docs` read only local files and ignore it.

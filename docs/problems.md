@@ -108,8 +108,8 @@ closed first. A visible chat alone does not confirm sign-in.
 that Muse still answered with HTTP status 503 after the retries also ends with this problem.
 
 ## rate-limited
-**Exit:** 42. muse.ai answered the page load of a generation command, `credits` or
-`auth status --transport browser` with HTTP status 429; nothing is sent, even when the page shows
+**Exit:** 42. muse.ai answered the page load of a generation command, of `credits` or of
+`auth status` over the browser with HTTP status 429; nothing is sent, even when the page shows
 the chat. Over the Noise transport, Muse answered sign-in, the opening of the connection or a read
 with HTTP status 429, or the command used up its budget of 500 requests (each MCP tool call has its
 own budget). A request answered with 429 is not retried, the next request waits at least 2 seconds,
