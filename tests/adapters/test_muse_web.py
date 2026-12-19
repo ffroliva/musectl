@@ -543,6 +543,7 @@ def test_conflict_during_capture_discards_bytes(muse, store, kind, conflict):
 @pytest.mark.parametrize(
     ("scenario", "kind"),
     [
+        ("e2e-image&conflict=loading-thumbnail", MediaKind.IMAGE),
         ("deadcard&playing", MediaKind.AUDIO),
         ("e2e-video&stale", MediaKind.VIDEO),
         ("e2e-audio&conflict=stalled-read", MediaKind.AUDIO),
@@ -793,7 +794,7 @@ def test_browser_error_after_enter_is_submit_unconfirmed_and_sent_once(muse, sto
 # -- image and video
 
 
-@pytest.mark.parametrize("scenario", ["image", "image&es"])
+@pytest.mark.parametrize("scenario", ["image", "image&es", "image&lazy"])
 def test_files_are_attached_before_the_prompt_and_our_full_image_returned(
     muse, store, tmp_path, scenario
 ):

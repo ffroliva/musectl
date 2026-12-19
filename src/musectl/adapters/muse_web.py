@@ -206,13 +206,18 @@ _CAPTURE_JS = f"""async (card, opener, kind, current, tries, limit) => {{
   const viewer = () => document.querySelector('{VIEWER}');
   if (audio ? players().some(a => !a.paused) : viewer()) return '!ambiguous';
   const lost = Promise.withResolvers();
-  let chosen, src, conflict = false;
+  let chosen, src, gallery, conflict = false;
   const candidates = () => {{
     if (audio) return players().filter(a => srcOf(a).startsWith('blob:') &&
       (a === chosen || !before.has(srcOf(a)) || !a.paused));
     // The image gallery also shows thumbnails of earlier results.
-    const nodes = document.querySelectorAll('{VIEWER} ' + (kind === 'video' ? 'video' : 'img'));
-    return [...nodes].filter(n => kind === 'video' || n.naturalWidth > {THUMB_WIDTH});
+    if (kind === 'video') return document.querySelectorAll('{VIEWER} video');
+    const images = [...document.querySelectorAll('{VIEWER} img')];
+    // Existing lazy thumbnails can stay unloaded. A new unmeasured source
+    // during the read could be another full image.
+    if (!chosen) gallery = new Map(images.map(image => [image, image.src]));
+    return images.filter(image => image.naturalWidth > {THUMB_WIDTH} ||
+      (!image.naturalWidth && gallery.get(image) !== image.src));
   }};
   const check = () => {{
     const sources = candidates();

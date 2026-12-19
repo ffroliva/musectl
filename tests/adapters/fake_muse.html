@@ -118,6 +118,7 @@ function viewer(kind, tag) {
   d.setAttribute('role', 'dialog');
   d.dataset.hatchMediaLightbox = 'true';
   for (const t of gallery) { const i = el('img'); i.alt = ALT; i.src = svg(498, t); d.append(i); }
+  if (q.has('lazy')) d.append(el('img'));
   if (kind === 'image' && s !== 'nofull') {
     const i = el('img'); i.alt = ALT; i.src = s === 'e2e-image' ? '/media/image.webp' : svg(1152, tag); d.append(i);
   } else {
@@ -293,6 +294,16 @@ function interfere(phase, card) {
   const user = [...log.querySelectorAll('[data-message-role="user"]')].at(-1);
   const conflict = q.get('conflict');
   if (phase === 'click') {
+    if (conflict === 'loading-thumbnail') {
+      const full = document.querySelector('[data-hatch-media-lightbox] img:last-of-type');
+      const extra = full.cloneNode();
+      const pending = el('img');
+      for (const image of [full, extra]) {
+        Object.defineProperty(image, 'naturalWidth', {value: 1152});
+      }
+      full.after(extra, pending);
+      queueMicrotask(() => { extra.remove(); pending.remove(); });
+    }
     if (conflict === 'swap') {
       const audio = [...document.querySelectorAll('audio')].at(-1);
       queueMicrotask(() => { audio.src = blob('ID3-other', 'audio/mpeg'); });
@@ -308,6 +319,10 @@ function interfere(phase, card) {
       [...document.querySelectorAll('audio')].at(-1);
     const extra = source.cloneNode();
     extra.src = source.tagName === 'IMG' ? svg(1152, 'other') : blob('other', 'audio/mpeg');
+    // The second image can still be loading when the first byte read finishes.
+    if (phase === 'read' && source.tagName === 'IMG') {
+      Object.defineProperty(extra, 'naturalWidth', {value: 0});
+    }
     source.after(extra);
   } else if (phase === 'read' && ['transient', 'failed-read', 'stalled-read'].includes(conflict)) {
     const copy = user.cloneNode(true);
