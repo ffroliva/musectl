@@ -1,5 +1,7 @@
 ## Summary
 
+Engine rules touched: <!-- numbers from docs/ENGINE_RULES.md, or none -->
+
 ## Delivery record
 
 Each box carries its evidence, or `n/a` with the reason where the gate allows it. See

@@ -371,6 +371,7 @@ def test_mkdocs_nav_grouped_into_start_use_reference() -> None:
         "      - Development: DEVELOPMENT.md",
         "      - Security: SECURITY.md",
         "      - Privacy: PRIVACY.md",
+        "      - Engine rules: ENGINE_RULES.md",
         "      - First run: FIRST_RUN.md",
         "      - Live verification v0.3.0: LIVE_VERIFICATION_v0.3.0.md",
         "      - Live verification v0.2.0: LIVE_VERIFICATION_v0.2.0.md",

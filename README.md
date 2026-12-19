@@ -201,6 +201,10 @@ musectl / mctl
                           └─→ session, lock and output files
 ```
 
+The design follows ten [engine rules](https://github.com/ffroliva/musectl/blob/main/docs/ENGINE_RULES.md),
+such as never re-sending a prompt and refusing before spending; the page names the tests for each
+and what is not yet enforced.
+
 **Remaining limits.**
 
 - The site can change at any time; then commands fail with exit 43 rather than guess.

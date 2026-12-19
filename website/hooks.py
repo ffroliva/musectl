@@ -69,6 +69,13 @@ PAGE_METADATA: dict[str, tuple[str, str]] = {
             "Playwright adapters to drive muse.ai chat safely without automatic retries."
         ),
     ),
+    "ENGINE_RULES.md": (
+        "Engine rules: guarding Muse quota and accounts - musectl",
+        (
+            "The ten operating rules of musectl, with the tests that prove each one "
+            "and the parts that are not yet enforced."
+        ),
+    ),
     "DEVELOPMENT.md": (
         "Development: local setup, tests and checks - musectl",
         (

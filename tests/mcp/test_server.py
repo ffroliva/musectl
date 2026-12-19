@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from musectl.cli import Deps, run
+from musectl.cli import Deps, build_parser, run
 from musectl.mcp.server import McpSettings, build_server
 from musectl.mcp.spend_tools import SPEND_TOOLS
 
@@ -236,6 +236,11 @@ def test_mcp_run_refuses_a_generation_limit_below_one(
     assert served == []
     body = json.loads(capsys.readouterr().out)
     assert body["error"]["type"].endswith("#invalid-input")
+
+
+def test_the_generation_cap_is_ten_by_default() -> None:
+    args = build_parser().parse_args(["mcp", "run"])
+    assert args.max_generations == 10
 
 
 def test_mcp_run_keeps_the_profile_it_started_on(tmp_path, monkeypatch, deps) -> None:

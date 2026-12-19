@@ -21,6 +21,9 @@ Coverage must stay at 90 % or above. More detail is in
 
 ## Rules for a change
 
+The [engine rules](docs/ENGINE_RULES.md) say what the tool guarantees and which tests prove it.
+A pull request states which of them it touches.
+
 1. **Test first.** A behaviour change comes with a test that fails without it. Every leaf
    command has an integration test against the local page, enforced by
    `tests/integration/test_coverage_gate.py`, and a live test in `tests/e2e/`. See
