@@ -37,6 +37,10 @@ proof. A gate is `n/a` only where its row says so, with the reason. The pull req
 gate (`.github/pull_request_template.md`); work with several branches also keeps one row per
 branch and one column per gate in `.local/plans/<date>-<slug>/TRACKER.md`.
 
+A security defect is never described in a pull request or an issue, also not as the reason a
+finding is left open. Report it privately (`docs/SECURITY.md`); it does not merge until fixed or
+the owner accepts it.
+
 | Gate | Evidence |
 |---|---|
 | Plan approved | Every reviewer and the owner approve the same revision; `n/a` for a change without a plan |

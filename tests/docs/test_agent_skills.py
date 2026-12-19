@@ -80,6 +80,11 @@ def test_a_security_defect_is_never_filed_as_a_public_follow_up() -> None:
     assert "docs/SECURITY.md" in dict(_gate_rows())["Follow-ups filed"]
 
 
+def test_the_delivery_record_form_keeps_security_defects_out() -> None:
+    form = (ROOT / ".github/pull_request_template.md").read_text("utf-8")
+    assert "docs/SECURITY.md" in form
+
+
 def test_the_pull_request_template_records_every_workflow_gate() -> None:
     gates = [gate for gate, _ in _gate_rows()]
     assert gates
