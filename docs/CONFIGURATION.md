@@ -28,7 +28,7 @@ Only Windows has been run against muse.ai. What has been run on macOS and Linux 
 | `MUSECTL_ENV_FILE` | `./.env` | `.env` file that takes the place of `./.env`; the `--env-file` flag wins. The file must exist |
 | `MUSECTL_HISTORY` | `store` | Prompt retention: `store`, `redacted` (hash only) or `off`; an empty value counts as unset. Any other value makes generation commands refuse before anything is sent |
 | `MUSECTL_TRANSPORT` | `auto` | How Muse is reached: `auto`, `noise` or `browser`; the `--transport` flag wins. Any other value exits 2 |
-| `MUSECTL_MCP_SPEND` | unset | Read by `mcp run`: when set, only `true`, `1` or `yes` keeps the [MCP](MCP.md#start) generation tools |
+| `MUSECTL_MCP_SPEND` | unset | Read by `mcp run`: only `true`, `1` or `yes` offers the [MCP](MCP.md#start) generation tools |
 | `MUSECTL_TELEMETRY` | unset | Set to `0`, `false`, `off` or `no` to disable local usage counters in `telemetry.db` and the weekly upload |
 | `DO_NOT_TRACK` | unset | Any non-empty value other than `0` disables local usage counters in `telemetry.db` and the weekly upload |
 

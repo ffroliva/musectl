@@ -53,7 +53,7 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--env-file PATH] 
 |   |-- unset   KEY [--local] [--json]
 |   `-- path    [--local] [--json]
 |-- mcp
-|   |-- run     [--no-spend] [--root DIR] [--max-generations N] [--json]
+|   |-- run     [--no-content-reads] [--no-spend] [--root DIR] [--max-generations N] [--json]
 |   `-- setup   --target claude-desktop|codex [--json]
 `-- telemetry
     |-- status  [--json]
@@ -622,12 +622,14 @@ the profile with its generation history, and asks first unless `--yes` is given.
 
 `mcp run` serves the read-only commands and three generation tools (speech, image, video) to an
 MCP client over stdin and stdout, until the client closes stdin. `--no-spend`, or a
-`MUSECTL_MCP_SPEND` value other than `true`, `1` or `yes`, offers no tool that spends quota, `--root DIR` names the
+`MUSECTL_MCP_SPEND` that is not `true`, `1` or `yes` (unset included), offers no tool that spends quota, `--root DIR` names the
 folder for the tools' files (default `musectl-output` under the working directory, not created at
 start), and `--max-generations N` sets the per-process limit for tools that generate media (at
 least 1, default 10). `--json`
 applies to a failure before the server starts. The tools and their results are in
 [MCP server](MCP.md).
+`--no-content-reads` removes the tools that read chats, Feed, library and files; see
+[Returned content](MCP.md#returned-content).
 
 ```sh
 musectl mcp run --no-spend

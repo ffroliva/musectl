@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `musectl mcp run --no-content-reads` leaves out the seven MCP tools that read chats, Feed,
+  library and files. The server instructions say that they were removed on purpose, and a
+  `no-media` error from a generation tool omits Muse's reply. The server instructions and every
+  tool that returns content say that returned Muse content is untrusted private data, not to be
+  copied elsewhere without the user's permission.
+- `musectl mcp setup` says that the generation tools are off unless the client entry sets
+  `MUSECTL_MCP_SPEND`.
 - CI runs the test shards on Windows and macOS, and installs the built wheel for a first run on
   Windows, macOS and Ubuntu. Pull requests leave macOS out (#39).
 
@@ -38,6 +45,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **MCP generation is off unless `MUSECTL_MCP_SPEND` is `true`, `1` or `yes`.** Existing
+  `musectl mcp setup` entries, the Codex plugin and `uvx musectl mcp run` lose the generation
+  tools on upgrade until the variable is set, with `"env": {"MUSECTL_MCP_SPEND": "true"}` in a
+  JSON entry or `env = { MUSECTL_MCP_SPEND = "true" }` in the Codex `config.toml`.
 - The weekly usage upload happens only after `musectl telemetry on`, on every machine; the rule
   that asked for consent by time zone is removed. Every install without a recorded consent stops
   uploading, including one where `musectl telemetry on` was run outside the EU/EEA. An install

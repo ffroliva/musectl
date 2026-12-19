@@ -23,6 +23,7 @@ from musectl.cli import (
 )
 from musectl.domain.problem import invalid_input
 from musectl.mcp.result import answer
+from musectl.mcp.server import CONTENT_WARNING
 
 
 def register(server: MCPServer, deps: Deps) -> None:
@@ -62,6 +63,7 @@ def register(server: MCPServer, deps: Deps) -> None:
             "removed and changed voices. "
             "Same object as `musectl voice list [--gender G] [--accent A] [--tone T] "
             "[--search WORDS] [--limit N] [--refresh] --json`."
+            f" {CONTENT_WARNING}"
         ),
     )
     async def musectl_list_voices(
@@ -108,6 +110,7 @@ def register(server: MCPServer, deps: Deps) -> None:
             "Recent generation runs on this computer, newest first: status, command, "
             "file and problem. Offline. Same object as "
             "`musectl history list [--limit N] [--failed] --json`."
+            f" {CONTENT_WARNING}"
         ),
     )
     async def musectl_history(
@@ -124,6 +127,7 @@ def register(server: MCPServer, deps: Deps) -> None:
             "The account's Muse conversations, main chat first. Spends no quota. With "
             "`cached` reads only the local copy, with no network. Same object as "
             "`musectl chat list [--limit N] [--cached] --json`."
+            f" {CONTENT_WARNING}"
         ),
     )
     async def musectl_list_conversations(
@@ -140,6 +144,7 @@ def register(server: MCPServer, deps: Deps) -> None:
             "The latest messages of a Muse conversation (the main chat when "
             "`conversation` is omitted) and how far they are read. Spends no quota. "
             "Same object as `musectl chat show [ID] [--limit N] [--cached] --json`."
+            f" {CONTENT_WARNING}"
         ),
     )
     async def musectl_show_transcript(
@@ -161,7 +166,10 @@ def register(server: MCPServer, deps: Deps) -> None:
 def _register_chat_media_tool(server: MCPServer, deps: Deps) -> None:
     @server.tool(
         name="musectl_list_chat_media",
-        description="List media references in a conversation without downloading. Same JSON as `musectl chat media --list --json`.",
+        description=(
+            "List media references in a conversation without downloading. Same JSON as `musectl chat media --list --json`."
+            f" {CONTENT_WARNING}"
+        ),
     )
     async def musectl_list_chat_media(
         chat: str | None = None,
@@ -190,7 +198,10 @@ def _register_chat_media_tool(server: MCPServer, deps: Deps) -> None:
 def _register_library_tools(server: MCPServer, deps: Deps) -> None:
     @server.tool(
         name="musectl_list_library",
-        description="List Muse library items by view and extension. Read-only; same JSON as `musectl library list --json`.",
+        description=(
+            "List Muse library items by view and extension. Read-only; same JSON as `musectl library list --json`."
+            f" {CONTENT_WARNING}"
+        ),
     )
     async def musectl_list_library(
         view: str = "images", ext: list[str] | None = None, limit: int = 20
@@ -204,7 +215,10 @@ def _register_library_tools(server: MCPServer, deps: Deps) -> None:
 
     @server.tool(
         name="musectl_list_files",
-        description="List files in a Muse workspace folder. Read-only; same JSON as `musectl files ls --json`.",
+        description=(
+            "List files in a Muse workspace folder. Read-only; same JSON as `musectl files ls --json`."
+            f" {CONTENT_WARNING}"
+        ),
     )
     async def musectl_list_files(path: str = "") -> CallToolResult:
         return await answer(
@@ -221,6 +235,7 @@ def _register_search(server: MCPServer, deps: Deps) -> None:
             "matched words in [brackets]; `chat` is a conversation id or main. Offline: "
             "reads only the local cache filled by `musectl chat sync`. Same object as "
             "`musectl search TEXT [--chat ID|main] [--limit N] --json`."
+            f" {CONTENT_WARNING}"
         ),
     )
     async def musectl_search(
@@ -235,7 +250,10 @@ def _register_search(server: MCPServer, deps: Deps) -> None:
 def _register_feed_tool(server: MCPServer) -> None:
     @server.tool(
         name="musectl_show_feed",
-        description="Cached Muse Feed items, newest first. Offline. Same objects as `musectl feed show --json`.",
+        description=(
+            "Cached Muse Feed items, newest first. Offline. Same objects as `musectl feed show --json`."
+            f" {CONTENT_WARNING}"
+        ),
     )
     async def musectl_show_feed(
         since: str | None = None, limit: int = 20
