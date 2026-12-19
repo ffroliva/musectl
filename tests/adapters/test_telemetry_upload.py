@@ -365,8 +365,7 @@ def test_a_sender_delayed_across_off_and_on_posts_nothing(home: Path) -> None:
     _opted_in(home)
     _record(home, IN_W45)
     week = str(upload.claim_due_week(home, NOW))
-    upload.restart_upload_window(home, now=NOW)  # what `off` then `on` does
-    upload.give_consent(home, now=NOW)
+    upload.opt_in(home, now=NOW)  # what `off` then `on` does
     posted: list[bytes] = []
 
     upload.send(home, week, post=lambda body: posted.append(body) or 200)

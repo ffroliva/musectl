@@ -285,7 +285,7 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
 
 # The upload needs `musectl telemetry on` everywhere: no page may describe another rule.
 _STALE_UPLOAD = re.compile(
-    r"\bEU\b|\bEEA\b|\bin (?:this|your) region\b|\bwhere consent\b|\bthe region is\b",
+    r"\bin the (?:EU|EEA)\b|\bin (?:this|your) region\b|\bwhere consent\b|\bthe region is\b",
     re.IGNORECASE,
 )
 
@@ -303,6 +303,7 @@ def _current_pages() -> dict[str, str]:
     ]
     pages += [ROOT / "llms.txt", DOCS / "llms.txt"]
     pages += [*(ROOT / "plugins").rglob("*.md"), *(ROOT / "skills").rglob("*.md")]
+    pages += (ROOT / "website" / "overrides").rglob("*.html")
     found = {
         path.relative_to(ROOT).as_posix(): path.read_text(encoding="utf-8")
         for path in pages
@@ -328,6 +329,41 @@ def test_no_current_page_calls_the_upload_opt_out_or_region_based() -> None:
     privacy = " ".join(pages["docs/PRIVACY.md"].split())
     assert "Nothing is sent until `musectl telemetry on` has been run" in privacy
     assert "cannot be deleted for one installation" in privacy
+
+
+def test_the_stale_upload_pattern_matches_only_the_old_rule() -> None:
+    for current in (
+        "including one where `musectl telemetry on` was run outside the EU/EEA",
+        "the EU AI Act",
+    ):
+        assert _STALE_UPLOAD.search(current) is None, current
+    for stale in (
+        "in the EU/EEA, only with consent",
+        "In your region nothing is sent",
+        "consent needed in this region",
+        "where consent to the weekly upload is required",
+        "where consent is required",
+        "The region is read from the time zone",
+        "a time zone in the EU/EEA",
+    ):
+        assert _STALE_UPLOAD.search(stale), stale
+
+
+def test_website_banner_is_scanned_and_says_the_report_needs_telemetry_on() -> None:
+    pages = _current_pages()
+    assert "website/overrides/main.html" in pages
+    banner = " ".join(pages["website/overrides/main.html"].split())
+    assert (
+        "a weekly report of usage counters, sent only after <code>musectl telemetry on</code>"
+        in banner
+    )
+
+
+def test_privacy_disable_section_says_on_records_consent() -> None:
+    markdown = PRIVACY_MD.read_text(encoding="utf-8")
+    section = markdown.split("\n### Inspecting and disabling local telemetry\n", 1)[1]
+    flat = " ".join(section.split("\n## ", 1)[0].split())
+    assert "`musectl telemetry on` also records consent to the weekly upload" in flat
 
 
 def test_privacy_reference_checker_rejects_invented_items() -> None:

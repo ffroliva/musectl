@@ -22,7 +22,7 @@ chosen for each command.
 | `.env` | home folder; also the working directory with `--local` | Settings written by the user (`MUSECTL_TRANSPORT`, `MUSECTL_HISTORY`, `MUSECTL_HOME`, `MUSECTL_PROFILE`); no credentials | `musectl config set`, `musectl config unset` |
 | `history.db` | profile folder | SQLite database of generation runs, including prompt text by default | Generation commands, `musectl history list` (when not `off`), `musectl history clear --yes` |
 | `cache.db` | profile folder | SQLite database of conversations, messages and Feed items read with `musectl`; message text is kept when `MUSECTL_HISTORY` is `store` and dropped when it is `redacted`; Feed titles, text and media names are kept when `MUSECTL_HISTORY` is `store` and omitted when it is `redacted`; nothing is written when it is `off`. It also holds a word index of the cached message text for `musectl search`, which a purge, `musectl auth logout` and a `redacted` rewrite clear with the text. While another `musectl` process reads the cache, cleared text can remain in the cache log (`cache.db-wal`) until that process ends. | `musectl chat` and `musectl feed`; deleted by `musectl auth logout` |
-| `telemetry.db` | home folder | SQLite database of weekly local usage and failure counters, and the state of the weekly upload (notice shown, reports sent, last attempt) | CLI commands (except `--help`, `--version`, `musectl docs` and `musectl telemetry`) and MCP tool calls when enabled |
+| `telemetry.db` | home folder | SQLite database of weekly local usage and failure counters, and the state of the weekly upload (notice shown, reports sent, last attempt) | CLI commands (except `--help`, `--version`, `musectl docs` and `musectl telemetry`) and MCP tool calls when enabled; `musectl telemetry on` |
 | `telemetry.consent` | home folder | Time and notice version of the consent to the weekly upload | `musectl telemetry on`; deleted by `musectl telemetry off` |
 | `telemetry.off` | home folder | Empty opt-out sentinel file that keeps local telemetry disabled even if `telemetry.db` is deleted | `musectl telemetry off` |
 | `voices.json` | home folder | Muse's voice catalog (ids, names, genders, accents, tones, descriptions) and the time it was read; no account data | `musectl voice list` |
@@ -351,6 +351,7 @@ When a report is sent:
 - A one-time notice is printed on stderr after a command, only when stderr is a terminal,
   local telemetry is enabled and `CI` is not set. Its time is recorded in `telemetry.db`.
 - Nothing is sent until `musectl telemetry on` has been run, on every machine. That command
+  prints what is sent, records the notice as seen in `telemetry.db`, creating it if needed, and
   records the consent in `telemetry.consent`. Local counting does not depend on it and stays on
   until it is turned off. An installation whose earlier notice announced an upload that needed
   no consent, and that has no consent on record, sends nothing and prints the notice once more.
@@ -390,7 +391,9 @@ effect, while `CI` is set, before the notice has been shown, or before
 ### Inspecting and disabling local telemetry
 
 Local telemetry can be inspected offline and disabled through environment variables or the
-`telemetry.off` sentinel file in the home folder:
+`telemetry.off` sentinel file in the home folder. `musectl telemetry on` also records consent to
+the weekly upload, so running it to turn counting back on allows the
+[weekly upload](#weekly-upload):
 
 ```sh
 musectl telemetry status

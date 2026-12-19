@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 from datetime import UTC, datetime, timedelta
@@ -146,6 +147,7 @@ def test_telemetry_off_on_and_delete_lifecycle(
         "reason": "enabled",
         "removed_sentinel": True,
         "consent_recorded": True,
+        "notice": telemetry_upload.CONSENT_TEXT,
     }
     assert not store.sentinel_path.exists()
 
@@ -154,7 +156,7 @@ def test_telemetry_off_on_and_delete_lifecycle(
     assert "enabled" in capsys.readouterr().out.lower()
 
     # Telemetry commands themselves were never counted.
-    assert not store.db_path.exists()
+    assert store.weeks_stored() == 0
 
 
 def test_telemetry_on_does_not_override_env_var_and_says_so(
@@ -172,6 +174,7 @@ def test_telemetry_on_does_not_override_env_var_and_says_so(
         "reason": "DO_NOT_TRACK",
         "removed_sentinel": True,
         "consent_recorded": True,
+        "notice": telemetry_upload.CONSENT_TEXT,
     }
     assert not (home / "telemetry.off").exists()
 
@@ -420,3 +423,73 @@ def test_telemetry_on_changes_nothing_when_the_database_is_locked(
     assert code == error["exit_code"]
     assert (home / "telemetry.off").exists()
     assert not (home / telemetry_upload.CONSENT_FILE).exists()
+
+
+def test_telemetry_on_records_the_notice_and_says_what_is_sent(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home = _clean_env(monkeypatch)
+    store = SqliteTelemetry(home)
+    store.record(
+        TelemetryEvent(command="credits"), now=datetime.now(UTC) - timedelta(weeks=2)
+    )
+
+    assert run(["telemetry", "on", "--json"], _no_deps) == 0  # type: ignore[arg-type]
+    body = json.loads(capsys.readouterr().out)
+    assert telemetry_upload.upload_disabled_reason(home) is None
+    assert "command and flag names" in body["notice"]
+    assert not telemetry_upload.maybe_show_notice(home, stream=_Tty())  # type: ignore[arg-type]
+
+    # The week from before the consent stays; a later one is sent.
+    next_week = datetime.now(UTC) + timedelta(weeks=1)
+    store.record(TelemetryEvent(command="credits"), now=next_week)
+    later = next_week + timedelta(weeks=2)
+    assert telemetry_upload.claim_due_week(home, later) == iso_week(next_week)
+
+    assert run(["telemetry", "on"], _no_deps) == 0  # type: ignore[arg-type]
+    text = capsys.readouterr().out
+    assert "command and flag names" in text
+    assert "No prompts, paths" in text
+    assert "unless you run" not in text
+
+
+def test_telemetry_off_delete_withdraws_consent_when_the_database_stays(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home, _ = _noticed_with_a_due_week(monkeypatch)
+    real_unlink = Path.unlink
+
+    def held(path: Path, missing_ok: bool = False) -> None:
+        if path.name.startswith("telemetry.db"):
+            raise PermissionError("held")
+        real_unlink(path, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", held)
+
+    assert run(["telemetry", "off", "--delete", "--json"], _no_deps) == 2  # type: ignore[arg-type]
+    capsys.readouterr()
+    assert telemetry_upload.consent_at(home) is None
+
+
+def test_telemetry_off_opts_out_even_when_consent_cannot_be_withdrawn(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    home = _clean_env(monkeypatch)
+    (home / telemetry_upload.CONSENT_FILE).mkdir(parents=True)  # cannot be unlinked
+
+    with contextlib.suppress(OSError):
+        run(["telemetry", "off"], _no_deps)  # type: ignore[arg-type]
+
+    assert (home / "telemetry.off").is_file()
+
+
+def test_telemetry_on_names_the_consent_file_it_cannot_write(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home = _clean_env(monkeypatch)
+    (home / telemetry_upload.CONSENT_FILE).mkdir(parents=True)
+
+    assert run(["telemetry", "on", "--json"], _no_deps) == 2  # type: ignore[arg-type]
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert "telemetry.consent" in error["detail"]
+    assert telemetry_upload.upload_disabled_reason(home) == "notice not shown yet"

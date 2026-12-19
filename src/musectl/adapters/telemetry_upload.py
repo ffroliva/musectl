@@ -27,6 +27,7 @@ from musectl.adapters.telemetry_sqlite import (
     SqliteTelemetry,
     telemetry_status,
 )
+from musectl.domain.problem import invalid_input
 from musectl.domain.telemetry import iso_week
 from musectl.domain.telemetry_report import (
     Platform,
@@ -49,14 +50,24 @@ _RETRY_STATUSES = frozenset({408, 429})
 _STOPPED_STATUS = 410
 _MAX_WEEKS_BACK = 8  # the endpoint refuses older weeks
 
-NOTICE_TEXT = (
-    "musectl counts its own usage on this machine. With your consent it also sends the weekly\n"
-    "totals to help improve it: command and flag names, exit codes, coarse durations,\n"
+_SENT_FACTS = (
+    "command and flag names, exit codes, coarse durations,\n"
     "transport, crash class names, and the musectl, Python, OS and CPU type. No prompts, paths,\n"
     "account details or machine identifiers.\n"
+)
+_SHOW_HINT = "See what would be sent: musectl telemetry show\n"
+NOTICE_TEXT = (
+    "musectl counts its own usage on this machine. With your consent it also sends the weekly\n"
+    f"totals to help improve it: {_SENT_FACTS}"
     "Nothing is sent unless you run: musectl telemetry on\n"
-    "See what would be sent: musectl telemetry show\n"
+    f"{_SHOW_HINT}"
     "Stop counting too: musectl telemetry off, or set MUSECTL_TELEMETRY=0"
+)
+CONSENT_TEXT = (
+    "With this consent musectl sends the weekly totals of weeks that start from now on, to help\n"
+    f"improve it: {_SENT_FACTS}"
+    f"{_SHOW_HINT}"
+    "Stop sending and counting: musectl telemetry off"
 )
 
 _TABLES = (
@@ -92,19 +103,24 @@ def consent_at(home: Path) -> datetime | None:
 def give_consent(home: Path, *, now: datetime | None = None) -> None:
     """Record consent to the upload under the current notice."""
     moment = now if now is not None else datetime.now(UTC)
-    home.mkdir(mode=0o700, parents=True, exist_ok=True)
-    (home / CONSENT_FILE).write_text(
-        f"{moment.isoformat()}\n{NOTICE_VERSION}", encoding="utf-8"
-    )
+    try:
+        home.mkdir(mode=0o700, parents=True, exist_ok=True)
+        (home / CONSENT_FILE).write_text(
+            f"{moment.isoformat()}\n{NOTICE_VERSION}", encoding="utf-8"
+        )
+    except OSError:
+        raise invalid_input("telemetry.consent could not be written") from None
 
 
-def restart_upload_window(home: Path, *, now: datetime | None = None) -> None:
-    """Send only weeks that start after ``now``, so no week from before an opt-out is sent."""
-    if not (home / _DB_NAME).is_file():
-        return
+def opt_in(home: Path, *, now: datetime | None = None) -> None:
+    """Record the notice as seen and the consent; a failed consent keeps neither.
+
+    Only weeks that start after ``now`` are sent, so no week from before an opt-out is.
+    """
     moment = now if now is not None else datetime.now(UTC)
-    with closing(_open(home)) as connection:
-        connection.execute(_SET_META, ("notice_seen_at", moment.isoformat()))
+    with closing(_open(home, create=True)) as connection:
+        _record_notice(connection, moment)
+        give_consent(home, now=moment)
         connection.execute("COMMIT")
 
 
@@ -116,12 +132,23 @@ def withdraw_consent(home: Path) -> None:
 # --- local state ----------------------------------------------------------------------
 
 
-def _open(home: Path) -> sqlite3.Connection:
-    connection = SqliteTelemetry(home).connect(create=False)
+def _open(home: Path, *, create: bool = False) -> sqlite3.Connection:
+    connection = SqliteTelemetry(home).connect(create=create)
     connection.execute("BEGIN IMMEDIATE")
     for statement in _TABLES:
         connection.execute(statement)
     return connection
+
+
+def _record_notice(connection: sqlite3.Connection, moment: datetime) -> None:
+    connection.executemany(
+        _SET_META,
+        [
+            ("notice_seen_version", str(NOTICE_VERSION)),
+            ("notice_seen_at", moment.isoformat()),
+            ("consent_required", "1"),
+        ],
+    )
 
 
 def _read_meta(home: Path) -> dict[str, str]:
@@ -182,14 +209,7 @@ def maybe_show_notice(
         print(NOTICE_TEXT, file=out)
         moment = now if now is not None else datetime.now(UTC)
         with closing(_open(home)) as connection:
-            connection.executemany(
-                _SET_META,
-                [
-                    ("notice_seen_version", str(NOTICE_VERSION)),
-                    ("notice_seen_at", moment.isoformat()),
-                    ("consent_required", "1"),
-                ],
-            )
+            _record_notice(connection, moment)
             connection.execute("COMMIT")
         return True
     except Exception:  # noqa: BLE001 - the notice must never affect a command
