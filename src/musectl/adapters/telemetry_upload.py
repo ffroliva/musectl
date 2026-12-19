@@ -394,6 +394,10 @@ def send(home: Path, week: str, *, post: Post = post_report) -> None:
         if upload_disabled_reason(home) is not None:
             return
         with closing(_open(home)) as connection:
+            # The claim may be stale: `off` then `on` since it was made moves the cutoff.
+            cutoff = _cutoff(home, dict(connection.execute(_READ_META).fetchall()))
+            if cutoff is None or week_start(week) <= cutoff:
+                return
             row = connection.execute(
                 "SELECT report_id FROM reports WHERE week = ? AND sent_at IS NULL",
                 (week,),

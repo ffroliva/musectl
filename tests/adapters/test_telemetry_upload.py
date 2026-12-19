@@ -361,6 +361,19 @@ def test_retryable_replies_leave_the_week_for_a_later_day(
     assert upload.claim_due_week(home, NOW + timedelta(days=1)) == "2026-W45"
 
 
+def test_a_sender_delayed_across_off_and_on_posts_nothing(home: Path) -> None:
+    _opted_in(home)
+    _record(home, IN_W45)
+    week = str(upload.claim_due_week(home, NOW))
+    upload.restart_upload_window(home, now=NOW)  # what `off` then `on` does
+    upload.give_consent(home, now=NOW)
+    posted: list[bytes] = []
+
+    upload.send(home, week, post=lambda body: posted.append(body) or 200)
+
+    assert posted == []
+
+
 def test_weeks_the_endpoint_would_refuse_as_too_old_are_closed_unsent(
     home: Path,
 ) -> None:
