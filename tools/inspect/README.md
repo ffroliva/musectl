@@ -11,7 +11,8 @@ parts.
 - A tool that reads writes only shapes: routes, key names and value types. Values, tokens, text and ids stay in
   memory and are never written.
 - A tool states in its docstring whether it spends quota. The tools marked "read-only" below do not.
-- The saved session is read and never rewritten.
+- The saved session is read and never rewritten. It is the session of the profile in use:
+  `MUSECTL_PROFILE`, else the only profile, else `default`.
 
 ## Tools
 
