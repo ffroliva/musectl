@@ -20,7 +20,8 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from musectl.adapters.session_store import SessionStore, default_home
+from musectl.adapters.session_store import SessionStore
+from musectl.configurator import profile_home
 
 SETTLE_MS = 5000
 ROUTE = re.compile(
@@ -71,7 +72,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    store = SessionStore(default_home())
+    store = SessionStore(profile_home())
     if not store.exists():
         print("no saved session: run `musectl auth login` first", file=sys.stderr)
         return 1

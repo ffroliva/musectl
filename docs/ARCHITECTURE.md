@@ -145,21 +145,42 @@ frontend's own traffic as plain HTTP for three reads.
 | Voice list | `list-voices` | Noise |
 | Credits | `read-usage` | browser |
 
+Decision (2026-12-20): no HTTP transport. The three reads keep the engines above.
+
 Rationale:
 
 - The chat list and the voice list run over the Noise transport only. They do not drive the page,
-  and they have no browser path to compare an HTTP replay with.
+  and they have no browser path to compare an HTTP replay with. The measured run below recorded
+  no same-origin HTTP request for either list; it opened Settings only, never the voice picker.
 - Credits are read through the browser. The page gets them from a Next.js server action whose
-  identifiers change with every Muse deployment, so musectl does not call it directly
-  ([OKF-006](okf/006-usage-and-token-balance.md)).
+  identifiers change with every Muse deployment
+  ([OKF-006](okf/006-usage-and-token-balance.md)). Calling it outside the browser needs the
+  current identifier and an accepted request. The measured run found no identifier without the
+  browser, and its replay of the captured one was refused.
 
-As a consequence, `musectl credits` keeps needing Chromium.
+Measured on 2026-12-20 with one signed-in account, musectl 0.4.0rc1 on Windows, by
+`tools/inspect/inspect_reads_http.py`:
 
-No HTTP replay of these reads is compared with another transport for returned data, latency
-or failure modes, and no fixtures of one exist. [OKF-006](okf/006-usage-and-token-balance.md)
-records the request and response that carry the credits figures. The open question is whether
-musectl can replay that request outside the browser. Answering it needs a signed-in session,
-which only the account owner can provide.
+| What | Result |
+|---|---|
+| From starting headless Chromium to the usage reply | 5.21 s |
+| Plain HTTPS load of `/` with the saved cookies | status 200 in 0.37 s |
+| Deployment identifier in that page | present, equal to the one the browser sent |
+| Action identifier in `/` or in the 116 scripts it lists | absent |
+| Script that holds the identifier and the name `fetchSubscriptionAction` | loaded by the browser, not listed by `/` |
+| Replay of the captured request over plain HTTPS (headers listed below) | status 403 in 0.08 s |
+
+The replay sent the captured body, the `accept`, `content-type`, `next-action`,
+`next-router-state-tree` and `x-deployment-id` headers, an `Origin` header, the cookies and
+musectl's own `User-Agent`. The browser's other headers and its `User-Agent` were not sent.
+
+Not measured: the cause of the 403, and any other header set, because the probe stops at the
+first status other than 200; whether a replay would return the same figures; and how the
+identifiers change between deployments.
+
+As a consequence, `musectl credits` keeps needing Chromium. Synthetic request and reply shapes
+of the three reads are in `tests/noise/test_gateway.py` (chat list and voice list),
+`tests/scripts/test_inspect_reads_http.py` and `tests/adapters/fake_muse.py` (credits).
 
 ## Testing topology
 

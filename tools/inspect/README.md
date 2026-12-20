@@ -12,6 +12,9 @@ parts.
   memory and are never written.
 - A tool states in its docstring whether it spends quota. The tools marked "read-only" below do not.
 - The saved session is read and never rewritten.
+- A tool that opens musectl's own session takes the profile in use: `MUSECTL_PROFILE` or
+  `musectl auth use`, else the only profile. With several and none chosen it stops. As any
+  `musectl` command does, it first moves a home made before profiles into the `default` profile.
 
 ## Tools
 

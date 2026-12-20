@@ -30,7 +30,8 @@ from musectl.adapters.noise.gateway import NoiseGateway
 from musectl.adapters.noise.mapping import Effect
 from musectl.adapters.noise.pacer import Pacer
 from musectl.adapters.noise.rpc import Route
-from musectl.adapters.session_store import SessionStore, default_home
+from musectl.adapters.session_store import SessionStore
+from musectl.configurator import profile_home
 from musectl.domain.problem import MuseProblem
 
 ROUTES = {
@@ -80,7 +81,7 @@ def counts(items: list[dict[str, Any]]) -> dict[str, Any]:
 
 async def run(out: dict[str, Any], pages: int) -> None:
     base.PROBE_ROUTES = {**base.PROBE_ROUTES, **ROUTES}
-    store = SessionStore(default_home())
+    store = SessionStore(profile_home())
     if not store.exists():
         raise base.Stop("no saved session")
     gateway = NoiseGateway(store.cookie_header, pacer=Pacer())
