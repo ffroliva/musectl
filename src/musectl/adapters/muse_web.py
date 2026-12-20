@@ -135,7 +135,8 @@ _TRACK_JS = f"""([baseline, prompt, kind, opener]) => {{
             .some(r => r.dataset.messageId === id)) return {{gone: true}};
         if (mine?.dataset.messageId !== id) return {{conflict: true}};
       }}
-      if (mine && !busy(mine)) accepted = mine;
+      // Once accepted, follow a redrawn node even while it is busy.
+      if (mine && (accepted || !busy(mine))) accepted = mine;
       selected = card;
       if (card) card.scrollIntoView({{block: 'center'}});
       return {{
@@ -330,9 +331,11 @@ class _Watch:
             self.gone_since = now
         away = 0.0 if self.gone_since is None else now - self.gone_since
         # A redrawn row is back at once; one that stays away is not ours to read.
-        if snap.get("conflict") or away > self.accept_s:
+        late = self.gone_since is not None and now - self.start > self.deadline_s
+        if snap.get("conflict") or away > self.accept_s or late:
             raise ambiguous_result("the accepted prompt no longer has a unique match")
         if self.gone_since is not None:
+            self.quiet_text = ""  # the quiet time starts again when the row is back
             return False
         self.accepted = snap["accepted"]
         if not self.accepted and now - self.start > self.accept_s:

@@ -1,9 +1,9 @@
 # OKF-009: Side chats
 
 **Status:** Verified
-**Date:** 2026-12-16
+**Date:** 2026-12-16; the redraw of a new chat 2026-12-20
 **Method:** headless Playwright with a saved session (page loads, nothing sent), one paid prompt
-in a new side chat, and `musectl chat list`.
+in a new side chat on each date, and `musectl chat list`.
 
 ## What a side chat is
 

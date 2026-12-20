@@ -109,7 +109,10 @@ observed markers are recorded in [OKF-007](okf/007-chat-turn-markers.md) and
   A missing or ambiguous match at the acceptance deadline produces
   [`submit-unconfirmed`](problems.md#submit-unconfirmed).
 - The result is the last card of the requested kind in the assistant rows between that row
-  and the next user row. The accepted row can change its ID without changing its DOM node.
+  and the next user row. The accepted row can change its ID without changing its DOM node,
+  and it can be redrawn: absent for a moment, then a new node with the same ID, as a new chat
+  does when it gets its address. An absence longer than the acceptance wait, or still open at
+  the deadline, is a loss of attribution.
   Capture checks the row and card before opening the media and after reading the bytes.
   An observed loss of attribution produces [`ambiguous-result`](problems.md#ambiguous-result)
   before any file is written.
