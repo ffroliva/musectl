@@ -423,6 +423,54 @@ def test_new_side_chat_reports_the_id_the_page_gives_it(muse, store):
     assert muse.pages == ["/thread/new"]
 
 
+def test_a_new_chat_redrawn_while_muse_answers_still_returns_the_media(muse, store):
+    result = generate_in(gateway(muse, store, "redraw"), ChatChoice.NEW)
+    assert result == Generated(b"ID3-ours", ConversationId("side-1"))
+    assert muse.submissions == 1
+
+
+class ShortAbsence(Short):
+    """Longer than the fake takes to show the final row, shorter than the deadline."""
+
+    accept_timeout_s = 2.0
+
+
+@pytest.mark.parametrize(
+    ("scenario", "cls", "deadline_s"),
+    [
+        ("vanish", ShortAbsence, 10.0),  # away longer than the limit
+        ("vanish", Fast, 2.5),  # still away at the deadline
+        ("reid", Fast, 10.0),  # back under another id
+    ],
+)
+def test_a_prompt_row_that_is_not_back_as_itself_is_ambiguous(
+    muse, store, scenario, cls, deadline_s
+):
+    gw = gateway(muse, store, scenario, cls)
+    problem = problem_of(lambda: generate(gw, deadline_s))
+    assert slug(problem) == "ambiguous-result"
+    assert muse.submissions == 1
+
+
+def test_a_redrawn_row_still_busy_at_the_deadline_keeps_the_result(muse, store):
+    assert generate(gateway(muse, store, "busyredraw"), 3.0) == b"ID3-ours"
+
+
+def test_time_the_row_is_away_is_not_quiet_time():
+    watch = muse_web._Watch(deadline_s=100.0, accept_s=30.0, quiet_s=10.0)
+    watch.begin(0.0)
+    reply: dict[str, Any] = {
+        "accepted": True,
+        "idle": True,
+        "card": False,
+        "ready": False,
+    }
+    reply["text"] = "Soon."
+    assert not watch.ready(reply, 1.0)
+    assert not watch.ready({"gone": True}, 2.0)
+    assert not watch.ready(reply, 20.0)
+
+
 def test_new_side_chat_without_an_id_in_the_address_still_returns_the_media(
     muse, store
 ):

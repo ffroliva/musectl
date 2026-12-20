@@ -127,8 +127,16 @@ _TRACK_JS = f"""([baseline, prompt, kind, opener]) => {{
   return {{
     snapshot() {{
       const {{mine, followers = [], card}} = locate() || {{}};
-      if (accepted && accepted !== mine) return {{conflict: true}};
-      if (mine && !busy(mine)) accepted = mine;
+      if (accepted && accepted !== mine) {{
+        // A new chat is redrawn when it gets its address: the row is gone for a
+        // moment, then back as a new node with the same message id.
+        const id = accepted.dataset.messageId;
+        if (!mine && ![...document.querySelectorAll('[data-message-id]')]
+            .some(r => r.dataset.messageId === id)) return {{gone: true}};
+        if (mine?.dataset.messageId !== id) return {{conflict: true}};
+      }}
+      // Once accepted, follow a redrawn node even while it is busy.
+      if (mine && (accepted || !busy(mine))) accepted = mine;
       selected = card;
       if (card) card.scrollIntoView({{block: 'center'}});
       return {{
@@ -288,6 +296,7 @@ class _Watch:
     card: bool = False
     quiet_text: str = ""
     quiet_since: float = 0.0
+    gone_since: float | None = None
 
     def begin(self, now: float) -> None:
         self.start = self.quiet_since = now
@@ -316,8 +325,18 @@ class _Watch:
 
     def _accept(self, snap: dict[str, Any], now: float) -> bool:
         """Whether our row has shown; too long without it is a problem."""
-        if snap.get("conflict"):
+        if not snap.get("gone"):
+            self.gone_since = None
+        elif self.gone_since is None:
+            self.gone_since = now
+        away = 0.0 if self.gone_since is None else now - self.gone_since
+        # A redrawn row is back at once; one that stays away is not ours to read.
+        late = self.gone_since is not None and now - self.start > self.deadline_s
+        if snap.get("conflict") or away > self.accept_s or late:
             raise ambiguous_result("the accepted prompt no longer has a unique match")
+        if self.gone_since is not None:
+            self.quiet_text = ""  # the quiet time starts again when the row is back
+            return False
         self.accepted = snap["accepted"]
         if not self.accepted and now - self.start > self.accept_s:
             raise submit_unconfirmed("the chat did not show a unique full prompt match")

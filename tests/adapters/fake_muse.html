@@ -431,6 +431,22 @@ function answer(prompt, files) {
     if (s !== 'videostuck') at(e2e ? 40 : 700, () => c.querySelector('[data-testid="chat-video-placeholder"]')?.remove());
     return;
   }
+  if (['redraw', 'vanish', 'busyredraw', 'reid'].includes(s)) {
+    // As measured on muse.ai: a busy row with a temporary id, then a node with the
+    // final id, which is gone for a moment when the new chat gets its address.
+    // 'busyredraw' comes back busy and 'reid' under another id; neither was seen.
+    const temp = userRow('tmp', prompt, true);
+    const user = userRow('u1', prompt, false);
+    log.append(temp);
+    at(500, () => temp.replaceWith(user));
+    at(1000, () => user.remove());
+    if (s !== 'vanish') {
+      const back = userRow(s === 'reid' ? 'u2' : 'u1', prompt, s === 'busyredraw');
+      at(1300, () => log.append(back));
+      at(1600, () => log.append(cardRow('a-1', 'ID3-ours', false)));
+    }
+    return;
+  }
   if (s === 'e2e-audio' || s === 'full-long') {
     log.append(userRow('u1', prompt, false));
     at(20, () => log.append(cardRow('a-1', 'ID3-ours', false)));
