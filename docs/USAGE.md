@@ -422,7 +422,7 @@ The script is checked before anything is sent. It is refused if it:
 **Output:** the saved path. `--json` fields: `status`, `path`, `bytes`, `format`,
 `elapsed_seconds`.
 
-**Exit codes:** 0; 2; 3; 11; 24; 42; 43; 44.
+**Exit codes:** 0; 2; 3; 11; 24; 42; 43; 44; 47.
 
 ## `musectl voice list`
 
@@ -482,7 +482,7 @@ musectl image t2i "A paper boat on still water" --aspect 1:1 --out pictures --js
 **Output:** the saved path. `--json` fields: `status`, `path`, `bytes`, `format`, `width`,
 `height`, `duration_seconds`, `elapsed_seconds`.
 
-**Exit codes:** 0; 2; 3; 11; 24; 42; 43; 44.
+**Exit codes:** 0; 2; 3; 11; 24; 42; 43; 44; 47.
 
 If Muse returns a format different from the requested suffix, the file is saved under the
 suffix of its detected format and exit 43 names the saved file.
@@ -533,7 +533,7 @@ musectl video t2v "Waves rolling onto a pebble beach" --aspect 16:9
 **Output:** the saved path. `--json` fields: `status`, `path`, `bytes`, `format`, `width`,
 `height`, `duration_seconds`, `elapsed_seconds`.
 
-**Exit codes:** 0; 2; 3; 11; 24; 42; 43; 44.
+**Exit codes:** 0; 2; 3; 11; 24; 42; 43; 44; 47.
 
 ## `musectl video i2v`
 

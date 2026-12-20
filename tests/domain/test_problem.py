@@ -24,6 +24,7 @@ AFTER_SUBMIT = {
     "ambiguous-result",
     "generation-timeout",
     "no-media",
+    "quota-exhausted",
     "capture-failed",
     "output-mismatch",
 }
@@ -196,6 +197,16 @@ def test_problem_kinds_contract_and_frozen_objects():
             (
                 "Muse may have refused the prompt, or the quota may be used up. "
                 "Read Muse's reply, check `musectl credits`, and check the chat."
+            ),
+        ),
+        "quota-exhausted": (
+            "Muse replied without the media and the quota is used up",
+            429,
+            47,
+            False,
+            (
+                "Run again after the reset time in the detail. "
+                "Check `musectl credits` and the chat first."
             ),
         ),
         "capture-failed": (

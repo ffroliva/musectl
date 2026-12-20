@@ -30,6 +30,7 @@ from tests.adapters.fake_muse import (
     BrowserPool,
     FakeMuse,
     Fast,
+    make_usage_body,
     start_fake_muse,
 )
 
@@ -727,13 +728,14 @@ def test_credits_ignores_another_limited_action_when_usage_arrives(
 
 
 @covers("auth login")
+@pytest.mark.parametrize("status", [401, 403])
 def test_auth_login_waits_past_a_refused_first_load(
-    muse, _pool, tmp_path, capsys, monkeypatch
+    muse, _pool, tmp_path, capsys, monkeypatch, status
 ):
     session = SessionStore(tmp_path / "fresh-home")
     code, _ = _run_json(
         ["auth", "login", "--json"],
-        _deps(muse, session, "auth_later&status=401", _pool),
+        _deps(muse, session, f"auth_later&status={status}", _pool),
         capsys,
         monkeypatch,
         _pool,
@@ -813,11 +815,83 @@ def test_a_refusal_or_quota_reply_is_no_media_and_is_sent_once(
     error = body["error"]
     assert code == 43
     assert error["type"].endswith("#no-media")
-    assert error["detail"] == reply
+    assert error["detail"] == f"{reply}; quota status: SUFFICIENT"
     assert error["retryable"] is False
     assert muse.submissions == 1
     assert "refused the prompt" in error["remediation"]
     assert "quota may be used up" in error["remediation"]
+
+
+@covers("voice tts", "image t2i", "video t2v")
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["voice", "tts", "Hello there.", "--voice", "Helio"],
+        ["image", "t2i", "a quiet harbour"],
+        ["video", "t2v", "a lighthouse beam turns"],
+    ],
+    ids=["audio", "image", "video"],
+)
+def test_a_text_reply_with_the_quota_used_up_is_quota_exhausted(
+    muse, _pool, store, tmp_path, capsys, monkeypatch, argv
+):
+    monkeypatch.setattr(E2EGateway, "media_quiet_s", 0.3)
+    muse.usage_body = make_usage_body(100, "EXHAUSTED")  # an invented status
+    code, body = _run_json(
+        [*argv, "--out-dir", str(tmp_path / "out"), "--json"],
+        _deps(muse, store, "textonly&reply=Not+today.", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    error = body["error"]
+    assert code == 47
+    assert error["type"].endswith("#quota-exhausted")
+    assert error["retryable"] is False
+    assert "resets 2026-06-01T00:00:00+00:00" in error["detail"]
+    assert muse.submissions == 1
+
+
+@covers("mcp run")
+def test_mcp_quota_exhausted_keeps_the_reset_time_without_content_reads(
+    muse, _pool, store, tmp_path, capsys, monkeypatch
+):
+    from mcp import Client
+
+    from musectl.mcp import server
+
+    errors: list[dict[str, Any]] = []
+
+    async def serve(mcp_server: Any) -> None:  # an in-memory client instead of stdio
+        async with Client(mcp_server) as client:
+            for tool, arguments in (
+                ("musectl_voice_tts", {"text": "Hello there.", "voice": "Helio"}),
+                ("musectl_generate_image", {"prompt": "a quiet harbour"}),
+                ("musectl_generate_video", {"prompt": "a lighthouse"}),
+            ):
+                answer = await client.call_tool(tool, arguments)
+                assert answer.structured_content is not None
+                errors.append(answer.structured_content["error"])
+
+    monkeypatch.setattr(server, "serve_stdio", serve)
+    monkeypatch.setattr(E2EGateway, "media_quiet_s", 0.3)
+    monkeypatch.setenv("MUSECTL_MCP_SPEND", "true")
+    muse.usage_body = make_usage_body(100, "EXHAUSTED")  # an invented status
+    argv = ["mcp", "run", "--root", str(tmp_path / "out"), "--no-content-reads"]
+    code, _ = _run_json(
+        [*argv, "--json"],
+        _deps(muse, store, "textonly&reply=PRIVATE-REPLY", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 0
+    assert muse.submissions == 3
+    for error in errors:
+        assert error["type"].endswith("#quota-exhausted")
+        assert "resets 2026-06-01T00:00:00+00:00" in error["detail"]
+        assert "PRIVATE-REPLY" not in json.dumps(error)
+    assert len(errors) == 3
 
 
 @covers("voice tts")

@@ -80,6 +80,16 @@ def _walk(
                 yield from _walk(child, f"{path} {name}")
 
 
+def test_every_generation_exit_code_list_names_quota_exhausted() -> None:
+    usage = _read(DOCS / "USAGE.md")
+    for command in ("voice tts", "image t2i", "video t2v"):
+        section = usage.split(f"## `musectl {command}`", 1)[1]
+        codes = section.split("**Exit codes:**", 1)[1].split(".", 1)[0]
+        assert "47" in codes, command
+    skill = _read(ROOT / "plugins" / "musectl" / "skills" / "musectl" / "SKILL.md")
+    assert "47 " in skill
+
+
 def test_usage_names_every_command_and_option() -> None:
     usage = _read(DOCS / "USAGE.md")
     missing = []
@@ -481,3 +491,35 @@ def test_the_release_gates_point_at_their_checklist_steps() -> None:
         step = re.search(r"\d+", cell)
         assert step, gate
         assert words in " ".join(steps[step[0]].split()), f"{gate}: step {step[0]}"
+
+
+def _section(path: Path, heading: str) -> str:
+    """The text under ``heading``, up to the next heading of the same level."""
+    level = heading.split(" ", 1)[0]
+    after = _read(path).split(f"\n{heading}\n", 1)[1]
+    return after.split(f"\n{level} ", 1)[0]
+
+
+def test_the_pages_on_refusals_and_quota_agree() -> None:
+    catalog = DOCS / "problems.md"
+    pages = {
+        "problems.md": _section(catalog, "## no-media")
+        + _section(catalog, "## quota-exhausted"),
+        "KNOWN_ISSUES.md": _section(
+            ROOT / "KNOWN_ISSUES.md",
+            "### Refusals and exhausted quota have not been observed",
+        ),
+        "README.md": _section(
+            ROOT / "README.md",
+            "### What happens when Muse refuses a prompt or the quota runs out?",
+        ),
+    }
+    facts = ["no-media", "quota-exhausted", "43", "47", "401", "403", "429"]
+    facts += ["not been observed", "local page", "SUFFICIENT", "100 %", "locked"]
+    missing = [
+        (name, fact)
+        for name, text in pages.items()
+        for fact in facts
+        if fact not in " ".join(text.split())
+    ]
+    assert not missing
