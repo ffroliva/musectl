@@ -39,9 +39,9 @@ the action is not called directly. `musectl credits` opens Settings headlessly
 and takes the first `text/x-component` response whose body contains
 `"subscription"`.
 
-On 2026-12-20 the identifier was in neither `/` nor the scripts that page lists, and a replay of
-the captured request over plain HTTPS, with its headers and the cookies, answered status 403. The
-cause was not measured. The decision is in [Read transport](../ARCHITECTURE.md#read-transport).
+On 2026-12-20 the `next-action` id was in neither `/` nor the scripts that page lists, and a
+replay of the captured request over plain HTTPS, with its action headers, the cookies and
+musectl's own `User-Agent`, answered status 403. The cause was not measured. The decision is in [Read transport](../ARCHITECTURE.md#read-transport).
 
 ## Units
 

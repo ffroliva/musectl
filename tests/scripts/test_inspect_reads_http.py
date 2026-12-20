@@ -189,7 +189,8 @@ def test_a_rate_limited_script_stops_the_replays(
 def test_the_probe_opens_the_session_of_the_profile_in_use(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    session = configurator.profile_home() / "session.json"
+    # a single profile that is not `default`, so a fixed folder name cannot pass
+    session = configurator.home() / "profile_work" / "session.json"
     session.parent.mkdir(parents=True)
     session.write_text('{"cookies": []}', encoding="utf-8")
     opened: list[Path] = []
