@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from musectl import configurator
 from musectl.domain.usage import Usage
 
 _TOOL = Path(__file__).parents[2] / "tools" / "inspect" / "inspect_reads_http.py"
@@ -183,3 +184,27 @@ def test_a_rate_limited_script_stops_the_replays(
     assert all(data is None for _, _, data in calls)
     assert report["no_browser"]["script_status_other_than_200"] == 429
     assert report["no_browser"]["action_in_a_listed_script"] is None
+
+
+def test_the_probe_opens_the_session_of_the_profile_in_use(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session = configurator.profile_home() / "session.json"
+    session.parent.mkdir(parents=True)
+    session.write_text('{"cookies": []}', encoding="utf-8")
+    opened: list[Path] = []
+
+    async def browse(state_path: Path) -> None:
+        opened.append(state_path)
+        raise TimeoutError
+
+    monkeypatch.setattr(probe, "browse", browse)
+    monkeypatch.setattr(sys, "argv", ["probe", "--out", str(tmp_path / "r.json")])
+    assert probe.main() == 1
+    assert opened == [session]
+
+
+def test_no_hand_run_tool_reads_the_session_from_the_home_root() -> None:
+    root = _TOOL.parents[2]
+    tools = [*root.glob("tools/inspect/*.py"), *root.glob("tests/spike/*.py")]
+    assert [p.name for p in tools if "default_home" in p.read_text("utf-8")] == []

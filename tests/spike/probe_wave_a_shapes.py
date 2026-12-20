@@ -32,7 +32,8 @@ from musectl.adapters.noise.pacer import Pacer
 from musectl.adapters.noise.rpc import ROUTES, Route, RpcResult, call
 from musectl.adapters.noise.wire import Header
 from musectl.adapters.noise.wire_trace import shape
-from musectl.adapters.session_store import SessionStore, default_home
+from musectl.adapters.session_store import SessionStore
+from musectl.configurator import profile_home
 from musectl.domain.library import WorkspacePath
 from musectl.domain.problem import MuseProblem
 
@@ -431,7 +432,7 @@ async def hosts(probe: Probe, out: dict[str, Any]) -> None:
 
 
 async def run(out: dict[str, Any], only_hosts: bool = False) -> None:
-    store = SessionStore(default_home())
+    store = SessionStore(profile_home())
     if not store.exists():
         raise Stop("no saved session")
     gateway = NoiseGateway(store.cookie_header, pacer=Pacer())

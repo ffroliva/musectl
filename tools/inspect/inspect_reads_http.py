@@ -37,7 +37,8 @@ from playwright.async_api import Response, async_playwright
 
 from musectl.adapters.muse_web import MUSE_URL
 from musectl.adapters.noise.bootstrap import _USER_AGENT, _SameOriginRedirectHandler
-from musectl.adapters.session_store import SessionStore, default_home
+from musectl.adapters.session_store import SessionStore
+from musectl.configurator import profile_home
 from musectl.domain.usage import Usage, parse_usage
 
 PAUSE_S = 5.0
@@ -310,7 +311,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    store = SessionStore(default_home())
+    store = SessionStore(profile_home())
     if not store.exists():
         print("no saved session: run `musectl auth login` first", file=sys.stderr)
         return 1

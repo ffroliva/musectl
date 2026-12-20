@@ -30,7 +30,8 @@ from inspect_traffic import (
     template,
 )
 
-from musectl.adapters.session_store import SessionStore, default_home
+from musectl.adapters.session_store import SessionStore
+from musectl.configurator import profile_home
 
 COMPOSER = 'textarea[placeholder="Message"]'
 PROMPT = "Generate an image: a single red apple on a plain white table"
@@ -356,7 +357,7 @@ def main() -> int:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--generate", action="store_true", help="send ONE image prompt")
     args = parser.parse_args()
-    store = SessionStore(default_home())
+    store = SessionStore(profile_home())
     if not store.exists():
         print("no saved session: run `musectl auth login` first", file=sys.stderr)
         return 1
