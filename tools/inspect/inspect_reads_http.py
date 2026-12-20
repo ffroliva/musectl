@@ -325,10 +325,8 @@ def main() -> int:
         return 1
     report, secrets = inspect(seen, store.cookie_header("muse.ai"))
     text = json.dumps(report, indent=2, sort_keys=True)
-    if found := leaks(text, secrets):
-        print(
-            f"in the report: {', '.join(found)}; nothing was written", file=sys.stderr
-        )
+    if leaks(text, secrets):
+        print("a secret reached the report: nothing was written", file=sys.stderr)
         return 1
     args.out.write_text(text, encoding="utf-8")
     print(f"wrote {args.out}")
