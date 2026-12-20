@@ -38,6 +38,20 @@ The prompt asked for three separate short videos. The chat produced three clips 
 took the title `Generate short sound effect videos`. `chat media <id>` downloaded the three
 clips from it.
 
+## The first prompt redraws the chat
+
+Measured on 2026-12-20 with one voice prompt sent from `/thread/new`, times from pressing Enter:
+
+| Time | Address | The prompt's row |
+|---|---|---|
+| 0.1 s | `/thread/new` | shown, busy, with a temporary message id |
+| 0.8 s | `/thread/new` | a new node with the final message id |
+| 1.1 s | `/thread/<id>` | absent |
+| 1.3 s | `/thread/<id>` | a new node with the same message id |
+
+musectl therefore follows the row by its message id while it waits for the result. A row with
+another id, or a second match, is still reported as `ambiguous-result`.
+
 ## Unknown
 
 - Whether a side chat with no prompt is kept.

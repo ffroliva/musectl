@@ -423,6 +423,18 @@ def test_new_side_chat_reports_the_id_the_page_gives_it(muse, store):
     assert muse.pages == ["/thread/new"]
 
 
+def test_a_new_chat_redrawn_while_muse_answers_still_returns_the_media(muse, store):
+    result = generate_in(gateway(muse, store, "redraw"), ChatChoice.NEW)
+    assert result == Generated(b"ID3-ours", ConversationId("side-1"))
+    assert muse.submissions == 1
+
+
+def test_a_prompt_row_that_never_returns_is_ambiguous(muse, store):
+    problem = problem_of(lambda: generate(gateway(muse, store, "vanish", Short)))
+    assert slug(problem) == "ambiguous-result"
+    assert muse.submissions == 1
+
+
 def test_new_side_chat_without_an_id_in_the_address_still_returns_the_media(
     muse, store
 ):

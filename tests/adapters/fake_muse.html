@@ -431,6 +431,18 @@ function answer(prompt, files) {
     if (s !== 'videostuck') at(e2e ? 40 : 700, () => c.querySelector('[data-testid="chat-video-placeholder"]')?.remove());
     return;
   }
+  if (s === 'redraw' || s === 'vanish') {
+    // As measured on muse.ai: when a new chat gets its address the prompt row is
+    // gone for a moment, then back as a new node with the same message id.
+    const user = userRow('u1', prompt, false);
+    log.append(user);
+    at(300, () => user.remove());
+    if (s === 'redraw') {
+      at(600, () => log.append(user.cloneNode(true)));
+      at(900, () => log.append(cardRow('a-1', 'ID3-ours', false)));
+    }
+    return;
+  }
   if (s === 'e2e-audio' || s === 'full-long') {
     log.append(userRow('u1', prompt, false));
     at(20, () => log.append(cardRow('a-1', 'ID3-ours', false)));
