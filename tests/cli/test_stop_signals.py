@@ -19,12 +19,18 @@ from musectl import configurator
 from musectl.cli import Deps, run
 from tests.conftest import FakeGateway
 
+async def wait():
+    # In short steps, like the real gateway: a signal that lands just before the event
+    # loop sleeps is handled only when the loop wakes.
+    while True:
+        await asyncio.sleep(0.05)
+
 class Waiting(FakeGateway):
     async def generate(self, turn):
         if "--cost" in sys.argv:
             return await super().generate(turn)
         print("sent", flush=True)
-        await asyncio.sleep(60)
+        await wait()
 
     reads = 0
 
@@ -32,7 +38,7 @@ class Waiting(FakeGateway):
         self.reads += 1
         if self.reads == 2:  # after the file is saved
             print("sent", flush=True)
-            await asyncio.sleep(60)
+            await wait()
         return await super().read_usage()
 
 deps = Deps(Waiting(), nullcontext, configurator.history())
