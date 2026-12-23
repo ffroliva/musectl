@@ -104,6 +104,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Several processes that use a home without a history database at the same moment no longer
+  fail for some of them, and local telemetry no longer drops a count when its switch to
+  write-ahead logging finds the new database held by another process.
 - A run that meets the weekly video limit ends as `quota-exhausted` (exit 47) as soon as muse.ai
   shows its notice. It used to wait three more minutes and end as `no-media`. A refused prompt
   stays `no-media`, because Muse words each refusal itself. Both replies are recorded in OKF-011
