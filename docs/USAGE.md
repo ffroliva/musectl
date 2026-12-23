@@ -587,7 +587,7 @@ Prints these pages. They ship inside the package, so the command works offline. 
 | Flag or argument | Meaning |
 |---|---|
 | none | List the topics |
-| `TOPIC` | Print a page. The topic is the file name in `docs/` or `docs/reference/`, lower case with `_` as `-`; a unique prefix works |
+| `TOPIC` | Print a page. The topic is the file name in `docs/` or `docs/reference/`, lower case with `_` as `-`; a unique prefix works. A problem type, such as `busy`, prints its entry in `problems` |
 | `--search TERM` | Print matching lines as `docs/FILE.md:LINE` |
 | `--json` | Print JSON, for all three forms |
 

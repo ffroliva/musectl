@@ -50,8 +50,8 @@ Use these tools, not shell `musectl` commands.
   muse.ai with the saved session. Spends no quota.
 
 Tools that run successfully or are refused by musectl return the matching JSON object or
-problem envelope. Follow `error.remediation`, and read `musectl_docs` with topic `problems`
-for its `type`. A timed out generation may have reached the chat: never call it again without
+problem envelope. Follow `error.remediation`; `error.docs` names the page about the problem:
+call `musectl_docs` with its last word as `topic`. A timed out generation may have reached the chat: never call it again without
 checking `musectl_history` and the chat. Signing in needs a person: after a `not-logged-in`
 failure, ask the user to run `musectl auth login` in a terminal.
 """

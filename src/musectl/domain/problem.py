@@ -40,7 +40,8 @@ class ProblemDetails:
     exit_code: int
 
     def to_dict(self) -> dict[str, object]:
-        return asdict(self)
+        """The object as printed; ``docs`` is the command that explains it offline."""
+        return {**asdict(self), "docs": f"musectl docs {self.type.rpartition('#')[2]}"}
 
 
 class MuseProblem(Exception):

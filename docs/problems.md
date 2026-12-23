@@ -6,7 +6,7 @@ entry on this page.
 With `--json` the object is printed on stdout inside an envelope:
 
 ```json
-{"status": "fail", "error": {"type": "https://github.com/ffroliva/musectl/blob/main/docs/problems.md#not-logged-in", "title": "Not logged in to Muse", "status": 401, "detail": "no saved Muse session", "retryable": false, "remediation": "Run `musectl auth login`.", "exit_code": 3}}
+{"status": "fail", "error": {"type": "https://github.com/ffroliva/musectl/blob/main/docs/problems.md#not-logged-in", "title": "Not logged in to Muse", "status": 401, "detail": "no saved Muse session", "retryable": false, "remediation": "Run `musectl auth login`.", "exit_code": 3, "docs": "musectl docs not-logged-in"}}
 ```
 
 Without `--json` the bare problem object goes to stderr. A mistyped command line is the
@@ -25,6 +25,7 @@ An [MCP](MCP.md) tool that fails returns the same envelope as its result, marked
 | `retryable` | boolean | True only when the same command may simply be run again |
 | `remediation` | string | What to do next |
 | `exit_code` | integer | The exit code of the process |
+| `docs` | string | The command that prints the entry below, offline |
 
 musectl never resends a prompt by itself, and no failure that follows sending is
 `retryable`.

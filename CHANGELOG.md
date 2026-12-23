@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Every problem object has `docs`, the command that explains it offline, and `musectl docs` takes a
+  problem type as topic, for example `musectl docs busy`. The user skill states the version it
+  describes and sends an agent to these pages
+  ([#26](https://github.com/ffroliva/musectl/issues/26)).
 - A run is refused before anything is sent when the weekly quota is proven used up. Usage is read
   first with `--cost` and after a run that ended with `quota-exhausted`
   ([#59](https://github.com/ffroliva/musectl/issues/59)).
