@@ -1,11 +1,14 @@
 import os
 import sqlite3
+import subprocess
+import sys
 from dataclasses import replace
 from pathlib import Path
 from typing import Literal
 
 import pytest
 
+from musectl.adapters import history_sqlite
 from musectl.adapters.history_sqlite import SqliteHistory, history_policy
 from musectl.domain.history import (
     Reference,
@@ -312,3 +315,59 @@ def test_what_a_run_was_asked_for_round_trips(tmp_path):
     store.finish(run_id, outcome)
     assert store.get(run_id) == completed(run_id, run, outcome)
     assert store.get(run_id + 1) is None
+
+
+# Starts a run, but stops just before creating the database file until a line arrives.
+_FIRST_OPENER = """
+import os, sys
+from pathlib import Path
+from musectl.adapters.history_sqlite import SqliteHistory
+from musectl.domain.history import RunStart
+from musectl.domain.media import MediaKind
+
+path, real_open = Path(sys.argv[1]), os.open
+
+def paused_open(file, *args, **kwargs):
+    if Path(file) == path:
+        print("ready", flush=True)
+        sys.stdin.readline()
+    return real_open(file, *args, **kwargs)
+
+os.open = paused_open
+SqliteHistory(path, "store").start(RunStart("image", MediaKind.IMAGE, "p", "cli"))
+"""
+
+
+def test_two_processes_can_use_a_new_history_at_once(tmp_path):
+    path = tmp_path / "history.db"
+    command = [sys.executable, "-c", _FIRST_OPENER, str(path)]
+    pipe = subprocess.PIPE
+    children = [
+        subprocess.Popen(command, stdin=pipe, stdout=pipe, stderr=pipe, text=True)
+        for _ in range(2)
+    ]
+    outs = [child.stdout for child in children if child.stdout]
+    ins = [child.stdin for child in children if child.stdin]
+    try:
+        # Both have seen that the file is missing before either creates it.
+        assert [out.readline() for out in outs] == ["ready\n"] * 2
+        for stream in ins:
+            stream.write("\n")
+            stream.flush()
+        errors = [child.communicate(timeout=30)[1] for child in children]
+    finally:
+        for child in children:
+            child.kill()
+    assert [child.returncode for child in children] == [0, 0], "".join(errors)
+    assert len(SqliteHistory(path, "store").runs(10, False)) == 2
+
+
+def test_migration_refuses_a_version_that_became_newer(tmp_path):
+    connection = sqlite3.connect(tmp_path / "history.db")
+    # Another musectl upgraded the file while this one waited for the write lock.
+    connection.execute("PRAGMA user_version = 3")
+    try:
+        with pytest.raises(MuseProblem, match="newer"):
+            history_sqlite._migrate(connection)
+    finally:
+        connection.close()

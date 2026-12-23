@@ -374,3 +374,31 @@ def test_record_telemetry_swallows_home_lookup_error(
         lambda: (_ for _ in ()).throw(RuntimeError("boom")),
     )
     record_telemetry(_sample_event())
+
+
+def test_record_counts_when_the_switch_to_wal_is_busy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = SqliteTelemetry(tmp_path / "home")
+    store.db_path.parent.mkdir()
+    real_connect = sqlite3.connect
+    # Another first writer holds the new database, still in rollback-journal mode.
+    other = real_connect(store.db_path, isolation_level=None)
+    other.execute("BEGIN IMMEDIATE")
+
+    class OtherFinishes(sqlite3.Connection):
+        def execute(self, sql, *args):  # type: ignore[override]
+            if sql == "BEGIN IMMEDIATE":
+                other.close()
+            return super().execute(sql, *args)
+
+    monkeypatch.setattr(
+        sqlite3,
+        "connect",
+        lambda *a, **kw: real_connect(*a, factory=OtherFinishes, **kw),
+    )
+    try:
+        store.record(_sample_event())
+    finally:
+        other.close()
+    assert store.weeks_stored() == 1

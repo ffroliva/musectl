@@ -6,7 +6,7 @@ import json
 import os
 import sqlite3
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import astuple
 from datetime import UTC, datetime
 from pathlib import Path
@@ -106,10 +106,15 @@ def _record(row: tuple[Any, ...]) -> RunRecord:
 
 
 def _migrate(connection: sqlite3.Connection) -> None:
-    """Bring the database to ``VERSION`` in one transaction."""
+    """Bring the database to ``VERSION``, or refuse a newer one, in one transaction."""
     connection.execute("BEGIN IMMEDIATE")
     # Read again: another process may have migrated it while this one waited.
     version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+    if version > VERSION:
+        raise invalid_input(
+            f"history database schema version {version} is newer than "
+            f"supported version {VERSION}"
+        )
     if version == 0:
         connection.execute(_SCHEMA)
     if version < VERSION:
@@ -142,22 +147,18 @@ class SqliteHistory(History):
         try:
             self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             if not self.path.exists():
-                descriptor = os.open(
-                    self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600
-                )
-                os.close(descriptor)
+                with suppress(FileExistsError):  # another process created it, 0600
+                    descriptor = os.open(
+                        self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600
+                    )
+                    os.close(descriptor)
             connection = sqlite3.connect(self.path, timeout=2.0)
             connection.execute("PRAGMA busy_timeout = 2000")
             if os.name == "posix":
                 os.chmod(self.path, 0o600)
             connection.execute("PRAGMA secure_delete = ON")
             version = int(connection.execute("PRAGMA user_version").fetchone()[0])
-            if version > VERSION:
-                raise invalid_input(
-                    f"history database schema version {version} is newer than "
-                    f"supported version {VERSION}"
-                )
-            if version < VERSION:
+            if version != VERSION:  # decided again, inside a write transaction
                 _migrate(connection)
             with connection:
                 yield connection

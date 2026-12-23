@@ -105,6 +105,8 @@ class SqliteTelemetry:
         """Record ``event`` counters in the current ISO week. Never raises."""
         if not self.status().enabled:
             return
+        import sqlite3
+
         moment = now if now is not None else datetime.now(UTC)
         week = iso_week(moment)
         cutoff = retention_cutoff(moment)
@@ -113,7 +115,10 @@ class SqliteTelemetry:
         connection: sqlite3.Connection | None = None
         try:
             connection = self.connect(create=True)
-            connection.execute("PRAGMA journal_mode = WAL")
+            # The switch fails at once while another first writer holds the file. WAL is
+            # optional here; BEGIN IMMEDIATE waits for that writer.
+            with suppress(sqlite3.OperationalError):
+                connection.execute("PRAGMA journal_mode = WAL")
             connection.execute("BEGIN IMMEDIATE")
             connection.execute(COUNTERS_SCHEMA)
             connection.executemany(
