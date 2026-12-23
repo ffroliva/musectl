@@ -327,6 +327,22 @@ def test_credits(
 
 @pytest.mark.e2e
 @pytest.mark.e2e_free
+@covers("settings show")
+@pytest.mark.usefixtures("signed_in")
+def test_settings_show(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code, body = invoke(["settings", "show"], capsys)
+    if has_live_session():
+        assert code == 0
+        assert body["unread"] == []
+    else:
+        assert code == 3
+        assert body["error"]["exit_code"] == 3
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
 def test_voice_tts_rejects_missing_text(capsys: pytest.CaptureFixture[str]) -> None:
     code, body = invoke(["voice", "tts"], capsys)
     assert code == 2

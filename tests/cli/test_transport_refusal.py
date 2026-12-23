@@ -10,6 +10,7 @@ BROWSER_ONLY = [
     ["video", "t2v", "a fox"],
     ["chat", "send", "hello"],
     ["credits"],
+    ["settings", "show"],
     ["auth", "login"],
 ]
 

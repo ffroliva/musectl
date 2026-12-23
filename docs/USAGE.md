@@ -31,6 +31,8 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--profile NAME] [
 |   `-- get     PATH... [-o DIR] [--overwrite] [--json]
 |-- search      TEXT [--chat ID|main] [--limit N] [--json]
 |-- credits     [--json]
+|-- settings
+|   `-- show    [--json]
 |-- voice
 |   |-- tts     (TEXT | --text-file FILE) [--voice NAME | --speaker Name=Voice ...]
 |   |           [--out-file FILE | --out-dir DIR] [--cost] [--timings] [--chat CHAT] [--repeat]
@@ -200,8 +202,8 @@ reached: `auto` (the default), `noise` or `browser`; the flag wins over the vari
 Noise transport fails before anything is sent with a `network` or `protocol-changed` problem, it
 prints `noise transport unavailable (<slug>); using the browser` on standard error and uses the
 browser. A `rate-limited` problem ends the command instead: musectl does not go around a limit.
-An explicit `--transport` never falls back. Generation commands, `chat send` and `credits` use the
-browser. A command that the chosen transport cannot run exits 2. `search` and `chat show
+An explicit `--transport` never falls back. Generation commands, `chat send`, `credits` and
+`settings show` use the browser. A command that the chosen transport cannot run exits 2. `search` and `chat show
 --cached` read only the local cache and refuse an explicit `--transport`; `feed show`, `history`,
 `config`, `telemetry` and `docs` read only local files and ignore it.
 
@@ -435,6 +437,45 @@ Additional tokens: <Muse's label, or none>
 be `null`.
 
 Exit codes: 0; 3; 24; 42; 43.
+
+## `musectl settings show`
+
+Shows the settings of the Muse account, as the Settings dialog of muse.ai holds them. These are
+not the settings of `musectl` itself, which [`musectl config`](#musectl-config) manages. The
+command opens the dialog and its sections and reads them. It changes nothing, sends no prompt,
+spends no quota and takes no generation lock. No command changes an account setting.
+
+| Flag | Meaning |
+|---|---|
+| `--json` | Print JSON |
+
+```sh
+musectl settings show
+musectl settings show --json
+```
+
+`--json` fields (this object has no `status` member):
+
+| Field | Holds |
+|---|---|
+| `theme` | the theme colour |
+| `mode` | `Light`, `Dark` or `System` |
+| `browser` | `other_devices`, `visit_websites`, `saved_credentials`, `download_files`, `upload_files`, `background_sync`, each in the words of the page, for example `Custom, Allow` |
+| `connectors_permission`, `web_access_permission` | `auto_allow` or `always_ask` |
+| `improve_models`, `live_avatar` | `true` or `false` |
+| `voice` | the name of the voice of Muse in calls |
+| `unread` | the names of the values that are `null`, for example `theme` or `browser.visit_websites` |
+
+The text output prints one line for each value, with `unread` for a `null` one and `on` or `off`
+for a switch.
+
+Only the English page has been observed. A value that is missing or not recognised is reported
+as unread and the command succeeds. When no value can be read, for example because the section
+names are in another language, it ends as `page-changed`. The values are those that the saved
+session of `musectl` shows; whether another browser shows the same ones is unknown. Devices,
+connected apps, e-mail addresses, phone numbers and plan data are not printed.
+
+Exit codes: 0; 2; 3; 24; 42; 43.
 
 ## `musectl voice tts`
 
@@ -851,6 +892,7 @@ musectl config path
 | Stage | Limit |
 |---|---|
 | Page, chat history or Settings to load | 20 s |
+| All sections of Settings, for `settings show` | 20 s |
 | Sent prompt to appear in the chat | 30 s |
 | Attachments to upload | 120 s |
 | Speech result | 900 s |

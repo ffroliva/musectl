@@ -264,6 +264,9 @@ with `refresh: true` contact muse.ai with the saved session. `musectl_get_credit
 saved session. No tool downloads library items, workspace files or chat media; the matching
 `get` commands and `chat media` without `--list` run only in a terminal.
 
+No tool reads the account settings: `musectl settings show` runs only in a terminal, because
+exposing account settings to an agent is a separate decision.
+
 No tool signs in or out. Signing in needs a person at a browser window: after a
 `not-logged-in` failure, run `musectl auth login` in a terminal.
 

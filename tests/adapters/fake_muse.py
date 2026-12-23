@@ -310,5 +310,6 @@ class Fast(PlaywrightGateway):
     capture_timeout_s = 3.0
     view_timeout_s = 3.0
     upload_timeout_s = 5.0
+    section_timeout_s = 1.0
     headless = True
     session_domains = ("127.0.0.1",)  # the local page's cookie host

@@ -29,6 +29,13 @@ The Settings dialog of one free account, opened in a browser and read without ch
 | Help & support, Legal info | links |
 
 - Escape does not close the dialog; its Close button does.
+- The heading of a section can show before its controls. In one read, the controls of Browser,
+  Permissions and Data controls were absent directly after the click and present 0.3 s later.
+- The chosen mode has `aria-pressed="true"`, the chosen theme colour and permission are checked
+  radio buttons, and switches carry `aria-checked`. The name of the Data controls switch comes
+  from `aria-labelledby`; the name of the live avatar switch comes from `aria-label`.
+- The page keeps a cookie named `theme`. Which values belong to the account and which to one
+  browser is unknown.
 - The voice in this dialog is the voice of Muse in calls. Whether it affects
   [`voice tts`](002-muse-tts-parameters.md), where the prompt names the voice, is unknown.
 
@@ -50,6 +57,6 @@ changes was tried.
 
 ## What this means for musectl
 
-musectl reads plan usage from this dialog ([OKF-006](006-usage-and-token-balance.md)) and changes
-nothing in it. A change asked for in a chat depends on how Muse understands the message, and its
-answer in words does not prove the change.
+musectl reads plan usage from this dialog ([OKF-006](006-usage-and-token-balance.md)) and account
+settings through `musectl settings show`, and changes nothing in it. A change asked for in a chat
+depends on how Muse understands the message, and its answer in words does not prove the change.

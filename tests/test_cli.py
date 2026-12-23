@@ -6,6 +6,7 @@ from dataclasses import replace
 import pytest
 
 from musectl.cli import run
+from musectl.domain.account_settings import parse_account_settings
 from musectl.domain.problem import not_logged_in
 from musectl.domain.usage import Usage
 
@@ -135,3 +136,21 @@ def test_a_path_outside_the_console_code_page_still_prints(deps, tmp_path, monke
     out.flush()
     assert b"clip.mp3" in out.buffer.getvalue()  # type: ignore[attr-defined]
     assert target.is_file()
+
+
+def test_settings_show_prints_one_line_per_value(deps, gateway, capsys):
+    async def read_account_settings():
+        return parse_account_settings(
+            {
+                "Browser": {"buttons": ["Visit websites, Ask"]},
+                "Data controls": {
+                    "switches": [["Help improve our AI models", "false"]]
+                },
+            }
+        )
+
+    gateway.read_account_settings = read_account_settings
+    assert run(["settings", "show"], deps) == 0
+    lines = [" ".join(line.split()) for line in capsys.readouterr().out.splitlines()]
+    assert {"mode: unread", "improve_models: off"} <= set(lines)
+    assert "browser.visit_websites: Ask" in lines

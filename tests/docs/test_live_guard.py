@@ -136,6 +136,7 @@ def test_live_collection_orders_auth_around_commands() -> None:
         "test_library_get_live",
         "test_feed_sync",
         "test_credits",
+        "test_settings_show",
         "test_noise_ping_live",
         "test_chat_list_live",
         "test_main_chat_read_by_its_id_is_cached_once_live",

@@ -26,6 +26,7 @@ EXAMPLES = {
     "chat send": 'musectl chat send "What does Auto voice mean?"',
     "search": 'musectl search "red fox" --chat main --limit 5',
     "credits": "musectl credits --json",
+    "settings show": "musectl settings show --json",
     "voice tts": 'musectl voice tts "Hello there." --voice Helio --out-file hi.mp3',
     "voice list": "musectl voice list --gender F --accent UK",
     "voice timings-model": "musectl voice timings-model",
