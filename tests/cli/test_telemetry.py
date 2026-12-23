@@ -291,7 +291,8 @@ def test_upload_status_show_and_consent(
     store.record(TelemetryEvent(command="credits"), now=noticed)
 
     assert telemetry_upload.maybe_show_notice(home, stream=_Tty(), now=noticed)  # type: ignore[arg-type]
-    due = datetime.now(UTC) - timedelta(weeks=1)
+    # One week back is not due yet on a Monday: a report waits a day after its week ends.
+    due = datetime.now(UTC) - timedelta(weeks=2)
     store.record(TelemetryEvent(command="credits", flags=("--json",)), now=due)
 
     assert run(["telemetry", "status", "--json"], _no_deps) == 0  # type: ignore[arg-type]
