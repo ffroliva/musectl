@@ -30,6 +30,7 @@ LEAVES = {
     "video r2v",
     "docs",
     "history list",
+    "history show",
     "history clear",
     "feed sync",
     "feed show",

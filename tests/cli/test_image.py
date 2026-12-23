@@ -7,6 +7,7 @@ from typing import Literal, cast
 import pytest
 
 from musectl.cli import run
+from musectl.domain.generation_record import generation_record
 from musectl.domain.media import MediaKind, Turn
 
 PNG_REF = b"\x89PNG\r\n\x1a\n"
@@ -81,6 +82,7 @@ def test_t2i_saves_the_image_and_reports_it(deps, gateway, capsys, tmp_path) -> 
     assert path.parent == tmp_path
     assert re.fullmatch(r"muse-t2i-[0-9a-f]{8}\.webp", path.name)
     assert path.read_bytes() == gateway.media
+    assert data.pop("record") == generation_record(deps.history.get(1))
     assert data.pop("elapsed_seconds") >= 0
     assert data == {
         "status": "ok",

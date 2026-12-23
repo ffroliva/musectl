@@ -14,12 +14,10 @@ from musectl.cli import (
     Deps,
     Result,
     add_chat_option,
-    chat_report,
-    report_usage_failure,
     require_transport,
 )
+from musectl.cli.generation import run_start, saved
 from musectl.domain.conversation import parse_chat_target
-from musectl.domain.history import RunStart
 from musectl.domain.media import MediaKind
 from musectl.domain.problem import invalid_input
 from musectl.domain.requests import (
@@ -29,7 +27,6 @@ from musectl.domain.requests import (
     MediaRequest,
 )
 from musectl.domain.transport import Capability
-from musectl.domain.usage import percent
 
 _SUFFIX = {MediaKind.IMAGE: ".webp", MediaKind.VIDEO: ".mp4"}
 
@@ -141,6 +138,14 @@ async def save_media(
     output = configurator.file_output(
         args.out_file, args.out_dir, stem, _SUFFIX[request.kind]
     )
+    run = run_start(
+        f"{request.kind.value} {command}",
+        request.kind,
+        request.prompt,
+        source,
+        {"aspect": request.aspect},
+        tuple(file.path for file in request.files),
+    )
     start = time.monotonic()
     artifact = await generate(
         request.turn(target),
@@ -150,34 +155,12 @@ async def save_media(
         aspect=request.aspect,
         cost=args.cost,
         history=deps.history,
-        run=RunStart(
-            f"{request.kind.value} {command}", request.kind, request.prompt, source
-        ),
+        run=run,
     )
-    elapsed = time.monotonic() - start
     assert artifact.info is not None  # noqa: S101
-    values = {
-        "status": "ok",
-        "path": str(artifact.path),
-        "bytes": artifact.size,
-        "format": artifact.format,
+    measured = {
         "width": artifact.info.width,
         "height": artifact.info.height,
         "duration_seconds": artifact.info.duration_seconds,
-        "elapsed_seconds": elapsed,
     }
-    values["chat"], chat_line = chat_report(target, artifact.chat)
-    if args.cost:
-        values["usage_before_percent"] = artifact.usage_before
-        values["usage_after_percent"] = artifact.usage_after
-        report_usage_failure(artifact.usage_after)
-    text = str(artifact.path) + chat_line
-    if args.cost:
-        text += (
-            f"\nUsage before: {percent(artifact.usage_before)}; "
-            f"after: {percent(artifact.usage_after)}"
-        )
-    return Result(
-        values,
-        text,
-    )
+    return saved(artifact, target, time.monotonic() - start, args.cost, measured)

@@ -90,6 +90,8 @@ class History(Protocol):
 
     def runs(self, limit: int, failed_only: bool) -> list[RunRecord]: ...
 
+    def get(self, run_id: int) -> RunRecord | None: ...
+
     def recent(self, ended_since: datetime, open_since: datetime) -> list[RunRecord]:
         """Runs that ended at or after ``ended_since``, and runs whose end is unknown
         that started at or after ``open_since``."""

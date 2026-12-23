@@ -1,0 +1,370 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/ffroliva/musectl/main/schemas/generation-record-1.schema.json",
+  "title": "generation-record/1",
+  "description": "One finished generation of a command-line client. A field the tool cannot know is null, never absent.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "tool",
+    "operation",
+    "status",
+    "started_at",
+    "finished_at",
+    "prompt",
+    "model",
+    "options",
+    "references",
+    "ids",
+    "result",
+    "spend",
+    "problem"
+  ],
+  "properties": {
+    "schema": {
+      "const": "generation-record/1"
+    },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "operation": {
+      "type": "string",
+      "description": "t2i, i2i, t2v, i2v, r2v, tts, ..."
+    },
+    "status": {
+      "enum": [
+        "ok",
+        "failed",
+        "refused",
+        "interrupted"
+      ]
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "finished_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "prompt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The prompt as the caller gave it; null when the history does not keep prompts."
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "reported"
+      ],
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reported": {
+          "type": "boolean"
+        }
+      },
+      "if": {
+        "properties": {
+          "reported": {
+            "const": false
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "name": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    "options": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "aspect",
+            "resolution",
+            "duration_s",
+            "seed",
+            "count"
+          ],
+          "properties": {
+            "aspect": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "resolution": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "duration_s": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "seed": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "count": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            }
+          },
+          "description": "What was requested. A tool may add options of its own."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "references": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "sha256",
+              "bytes"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[^/\\\\]+$",
+                "description": "File name only, no directory."
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "ids": {
+      "type": "object",
+      "required": [
+        "run"
+      ],
+      "properties": {
+        "run": {
+          "type": [
+            "integer",
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": {
+        "type": [
+          "string",
+          "integer",
+          "null"
+        ]
+      },
+      "description": "The tool's own run id and the provider's identifiers."
+    },
+    "result": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "sha256",
+            "bytes",
+            "format",
+            "width",
+            "height",
+            "duration_s"
+          ],
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "sha256": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "bytes": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "format": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "width": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "height": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "duration_s": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "spend": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "unit",
+        "before",
+        "after",
+        "charged"
+      ],
+      "properties": {
+        "unit": {
+          "type": "string"
+        },
+        "before": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "after": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "charged": {
+          "enum": [
+            "yes",
+            "no",
+            "maybe"
+          ]
+        }
+      }
+    },
+    "problem": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "detail"
+          ],
+          "properties": {
+            "type": {
+              "type": "string"
+            },
+            "detail": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "if": {
+    "properties": {
+      "status": {
+        "const": "ok"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "problem": {
+        "type": "null"
+      },
+      "result": {
+        "type": "object"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "problem": {
+        "type": "object"
+      }
+    }
+  }
+}

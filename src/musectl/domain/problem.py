@@ -8,6 +8,11 @@ raise site supplies only the detail. Exit codes follow gflow's stable core
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from musectl.domain.conversation import ConversationId
+    from musectl.domain.history import RunRecord
 
 PROBLEM_BASE = "https://github.com/ffroliva/musectl/blob/main/docs/problems.md#"
 
@@ -42,6 +47,8 @@ class MuseProblem(Exception):
     def __init__(self, problem: ProblemDetails) -> None:
         super().__init__(problem.detail)
         self.problem = problem
+        self.run: RunRecord | None = None  # the generation that ended with it
+        self.chat: ConversationId | None = None  # the side chat its prompt went to
 
 
 class NotSent(MuseProblem):

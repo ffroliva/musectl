@@ -81,10 +81,13 @@ run in the `runs` table:
   `fail` or `interrupted`), `command`, `kind`, `source` and `elapsed_seconds`.
 - Prompt data: `prompt` (the prompt or spoken text passed to the command) and `prompt_sha256`
   (the SHA-256 hex digest of the prompt's UTF-8 bytes).
-- Outcome and output metadata: `problem_type` (the problem slug on failure), `detail` (stored
-  when supplied under `store`, left `null` by CLI generations), `path`, `format`, `bytes`,
+- Outcome and output metadata: `problem_type` (the problem slug on failure), `detail` (on failure
+  under `store`: for `no-media` it holds the start of Muse's reply), `path`, `format`, `bytes`,
   `width`, `height`, `duration_seconds`, and `usage_before` and `usage_after` when `--cost` is
   passed.
+- Request metadata: `tool_version`, `options` (aspect ratio, voice, speaker names and their
+  voices), `input_files` (file name without folder, SHA-256 and size of each reference),
+  `sha256` of the saved file, and `conversation` (the id of the side chat a prompt went to).
 
 No row is written for runs refused before generation starts:
 
@@ -274,7 +277,7 @@ $env:MUSECTL_HISTORY = "redacted"
 
 In `redacted` mode, `prompt` and `detail` are stored as `null`. Timestamps, command name,
 status, failure slug (`problem_type`), output file `path`, media dimensions and size, usage
-percentages and the unsalted `prompt_sha256` hash are still stored. Earlier rows written under
+percentages, the request metadata and the unsalted `prompt_sha256` hash are still stored. Earlier rows written under
 `store` are not rewritten automatically; remove them with `musectl history clear --yes`.
 
 ### List history
@@ -283,6 +286,7 @@ percentages and the unsalted `prompt_sha256` hash are still stored. Earlier rows
 musectl history list
 musectl history list --limit 50
 musectl history list --failed --json
+musectl history show 12
 ```
 
 `musectl history list` runs offline, shows the latest 20 runs by default (newest first), and

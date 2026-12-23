@@ -109,7 +109,7 @@ def build_server(settings: McpSettings, deps: Deps) -> MCPServer:
         + (NO_SPEND_NOTE if settings.no_spend else SPEND_INSTRUCTIONS)
         + (NO_CONTENT_READS_NOTE if settings.no_content_reads else ""),
     )
-    read_tools.register(server, deps)
+    read_tools.register(server, deps, withhold_replies=settings.no_content_reads)
     spend_tools.register(server, deps, settings)
     if settings.no_content_reads:  # removed, not hidden: a call by name is refused too
         for name in CONTENT_READ_TOOLS:

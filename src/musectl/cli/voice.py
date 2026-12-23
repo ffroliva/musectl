@@ -14,18 +14,15 @@ from musectl.cli import (
     Deps,
     Result,
     add_chat_option,
-    chat_report,
-    report_usage_failure,
     require_transport,
 )
+from musectl.cli.generation import run_start, saved
 from musectl.cli.voice_list import add_list
 from musectl.domain.conversation import parse_chat_target
-from musectl.domain.history import RunStart
 from musectl.domain.media import MediaKind
 from musectl.domain.problem import invalid_input
 from musectl.domain.speech import Speaker, SpeechRequest, parse_speaker
 from musectl.domain.transport import Capability
-from musectl.domain.usage import percent
 
 
 def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -98,6 +95,10 @@ async def speak(
     request = SpeechRequest(text, voice=voice, speakers=speakers)
     stem = f"muse-tts-{uuid.uuid4().hex[:8]}"
     output = configurator.file_output(out_file, out_dir, stem, ".mp3")
+    options = {
+        "voice": voice,
+        "speakers": [{"name": s.name, "voice": s.voice} for s in speakers],
+    }
     start = time.monotonic()
     artifact = await generate(
         request.turn(target),
@@ -106,28 +107,6 @@ async def speak(
         lock=deps.lock,
         cost=cost,
         history=deps.history,
-        run=RunStart("voice tts", MediaKind.AUDIO, text, source),
+        run=run_start("voice tts", MediaKind.AUDIO, text, source, options),
     )
-    elapsed = time.monotonic() - start
-    values = {
-        "status": "ok",
-        "path": str(artifact.path),
-        "bytes": artifact.size,
-        "format": artifact.format,
-        "elapsed_seconds": elapsed,
-    }
-    values["chat"], chat_line = chat_report(target, artifact.chat)
-    if cost:
-        values["usage_before_percent"] = artifact.usage_before
-        values["usage_after_percent"] = artifact.usage_after
-        report_usage_failure(artifact.usage_after)
-    text = str(artifact.path) + chat_line
-    if cost:
-        text += (
-            f"\nUsage before: {percent(artifact.usage_before)}; "
-            f"after: {percent(artifact.usage_after)}"
-        )
-    return Result(
-        values,
-        text,
-    )
+    return saved(artifact, target, time.monotonic() - start, cost, {})

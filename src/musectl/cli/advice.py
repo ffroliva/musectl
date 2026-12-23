@@ -34,6 +34,7 @@ EXAMPLES = {
     "video r2v": 'musectl video r2v "the fox runs" --ref fox.png',
     "docs": "musectl docs --search aspect",
     "history list": "musectl history list",
+    "history show": "musectl history show 12 --json",
     "history clear": "musectl history clear --yes",
     "feed sync": "musectl feed sync --timezone UTC",
     "feed show": "musectl feed show --limit 20",

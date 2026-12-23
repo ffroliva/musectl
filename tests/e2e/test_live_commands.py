@@ -229,6 +229,21 @@ def test_history_list_is_offline(capsys: pytest.CaptureFixture[str]) -> None:
 
 @pytest.mark.e2e
 @pytest.mark.e2e_free
+@covers("history show")
+def test_history_show_returns_a_record_or_refuses(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _, listed = invoke(["history", "list", "--limit", "1"], capsys)
+    run_id = listed["runs"][0]["id"] if listed["runs"] else 1
+    code, body = invoke(["history", "show", str(run_id)], capsys)
+    if listed["runs"]:
+        assert (code, body["schema"]) == (0, "generation-record/1")
+    else:
+        assert (code, body["status"]) == (2, "fail")
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
 @covers("auth list", "auth use")
 def test_auth_use_chooses_a_profile_that_auth_list_shows(
     capsys: pytest.CaptureFixture[str],

@@ -11,6 +11,7 @@ from typing import Literal
 from mcp.types import CallToolResult, TextContent
 
 from musectl.cli import Result
+from musectl.domain.generation_record import failure_body
 from musectl.domain.problem import MuseProblem, ProblemDetails, unexpected
 
 
@@ -67,7 +68,7 @@ async def answer(
         )
         return response
     except MuseProblem as exc:
-        response = failure(exc.problem)
+        response = failure(exc.problem, exc)
         _record_mcp(
             tool,
             exit_code=exc.problem.exit_code,
@@ -88,8 +89,8 @@ async def answer(
         return response
 
 
-def failure(problem: ProblemDetails) -> CallToolResult:
-    return envelope({"status": "fail", "error": problem.to_dict()}, failed=True)
+def failure(problem: ProblemDetails, exc: MuseProblem | None = None) -> CallToolResult:
+    return envelope(failure_body(problem, exc), failed=True)
 
 
 def envelope(body: dict[str, object], *, failed: bool) -> CallToolResult:
