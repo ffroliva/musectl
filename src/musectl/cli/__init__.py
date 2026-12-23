@@ -383,9 +383,14 @@ def _execute(args: argparse.Namespace, deps: Deps | Callable[[], Deps]) -> Resul
 
 @contextmanager
 def _stop_like_ctrl_c() -> Iterator[None]:
-    """Let SIGTERM, and Ctrl+Break or a closed console on Windows, end a run cleanly."""
-    if threading.current_thread() is not threading.main_thread():
-        yield  # only the main thread may set a handler
+    """Let SIGTERM, and Ctrl+Break on Windows, end a run the way Ctrl+C does."""
+    # Only the main thread may set a handler. A background job of a script can have
+    # SIGINT ignored: there SIGTERM must keep its own effect.
+    if (
+        threading.current_thread() is not threading.main_thread()
+        or signal.getsignal(signal.SIGINT) is signal.SIG_IGN
+    ):
+        yield
         return
     names = ("SIGTERM", "SIGBREAK")
     stops = [getattr(signal, name) for name in names if hasattr(signal, name)]

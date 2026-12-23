@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import json
-import os
 import signal
 import subprocess
 import sys
 from pathlib import Path
 
 from musectl import configurator
+from musectl.cli import _stop_like_ctrl_c
 
 # The real command line over a gateway that waits for ever after the prompt is sent.
 CHILD = """
@@ -40,24 +40,41 @@ sys.exit(run(["voice", "tts", "hi", "--voice", "Helio", "--out-dir", *sys.argv[1
 """
 
 
+# Ctrl+Break reaches a whole process group, so on Windows the child gets its own.
+if sys.platform == "win32":
+    _STOP, _NEW_GROUP = signal.CTRL_BREAK_EVENT, subprocess.CREATE_NEW_PROCESS_GROUP
+else:
+    _STOP, _NEW_GROUP = signal.SIGTERM, 0
+
+
 def _stop(*arguments: str) -> tuple[int, str]:
     """Run the child, stop it once it waits, and return its exit code and output."""
-    windows = os.name == "nt"
     with subprocess.Popen(
         [sys.executable, "-c", CHILD, *arguments],
         stdout=subprocess.PIPE,
         text=True,
         cwd=Path(__file__).parents[2],
-        creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if windows else 0,
+        creationflags=_NEW_GROUP,
     ) as child:
         try:
             assert child.stdout is not None
             assert child.stdout.readline() == "sent\n"
-            child.send_signal(signal.CTRL_BREAK_EVENT if windows else signal.SIGTERM)
+            child.send_signal(_STOP)
             out, _ = child.communicate(timeout=20)
         finally:
             child.kill()
     return child.returncode, out
+
+
+def test_a_job_that_ignores_ctrl_c_keeps_its_own_way_to_stop() -> None:
+    # A shell script starts `musectl ... &` with SIGINT ignored: passing SIGTERM on as
+    # SIGINT would then leave no way to stop the run.
+    before = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        with _stop_like_ctrl_c():
+            assert signal.getsignal(signal.SIGTERM) is signal.SIG_DFL
+    finally:
+        signal.signal(signal.SIGINT, before)
 
 
 def test_a_stop_signal_after_the_file_is_saved_keeps_the_result(tmp_path: Path) -> None:

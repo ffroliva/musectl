@@ -16,7 +16,9 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     listing.add_argument(
         "--limit", type=int, default=20, help="maximum records to show (default: 20)"
     )
-    listing.add_argument("--failed", action="store_true", help="show only failed runs")
+    listing.add_argument(
+        "--failed", action="store_true", help="show only failed and interrupted runs"
+    )
     listing.add_argument("--json", action="store_true", help="print JSON")
     listing.set_defaults(offline=_list)
     clear = commands.add_parser("clear", help="clear local generation history")
