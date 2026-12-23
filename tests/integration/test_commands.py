@@ -8,6 +8,7 @@ import json
 import re
 from collections.abc import AsyncGenerator, Callable, Iterator
 from contextlib import asynccontextmanager, suppress
+from dataclasses import replace
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any, TypeVar, cast
@@ -1043,6 +1044,48 @@ def test_voice_tts_single_speaker(
     assert muse.submissions == 1
     assert "Hello there." in muse.prompts[0]
     assert "Calming Shawl" in muse.prompts[0]
+
+
+@covers("voice timings-model")
+def test_voice_timings_model_uses_configured_home(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    from musectl import configurator
+
+    target = tmp_path / "model"
+    monkeypatch.setattr(configurator, "install_timings_model", lambda: target)
+    assert (
+        run(["voice", "timings-model", "--json"], lambda: pytest.fail("offline")) == 0
+    )
+    assert json.loads(capsys.readouterr().out) == {"status": "ok", "path": str(target)}
+
+
+@covers("voice tts")
+def test_voice_tts_with_timings_writes_the_sidecar(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Aligner:
+        def check(self) -> None:
+            return None
+
+        def align(self, audio: Path) -> tuple[int, str, list[tuple[str, float, float]]]:
+            return 900, "en", [("hello", 0.1, 0.4), ("there", 0.5, 0.8)]
+
+    target = tmp_path / "hello.mp3"
+    argv = ["voice", "tts", "Hello there.", "--voice", "Calming Shawl"]
+    argv += ["--out-file", str(target), "--timings", "--json"]
+    deps = replace(_deps(muse, store, "e2e-audio", _pool), word_aligner=Aligner())
+    code, body = _run_json(argv, deps, capsys, monkeypatch, _pool)
+    assert code == 0
+    assert body["timings_path"] == f"{target}.words.json"
+    sidecar = json.loads(Path(body["timings_path"]).read_text(encoding="utf-8"))
+    assert [word["text"] for word in sidecar["words"]] == ["Hello", "there."]
+    assert muse.submissions == 1
 
 
 @covers("voice tts")

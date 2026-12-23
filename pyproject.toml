@@ -30,6 +30,10 @@ dependencies = [
     "websockets>=17,<18",
 ]
 
+[project.optional-dependencies]
+# faster-whisper 1.2.1 calls av.open() with an argument that av 19.1 rejects; 17.1 accepts it.
+timings = ["faster-whisper>=1.2.1,<2", "av<18"]
+
 [project.urls]
 Documentation = "https://ffroliva.github.io/musectl/"
 Repository = "https://github.com/ffroliva/musectl"

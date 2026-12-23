@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `voice tts --timings` writes a `words/1` sidecar of word times beside the audio, and
+  `voice timings-model` downloads the pinned model it needs. Without the optional extra
+  `musectl[timings]` or the model, the run is refused before anything is sent. If the timings fail
+  after the audio is saved, the audio stays and nothing is sent again (part of #7).
 - `musectl chat send TEXT [--chat main|new|ID] [--timeout S] [--json]` sends one plain-text
   message to a Muse chat over the browser under the generation lock and returns Muse's text reply.
   Multiple reply rows are joined with a blank line, media in the reply is reported without

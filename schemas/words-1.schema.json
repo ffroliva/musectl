@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/ffroliva/musectl/main/schemas/words-1.schema.json",
+  "title": "words/1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "audio", "language", "provider", "source", "words"],
+  "properties": {
+    "schema": {"const": "words/1"},
+    "audio": {
+      "type": "object", "additionalProperties": false,
+      "required": ["file", "duration_ms", "sha256"],
+      "properties": {"file": {"type": "string"}, "duration_ms": {"type": "integer", "minimum": 0}, "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}
+    },
+    "language": {"type": "string"}, "provider": {"const": "muse"}, "source": {"const": "aligned"},
+    "words": {"type": "array", "items": {"type": "object", "required": ["text", "start_ms", "end_ms"], "properties": {"text": {"type": "string"}, "start_ms": {"type": "integer", "minimum": 0}, "end_ms": {"type": "integer", "minimum": 0}, "speaker": {"type": "string"}}, "additionalProperties": false}}
+  }
+}

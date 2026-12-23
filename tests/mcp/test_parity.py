@@ -37,6 +37,7 @@ TOOL_FOR_LEAF = {
     "files ls": "musectl_list_files",
 }
 EXEMPT = {
+    "voice timings-model": "downloads an optional local model; no Muse capability",
     "auth login": "needs a person and a visible window",
     "auth logout": "destructive, operator only",
     "auth list": "local profile folders; an MCP server runs on one profile",

@@ -340,6 +340,29 @@ class FolderOutput:
         )
 
 
+class SidecarFiles:
+    """``TimingsStore``: a new file beside a saved result."""
+
+    def check(self, sidecar: Path) -> None:
+        if os.path.lexists(sidecar):
+            raise invalid_input.not_sent(f"output file already exists: {sidecar}")
+
+    def sha256(self, audio: Path) -> str:
+        with audio.open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").hexdigest()
+
+    def write(self, sidecar: Path, data: bytes) -> None:
+        # A short part name: the sidecar's own may already be at the length limit.
+        part = _create(sidecar.with_name(f".{secrets.token_hex(8)}.part"), data)
+        try:
+            FolderOutput(sidecar.parent, overwrite=False)._publish(part, sidecar, data)
+        except FileConflict:  # its message offers a flag that voice tts does not have
+            raise invalid_input(f"output file already exists: {sidecar}") from None
+        finally:
+            with suppress(OSError):
+                part.unlink()
+
+
 def _require_file(target: Path) -> None:
     if target.is_symlink() or not target.is_file():
         raise invalid_input(f"output path is not a regular file: {target}")

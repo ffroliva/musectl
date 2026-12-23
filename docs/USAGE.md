@@ -422,6 +422,7 @@ Turns text into speech and saves an MP3.
 | `--out-file FILE` | Exact output file (`.mp3`) |
 | `--out-dir DIR` | Output folder |
 | `--json` | Print JSON |
+| `--timings` | Also write the word timings beside the audio; see [Word timings](#word-timings) |
 | `--chat CHAT` | `main` (default), `new` for a new side chat, or a conversation id; see [Chats](#chats) |
 
 ```sh
@@ -444,7 +445,61 @@ The script is checked before anything is sent. It is refused if it:
 **Output:** the saved path. `--json` fields: `status`, `path`, `bytes`, `format`,
 `elapsed_seconds`.
 
+### Word timings
+
+`--timings` writes `<audio file name>.words.json` beside the audio: `lights.mp3` gives
+`lights.mp3.words.json`. With `--json` the result also has `timings_path`.
+
+```sh
+musectl voice tts "The harbour lights came on." --voice Helio --out-file lights.mp3 --timings
+```
+
+It needs the optional extra `musectl[timings]` (faster-whisper) and the model that
+`musectl voice timings-model` downloads. Both are checked before anything is sent: without them,
+or when the sidecar already exists for `--out-file`, the run is refused and no quota is spent.
+
+The file has the format `words/1`
+([schema](https://github.com/ffroliva/musectl/blob/main/schemas/words-1.schema.json)):
+
+```json
+{"schema":"words/1","audio":{"file":"lights.mp3","duration_ms":1400,"sha256":"<64 hex digits>"},
+ "language":"en","provider":"muse","source":"aligned",
+ "words":[{"text":"The","start_ms":0,"end_ms":180}]}
+```
+
+`text` is the word of the script with its punctuation, not what the recogniser heard. Punctuation
+between two words belongs to the first. In a dialogue each word also has `speaker`. `language` is
+the one the recogniser reports. Times are whole milliseconds, and `start_ms` never decreases.
+
+A script word that was not recognised gets a time interpolated between its neighbours. If fewer
+than half of the script's words are recognised, the run ends with
+[`timings-unmatched`](problems.md#timings-unmatched). Languages written without spaces between
+words, such as Chinese or Japanese, are not supported: a whole sentence is one token and does not
+match. If the timings fail after the audio is saved, the audio stays, the problem names it, the
+generation record remains `ok` and the prompt is not sent again.
+
+On 18 s of synthetic English speech with known word times (38 words, Windows, 2026-12-23), the start
+of a word was off by 88 ms at the median and by 294 ms at most. How accurate the times are on Muse
+audio is unknown.
+
 **Exit codes:** 0; 2; 3; 11; 24; 42; 43; 44; 47.
+
+## `musectl voice timings-model`
+
+Downloads the pinned multilingual faster-whisper model, about 148 MB from `huggingface.co`, into
+the musectl home. Every file is checked against its pinned size and SHA-256. Before the download
+one line on standard error gives the size and the source; `--json` leaves it out. When the model
+is already there and valid, nothing is downloaded. Generation never downloads the model.
+
+| Flag | Meaning |
+|---|---|
+| `--json` | Print JSON: `status` and `path` |
+
+```sh
+musectl voice timings-model
+```
+
+**Exit codes:** 0; 2; 42.
 
 ## `musectl voice list`
 

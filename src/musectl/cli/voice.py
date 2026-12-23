@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 import time
 import uuid
 from pathlib import Path
@@ -10,6 +11,7 @@ from typing import Literal
 
 from musectl import configurator
 from musectl.application.generate import generate
+from musectl.application.timings import sidecar_path, write_timings
 from musectl.cli import (
     Deps,
     Result,
@@ -20,9 +22,10 @@ from musectl.cli.generation import run_start, saved
 from musectl.cli.voice_list import add_list
 from musectl.domain.conversation import parse_chat_target
 from musectl.domain.media import MediaKind
-from musectl.domain.problem import invalid_input
+from musectl.domain.problem import MuseProblem, invalid_input
 from musectl.domain.speech import Speaker, SpeechRequest, parse_speaker
 from musectl.domain.transport import Capability
+from musectl.domain.word_timings import script_words
 
 
 def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -47,8 +50,18 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     destination.add_argument("--out-dir", type=Path, help="directory to save in")
     tts.add_argument("--json", action="store_true", help="print JSON")
     tts.add_argument("--cost", action="store_true", help="measure usage percentage")
+    tts.add_argument(
+        "--timings",
+        action="store_true",
+        help="write recognised word times beside the audio",
+    )
     add_chat_option(tts)
     tts.set_defaults(handler=_tts)
+    model = commands.add_parser(
+        "timings-model", help="download the pinned local timing model"
+    )
+    model.add_argument("--json", action="store_true", help="print JSON")
+    model.set_defaults(offline=_timings_model)
     add_list(commands)
 
 
@@ -70,6 +83,7 @@ async def _tts(args: argparse.Namespace, deps: Deps) -> Result:
         out_file=args.out_file,
         out_dir=args.out_dir,
         cost=args.cost,
+        timings=args.timings,
         chat=args.chat,
         source="cli",
         deps=deps,
@@ -84,6 +98,7 @@ async def speak(
     out_file: Path | None,
     out_dir: Path | None,
     cost: bool,
+    timings: bool = False,
     chat: str = "main",
     source: Literal["cli", "mcp"],
     deps: Deps,
@@ -93,6 +108,13 @@ async def speak(
     if out_file is not None and out_dir is not None:
         raise invalid_input("--out-file and --out-dir cannot be used together")
     request = SpeechRequest(text, voice=voice, speakers=speakers)
+    aligner = None
+    if timings:
+        aligner = deps.word_aligner or configurator.word_aligner()
+        aligner.check()
+        if out_file is not None and out_file.name:  # else the output check refuses
+            audio = out_file if out_file.suffix else out_file.with_suffix(".mp3")
+            configurator.timings_store().check(sidecar_path(audio))
     stem = f"muse-tts-{uuid.uuid4().hex[:8]}"
     output = configurator.file_output(out_file, out_dir, stem, ".mp3")
     options = {
@@ -109,4 +131,29 @@ async def speak(
         history=deps.history,
         run=run_start("voice tts", MediaKind.AUDIO, text, source, options),
     )
-    return saved(artifact, target, time.monotonic() - start, cost, {})
+    measured: dict[str, object] = {}
+    if aligner is not None:
+        try:
+            sidecar = write_timings(
+                aligner,
+                configurator.timings_store(),
+                artifact.path,
+                script_words(request),
+            )
+        except MuseProblem as exc:  # --json then carries the record of the run
+            exc.run, exc.chat = artifact.run, artifact.chat
+            raise
+        measured["timings_path"] = str(sidecar)
+    return saved(artifact, target, time.monotonic() - start, cost, measured)
+
+
+def _timings_model(args: argparse.Namespace) -> Result:
+    target, size, source = configurator.timings_model_to_download()
+    if not size:
+        return Result(
+            {"status": "ok", "path": str(target)}, f"already installed: {target}"
+        )
+    if not args.json:
+        print(f"Downloading {size / 1e6:.0f} MB from {source}", file=sys.stderr)
+    target = configurator.install_timings_model()
+    return Result({"status": "ok", "path": str(target)}, str(target))
