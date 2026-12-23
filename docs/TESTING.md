@@ -91,7 +91,7 @@ A new test directory runs in the core shards without a change to the workflow. A
 browser belongs in a browser, site or docs shard, which install headless Chromium. The documentation
 tests read one site, built once per test run by the `built_site` fixture in
 `tests/docs/conftest.py`. `tests/test_ci_shards.py` checks that each test file runs in one shard
-or in both halves of one, that two halves split their tests, that the required check needs every test job, and that the timeouts fit the budget.
+or once across the slices of one, that two slices split their tests, that the required check needs every test job, and that the timeouts fit the budget.
 
 ## Time budget
 

@@ -204,7 +204,9 @@ def test_the_smoke_test_accepts_a_new_tool_that_generates_nothing() -> None:
     CHECK_TOOLS(["musectl_docs", "musectl_a_read_tool_added_later"])
 
 
-@pytest.mark.parametrize("names", [[], *(["musectl_docs", t] for t in SPEND_TOOLS)])
+@pytest.mark.parametrize(
+    "names", [[], *(["musectl_docs", t] for t in sorted(SPEND_TOOLS))]
+)
 def test_the_smoke_test_refuses_a_generation_tool_or_an_empty_server(
     names: list[str],
 ) -> None:
