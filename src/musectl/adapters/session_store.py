@@ -157,6 +157,19 @@ class SessionStore:
 
         Raises ``busy`` if another login runs or a profile stays on disk.
         """
+        created = not self.home.exists()
+        try:
+            with self._login_profile() as profile:
+                yield profile
+        except BaseException:
+            # An empty folder would count as a profile and stop commands that name none.
+            if created and set(self.home.glob("*")) <= {self.login_lock_path}:
+                with suppress(MuseProblem):
+                    self.remove_home()
+            raise
+
+    @contextmanager
+    def _login_profile(self) -> Iterator[Path]:
         self._make_home()
         # The lock keeps a running login's profile from being taken for a leftover.
         with FileLock(self.login_lock_path, "another sign-in is running"):

@@ -16,7 +16,12 @@ from musectl.domain.problem import (
     invalid_input,
     not_logged_in,
 )
-from musectl.domain.profile import account_fingerprint, check_name, same_account
+from musectl.domain.profile import (
+    account_fingerprint,
+    check_name,
+    choose_profile,
+    same_account,
+)
 from musectl.domain.transport import Capability, Engine, Transport
 
 _JSON_HELP = "print JSON"
@@ -89,7 +94,8 @@ def _list(args: argparse.Namespace) -> Result:
 
 def _use(args: argparse.Namespace) -> Result:
     name = check_name(args.name)
-    if name not in {found for found, _ in configurator.profiles()}:
+    existing = [found for found, _ in configurator.profiles()]
+    if choose_profile(name, existing) not in existing:
         raise invalid_input(
             f"there is no profile {name}; sign in with `musectl auth login --profile {name}`"
         )

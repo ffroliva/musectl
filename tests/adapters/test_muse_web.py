@@ -32,6 +32,7 @@ from musectl.domain.media import Generated, MediaKind, Turn
 from musectl.domain.problem import (
     NO_CHAT_DETAIL,
     MuseProblem,
+    network,
     not_logged_in,
     rate_limited,
 )
@@ -1361,3 +1362,83 @@ def test_a_usage_read_that_never_ends_leaves_no_media(muse, store, monkeypatch):
     problem = problem_of(lambda: generate(gw))
     assert slug(problem) == "no-media"
     assert problem.detail == "No audio today."
+
+
+def test_login_survives_one_failed_check(muse, store, monkeypatch):
+    answers: list[Any] = [network.not_sent("no answer"), True]
+
+    async def check(*_: Any) -> bool:
+        answer = answers.pop(0)
+        if isinstance(answer, MuseProblem):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(muse_web, "authenticated", check)
+    run(gateway(muse, store, "auth_login").login(timeout_s=5))
+    assert answers == []
+    assert len(store.saved) == 1
+
+
+def test_login_stops_at_once_when_muse_limits_the_checks(muse, store, monkeypatch):
+    async def check(*_: Any) -> bool:
+        raise rate_limited.not_sent("too many requests")
+
+    monkeypatch.setattr(muse_web, "authenticated", check)
+    gw = gateway(muse, store, "auth_login")
+    assert slug(problem_of(lambda: run(gw.login(timeout_s=5)))) == "rate-limited"
+
+
+def test_login_pauses_when_the_cookies_change_during_every_check(
+    muse, store, monkeypatch
+):
+    checks = []
+
+    async def check(header: str, *_: Any) -> bool:
+        checks.append(header)
+        return True
+
+    async def changed_state(ctx: BrowserContext, **kwargs: Any) -> Any:
+        state = await REAL_STORAGE_STATE(ctx, **kwargs)
+        cookie = {
+            "url": muse.url("auth_login"),
+            "name": "tick",
+            "value": str(len(checks)),
+        }
+        await ctx.add_cookies([cast(Any, cookie)])
+        return state
+
+    monkeypatch.setattr(muse_web, "authenticated", check)
+    monkeypatch.setattr(BrowserContext, "storage_state", changed_state)
+    gw = gateway(muse, store, "auth_login")
+    gw.poll_s = 0.25
+    assert slug(problem_of(lambda: run(gw.login(timeout_s=1)))) == "login-timeout"
+    assert 1 <= len(checks) <= 5
+
+
+def test_login_checks_a_cookie_again_that_changed_back(muse, store, monkeypatch):
+    # The cookies read A, then B at the confirming read, then A from there on.
+    a, b = ([{"name": "s", "value": v, "domain": "127.0.0.1"}] for v in "AB")
+    reads = [a, b]
+
+    async def cookies(*_: Any) -> Any:
+        return reads.pop(0) if reads else a
+
+    async def check(*_: Any) -> bool:
+        return True
+
+    monkeypatch.setattr(muse_web, "authenticated", check)
+    monkeypatch.setattr(BrowserContext, "cookies", cookies)
+    run(gateway(muse, store, "auth_login").login(timeout_s=3))
+    assert len(store.saved) == 1
+
+
+def test_login_that_never_reaches_muse_says_why(muse, store, monkeypatch):
+    async def check(*_: Any) -> bool:
+        raise network.not_sent("no answer from the host")
+
+    monkeypatch.setattr(muse_web, "authenticated", check)
+    problem = problem_of(
+        lambda: run(gateway(muse, store, "auth_login").login(timeout_s=1))
+    )
+    assert slug(problem) == "login-timeout"
+    assert "no answer from the host" in problem.detail

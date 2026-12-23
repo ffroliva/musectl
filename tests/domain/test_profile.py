@@ -51,3 +51,11 @@ def test_a_bad_chosen_name_is_refused() -> None:
 def test_an_empty_chosen_name_is_refused_rather_than_ignored() -> None:
     with pytest.raises(MuseProblem):
         choose_profile("", ["work"])
+
+
+def test_a_name_that_differs_only_in_case_is_refused() -> None:
+    # On Windows and macOS both names are the same folder.
+    with pytest.raises(MuseProblem) as exc:
+        choose_profile("Work", ["work"])
+    assert "work" in exc.value.problem.detail
+    assert choose_profile("Work", ["Work", "work"]) == "Work"
