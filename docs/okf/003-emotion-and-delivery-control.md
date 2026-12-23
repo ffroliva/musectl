@@ -1,3 +1,12 @@
+---
+type: Observation
+title: "OKF-003: Emotion and Delivery Control"
+description: "Observed A/B findings on plain text versus bracketed tags and delivery descriptions in Meta Muse text to speech turns."
+tags: [speech, prompt]
+verified:
+  - { by: "process:live-observation", at: 2026-12-10 }
+---
+
 # OKF-003: Emotion and Delivery Control
 
 **Status:** Verified  

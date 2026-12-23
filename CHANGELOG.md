@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fails, and `musectl history show ID` returns it again. `schemas/generation-record-1.schema.json`
   defines it. The history database moves to schema version 2 and keeps its rows; an older musectl
   refuses to open it ([#67](https://github.com/ffroliva/musectl/issues/67)).
+- The knowledge notes in `docs/okf/` are an Open Knowledge Format 0.3 bundle: the front matter of
+  each page states what it describes and on which days it was checked. A new page describes the
+  Settings dialog of muse.ai.
 - A generation that ends with a text reply reads the usage once, without sending the prompt
   again. With at least 100 % of the weekly quota used and a status other than `SUFFICIENT` it
   fails as `quota-exhausted` (exit 47) with the reset time; otherwise it stays `no-media`, with

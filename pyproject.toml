@@ -106,4 +106,5 @@ dev = [
     "zizmor>=1.33.1",
     "pytest-xdist>=3.9.0",
     "jsonschema>=4.26",
+    "pyyaml>=6.0.3",
 ]

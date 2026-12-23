@@ -1,3 +1,12 @@
+---
+type: Observation
+title: "OKF-008: Image and video results in muse.ai chat"
+description: "Observed DOM structure, attachments and media viewers for Muse image t2i/i2i and video t2v/i2v/r2v outputs in muse.ai chat."
+tags: [image, video, page]
+verified:
+  - { by: "process:live-observation", at: 2026-12-13 }
+---
+
 # OKF-008: Image and video results in muse.ai chat
 
 **Status:** Verified for one run of each mode
