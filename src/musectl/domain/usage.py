@@ -38,6 +38,13 @@ class Usage:
         status = self.quota_status  # none reported says nothing
         return bool(status) and status != "SUFFICIENT" and self.percent_used >= 100
 
+    @property
+    def used_up_detail(self) -> str:
+        return (
+            f"{self.percent_used}% of the weekly quota used, status {self.quota_status}; "
+            f"resets {self.resets_at.isoformat()}"
+        )
+
 
 def parse_usage(payload: str) -> Usage:
     sub = _find_subscription(payload)

@@ -974,7 +974,9 @@ def test_mcp_quota_exhausted_keeps_the_reset_time_without_content_reads(
         _pool,
     )
     assert code == 0
-    assert muse.submissions == 3
+    # The first refusal makes the later calls read usage before they send anything.
+    assert muse.submissions == 1
+    assert ["nothing was sent" in e["detail"] for e in errors] == [False, True, True]
     for error in errors:
         assert error["type"].endswith("#quota-exhausted")
         assert "resets 2026-06-01T00:00:00+00:00" in error["detail"]

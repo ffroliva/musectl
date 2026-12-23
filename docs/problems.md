@@ -45,7 +45,7 @@ musectl never resends a prompt by itself, and no failure that follows sending is
 | [`ambiguous-result`](#ambiguous-result) | 44 | 409 | false | Yes |
 | [`generation-timeout`](#generation-timeout) | 44 | 504 | false | Yes |
 | [`no-media`](#no-media) | 43 | 502 | false | Yes |
-| [`quota-exhausted`](#quota-exhausted) | 47 | 429 | false | Yes |
+| [`quota-exhausted`](#quota-exhausted) | 47 | 429 | false | Yes, unless `detail` says that nothing was sent |
 | [`capture-failed`](#capture-failed) | 43 | 502 | false | Yes |
 | [`output-mismatch`](#output-mismatch) | 43 | 502 | false | Yes |
 | [`browser-unavailable`](#browser-unavailable) | 24 | 500 | false | No |
@@ -71,7 +71,7 @@ musectl never resends a prompt by itself, and no failure that follows sending is
 | 42 | Muse could not be reached, limited the requests, or an upload did not finish |
 | 43 | Muse's page, service reply or result was not as expected |
 | 44 | Timeout, unconfirmed submission or ambiguous result. Check the chat. |
-| 47 | Muse replied without the media because a limit is reached |
+| 47 | A generation limit of muse.ai is reached |
 | 130 | Interrupted (`Ctrl+C`); if generating, check the chat before retrying |
 
 ## invalid-input
@@ -168,7 +168,7 @@ status 401, 403 or 429. Read the reply and check `musectl credits`
 before running again.
 
 ## quota-exhausted
-**Exit:** 47. Muse answered without the requested media because a limit is reached. This has two
+**Exit:** 47. A limit is reached. Usually Muse answered without the requested media; this has two
 sources.
 
 The first is the notice muse.ai shows for a media limit, such as the weekly video limit. `detail`
@@ -183,6 +183,13 @@ top-up balance keeps generation going with the status `SUFFICIENT`
 ([OKF-008](okf/008-image-and-video-results.md)). What muse.ai shows when the plan quota runs
 out has not been observed: this second handling is tested only on a local page with invented replies and an
 invented status.
+
+With the same proof a run is refused before anything is sent; `detail` then says so. Usage is read
+first with `--cost`, and when the last run in the history ended with `quota-exhausted`. Any other
+run is sent without a reading, which would add about 8 s to it. A reading
+that does not prove the quota used up never holds a run back, nor does one that fails, except with
+`--cost`, which needs the value. After a media limit the plan quota has room,
+so the next run is sent.
 
 ## capture-failed
 **Exit:** 43. Muse produced the result, but it could not be read from the page or written to

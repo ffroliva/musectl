@@ -11,11 +11,18 @@ from musectl.application.generate import Artifact, generate
 from musectl.application.ports import MuseGateway
 from musectl.domain.conversation import ChatChoice, ConversationId
 from musectl.domain.generation_record import generation_record
-from musectl.domain.history import RunStart
+from musectl.domain.history import RunOutcome, RunStart
 from musectl.domain.inspect import Info
 from musectl.domain.media import Generated, MediaKind, Turn
-from musectl.domain.problem import MuseProblem, capture_failed, invalid_input
+from musectl.domain.problem import (
+    MuseProblem,
+    NotSent,
+    capture_failed,
+    invalid_input,
+    usage_unavailable,
+)
 from musectl.domain.usage import Usage
+from tests.memory_history import MemoryHistory
 
 
 def test_generate_saves_audio(tmp_path: Path, gateway) -> None:
@@ -756,3 +763,134 @@ def test_a_run_that_stops_unplanned_keeps_a_valid_record_with_its_chat(
     assert run.conversation == "side-7"
     assert run.detail in (None, "RuntimeError")  # never the message: it can hold a URL
     VALIDATOR.validate(generation_record(run))
+
+
+USED_UP = Usage("plan", 100, datetime(2026, 6, 1, tzinfo=UTC), "NONE", None, None, None)
+ROOM = Usage(
+    "plan", 40, datetime(2026, 6, 1, tzinfo=UTC), "SUFFICIENT", None, None, None
+)
+RUN = RunStart("voice tts", MediaKind.AUDIO, "hello", "cli")
+
+
+def _generate_with_usage(tmp_path, gateway, reading, *, cost=False, history=None):
+    """Run once; the number of usage readings, and the problem if there was one."""
+    readings = []
+
+    async def read_usage():
+        readings.append(1)
+        if isinstance(reading, BaseException):
+            raise reading
+        return reading
+
+    gateway.read_usage = read_usage
+    problem = None
+    try:
+        asyncio.run(
+            generate(
+                Turn("hello", MediaKind.AUDIO, 900),
+                gateway=gateway,
+                output=FileOutput(None, tmp_path, "clip"),
+                lock=nullcontext,
+                cost=cost,
+                history=history,
+                run=RUN,
+            )
+        )
+    except MuseProblem as exc:
+        problem = exc
+    return len(readings), problem
+
+
+def _history_ending_with(problem_type: str | None) -> MemoryHistory:
+    history = MemoryHistory()
+    history.finish(
+        history.start(RUN),
+        RunOutcome(
+            "fail" if problem_type else "ok",
+            problem_type,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            1.0,
+            None,
+            None,
+        ),
+    )
+    return history
+
+
+@pytest.mark.parametrize("cost", [True, False])
+def test_a_used_up_quota_refuses_the_run_before_it_is_sent(
+    tmp_path: Path, gateway, cost: bool
+) -> None:
+    history = _history_ending_with(None if cost else "quota-exhausted")
+    count, problem = _generate_with_usage(
+        tmp_path, gateway, USED_UP, cost=cost, history=history
+    )
+    assert problem is not None
+    assert problem.problem.type.endswith("#quota-exhausted")
+    assert not problem.problem.retryable
+    assert "2026-06-01" in problem.problem.detail
+    assert "nothing was sent" in problem.problem.detail
+    assert isinstance(problem, NotSent)
+    assert (count, gateway.turns) == (1, [])
+    assert len(history.runs(10, False)) == 1
+
+
+@pytest.mark.parametrize(
+    "reading", [ROOM, usage_unavailable("no reading"), TimeoutError(), ValueError()]
+)
+def test_after_a_limit_a_run_goes_out_unless_the_quota_is_proven_used_up(
+    tmp_path: Path, gateway, reading
+) -> None:
+    history = _history_ending_with("quota-exhausted")
+    count, problem = _generate_with_usage(tmp_path, gateway, reading, history=history)
+    assert problem is None
+    assert (count, len(gateway.turns)) == (1, 1)
+    assert history.runs(1, False)[0].usage_before is None
+
+
+@pytest.mark.parametrize("last", [None, "no-media"])
+def test_without_a_sign_of_a_limit_no_usage_is_read(
+    tmp_path: Path, gateway, last: str | None
+) -> None:
+    history = _history_ending_with(last)
+    count, problem = _generate_with_usage(tmp_path, gateway, USED_UP, history=history)
+    assert (count, problem, len(gateway.turns)) == (0, None, 1)
+
+
+def test_a_run_cancelled_while_the_usage_is_read_is_never_sent(
+    tmp_path: Path, gateway
+) -> None:
+    async def scenario() -> None:
+        reading = asyncio.Event()
+
+        async def read_usage() -> Usage:
+            reading.set()
+            try:
+                await asyncio.sleep(60)
+            finally:  # the browser's cleanup fails and hides the cancellation
+                raise RuntimeError("the browser is gone")
+
+        gateway.read_usage = read_usage
+        run = asyncio.ensure_future(
+            generate(
+                Turn("hello", MediaKind.AUDIO, 900),
+                gateway=gateway,
+                output=FileOutput(None, tmp_path, "clip"),
+                lock=nullcontext,
+                history=_history_ending_with("quota-exhausted"),
+                run=RUN,
+            )
+        )
+        await reading.wait()
+        run.cancel()
+        await run
+
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(scenario())
+    assert gateway.turns == []

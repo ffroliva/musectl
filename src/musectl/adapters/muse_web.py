@@ -541,10 +541,7 @@ class PlaywrightGateway:
                 usage = parse_usage(await self._settings_payload(page))
             if usage.exhausted:
                 # Muse's reply is left out: --no-content-reads need not withhold it.
-                exc.problem = quota_exhausted(
-                    f"{usage.percent_used}% of the weekly quota used, status "
-                    f"{usage.quota_status}; resets {usage.resets_at.isoformat()}"
-                ).problem
+                exc.problem = quota_exhausted(usage.used_up_detail).problem
             else:
                 exc.problem = replace(
                     exc.problem,

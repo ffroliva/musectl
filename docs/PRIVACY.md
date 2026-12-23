@@ -95,6 +95,7 @@ No row is written for runs refused before generation starts:
   failures, and pre-flight output checks such as an existing `--out-file`, a file-like
   `--out-dir` name, or an unwritable output folder).
 - Local lock contention (`busy` when another generation holds `generate.lock`).
+- A weekly quota that is proven used up before the prompt is sent (`quota-exhausted`).
 - A failed initial `--cost` usage reading before generation begins.
 
 Once those checks pass, `musectl` inserts a `running` row before calling the browser driver for

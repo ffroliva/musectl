@@ -69,9 +69,10 @@ after an opt-in, and `--no-spend` removes them.
 - `tests/mcp/test_spend_env.py::test_a_client_config_offers_generation_only_after_an_opt_in`
 - `tests/mcp/test_server.py::test_mcp_run_without_opt_in_disables_generation`
 - `tests/mcp/test_spend_tools.py::test_no_spend_hides_spend_tools`
+- `tests/application/test_generate.py::test_a_used_up_quota_refuses_the_run_before_it_is_sent`
 
-**Not enforced:** quota headroom is not checked before sending; that check is not yet mechanised
-([#59](https://github.com/ffroliva/musectl/issues/59)). On the command line, running a generation
+**Not enforced:** a used-up quota is refused before sending only with `--cost` or after a run that
+ended with `quota-exhausted`; the first run that meets the limit is sent. On the command line, running a generation
 command is the only acknowledgement of the spend, and there is no `--no-spend` mode
 ([#45](https://github.com/ffroliva/musectl/issues/45)).
 

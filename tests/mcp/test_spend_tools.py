@@ -26,6 +26,7 @@ from musectl.domain.problem import (
     not_found,
     submit_unconfirmed,
 )
+from musectl.domain.usage import Usage
 from musectl.mcp.server import McpSettings, build_server
 from tests.conftest import FakeGateway
 from tests.memory_history import MemoryHistory
@@ -346,6 +347,26 @@ def test_nothing_sent_failure_refunds_spend_and_duplicate_reservation(
     retry = _call(server, "musectl_voice_tts", {"text": "retry", "voice": "Helio"})
     assert not retry.is_error
     assert len(gateway.turns) == 2
+
+
+def test_a_run_refused_for_a_used_up_quota_is_not_counted_as_sent(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway
+) -> None:
+    server = _server(tmp_path / "root", deps, 1)
+    room = asyncio.run(gateway.read_usage())
+    usage = replace(room, percent_used=100, quota_status="NONE")
+
+    async def read_usage() -> Usage:
+        return usage
+
+    gateway.read_usage = read_usage
+    call = {"text": "retry", "voice": "Helio", "cost": True}
+    assert _error(_call(server, "musectl_voice_tts", call))["type"].endswith(
+        "#quota-exhausted"
+    )
+    assert gateway.turns == []
+    usage = room
+    assert not _call(server, "musectl_voice_tts", call).is_error
 
 
 def test_concurrent_duplicate_prompt_is_refused_without_spending_count(

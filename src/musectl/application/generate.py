@@ -8,6 +8,7 @@ import re
 import sys
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -27,6 +28,7 @@ from musectl.domain.problem import (
     MuseProblem,
     invalid_input,
     output_mismatch,
+    quota_exhausted,
     unexpected,
 )
 from musectl.domain.usage import percent
@@ -70,9 +72,7 @@ async def generate(
         has_usage_before = False
         problem: MuseProblem | None = None
         try:
-            record.usage_before = (
-                (await gateway.read_usage()).percent_used if cost else None
-            )
+            record.usage_before = await _usage_before(gateway, cost, log)
             has_usage_before = True
             log.start()
             artifact = await _save(turn, gateway, output, aspect, ratio, record)
@@ -206,6 +206,13 @@ class _RunLog:
         if self._history is not None:
             self._history.check()
 
+    def last_hit_a_limit(self) -> bool:
+        try:
+            rows = self._history.runs(1, False) if self._history is not None else []
+        except Exception:  # noqa: BLE001 - history must not fail generation
+            return False
+        return any(row.problem_type == quota_exhausted.slug for row in rows)
+
     def start(self) -> None:
         if self._history is None or self._run is None:
             return
@@ -234,6 +241,26 @@ class _RunLog:
 
 # A reading loads the chat and Settings; the gateway allows 20 s for each step.
 USAGE_TIMEOUT_S = 60
+
+
+async def _usage_before(gateway: MuseGateway, cost: bool, log: _RunLog) -> int | None:
+    """The percentage for ``cost``; a quota proven used up refuses the run here.
+
+    A reading takes about as long as half an image, so without ``cost`` it is made only
+    when the last run ended at a limit. There a failed reading proves nothing.
+    """
+    usage = None
+    if cost:
+        usage = await gateway.read_usage()
+    elif log.last_hit_a_limit():
+        with suppress(Exception):
+            usage = await asyncio.wait_for(gateway.read_usage(), USAGE_TIMEOUT_S)
+        task = asyncio.current_task()
+        if task is not None and task.cancelling():  # a cleanup error can replace Ctrl+C
+            raise asyncio.CancelledError
+    if usage is not None and usage.exhausted:
+        raise quota_exhausted.not_sent(f"{usage.used_up_detail}; nothing was sent")
+    return usage.percent_used if usage is not None and cost else None
 
 
 async def _read_usage(gateway: MuseGateway) -> int | None:
