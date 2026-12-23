@@ -83,10 +83,13 @@ _OPENER = {
 PLACEHOLDER = '[data-testid="chat-video-placeholder"]'
 VIEWER = "[data-hatch-media-lightbox]"  # not any dialog: others can come first
 _CLOSE = 'button[data-pel-click="media_close"]'
-# The notice of a reached media limit (OKF-011): a message with its own button. Muse can
-# write the same words in an answer, so the button is part of the match.
-_NOTICE = '[data-message-has-presentation="true"]:has([data-pel-click="text_with_button_click"])'
-_LIMIT = re.compile(r"You['’]ve reached your ([a-z ]{1,40} limit)\b", re.IGNORECASE)
+# The notice of a reached media limit (OKF-011): a presentation row that begins with these
+# words, after its hidden speaker label. Muse can quote the words in an ordinary answer.
+_NOTICE = '[data-message-has-presentation="true"]'
+_LIMIT = re.compile(
+    r"(?:\A|\0)(?:[^\n:]{1,40}:\s*\n\s*)?You['’]ve reached your ([a-z ]{1,40} limit)\b",
+    re.IGNORECASE,
+)
 THUMB_WIDTH = 498  # the viewer's gallery thumbnails; the opened image is wider
 
 # The redacted turn has a separate, copy-excluded speaker label and a single
@@ -150,7 +153,7 @@ _TRACK_JS = f"""([baseline, prompt, kind, opener]) => {{
         ready: !!card && !!card.querySelector(opener)
           && !card.querySelector('{PLACEHOLDER}'),
         text: followers.map(r => r.innerText.trim()).filter(Boolean).join('\\n'),
-        notice: followers.filter(r => r.matches('{_NOTICE}')).map(r => r.innerText).join('\\n'),
+        notice: followers.filter(r => r.matches('{_NOTICE}')).map(r => r.innerText.trim()).join('\\0'),
       }};
     }},
     capture(read, tries, limit) {{

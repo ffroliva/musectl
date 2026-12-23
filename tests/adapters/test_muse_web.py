@@ -1263,8 +1263,11 @@ class LongQuiet(Fast):
     quiet_s = media_quiet_s = 60.0
 
 
-def test_a_media_limit_notice_ends_the_run_at_once_as_quota_exhausted(muse, store):
-    problem = problem_of(lambda: generate(gateway(muse, store, "limit", LongQuiet)))
+@pytest.mark.parametrize("scenario", ["limit", "limit&nobutton"])
+def test_a_media_limit_notice_ends_the_run_at_once_as_quota_exhausted(
+    muse, store, scenario
+):
+    problem = problem_of(lambda: generate(gateway(muse, store, scenario, LongQuiet)))
     assert slug(problem) == "quota-exhausted"
     assert problem.retryable is False
     assert problem.detail == (
@@ -1278,7 +1281,8 @@ def test_a_media_limit_notice_ends_the_run_at_once_as_quota_exhausted(muse, stor
 @pytest.mark.parametrize(
     "scenario",
     [
-        "limit&plain",  # the same words in an answer, without the notice's button
+        "limit&plain",  # the same words in an answer, without the notice's marker
+        "limit&notice=It+says:+You've+reached+your+weekly+video+generation+limit.",
         "limit&notice=Your+plan+has+a+weekly+video+generation+limit.",
     ],
 )

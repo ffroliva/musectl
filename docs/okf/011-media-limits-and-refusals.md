@@ -28,11 +28,12 @@ one free account: two on 2026-12-20 and two on 2026-12-22. Each chat shows the s
 | Part | Marker |
 |---|---|
 | Message row | `[data-message-id][data-message-role="assistant"][data-message-has-presentation="true"]` |
-| Its button | `button[data-pel-click="text_with_button_click"]`, labelled `Upgrade` |
-| Its text | begins with `You've reached your weekly video generation limit.` |
+| Its button | `button[data-pel-click="text_with_button_click"]`, labelled `Upgrade`, in the side chats; a notice in the main chat has none |
+| Its text | after the hidden speaker label, begins with `You've reached your weekly video generation limit.` |
 
-An ordinary answer can hold the same words, but it has no such button. musectl needs both, and
-ends the run as [`quota-exhausted`](../problems.md#quota-exhausted) once Muse has finished
+An ordinary answer can quote the same words, but it has no presentation marker and does not begin
+with them. Other presentation rows exist, for example media cards. musectl needs both the marker
+and the beginning, not the button, and ends the run as [`quota-exhausted`](../problems.md#quota-exhausted) once Muse has finished
 answering. Before this was known, a run waited for the text to stay unchanged for 180 s and ended
 as `no-media`: two runs took 214 s and 228 s.
 

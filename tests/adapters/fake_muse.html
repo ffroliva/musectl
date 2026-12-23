@@ -503,13 +503,15 @@ function answer(prompt, files) {
   }
   log.append(userRow('u1', prompt, false));
   if (s === 'limit') {
-    // Recorded on 2026-12-22 (OKF-011): a lead-in, the notice with its button, an explanation.
+    // Recorded on 2026-12-22 (OKF-011): a lead-in, the notice, an explanation. The notice has a
+    // hidden speaker label in front, and not in every chat a button.
     const notice = textRow('a-2', q.get('notice') ??
       "You've reached your weekly video generation limit. Upgrade now to create more videos.");
-    notice.dataset.messageHasPresentation = 'true';
+    if (!q.has('plain')) notice.dataset.messageHasPresentation = 'true';
+    notice.prepend(el('div', 'Muse:'));
     const upgrade = el('button', 'Upgrade');
     upgrade.dataset.pelClick = 'text_with_button_click';
-    if (!q.has('plain')) notice.firstChild.append(upgrade);
+    if (!q.has('plain') && !q.has('nobutton')) notice.append(upgrade);
     at(100, () => log.append(textRow('a-1', 'Generating that now.')));
     at(300, () => log.append(notice));
     at(500, () => log.append(textRow('a-3', 'Blocked: no MP4 was produced.')));
