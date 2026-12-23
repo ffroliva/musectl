@@ -485,7 +485,7 @@ success. It sends no prompt, spends no quota and takes no generation lock.
 | Argument or flag | Meaning |
 |---|---|
 | `NAME` | The setting, from the table below |
-| `VALUE` | The new value; upper and lower case are the same |
+| `VALUE` | The new value; upper and lower case are the same, except in a voice name |
 | `--json` | Print JSON: `name`, `old`, `new` and `changed` |
 
 | `NAME` | `VALUE` |
@@ -493,11 +493,20 @@ success. It sends no prompt, spends no quota and takes no generation lock.
 | `theme` | `Match my avatar`, `Default`, `Blue`, `Purple`, `Pink`, `Orange`, `Green`, `Beige`, `Monochrome` |
 | `live_avatar` | `on`, `off` |
 | `connectors_permission`, `web_access_permission` | `auto_allow`, `always_ask` |
+| `browser.upload_files` | `Ask`, `Deny` |
+| `voice` | A name exactly as [`musectl voice list`](#musectl-voice-list) prints it |
 
 ```sh
 musectl settings set theme Blue
+musectl settings set voice "Aria"
+musectl settings set browser.upload_files Deny
 musectl settings set live_avatar off --json
 ```
+
+`voice` is the voice of Muse in calls. A name that the voice picker of Muse does not show ends as
+`invalid-input`, exit 2, and nothing is changed. After a change of `browser.upload_files`, Muse marks
+the permission as `Custom`, also when the old value is set again; `settings show` prints that mark,
+for example `Custom, Ask`. The menu of the permission has no entry that removes the mark.
 
 `auto_allow` lets Muse act without asking for some actions; `always_ask` makes it ask each time.
 When the setting already has the value, nothing is clicked and `changed` is `false`. When the
@@ -505,8 +514,9 @@ present value cannot be read, nothing is changed and the command ends as `page-c
 new browser does not show the new value in two reads, it ends as `write-unconfirmed`: the change may have
 been made, the command does not click again, and `musectl settings show` tells which value holds.
 
-The other settings, the plan and its payment, resets, approvals, devices and sign-out cannot be
-changed from the command line.
+The other permissions of the cloud browser, the model improvement switch, the plan and its
+payment, connectors, resets, approvals, devices and sign-out of Muse cannot be changed from the
+command line.
 
 Exit codes: 0; 2; 3; 24; 42; 43; 44.
 

@@ -115,6 +115,8 @@ ACCOUNT_SETTINGS = {
     "connectors_permission": "always_ask",
     "web_access_permission": "auto_allow",
     "live_avatar": True,
+    "browser.upload_files": "Ask",
+    "voice": "Calming Shawl",
 }
 
 

@@ -48,7 +48,9 @@ _LABELS = {
     "live_avatar": _AVATAR,
     "connectors_permission": "Connector defaults",
     "web_access_permission": "Web access defaults",
+    "browser.upload_files": _BROWSER["upload_files"],
 }
+_CUSTOM = "Custom, "  # how the page marks a browser permission that was set once
 _SWITCH = {"on": True, "off": False}
 # Setting -> the values it can be changed to; only changes tried on muse.ai (OKF-012).
 CHANGEABLE: Mapping[str, tuple[str, ...]] = {
@@ -56,7 +58,11 @@ CHANGEABLE: Mapping[str, tuple[str, ...]] = {
     "live_avatar": tuple(_SWITCH),
     "connectors_permission": _PERMISSIONS,
     "web_access_permission": _PERMISSIONS,
+    "browser.upload_files": ("Ask", "Deny"),
 }
+# ``voice`` takes a name of Muse's catalog, which only the page can check.
+SETTABLE = (*CHANGEABLE, "voice")
+_LONGEST_VOICE = 100
 
 
 @dataclass(frozen=True)
@@ -80,6 +86,14 @@ class AccountSettings:
                 names.append(field.name)
         return tuple(names)
 
+    def value(self, name: str) -> str | bool | None:
+        """The value of a setting in ``SETTABLE``, as a change names it."""
+        group, _, key = name.partition(".")
+        if not key:
+            return getattr(self, name)
+        shown = getattr(self, group)[key]
+        return shown and shown.removeprefix(_CUSTOM)
+
 
 @dataclass(frozen=True)
 class SettingChange:
@@ -90,13 +104,18 @@ class SettingChange:
 
 
 def parse_change(name: str, text: str) -> SettingChange:
-    choices = CHANGEABLE.get(name)
-    if choices is None:
-        raise invalid_input(f"the setting must be one of: {', '.join(CHANGEABLE)}")
+    if name not in SETTABLE:
+        raise invalid_input(f"the setting must be one of: {', '.join(SETTABLE)}")
+    section = next(s for s, names in SECTIONS.items() if name.split(".")[0] in names)
+    if name == "voice":
+        voice = " ".join(text.split())  # as the page compares names
+        if not text.strip().isprintable() or not 0 < len(voice) <= _LONGEST_VOICE:
+            raise invalid_input("voice must be a name from `musectl voice list`")
+        return SettingChange(name, section, voice, voice)
+    choices = CHANGEABLE[name]
     chosen = next((c for c in choices if c.casefold() == text.casefold()), None)
     if chosen is None:
         raise invalid_input(f"{name} must be one of: {', '.join(choices)}")
-    section = next(s for s, names in SECTIONS.items() if name in names)
     label = _LABELS.get(name, chosen)
     return SettingChange(name, section, _SWITCH.get(chosen, chosen), label)
 

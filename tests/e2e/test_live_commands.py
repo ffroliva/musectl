@@ -345,21 +345,25 @@ def test_settings_show(
 @pytest.mark.e2e_free
 @covers("settings set")
 @pytest.mark.usefixtures("signed_in")
-def test_settings_set_changes_the_theme_and_sets_it_back(
-    capsys: pytest.CaptureFixture[str],
+@pytest.mark.parametrize(
+    ("name", "first", "second"),
+    [("theme", "Blue", "Green"), ("voice", "Aria", "Helio")],
+)
+def test_settings_set_changes_one_setting_and_sets_it_back(
+    name: str, first: str, second: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     if not has_live_session():
-        code, body = invoke(["settings", "set", "theme", "Blue"], capsys)
+        code, body = invoke(["settings", "set", name, first], capsys)
         assert (code, body["error"]["exit_code"]) == (3, 3)
         return
-    old = invoke(["settings", "show"], capsys)[1]["theme"]
+    old = invoke(["settings", "show"], capsys)[1][name]
     assert old is not None
-    new = "Green" if old == "Blue" else "Blue"
+    new = second if old == first else first
     try:
-        code, body = invoke(["settings", "set", "theme", new], capsys)
+        code, body = invoke(["settings", "set", name, new], capsys)
         assert (code, body["old"], body["changed"]) == (0, old, True)
     finally:
-        assert invoke(["settings", "set", "theme", old], capsys)[0] == 0
+        assert invoke(["settings", "set", name, old], capsys)[0] == 0
 
 
 @pytest.mark.e2e

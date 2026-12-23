@@ -21,6 +21,8 @@ The Settings dialog of one free account, opened in a browser and read without ch
 |---|---|
 | General | plan usage, additional tokens, language, mode (light, dark, system), theme colour |
 | Browser | permissions of the cloud browser: websites, saved credentials, downloads, uploads, background sync; clearing its cookies |
+| Connectors | the apps that can be connected, and the connected ones |
+| Wallet, Secure store | not opened |
 | Permissions | the default for connectors and for web access (ask for some actions, or always ask), saved approvals and their reset |
 | Messaging channels | other apps connected to the chat, such as WhatsApp |
 | Devices | the phones and computers that are linked |
@@ -41,6 +43,12 @@ The Settings dialog of one free account, opened in a browser and read without ch
 - The voice in this dialog is the voice of Muse in calls. Whether it affects
   [`voice tts`](002-muse-tts-parameters.md), where the prompt names the voice, is unknown.
 
+- The voice row opens a picker with a search box and one radio button for each voice. It shows 100
+  voices first; the search also finds others. The name of a radio button holds the voice, its tone
+  and its accent, and the preview button beside it holds the voice name alone.
+- Each permission of the cloud browser is a button that opens a menu outside the dialog:
+  `Ask` and `Deny` for uploads, `Allow` and `Deny` for background sync, all three for downloads.
+
 ## What a change does
 
 Each setting was changed once or twice on one account, read in a new browser with the same
@@ -51,11 +59,15 @@ session, and set back.
 | Theme colour | yes | the account |
 | Live avatar | yes | the account |
 | Default for connectors, for web access | yes | the account |
+| Voice of calls | yes | the account |
+| Upload permission of the cloud browser | yes, marked `Custom` | the account |
 | Mode (light, dark, system) | no | the browser: it survives a page load, but not a new browser |
 
 - The page shows a change before Muse has saved it. A browser that closed directly after the
   click lost a change of the live avatar; one that stayed open for 3 s kept it.
-- The voice, the switch for model improvement and the permissions of the cloud browser were not
+- The upload permission was `Ask`, and `Custom, Ask` after it was set to `Deny` and back. Its menu
+  has no entry that removes the mark. `Reset to defaults` was not tried.
+- The switch for model improvement and the other permissions of the cloud browser were not
   changed, so what a change does there is unknown.
 
 ## What Muse says it can do from a chat

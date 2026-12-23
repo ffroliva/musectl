@@ -6,7 +6,7 @@ import argparse
 from dataclasses import asdict
 
 from musectl.cli import Deps, Result, require_transport
-from musectl.domain.account_settings import CHANGEABLE, parse_change
+from musectl.domain.account_settings import SETTABLE, parse_change
 from musectl.domain.terminal import terminal_safe
 from musectl.domain.transport import Capability
 
@@ -20,8 +20,12 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     leaf.add_argument("--json", action="store_true", help="print JSON")
     leaf.set_defaults(handler=_show)
     leaf = leaves.add_parser("set", help="change one setting and read it back")
-    leaf.add_argument("name", metavar="NAME", help=f"one of: {', '.join(CHANGEABLE)}")
-    leaf.add_argument("value", metavar="VALUE", help="the new value, in any case")
+    leaf.add_argument("name", metavar="NAME", help=f"one of: {', '.join(SETTABLE)}")
+    leaf.add_argument(
+        "value",
+        metavar="VALUE",
+        help="the new value; a voice exactly as `musectl voice list` prints it",
+    )
     leaf.add_argument("--json", action="store_true", help="print JSON")
     leaf.set_defaults(handler=_set)
 

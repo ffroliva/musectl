@@ -88,6 +88,8 @@ def test_permissions_follow_their_heading_and_not_their_order() -> None:
         ("live_avatar", "ON", "Voice and avatar", True),
         ("connectors_permission", "always_ask", "Permissions", "always_ask"),
         ("web_access_permission", "Auto_Allow", "Permissions", "auto_allow"),
+        ("browser.upload_files", "deny", "Browser", "Deny"),
+        ("voice", " Neighborly  Syrup ", "Voice and avatar", "Neighborly Syrup"),
     ],
 )
 def test_a_change_names_its_section_and_the_value_the_page_uses(
@@ -108,8 +110,26 @@ def test_a_value_the_setting_does_not_have_is_refused_with_the_choices(
     assert all(choice in caught.value.problem.detail for choice in CHANGEABLE[name])
 
 
-@pytest.mark.parametrize("name", ["voice", "improve_models", "browser", "plan", "mode"])
+@pytest.mark.parametrize(
+    "name", ["browser.visit_websites", "improve_models", "browser", "plan", "mode"]
+)
 def test_a_setting_that_cannot_be_changed_is_refused(name) -> None:
     with pytest.raises(MuseProblem) as caught:
         parse_change(name, "on")
     assert caught.value.problem.type.endswith("#invalid-input")
+
+
+@pytest.mark.parametrize("text", ["", "  ", "Aria\nB", "A\x1b[2J", "x" * 101])
+def test_a_voice_that_cannot_be_a_name_is_refused(text) -> None:
+    with pytest.raises(MuseProblem) as caught:
+        parse_change("voice", text)
+    assert caught.value.problem.type.endswith("#invalid-input")
+
+
+@pytest.mark.parametrize("shown", ["Ask", "Custom, Ask"])
+def test_a_browser_permission_has_its_value_without_the_custom_mark(shown) -> None:
+    raw = {"Browser": {"buttons": [f"Upload files, {shown}"]}}
+    settings = parse_account_settings(raw)
+    assert settings.value("browser.upload_files") == "Ask"
+    assert settings.value("browser.visit_websites") is None
+    assert settings.browser["upload_files"] == shown
