@@ -828,6 +828,28 @@ def test_main_chat_read_by_its_id_is_cached_once_live(
 
 @pytest.mark.e2e
 @pytest.mark.e2e_free
+@covers("voice save", "voice saved", "voice forget")
+def test_a_voice_is_saved_and_forgotten(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from datetime import UTC, datetime
+
+    from musectl.adapters.voice_store import JsonVoiceStore
+    from musectl.domain.voice import Voice, VoiceCatalog
+
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path))
+    helio = Voice("avocado_v2:h", "Helio", "Masculine", "American", "Dramatic", "deep")
+    catalog = VoiceCatalog(datetime.now(UTC), (helio,))
+    JsonVoiceStore(tmp_path / "voices.json").save(catalog)
+    assert invoke(["voice", "save", "Marcus", "--voice", "Helio"], capsys)[0] == 0
+    code, body = invoke(["voice", "saved"], capsys)
+    assert code == 0
+    assert [v["name"] for v in body["voices"]] == ["Marcus"]
+    assert invoke(["voice", "forget", "Marcus"], capsys)[0] == 0
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
 @covers("voice list")
 @pytest.mark.usefixtures("signed_in")
 def test_voice_list_live(capsys: pytest.CaptureFixture[str]) -> None:

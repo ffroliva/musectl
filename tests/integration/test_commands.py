@@ -1945,6 +1945,60 @@ def test_voice_list_saves_the_catalog_and_refresh_reports_changes(
     assert port.calls == 2
 
 
+@covers("voice save", "voice saved", "voice forget")
+def test_a_voice_is_saved_listed_and_forgotten_offline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    from datetime import UTC, datetime
+
+    from musectl.adapters.voice_store import JsonVoiceStore
+    from musectl.domain.voice import Voice, VoiceCatalog
+
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path))
+
+    def voice(*argv: str) -> tuple[int, Any]:
+        code = run(["voice", *argv, "--json"], lambda: pytest.fail("offline"))
+        return code, json.loads(capsys.readouterr().out)
+
+    marcus = ("save", "Marcus", "--voice", "Helio", "--speed", "70")
+    code, body = voice(*marcus, "--style", "deep, calm")
+    assert code == 2
+    assert "run `musectl voice list` first" in body["error"]["detail"]
+
+    helio = Voice("avocado_v2:h", "Helio", "Masculine", "American", "Dramatic", "deep")
+    catalog = VoiceCatalog(datetime(2026, 12, 23, tzinfo=UTC), (helio,))
+    JsonVoiceStore(tmp_path / "voices.json").save(catalog)
+    assert voice("saved") == (0, {"voices": []})
+    entry = {"name": "Marcus", "voice": "Helio", "speed": 70, "style": "deep, calm"}
+    assert voice(*marcus, "--style", "deep, calm") == (0, {"status": "ok", **entry})
+    assert voice("saved") == (0, {"voices": [entry]})
+
+    again = ("save", "marcus", "--voice", "Helio")
+    code, body = voice(*again)
+    assert code == 2
+    assert "--replace" in body["error"]["detail"]
+    for refused in (
+        ("save", "HELIO", "--voice", "Helio"),
+        ("save", "Deep", "--voice", "Marcus"),
+        ("save", "Deep", "--voice", "helio"),
+        ("save", "Deep", "--voice", "Helio", "--speed", "0"),
+        ("save", "Deep", "--voice", "Helio", "--style", 'a" --speed 5'),
+        ("forget", "Nobody"),
+    ):
+        assert voice(*refused)[0] == 2
+    assert voice("saved") == (0, {"voices": [entry]})
+
+    assert voice(*again, "--replace")[0] == 0
+    assert run(["voice", "saved"], lambda: pytest.fail("offline")) == 0
+    assert capsys.readouterr().out == "marcus  [Helio, speed 100]\n"
+    assert voice("forget", "MARCUS")[0] == 0
+    assert voice("saved") == (0, {"voices": []})
+
+    (tmp_path / "saved-voices.json").write_text("{", encoding="utf-8")
+    assert voice(*again)[0] == voice("saved")[0] == voice("forget", "marcus")[0] == 2
+    assert (tmp_path / "saved-voices.json").read_text(encoding="utf-8") == "{"
+
+
 @covers("chat send")
 def test_chat_send_end_to_end_json_plain_media_and_lock(
     muse: FakeMuse,

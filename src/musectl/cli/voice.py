@@ -1,4 +1,4 @@
-"""``musectl voice tts`` and ``musectl voice list``."""
+"""The ``musectl voice`` group and ``musectl voice tts``."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from musectl.cli import (
 )
 from musectl.cli.generation import cli_guard, run_start, saved
 from musectl.cli.voice_list import add_list
+from musectl.cli.voice_saved import add_saved
 from musectl.domain.conversation import parse_chat_target
 from musectl.domain.media import MediaKind
 from musectl.domain.problem import MuseProblem, invalid_input
@@ -31,7 +32,7 @@ from musectl.domain.word_timings import script_words
 
 def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     """Add the ``voice`` group."""
-    voice = sub.add_parser("voice", help="generate speech and list voices")
+    voice = sub.add_parser("voice", help="generate speech, list and save voices")
     commands = voice.add_subparsers(dest="voice_command", required=True)
     tts = commands.add_parser("tts", help="text to speech (MP3)")
     tts.add_argument("text", nargs="?", help="what to say")
@@ -65,6 +66,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     model.add_argument("--json", action="store_true", help="print JSON")
     model.set_defaults(offline=_timings_model)
     add_list(commands)
+    add_saved(commands)
 
 
 async def _tts(args: argparse.Namespace, deps: Deps) -> Result:
