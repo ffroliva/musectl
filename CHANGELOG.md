@@ -14,9 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   changes nothing, sends no prompt and needs the browser transport. Only the English page has
   been observed; a value that cannot be read is listed in `unread`. The mode (light or dark) is left out,
   because each browser keeps its own.
-- `settings set NAME VALUE` changes the theme colour, the live avatar or the connector and web
-  access permission of the Muse account. It reports success only after a new browser reads
-  the new value, clicks at most once and never repeats a change that Muse did not confirm.
+- `settings set NAME VALUE` changes the theme colour, the voice of calls, the live avatar, the
+  connector and web access permission or the upload permission of the cloud browser of the Muse
+  account. It reports success only after a new browser reads
+  the new value, makes at most one changing click and never repeats a change that Muse did not confirm.
 - `voice tts --timings` writes a `words/1` sidecar of word times beside the audio, and
   `voice timings-model` downloads the pinned model it needs. Without the optional extra
   `musectl[timings]` or the model, the run is refused before anything is sent. If the timings fail

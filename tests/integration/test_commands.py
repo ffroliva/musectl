@@ -2189,6 +2189,8 @@ def test_settings_show_reports_a_session_that_ends_while_it_reads(
         ("live_avatar", "off", True, False),
         ("connectors_permission", "auto_allow", "always_ask", "auto_allow"),
         ("web_access_permission", "always_ask", "auto_allow", "always_ask"),
+        ("browser.upload_files", "deny", "Ask", "Deny"),
+        ("voice", "Aria", "Calming Shawl", "Aria"),
     ],
 )
 def test_settings_set_changes_one_setting_and_reads_it_back(
@@ -2371,6 +2373,36 @@ def test_settings_set_changes_nothing_on_a_page_it_does_not_know(
     )
     assert (code, body["error"]["type"].partition("#")[2]) == (43, "page-changed")
     assert [kind for kind, _ in gateway.events if kind == "change"] == []
+    assert muse.setting_changes == []
+
+
+@covers("settings set")
+@pytest.mark.parametrize(
+    ("voice", "query", "code", "problem"),
+    [
+        ("Ari", "", 2, "invalid-input"),
+        ("Aria", "&twice=1", 43, "page-changed"),
+        ("Aria", "&nopicker=1", 43, "page-changed"),
+    ],
+    ids=["part-of-a-name", "two-with-the-name", "no-picker"],
+)
+def test_settings_set_voice_changes_nothing_without_one_exact_match(
+    voice: str,
+    query: str,
+    code: int,
+    problem: str,
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, deps = _settings(muse, store, _pool, query)
+    result, body = _run_json(
+        ["settings", "set", "voice", voice, "--json"], deps, capsys, monkeypatch, _pool
+    )
+    assert (result, body["error"]["type"].partition("#")[2]) == (code, problem)
+    assert "nothing changed" in body["error"]["detail"]
     assert muse.setting_changes == []
 
 

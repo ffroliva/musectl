@@ -55,6 +55,7 @@ from musectl.domain.problem import (
     busy,
     capture_failed,
     generation_timeout,
+    invalid_input,
     login_timeout,
     network,
     no_media,
@@ -760,9 +761,9 @@ class PlaywrightGateway:
                     )
                 if old == change.value:
                     return old
-                control = _setting_control(page.locator('[role="dialog"]').last, change)
                 wait_ms = self.section_timeout_s * 1000
                 try:
+                    control = await self._shown_control(page, change, wait_ms)
                     # Strict: two such controls are an error, not a choice.
                     await control.wait_for(state="attached", timeout=wait_ms)
                 except PlaywrightError as exc:
@@ -783,6 +784,43 @@ class PlaywrightGateway:
             f"{change.name} did not read back as changed; see `musectl settings show`"
         ) from cause
 
+    async def _shown_control(
+        self, page: Page, change: SettingChange, wait_ms: float
+    ) -> Locator:
+        """The control that makes ``change``, once the clicks that show it are done."""
+        dialog = page.locator('[role="dialog"]').last
+        if change.name.startswith("browser."):
+            name = f"{change.label}, "
+            await dialog.get_by_role("button", name=name).click(timeout=wait_ms)
+            return page.get_by_role("menuitem", name=str(change.value), exact=True)
+        if change.name != "voice":
+            return _setting_control(dialog, change)
+        await (
+            dialog.locator('[role="button"]')
+            .filter(has_text=re.compile(r"^\s*Voice"))
+            .click(timeout=wait_ms)
+        )
+        # The picker shows the first voices only; its search finds the others.
+        rows = dialog.locator('[data-testid="voice-catalog-option-row"]')
+        await rows.first.wait_for(timeout=wait_ms)
+        await dialog.locator('input[type="search"]').fill(change.label, timeout=wait_ms)
+        # shortcut: a second voice with the name that only the search finds is not seen;
+        # wait for the search result if catalog names stop being unique (OKF-002).
+        row = rows.filter(
+            has=page.get_by_role(
+                "button", name=f"Play preview of {change.label}", exact=True
+            )
+        )
+        try:
+            await row.first.wait_for(timeout=wait_ms)
+        except PlaywrightTimeoutError as exc:
+            await self._require_session(page)
+            raise invalid_input(
+                f"Muse shows no voice named {change.label!r}; nothing changed. "
+                "`musectl voice list --search` finds the names"
+            ) from exc
+        return row.locator('input[type="radio"]')
+
     async def _reads_back(self, change: SettingChange) -> bool:
         """Whether a new browser shows the change; tried twice, as reading changes nothing."""
         for _ in range(2):
@@ -795,7 +833,7 @@ class PlaywrightGateway:
     async def _read_setting(self, page: Page, change: SettingChange) -> Any:
         await self._open_chat(page)
         raw = await self._settings_sections(page, (change.section,))
-        return getattr(parse_account_settings(raw), change.name)
+        return parse_account_settings(raw).value(change.name)
 
     async def _settings_sections(
         self, page: Page, names: Iterable[str] = SECTIONS
