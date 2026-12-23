@@ -122,7 +122,9 @@ class FakeHatch:
             assert service == 0
             request = frame.event
             assert isinstance(request, AppRequest)
-            self.received.append(request)
+            # An earlier test's request can arrive after reset().
+            if ws is self._latest_ws:
+                self.received.append(request)
             if self.delay_s:
                 await asyncio.sleep(self.delay_s)
             if self.close_after_request == request.path:
