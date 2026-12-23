@@ -2071,7 +2071,6 @@ def _settings(muse, store, pool, query: str = "") -> tuple[RecordingGateway, Dep
 
 SETTINGS_BODY = {
     "theme": "Blue",
-    "mode": "Dark",
     "browser": {
         "other_devices": "Off",
         "visit_websites": "Custom, Allow",
@@ -2180,6 +2179,142 @@ def test_settings_show_reports_a_session_that_ends_while_it_reads(
     assert (code, body["error"]["type"].partition("#")[2]) == (3, "not-logged-in")
     # At the first section that fails, not once the limit of all sections is over.
     assert time.monotonic() - started < gateway.sections_timeout_s / 2
+
+
+@covers("settings set")
+@pytest.mark.parametrize(
+    ("name", "text", "old", "new"),
+    [
+        ("theme", "match my avatar", "Blue", "Match my avatar"),
+        ("live_avatar", "off", True, False),
+        ("connectors_permission", "auto_allow", "always_ask", "auto_allow"),
+        ("web_access_permission", "always_ask", "auto_allow", "always_ask"),
+    ],
+)
+def test_settings_set_changes_one_setting_and_reads_it_back(
+    name: str,
+    text: str,
+    old: object,
+    new: object,
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    before = dict(muse.settings)
+    _, deps = _settings(muse, store, _pool)
+    code, body = _run_json(
+        ["settings", "set", name, text, "--json"], deps, capsys, monkeypatch, _pool
+    )
+    assert (code, body) == (
+        0,
+        {"name": name, "old": old, "new": new, "changed": True},
+    )
+    assert muse.setting_changes == [[name, new]]
+    assert muse.settings == {**before, name: new}
+    assert muse.submissions == 0
+
+
+@covers("settings set")
+def test_settings_set_clicks_nothing_when_the_value_is_already_set(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gateway, deps = _settings(muse, store, _pool)
+    code, body = _run_json(
+        ["settings", "set", "live_avatar", "on", "--json"],
+        deps,
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert (code, body["changed"]) == (0, False)
+    assert gateway.events == [
+        ["click", name] for name in ("S", "Settings", "Voice and avatar")
+    ]
+
+
+@covers("settings set")
+def test_settings_set_that_muse_does_not_save_is_unconfirmed_and_not_repeated(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gateway, deps = _settings(muse, store, _pool, "&unsaved=1")
+    code, body = _run_json(
+        ["settings", "set", "live_avatar", "off", "--json"],
+        deps,
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert (code, body["error"]["type"].partition("#")[2]) == (44, "write-unconfirmed")
+    clicks = [name for kind, name in gateway.events if kind == "click"]
+    assert clicks == [
+        "S",
+        "Settings",
+        "Voice and avatar",
+        "o",
+    ]
+
+
+@covers("settings set")
+def test_settings_set_is_unconfirmed_when_the_value_cannot_be_read_back(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gateway, deps = _settings(muse, store, _pool)
+
+    open_chat, opened = gateway._open_chat, 0
+
+    async def ends_after_the_first(page: Any) -> None:
+        nonlocal opened
+        opened += 1
+        if opened > 1:
+            raise not_logged_in("the session ended")
+        await open_chat(page)
+
+    monkeypatch.setattr(gateway, "_open_chat", ends_after_the_first)
+    code, body = _run_json(
+        ["settings", "set", "live_avatar", "off", "--json"],
+        deps,
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert (code, body["error"]["type"].partition("#")[2]) == (44, "write-unconfirmed")
+
+
+@covers("settings set")
+@pytest.mark.parametrize("query", ["&odd=1", "&twice=1", "&missing=General"])
+def test_settings_set_changes_nothing_on_a_page_it_does_not_know(
+    query: str,
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gateway, deps = _settings(muse, store, _pool, query)
+    code, body = _run_json(
+        ["settings", "set", "theme", "Match my avatar", "--json"],
+        deps,
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert (code, body["error"]["type"].partition("#")[2]) == (43, "page-changed")
+    assert [kind for kind, _ in gateway.events if kind == "change"] == []
+    assert muse.setting_changes == []
 
 
 @covers("settings show")

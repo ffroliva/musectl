@@ -32,7 +32,8 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--profile NAME] [
 |-- search      TEXT [--chat ID|main] [--limit N] [--json]
 |-- credits     [--json]
 |-- settings
-|   `-- show    [--json]
+|   |-- show    [--json]
+|   `-- set     NAME VALUE [--json]
 |-- voice
 |   |-- tts     (TEXT | --text-file FILE) [--voice NAME | --speaker Name=Voice ...]
 |   |           [--out-file FILE | --out-dir DIR] [--cost] [--timings] [--chat CHAT] [--repeat]
@@ -203,7 +204,7 @@ Noise transport fails before anything is sent with a `network` or `protocol-chan
 prints `noise transport unavailable (<slug>); using the browser` on standard error and uses the
 browser. A `rate-limited` problem ends the command instead: musectl does not go around a limit.
 An explicit `--transport` never falls back. Generation commands, `chat send`, `credits` and
-`settings show` use the browser. A command that the chosen transport cannot run exits 2. `search` and `chat show
+the `settings` commands use the browser. A command that the chosen transport cannot run exits 2. `search` and `chat show
 --cached` read only the local cache and refuse an explicit `--transport`; `feed show`, `history`,
 `config`, `telemetry` and `docs` read only local files and ignore it.
 
@@ -443,7 +444,7 @@ Exit codes: 0; 3; 24; 42; 43.
 Shows the settings of the Muse account, as the Settings dialog of muse.ai holds them. These are
 not the settings of `musectl` itself, which [`musectl config`](#musectl-config) manages. The
 command opens the dialog and its sections and reads them. It changes nothing, sends no prompt,
-spends no quota and takes no generation lock. No command changes an account setting.
+spends no quota and takes no generation lock.
 
 | Flag | Meaning |
 |---|---|
@@ -459,7 +460,6 @@ musectl settings show --json
 | Field | Holds |
 |---|---|
 | `theme` | the theme colour |
-| `mode` | `Light`, `Dark` or `System` |
 | `browser` | `other_devices`, `visit_websites`, `saved_credentials`, `download_files`, `upload_files`, `background_sync`, each in the words of the page, for example `Custom, Allow` |
 | `connectors_permission`, `web_access_permission` | `auto_allow` or `always_ask` |
 | `improve_models`, `live_avatar` | `true` or `false` |
@@ -471,11 +471,44 @@ for a switch.
 
 Only the English page has been observed. A value that is missing or not recognised is reported
 as unread and the command succeeds. When no value can be read, for example because the section
-names are in another language, it ends as `page-changed`. The values are those that the saved
-session of `musectl` shows; whether another browser shows the same ones is unknown. Devices,
+names are in another language, it ends as `page-changed`. The mode (light, dark or system) is
+not printed: each browser keeps its own, and the account does not hold it. Devices,
 connected apps, e-mail addresses, phone numbers and plan data are not printed.
 
 Exit codes: 0; 2; 3; 24; 42; 43.
+
+## `musectl settings set`
+
+Changes one setting of the Muse account and reads it back in a second browser before it reports
+success. It sends no prompt, spends no quota and takes no generation lock.
+
+| Argument or flag | Meaning |
+|---|---|
+| `NAME` | The setting, from the table below |
+| `VALUE` | The new value; upper and lower case are the same |
+| `--json` | Print JSON: `name`, `old`, `new` and `changed` |
+
+| `NAME` | `VALUE` |
+|---|---|
+| `theme` | `Match my avatar`, `Default`, `Blue`, `Purple`, `Pink`, `Orange`, `Green`, `Beige`, `Monochrome` |
+| `live_avatar` | `on`, `off` |
+| `connectors_permission`, `web_access_permission` | `auto_allow`, `always_ask` |
+
+```sh
+musectl settings set theme Blue
+musectl settings set live_avatar off --json
+```
+
+`auto_allow` lets Muse act without asking for some actions; `always_ask` makes it ask each time.
+When the setting already has the value, nothing is clicked and `changed` is `false`. When the
+present value cannot be read, nothing is changed and the command ends as `page-changed`. When the
+second browser does not show the new value, it ends as `write-unconfirmed`: the change may have
+been made, the command does not click again, and `musectl settings show` tells which value holds.
+
+The other settings, the plan and its payment, resets, approvals, devices and sign-out cannot be
+changed from the command line.
+
+Exit codes: 0; 2; 3; 24; 42; 43; 44.
 
 ## `musectl voice tts`
 
@@ -896,7 +929,7 @@ musectl config path
 | Stage | Limit |
 |---|---|
 | Page, chat history or Settings to load | 20 s |
-| All sections of Settings, for `settings show` | 20 s |
+| All sections of Settings, for each read by the `settings` commands | 20 s |
 | Sent prompt to appear in the chat | 30 s |
 | Attachments to upload | 120 s |
 | Speech result | 900 s |

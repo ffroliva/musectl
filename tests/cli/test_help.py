@@ -23,6 +23,7 @@ LEAVES = {
     "search",
     "credits",
     "settings show",
+    "settings set",
     "voice tts",
     "voice list",
     "voice timings-model",

@@ -104,7 +104,7 @@ The folder flag and `--out-file` cannot be combined.
 | Aspect | Value |
 |---|---|
 | Engine | Playwright's Chromium (`playwright==1.65.3`) |
-| Generation, `credits`, `settings show`, `auth status` | headless |
+| Generation, `credits`, `settings show`, `settings set`, `auth status` | headless |
 | `auth login` | visible window |
 
 Timeouts are fixed; see [Usage](USAGE.md#timeouts).

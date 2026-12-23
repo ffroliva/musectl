@@ -2,7 +2,12 @@
 
 import pytest
 
-from musectl.domain.account_settings import parse_account_settings, section_is_read
+from musectl.domain.account_settings import (
+    CHANGEABLE,
+    parse_account_settings,
+    parse_change,
+    section_is_read,
+)
 from musectl.domain.problem import MuseProblem
 
 CONNECTORS = [
@@ -20,8 +25,7 @@ WEB = [
     [
         ("General", {"checked": []}, "theme"),
         ("General", {"checked": ["Blue", "Pink"]}, "theme"),
-        ("General", {"checked": ["Blue"], "pressed": ["Dark", "Light"]}, "mode"),
-        ("General", {"checked": ["Blue"], "pressed": ["Sepia"]}, "mode"),
+        ("General", {"checked": ["Teal"]}, "theme"),
         ("Browser", {"buttons": ["Visit websites"]}, "browser.visit_websites"),
         ("Permissions", {"radios": WEB}, "connectors_permission"),
         ("Permissions", {"radios": CONNECTORS + WEB[:1]}, "web_access_permission"),
@@ -74,3 +78,38 @@ def test_permissions_follow_their_heading_and_not_their_order() -> None:
     settings = parse_account_settings({"Permissions": {"radios": WEB + CONNECTORS}})
     assert settings.connectors_permission == "always_ask"
     assert settings.web_access_permission == "auto_allow"
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "section", "value"),
+    [
+        ("theme", "match my AVATAR", "General", "Match my avatar"),
+        ("live_avatar", "off", "Voice and avatar", False),
+        ("live_avatar", "ON", "Voice and avatar", True),
+        ("connectors_permission", "always_ask", "Permissions", "always_ask"),
+        ("web_access_permission", "Auto_Allow", "Permissions", "auto_allow"),
+    ],
+)
+def test_a_change_names_its_section_and_the_value_the_page_uses(
+    name, text, section, value
+) -> None:
+    change = parse_change(name, text)
+    assert (change.name, change.section, change.value) == (name, section, value)
+
+
+@pytest.mark.parametrize("name", CHANGEABLE)
+@pytest.mark.parametrize("text", ["", "Sepia", "true", "1"])
+def test_a_value_the_setting_does_not_have_is_refused_with_the_choices(
+    name, text
+) -> None:
+    with pytest.raises(MuseProblem) as caught:
+        parse_change(name, text)
+    assert caught.value.problem.type.endswith("#invalid-input")
+    assert all(choice in caught.value.problem.detail for choice in CHANGEABLE[name])
+
+
+@pytest.mark.parametrize("name", ["voice", "improve_models", "browser", "plan", "mode"])
+def test_a_setting_that_cannot_be_changed_is_refused(name) -> None:
+    with pytest.raises(MuseProblem) as caught:
+        parse_change(name, "on")
+    assert caught.value.problem.type.endswith("#invalid-input")

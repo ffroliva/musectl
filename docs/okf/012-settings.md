@@ -34,17 +34,32 @@ The Settings dialog of one free account, opened in a browser and read without ch
 - The chosen mode has `aria-pressed="true"`, the chosen theme colour and permission are checked
   radio buttons, and switches carry `aria-checked`. The name of the Data controls switch comes
   from `aria-labelledby`; the name of the live avatar switch comes from `aria-label`.
-- Two browsers signed in to the same account showed the same values. No value was changed, so
-  whether a change in one browser reaches the other is unknown.
-- The cookie named `theme` holds the state of a promotion, not the mode or the theme colour. The
+- The cookie named `theme` holds the state of a promotion, not the theme colour. The
   values of the sections were not found in the page document or in its web requests.
 - The voice in this dialog is the voice of Muse in calls. Whether it affects
   [`voice tts`](002-muse-tts-parameters.md), where the prompt names the voice, is unknown.
 
+## What a change does
+
+Each setting was changed once or twice on one account, read in a new browser with the same
+session, and set back.
+
+| Setting | A new browser shows the change | Kept by |
+|---|---|---|
+| Theme colour | yes | the account |
+| Live avatar | yes | the account |
+| Default for connectors, for web access | yes | the account |
+| Mode (light, dark, system) | no | the browser: it survives a page load, but not a new browser |
+
+- The page shows a change before Muse has saved it. A browser that closed directly after the
+  click lost a change of the live avatar; one that stayed open for 3 s kept it.
+- The voice, the switch for model improvement and the permissions of the cloud browser were not
+  changed, so what a change does there is unknown.
+
 ## What Muse says it can do from a chat
 
 Muse was asked once, in text, what it can read or change. This is its own description. None of the
-changes was tried.
+changes was tried from a chat.
 
 | Setting | Read | Change |
 |---|---|---|
@@ -60,5 +75,6 @@ changes was tried.
 ## What this means for musectl
 
 musectl reads plan usage from this dialog ([OKF-006](006-usage-and-token-balance.md)) and account
-settings through `musectl settings show`, and changes nothing in it. A change asked for in a chat
-depends on how Muse understands the message, and its answer in words does not prove the change.
+settings through `musectl settings show`. `musectl settings set` changes the settings that the
+account keeps and that were tried above; it clicks the control once, leaves that browser open and
+reads the value in a second one. A change asked for in a chat depends on how Muse understands the message, and its answer in words does not prove the change.

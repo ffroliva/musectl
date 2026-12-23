@@ -10,7 +10,11 @@ from datetime import UTC, datetime
 import pytest
 
 from musectl.cli import Deps
-from musectl.domain.account_settings import AccountSettings, parse_account_settings
+from musectl.domain.account_settings import (
+    AccountSettings,
+    SettingChange,
+    parse_account_settings,
+)
 from musectl.domain.chat_send import ChatPrompt, ChatReply
 from musectl.domain.conversation import ConversationId
 from musectl.domain.media import Generated, Turn
@@ -119,7 +123,11 @@ class FakeGateway:
 
     async def read_account_settings(self) -> AccountSettings:
         self._raise()
-        return parse_account_settings({"General": {"pressed": ["Dark"]}})
+        return parse_account_settings({"General": {"checked": ["Blue"]}})
+
+    async def change_account_setting(self, change: SettingChange) -> str | bool:
+        self._raise()
+        return "Blue"
 
     async def generate(self, turn: Turn) -> Generated:
         self.turns.append(turn)

@@ -178,7 +178,8 @@ for (const type of ['click', 'change']) {
   document.addEventListener(type, e => window.events.push(
     [type, e.target.textContent.trim() || e.target.getAttribute('aria-label')]), true);
 }
-function settingsDialog() {
+async function settingsDialog() {
+  const saved = await (await fetch('/settings')).json();
   const radio = (name, value, on, label) =>
     `<input type="radio" name="${name}" value="${value}"${on ? ' checked' : ''}` +
     `${label ? ` aria-label="${label}"` : ''}>`;
@@ -189,25 +190,39 @@ function settingsDialog() {
   const sections = {
     'General': '<p>Muse Free plan</p><button aria-label="Light" aria-pressed="false"></button>' +
       '<button aria-label="Dark" aria-pressed="true"></button><button aria-label="System" aria-pressed="false"></button>' +
-      radio('theme', 'a', false, 'Match my avatar') +
-      radio('theme', 'b', true, q.has('odd') ? 'Teal' : 'Blue'),
+      radio('theme', 'a', saved.theme === 'Match my avatar', 'Match my avatar') +
+      radio('theme', 'b', saved.theme === 'Blue', q.has('odd') ? 'Teal' : 'Blue') +
+      (q.has('twice') ? radio('theme2', 'c', false, 'Match my avatar') : ''),
     'Browser': '<button>Use your browsers on your other devices, Off</button>' +
       '<button aria-label="Visit websites, Custom, Allow">&gt;</button>' +
       '<button>Fill saved credentials, Ask</button><button>Download files, Allow</button>' +
       '<button>Upload files, Ask</button><button>Background sync, On</button>' +
       '<button>Clear cookies</button>',
-    'Permissions': '<h2>Connector defaults</h2>' + pair('connectors', 'always_ask') +
-      '<h2>Web access defaults</h2>' + pair('web', 'auto_allow') +
+    'Permissions': '<h2>Connector defaults</h2>' + pair('connectors_permission', saved.connectors_permission) +
+      '<h2>Web access defaults</h2>' + pair('web_access_permission', saved.web_access_permission) +
       '<button>Reset approvals</button>',
     'Data controls': '<p id="improve">Help improve our AI models</p>' +
       '<button role="switch" aria-checked="false" aria-labelledby="improve"></button>' + '<button>Reset Muse</button>',
     'Voice and avatar': '<p>Voice</p><p>Calming Shawl</p><p>Live avatar</p><button aria-label="Change voice"></button>' +
-      toggle('Show the live avatar in voice calls', true),
+      toggle('Show the live avatar in voice calls', saved.live_avatar),
     'Devices': '<p>Pixel 9 of someone@example.com</p>',
   };
   const dialog = el('div');
   dialog.setAttribute('role', 'dialog');
   const body = el('div');
+  // Measured: the page shows a change at once and saves it a little later, so a browser
+  // that closes too early loses it. ?unsaved=1 never saves.
+  const save = (name, value) => {
+    if (!q.has('unsaved')) at(300, () => fetch('/settings', {method: 'POST', body: JSON.stringify([name, value])}));
+  };
+  body.addEventListener('change', e => save(e.target.name,
+    e.target.name === 'theme' ? e.target.getAttribute('aria-label') : e.target.value));
+  body.addEventListener('click', e => {
+    const b = e.target;
+    if (b.getAttribute('role') !== 'switch') return;
+    b.setAttribute('aria-checked', b.getAttribute('aria-checked') !== 'true');
+    save('live_avatar', b.getAttribute('aria-checked') === 'true');
+  });
   for (const [name, html] of Object.entries(sections)) {
     if (name === q.get('missing')) continue;
     const nav = el('button', (q.has('es') ? 'ES ' : '') + name);

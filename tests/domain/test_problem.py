@@ -286,7 +286,7 @@ def test_problem_kinds_contract_and_frozen_objects():
             504,
             44,
             False,
-            "The change may have been applied. Check the muse.ai Library before running again.",
+            "The change may have been applied. Check the muse.ai Library, or `musectl settings show` for an account setting, before running again.",
         ),
         "timings-unmatched": (
             "Audio words did not match the script",

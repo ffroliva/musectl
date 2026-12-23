@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import re
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -34,6 +34,7 @@ from musectl.adapters.session_store import (
 from musectl.domain.account_settings import (
     SECTIONS,
     AccountSettings,
+    SettingChange,
     parse_account_settings,
     section_is_read,
 )
@@ -64,6 +65,7 @@ from musectl.domain.problem import (
     rate_limited,
     submit_unconfirmed,
     usage_unavailable,
+    write_unconfirmed,
 )
 from musectl.domain.usage import Usage, parse_usage
 
@@ -313,8 +315,7 @@ _SECTION_JS = """(dialog, section) => {
   const radios = () => all('input[type="radio"]');
   switch (section) {
     case 'General':
-      return {checked: radios().filter(e => e.checked).map(e => text(e) || e.value),
-        pressed: all('button[aria-pressed="true"]').map(text)};
+      return {checked: radios().filter(e => e.checked).map(e => text(e) || e.value)};
     case 'Browser': return {buttons: all('button').map(text)};
     case 'Permissions': return {radios: radios()
       .filter(e => ['auto_allow', 'always_ask'].includes(e.value))
@@ -493,6 +494,17 @@ def _side_chat(url: str, target: ChatTarget) -> ConversationId | None:
         return ConversationId.parse(unquote(match[1]))
     except MuseProblem:
         return None
+
+
+def _setting_control(dialog: Locator, change: SettingChange) -> Locator:
+    if change.name.endswith("_permission"):
+        # Both permissions offer the same two values; the heading above tells them apart.
+        return dialog.locator(
+            f'xpath=.//input[@type="radio"][@value="{change.value}"]'
+            f'[preceding::h2[1][normalize-space()="{change.label}"]]'
+        )
+    role = "switch" if isinstance(change.value, bool) else "radio"
+    return dialog.get_by_role(role, name=change.label, exact=True)
 
 
 class PlaywrightGateway:
@@ -729,7 +741,53 @@ class PlaywrightGateway:
             await self._open_chat(page)
             return parse_account_settings(await self._settings_sections(page))
 
-    async def _settings_sections(self, page: Page) -> dict[str, dict[str, Any]]:
+    async def change_account_setting(self, change: SettingChange) -> str | bool:
+        if not self.store.exists():
+            raise not_logged_in(NO_SESSION)
+        async with self._page() as page:
+            old = await self._read_setting(page, change)
+            if old is None:
+                raise page_changed(f"{change.name} could not be read; nothing changed")
+            if old == change.value:
+                return old
+            control = _setting_control(page.locator('[role="dialog"]').last, change)
+            if await control.count() != 1:
+                raise page_changed(
+                    f"the control of {change.name} was not found; nothing changed"
+                )
+            try:
+                # Sent to the control itself: an element over it cannot receive it.
+                await control.dispatch_event(
+                    "click", timeout=self.section_timeout_s * 1000
+                )
+            except PlaywrightError as exc:
+                raise write_unconfirmed(f"the click on {change.name} failed") from exc
+            # This browser stays open: Muse saves a change after it shows (OKF-012).
+            await self._confirm_setting(change)
+            return old
+
+    async def _confirm_setting(self, change: SettingChange) -> None:
+        """Read the setting in a second browser, twice at most; reading is repeatable."""
+        problem: MuseProblem | None = None
+        for _ in range(2):
+            try:
+                async with self._page() as page:
+                    if await self._read_setting(page, change) == change.value:
+                        return
+            except MuseProblem as exc:
+                problem = exc
+        raise write_unconfirmed(
+            f"{change.name} did not read back as changed; see `musectl settings show`"
+        ) from problem
+
+    async def _read_setting(self, page: Page, change: SettingChange) -> Any:
+        await self._open_chat(page)
+        raw = await self._settings_sections(page, (change.section,))
+        return getattr(parse_account_settings(raw), change.name)
+
+    async def _settings_sections(
+        self, page: Page, names: Iterable[str] = SECTIONS
+    ) -> dict[str, dict[str, Any]]:
         """Show each section and read it; one that does not show is left out.
 
         Clicks the Settings menu and the section names, and nothing else.
@@ -737,9 +795,9 @@ class PlaywrightGateway:
         dialog = page.locator('[role="dialog"]').last
         buttons = {
             name: dialog.locator("button").filter(has_text=_exact(name))
-            for name in SECTIONS
+            for name in names
         }
-        any_button = buttons["General"]
+        any_button = next(iter(buttons.values()))
         for button in buttons.values():
             any_button = any_button.or_(button)
         try:

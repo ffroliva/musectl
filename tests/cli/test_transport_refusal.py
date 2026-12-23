@@ -11,6 +11,7 @@ BROWSER_ONLY = [
     ["chat", "send", "hello"],
     ["credits"],
     ["settings", "show"],
+    ["settings", "set", "theme", "Blue"],
     ["auth", "login"],
 ]
 
