@@ -2265,7 +2265,13 @@ def test_settings_set_that_muse_does_not_save_is_unconfirmed_and_not_repeated(
 
 
 @covers("settings set")
+@pytest.mark.parametrize(
+    "failure",
+    [not_logged_in("the session ended"), PlaywrightError("crashed"), TimeoutError()],
+    ids=["signed-out", "crash", "timeout"],
+)
 def test_settings_set_is_unconfirmed_when_the_value_cannot_be_read_back(
+    failure: Exception,
     muse: FakeMuse,
     _pool: BrowserPool,
     store: SessionStore,
@@ -2280,7 +2286,7 @@ def test_settings_set_is_unconfirmed_when_the_value_cannot_be_read_back(
         nonlocal opened
         opened += 1
         if opened > 1:
-            raise not_logged_in("the session ended")
+            raise failure
         await open_chat(page)
 
     monkeypatch.setattr(gateway, "_open_chat", ends_after_the_first)
@@ -2295,7 +2301,58 @@ def test_settings_set_is_unconfirmed_when_the_value_cannot_be_read_back(
 
 
 @covers("settings set")
-@pytest.mark.parametrize("query", ["&odd=1", "&twice=1", "&missing=General"])
+def test_settings_set_changes_nothing_when_the_present_value_is_unknown(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    muse.settings["connectors_permission"] = "none"
+    gateway, deps = _settings(muse, store, _pool)
+    code, body = _run_json(
+        ["settings", "set", "connectors_permission", "always_ask", "--json"],
+        deps,
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert (code, body["error"]["type"].partition("#")[2]) == (43, "page-changed")
+    assert "nothing changed" in body["error"]["detail"]
+    assert [kind for kind, _ in gateway.events if kind == "change"] == []
+
+
+@covers("settings set")
+def test_settings_set_does_not_flip_a_switch_that_already_moved(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gateway, deps = _settings(muse, store, _pool)
+    read = gateway._read_setting
+
+    async def moved_after_the_read(page: Any, change: Any) -> Any:
+        old = await read(page, change)
+        await page.evaluate(
+            "document.querySelector('[role=switch]').setAttribute('aria-checked', 'false')"
+        )
+        return old
+
+    monkeypatch.setattr(gateway, "_read_setting", moved_after_the_read)
+    code, _ = _run_json(
+        ["settings", "set", "live_avatar", "off", "--json"],
+        deps,
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert (code, muse.setting_changes) == (43, [])
+
+
+@covers("settings set")
+@pytest.mark.parametrize("query", ["&odd=1", "&twice=1"])
 def test_settings_set_changes_nothing_on_a_page_it_does_not_know(
     query: str,
     muse: FakeMuse,

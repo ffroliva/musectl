@@ -479,7 +479,7 @@ Exit codes: 0; 2; 3; 24; 42; 43.
 
 ## `musectl settings set`
 
-Changes one setting of the Muse account and reads it back in a second browser before it reports
+Changes one setting of the Muse account and reads it back in a new browser before it reports
 success. It sends no prompt, spends no quota and takes no generation lock.
 
 | Argument or flag | Meaning |
@@ -501,8 +501,8 @@ musectl settings set live_avatar off --json
 
 `auto_allow` lets Muse act without asking for some actions; `always_ask` makes it ask each time.
 When the setting already has the value, nothing is clicked and `changed` is `false`. When the
-present value cannot be read, nothing is changed and the command ends as `page-changed`. When the
-second browser does not show the new value, it ends as `write-unconfirmed`: the change may have
+present value cannot be read, nothing is changed and the command ends as `page-changed`. When a
+new browser does not show the new value in two reads, it ends as `write-unconfirmed`: the change may have
 been made, the command does not click again, and `musectl settings show` tells which value holds.
 
 The other settings, the plan and its payment, resets, approvals, devices and sign-out cannot be

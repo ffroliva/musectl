@@ -61,7 +61,7 @@ class MuseGateway(Protocol):
     async def change_account_setting(self, change: SettingChange) -> str | bool:
         """Change one setting, at most once, and return the value it had.
 
-        Returns only after a second browser read the new value.
+        Returns only after a new browser read the new value.
         """
         ...
 

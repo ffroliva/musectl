@@ -247,7 +247,7 @@ window, or raise or unset `MUSECTL_MAX_GENERATIONS`).
 
 ## write-unconfirmed
 **Exit:** 44. Muse did not confirm the change. The change may have been applied. Check the muse.ai Library, or `musectl settings show` for an account setting, before running again.
-`settings set` reports it when a second browser does not show the new value; it never clicks again.
+`settings set` reports it when a new browser does not show the new value; it never clicks again.
 
 ## timings-unmatched
 **Exit:** 43. The audio was saved, but fewer than half of the script's words matched the
