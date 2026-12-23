@@ -13,6 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `voice timings-model` downloads the pinned model it needs. Without the optional extra
   `musectl[timings]` or the model, the run is refused before anything is sent. If the timings fail
   after the audio is saved, the audio stays and nothing is sent again (part of #7).
+- Command-line spend guards for generation commands: a duplicate guard refuses a recent run of the
+  same operation and prompt whose outcome is uncertain (still running, interrupted, or a failure
+  not marked as nothing sent where no file was saved) with `duplicate-prompt` naming
+  `musectl history show ID` unless `--repeat` is passed (succeeded runs are not refused; absent
+  when `MUSECTL_HISTORY=off`); `MUSECTL_MAX_GENERATIONS` caps runs that may have been sent in the
+  last 24 hours per profile (refused when `MUSECTL_HISTORY=off`); and `MUSECTL_NO_SPEND` (`true`,
+  `1` or `yes`) refuses every generation and `chat send` before anything is sent or a browser starts. Checks run
+  while the generation lock is held (part of #45).
 - `musectl chat send TEXT [--chat main|new|ID] [--timeout S] [--json]` sends one plain-text
   message to a Muse chat over the browser under the generation lock and returns Muse's text reply.
   Multiple reply rows are joined with a blank line, media in the reply is reported without

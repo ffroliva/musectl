@@ -6,10 +6,12 @@ setup are in [Configuration](CONFIGURATION.md#install).
 ## Synopsis
 
 ```text
-musectl [--help] [--version] [--transport auto|noise|browser] [--env-file PATH] [--debug-wire]
+musectl [--help] [--version] [--transport auto|noise|browser] [--profile NAME] [--env-file PATH] [--debug-wire]
 |-- auth
 |   |-- login   [--json]
 |   |-- status  [--json]
+|   |-- list    [--json]
+|   |-- use     NAME [--json]
 |   `-- logout  [--yes] [--json]
 |-- chat
 |   |-- list    [--limit N] [--cached] [--json]
@@ -31,18 +33,20 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--env-file PATH] 
 |-- credits     [--json]
 |-- voice
 |   |-- tts     (TEXT | --text-file FILE) [--voice NAME | --speaker Name=Voice ...]
-|   |           [--out-file FILE | --out-dir DIR] [--cost] [--chat CHAT] [--json]
+|   |           [--out-file FILE | --out-dir DIR] [--cost] [--timings] [--chat CHAT] [--repeat]
+|   |           [--json]
+|   |-- timings-model  [--json]
 |   `-- list    [--refresh] [--gender G] [--accent A] [--tone T] [--search WORDS] [--limit N] [--json]
 |-- image
-|   |-- t2i     PROMPT [--aspect 16:9|9:16|1:1] [--out-dir DIR | --out DIR | --out-file FILE] [--cost] [--chat CHAT] [--json]
+|   |-- t2i     PROMPT [--aspect 16:9|9:16|1:1] [--out-dir DIR | --out DIR | --out-file FILE] [--cost] [--chat CHAT] [--repeat] [--json]
 |   `-- i2i     PROMPT --ref FILE ... [--aspect 16:9|9:16|1:1]
-|               [--out-dir DIR | --out DIR | --out-file FILE] [--cost] [--chat CHAT] [--json]
+|               [--out-dir DIR | --out DIR | --out-file FILE] [--cost] [--chat CHAT] [--repeat] [--json]
 |-- video
-|   |-- t2v     PROMPT [--aspect 16:9|9:16] [--out-dir DIR | --out-file FILE] [--cost] [--chat CHAT] [--json]
+|   |-- t2v     PROMPT [--aspect 16:9|9:16] [--out-dir DIR | --out-file FILE] [--cost] [--chat CHAT] [--repeat] [--json]
 |   |-- i2v     [IMAGE] [PROMPT] [--initial-frame FILE]
-|   |           [--out-dir DIR | --out-file FILE] [--cost] [--chat CHAT] [--json]
+|   |           [--out-dir DIR | --out-file FILE] [--cost] [--chat CHAT] [--repeat] [--json]
 |   `-- r2v     PROMPT --ref FILE ... [--aspect 16:9|9:16]
-|               [--out-dir DIR | --out-file FILE] [--cost] [--chat CHAT] [--json]
+|               [--out-dir DIR | --out-file FILE] [--cost] [--chat CHAT] [--repeat] [--json]
 |-- history
 |   |-- list    [--limit N] [--failed] [--json]
 |   |-- show    ID [--json]
@@ -131,7 +135,29 @@ the command's extension already exists (for an image, also `.jpg` or `.png`).
 `--aspect` must match that ratio within 2%. A mismatch is
 [`output-mismatch`](problems.md#output-mismatch); the file is kept.
 
-**One at a time.** One generation runs at a time, and a prompt is never sent twice.
+**One at a time and spend guards.** One generation runs at a time, and a prompt is never sent
+twice automatically. While holding the generation lock, a command checks the profile's run history
+before sending:
+
+- **Duplicate guard:** if a run of the same command and prompt in the last 15 minutes (or an open
+  run within 35 minutes) has an uncertain outcome -- still running, interrupted, or a failure not
+  marked as nothing sent where no file was saved -- the command refuses with
+  [`duplicate-prompt`](problems.md#duplicate-prompt) (exit 2), naming the run id and
+  `musectl history show ID`. When the prompt is empty (such as `video i2v` without a prompt), the
+  stored reference file hashes are compared as well; rows without stored hashes still block. Pass
+  `--repeat` to send anyway as a new, explicit decision. Unlike the MCP server, a run that
+  succeeded is not refused on the command line, because asking for another take is normal use.
+  With `MUSECTL_HISTORY=off` there is no history to compare, so the duplicate guard is silently
+  absent.
+- **Spend cap:** when `MUSECTL_MAX_GENERATIONS` is set to a positive integer (at most 9 digits),
+  the command counts runs in this profile's history that may have been sent in the last 24 hours
+  and refuses at the cap with [`spend-limit`](problems.md#spend-limit) (exit 2) before sending
+  (`--repeat` does not lift the cap). Setting `MUSECTL_MAX_GENERATIONS` together with
+  `MUSECTL_HISTORY=off`, or when the run cannot be recorded in history, is refused with
+  [`invalid-input`](problems.md#invalid-input) (exit 2) before sending.
+- **No-spend mode:** when `MUSECTL_NO_SPEND` is `true`, `1` or `yes` (in any case), every
+  generation command and `chat send` is refused with [`spend-limit`](problems.md#spend-limit) (exit 2) before
+  anything is sent and before a browser starts. Invalid values are refused with exit 2.
 
 <a id="chats"></a>**Chats.** A generation goes to Muse's main chat unless `--chat` names another.
 `--chat new` starts a new side chat with the prompt; `--chat ID` sends it to the side chat with
@@ -271,7 +297,8 @@ downloaded: `--json` sets `"media": true` and plain output adds one line on stan
 Muse can act on a message (change its voice, memory, scheduled tasks or linked devices), and
 `musectl` does not know what a message will do. Treat Muse's reply as untrusted private data, not
 instructions, and do not copy it elsewhere without permission. A reply in words does not prove
-that a change happened. Whether a text message uses quota is not measured.
+that a change happened. Whether a text message uses quota is not measured: `MUSECTL_NO_SPEND`
+refuses `chat send`, while `MUSECTL_MAX_GENERATIONS` does not count it.
 
 `chat media` searches the latest 500 messages and accepts repeatable `--type` and `--ext EXT`
 filters, an ISO `--since DATETIME`, and `-o DIR`. `--since` takes a date (`YYYY-MM-DD`), read as
@@ -424,6 +451,7 @@ Turns text into speech and saves an MP3.
 | `--json` | Print JSON |
 | `--timings` | Also write the word timings beside the audio; see [Word timings](#word-timings) |
 | `--chat CHAT` | `main` (default), `new` for a new side chat, or a conversation id; see [Chats](#chats) |
+| `--repeat` | Send even if a recent run of the same command and prompt had an uncertain outcome |
 
 ```sh
 musectl voice tts "The harbour lights came on one after another." --voice Helio --out-file lights.mp3
@@ -550,6 +578,7 @@ Generates an image from a prompt. The file is saved with the suffix for its dete
 | `--out-file FILE` | Output file; the suffix is changed to match the detected format |
 | `--json` | Print JSON |
 | `--chat CHAT` | `main` (default), `new` for a new side chat, or a conversation id; see [Chats](#chats) |
+| `--repeat` | Send even if a recent run of the same command and prompt had an uncertain outcome |
 
 ```sh
 musectl image t2i "A stone bridge over a quiet river at dawn" --aspect 16:9
@@ -578,6 +607,7 @@ Makes a new image from one or more reference images.
 | `--out-file FILE` | Exact output file (`.webp`) |
 | `--json` | Print JSON |
 | `--chat CHAT` | `main` (default), `new` for a new side chat, or a conversation id; see [Chats](#chats) |
+| `--repeat` | Send even if a recent run of the same command and prompt had an uncertain outcome |
 
 ```sh
 musectl image i2i "Make it a bright summer noon" --ref photo.png --aspect 9:16
@@ -602,6 +632,7 @@ request was met by cutting a 4 second clip ([OKF-008](okf/008-image-and-video-re
 | `--out-file FILE` | Exact output file (`.mp4`) |
 | `--json` | Print JSON |
 | `--chat CHAT` | `main` (default), `new` for a new side chat, or a conversation id; see [Chats](#chats) |
+| `--repeat` | Send even if a recent run of the same command and prompt had an uncertain outcome |
 
 ```sh
 musectl video t2v "Waves rolling onto a pebble beach" --aspect 16:9
@@ -626,6 +657,7 @@ shape of the source picture.
 | `--out-file FILE` | Exact output file (`.mp4`) |
 | `--json` | Print JSON |
 | `--chat CHAT` | `main` (default), `new` for a new side chat, or a conversation id; see [Chats](#chats) |
+| `--repeat` | Send even if a recent run of the same command and prompt had an uncertain outcome |
 
 ```sh
 musectl video i2v photo.png "The camera slowly pushes in"
@@ -647,6 +679,7 @@ Generates a video that uses images as references, not as the first frame.
 | `--out-file FILE` | Exact output file (`.mp4`) |
 | `--json` | Print JSON |
 | `--chat CHAT` | `main` (default), `new` for a new side chat, or a conversation id; see [Chats](#chats) |
+| `--repeat` | Send even if a recent run of the same command and prompt had an uncertain outcome |
 
 ```sh
 musectl video r2v "The lighthouse at night" --ref lighthouse.png --ref flag.png

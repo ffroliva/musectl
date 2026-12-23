@@ -16,9 +16,10 @@ from musectl.cli import (
     Deps,
     Result,
     add_chat_option,
+    add_repeat_option,
     require_transport,
 )
-from musectl.cli.generation import run_start, saved
+from musectl.cli.generation import cli_guard, run_start, saved
 from musectl.cli.voice_list import add_list
 from musectl.domain.conversation import parse_chat_target
 from musectl.domain.media import MediaKind
@@ -56,6 +57,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         help="write recognised word times beside the audio",
     )
     add_chat_option(tts)
+    add_repeat_option(tts)
     tts.set_defaults(handler=_tts)
     model = commands.add_parser(
         "timings-model", help="download the pinned local timing model"
@@ -85,6 +87,7 @@ async def _tts(args: argparse.Namespace, deps: Deps) -> Result:
         cost=args.cost,
         timings=args.timings,
         chat=args.chat,
+        repeat=args.repeat,
         source="cli",
         deps=deps,
     )
@@ -100,6 +103,7 @@ async def speak(
     cost: bool,
     timings: bool = False,
     chat: str = "main",
+    repeat: bool = False,
     source: Literal["cli", "mcp"],
     deps: Deps,
 ) -> Result:
@@ -130,6 +134,7 @@ async def speak(
         cost=cost,
         history=deps.history,
         run=run_start("voice tts", MediaKind.AUDIO, text, source, options),
+        guard=cli_guard(source, repeat=repeat),
     )
     measured: dict[str, object] = {}
     if aligner is not None:

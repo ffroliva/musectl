@@ -7,7 +7,7 @@ import os
 import sqlite3
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
-from dataclasses import astuple
+from dataclasses import astuple, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -21,7 +21,7 @@ from musectl.domain.history import (
     RunStatus,
     prompt_hash,
 )
-from musectl.domain.problem import MuseProblem, invalid_input
+from musectl.domain.problem import MuseProblem, NotSent, invalid_input
 from musectl.domain.settings import SETTINGS
 
 _SCHEMA = """CREATE TABLE IF NOT EXISTS runs (
@@ -245,7 +245,16 @@ class SqliteHistory(History):
                 rows = connection.execute(_SELECT + where, values).fetchall()
                 return [_record(row) for row in rows]
         except (OSError, OverflowError, sqlite3.Error, ValueError, TypeError):
-            raise invalid_input("history database could not be read") from None
+            problem = invalid_input("history database could not be read").problem
+            raise NotSent(
+                replace(
+                    problem,
+                    remediation=(
+                        "Run the command again when no other musectl runs, "
+                        "or see `musectl history clear`."
+                    ),
+                )
+            ) from None
 
     def _settle(self) -> None:
         """Close the rows of dead runs. The rows can be listed even if this fails."""

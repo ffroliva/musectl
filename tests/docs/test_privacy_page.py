@@ -235,6 +235,8 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
         "MUSECTL_ENV_FILE",
         "MUSECTL_HOME",
         "MUSECTL_PROFILE",
+        "MUSECTL_MAX_GENERATIONS",
+        "MUSECTL_NO_SPEND",
         "MUSECTL_HISTORY",
         "MUSECTL_MCP_SPEND",
         "MUSECTL_TELEMETRY",

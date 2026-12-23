@@ -18,6 +18,8 @@ def where(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     for name in (
         "MUSECTL_TRANSPORT",
         "MUSECTL_HISTORY",
+        "MUSECTL_MAX_GENERATIONS",
+        "MUSECTL_NO_SPEND",
         "MUSECTL_TELEMETRY",
         "DO_NOT_TRACK",
     ):

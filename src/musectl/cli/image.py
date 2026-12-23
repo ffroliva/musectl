@@ -14,9 +14,10 @@ from musectl.cli import (
     Deps,
     Result,
     add_chat_option,
+    add_repeat_option,
     require_transport,
 )
-from musectl.cli.generation import run_start, saved
+from musectl.cli.generation import cli_guard, run_start, saved
 from musectl.domain.conversation import parse_chat_target
 from musectl.domain.media import MediaKind
 from musectl.domain.problem import invalid_input
@@ -67,6 +68,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
             "--cost", action="store_true", help="measure usage percentage"
         )
         add_chat_option(leaf)
+        add_repeat_option(leaf)
         leaf.set_defaults(handler=_image)
 
 
@@ -89,6 +91,7 @@ async def _image(args: argparse.Namespace, deps: Deps) -> Result:
         out_dir=args.out_dir,
         cost=args.cost,
         chat=args.chat,
+        repeat=args.repeat,
         source="cli",
         deps=deps,
     )
@@ -104,6 +107,7 @@ async def make_image(
     out_dir: Path | None,
     cost: bool,
     chat: str = "main",
+    repeat: bool = False,
     source: Literal["cli", "mcp"],
     deps: Deps,
 ) -> Result:
@@ -114,7 +118,9 @@ async def make_image(
     mode = "edit" if command == "i2i" else "text"
     images = tuple(map(read_image, refs))
     request = MediaRequest(MediaKind.IMAGE, prompt, mode, aspect, images)
-    args = argparse.Namespace(out_file=out_file, out_dir=out_dir, cost=cost, chat=chat)
+    args = argparse.Namespace(
+        out_file=out_file, out_dir=out_dir, cost=cost, chat=chat, repeat=repeat
+    )
     return await save_media(request, command, args, deps, source=source)
 
 
@@ -156,6 +162,7 @@ async def save_media(
         cost=args.cost,
         history=deps.history,
         run=run,
+        guard=cli_guard(source, repeat=args.repeat),
     )
     assert artifact.info is not None  # noqa: S101
     measured = {

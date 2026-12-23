@@ -107,6 +107,8 @@ Lock = AbstractContextManager[object]
 class History(Protocol):
     """Persistent or in-process records of completed and running requests."""
 
+    policy: str
+
     def check(self) -> None:
         """Raise before any quota is spent if the history setting is unusable."""
         ...

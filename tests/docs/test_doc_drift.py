@@ -523,3 +523,39 @@ def test_the_pages_on_refusals_and_quota_agree() -> None:
         if fact not in " ".join(text.split())
     ]
     assert not missing
+
+
+def test_the_command_tree_of_the_usage_page_matches_the_parser() -> None:
+    tree = _read(DOCS / "USAGE.md").split("\nmusectl [--help]", 1)[1].split("```", 1)[0]
+    shown: dict[str, str] = {}
+    group = path = ""
+    for line in tree.splitlines()[1:]:
+        if entry := re.match(r"[|`]-- (\S+)(.*)", line):
+            path = group = entry[1]
+            shown[path] = entry[2]
+        elif entry := re.match(r"[| ]   [|`]-- (\S+)(.*)", line):
+            shown.pop(group, None)  # a group, not a command
+            path = f"{group} {entry[1]}"
+            shown[path] = entry[2]
+        else:
+            shown[path] += line
+    leaves = {
+        path.partition(" ")[2]: parser
+        for path, parser in _walk(_parser(), "musectl")
+        if not any(isinstance(a, argparse._SubParsersAction) for a in parser._actions)
+    }
+    assert sorted(shown) == sorted(leaves)
+    head = tree.splitlines()[0]  # the options that every command takes
+    missing = [
+        f"{name}: {action.option_strings[-1]}"
+        for name, parser in leaves.items()
+        for action in parser._actions
+        if action.option_strings
+        and action.dest != "help"
+        and action.help != argparse.SUPPRESS
+        and not any(
+            re.search(rf"(?<![\w-]){re.escape(flag)}(?![\w-])", head + shown[name])
+            for flag in action.option_strings
+        )
+    ]
+    assert missing == []

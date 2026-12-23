@@ -113,6 +113,16 @@ def test_chat_send_is_not_recorded_in_generation_history(deps, gateway, capsys) 
     assert counters["transport"] == {"browser": 1}
 
 
+def test_no_spend_refuses_a_chat_message_before_sending(
+    deps, gateway, capsys, monkeypatch
+) -> None:
+    monkeypatch.setenv("MUSECTL_NO_SPEND", "true")
+    assert run(["chat", "send", "Hi", "--json"], deps) == 2
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert error["type"].endswith("#spend-limit")
+    assert gateway.messages == []
+
+
 def test_chat_send_help_carries_required_warnings() -> None:
     parser = build_parser()
     chat = next(

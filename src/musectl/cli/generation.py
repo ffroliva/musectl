@@ -7,14 +7,29 @@ from collections.abc import Mapping
 from importlib.metadata import version
 from pathlib import Path
 
+from musectl import configurator
 from musectl.application.generate import Artifact
 from musectl.cli import Result, chat_report, report_usage_failure
 from musectl.domain.conversation import ChatTarget
 from musectl.domain.generation_record import generation_record
+from musectl.domain.guards import SpendGuard, parse_max_generations, parse_no_spend
 from musectl.domain.history import Reference, RunSource, RunStart
 from musectl.domain.media import MediaKind
 from musectl.domain.problem import invalid_input
 from musectl.domain.usage import percent
+
+
+def cli_guard(source: RunSource, *, repeat: bool) -> SpendGuard | None:
+    """Guard settings for a CLI generation; ``None`` for MCP (which has its own)."""
+    if source != "cli":
+        return None
+    return SpendGuard(
+        no_spend=parse_no_spend(configurator.resolve_setting("MUSECTL_NO_SPEND")),
+        max_generations=parse_max_generations(
+            configurator.resolve_setting("MUSECTL_MAX_GENERATIONS")
+        ),
+        repeat=repeat,
+    )
 
 
 def run_start(

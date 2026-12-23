@@ -601,3 +601,22 @@ def test_arguments_that_cannot_succeed_are_refused_before_sending(
     assert error["type"].endswith("#invalid-input")
     assert detail in error["detail"]
     assert gateway.turns == []
+
+
+def test_mcp_spend_limit_keeps_original_title_and_remediation(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway
+) -> None:
+    server = _server(tmp_path / "root", deps, 1)
+    first = _call(server, "musectl_voice_tts", {"text": "first", "voice": "Helio"})
+    assert not first.is_error
+    second = _call(server, "musectl_voice_tts", {"text": "second", "voice": "Helio"})
+    assert _error(second) == {
+        "type": "https://github.com/ffroliva/musectl/blob/main/docs/problems.md#spend-limit",
+        "title": "MCP generation limit reached",
+        "status": 429,
+        "detail": "this server has reached its generation limit",
+        "retryable": False,
+        "remediation": "Start a new MCP server process to reset its generation limit.",
+        "exit_code": 2,
+        "docs": "musectl docs spend-limit",
+    }

@@ -35,8 +35,14 @@ second tab that sends the same prompt cannot be told apart
 Once a prompt may have been sent, nothing sends it again by itself, however the run ends. A retry
 is a new and explicit decision.
 
-**Mechanism:** a run submits once, a problem raised after submission is not retryable, and the MCP
-server refuses, for the same command, a prompt that may have been sent in the last 15 minutes.
+**Mechanism:** a run submits once, a problem raised after submission is not retryable, the MCP
+server refuses, for the same command, any prompt that may have been sent in the last 15 minutes,
+and the command line refuses, for the same command and prompt (comparing stored reference file
+hashes as well when the prompt is empty; rows without stored hashes still block), any run in the
+last 15 minutes whose outcome is uncertain (still running, interrupted, or a failure not marked as
+nothing sent where no file was saved), naming the run id and `musectl history show ID` unless
+`--repeat` is passed. A run that succeeded is not refused on the command line, so asking for
+another take stays normal use.
 
 - `tests/adapters/test_muse_web.py::test_browser_error_after_enter_is_submit_unconfirmed_and_sent_once`
 - `tests/integration/test_commands.py::test_a_refusal_or_quota_reply_is_no_media_and_is_sent_once`
@@ -44,10 +50,14 @@ server refuses, for the same command, a prompt that may have been sent in the la
 - `tests/mcp/test_spend_tools.py::test_duplicate_prompt_within_window_refused`
 - `tests/mcp/test_spend_tools.py::test_match_failure_keeps_spend_and_duplicate_reservations`
 - `tests/mcp/test_spend_window.py::test_a_restarted_server_refuses_from_history_for_each_command`
+- `tests/application/test_generate_guards.py::test_duplicate_guard_refuses_uncertain_recent_run_and_names_history_show`
+- `tests/cli/test_spend_guards.py::test_every_generation_command_guards_duplicates_and_accepts_repeat`
+- `tests/integration/test_commands.py::test_cli_spend_guards_refuse_before_sending_against_local_page`
 
-**Not enforced:** the command line has no duplicate guard, so running a command again sends the
-prompt again. The same prompt for another command is sent: `video r2v` after a `video t2v` run that
-timed out is not refused. Over MCP, `repeat=true` lifts the guard, and no check shows that a person chose it
+**Not enforced:** the same prompt for another command is sent: `video r2v` after a `video t2v` run
+that timed out is not refused. With `MUSECTL_HISTORY=off` there is no record, so the command-line
+duplicate guard is silently absent. `--repeat` on the command line and `repeat=true` over MCP lift
+the guard, and no check shows that a person chose them
 ([#45](https://github.com/ffroliva/musectl/issues/45)).
 
 ## Rule 3: Refuse before spending
@@ -56,7 +66,9 @@ A check that can fail cheaply fails before quota moves: sign-in, profile, argume
 and the opt-in to spend.
 
 **Mechanism:** pre-flight checks that end in a typed problem. The MCP generation tools exist only
-after an opt-in, and `--no-spend` removes them.
+after an opt-in, and `--no-spend` removes them. On the command line, `MUSECTL_NO_SPEND` (`true`,
+`1` or `yes`) refuses every generation and `chat send` before a browser starts, and a quota
+proven used up (read with `--cost` or after a `quota-exhausted` run) is refused before sending.
 
 - `tests/adapters/test_muse_web.py::test_no_session_file_is_not_logged_in_without_a_browser`
 - `tests/integration/test_commands.py::test_blocked_page_load_sends_nothing`
@@ -70,11 +82,13 @@ after an opt-in, and `--no-spend` removes them.
 - `tests/mcp/test_server.py::test_mcp_run_without_opt_in_disables_generation`
 - `tests/mcp/test_spend_tools.py::test_no_spend_hides_spend_tools`
 - `tests/application/test_generate.py::test_a_used_up_quota_refuses_the_run_before_it_is_sent`
+- `tests/application/test_generate_guards.py::test_no_spend_refuses_before_output_lock_usage_and_gateway`
+- `tests/cli/test_spend_guards.py::test_no_spend_refuses_generation_before_gateway_and_allows_reads`
 
 **Not enforced:** a used-up quota is refused before sending only with `--cost` or after a run that
-ended with `quota-exhausted`; the first run that meets the limit is sent. On the command line, running a generation
-command is the only acknowledgement of the spend, and there is no `--no-spend` mode
-([#45](https://github.com/ffroliva/musectl/issues/45)).
+ended with `quota-exhausted`; the first run that meets the limit is sent. On the command line,
+running a generation command is the only acknowledgement of the spend when `MUSECTL_NO_SPEND` is
+unset ([#45](https://github.com/ffroliva/musectl/issues/45)).
 
 ## Rule 4: Exact specification, no improvisation
 
@@ -93,8 +107,9 @@ a saved picture or clip more than 2 % away from `--aspect` is a problem that nam
 - `tests/application/test_generate.py::test_an_aspect_over_two_percent_off_is_saved_then_refused`
 - `tests/cli/test_video.py::test_a_video_over_two_percent_off_the_aspect_is_saved_then_refused`
 
-**Not enforced:** the `--json` result does not echo the requested voice, aspect ratio or length
-beside the measured values. The voice of an audio file is not checked. The length of a clip is not
+The `record` of a `--json` result holds the requested options beside the measured values.
+
+**Not enforced:** the voice of an audio file is not checked. The length of a clip is not
 compared with a length written in the prompt. There is no speed option: speech is always asked
 for at speed 100 ([#45](https://github.com/ffroliva/musectl/issues/45)).
 
@@ -133,15 +148,23 @@ claim as measured, tested on the local page only, or unmeasured
 Generations are serialised per account, and an MCP server process has a spend cap that is on by
 default.
 
-**Mechanism:** a file lock per account, `--max-generations` on `mcp run` and the duplicate guard.
+**Mechanism:** a file lock per account, `--max-generations` on `mcp run`,
+`MUSECTL_MAX_GENERATIONS` on the command line (counting runs in this profile that may have been
+sent in the last 24 hours, checked while the lock is held, and refusing before sending if the run
+cannot be recorded), and the duplicate guard.
 
 - `tests/adapters/test_lock.py::test_lock_is_exclusive_and_released_after_exit`
 - `tests/adapters/test_lock.py::test_contention_is_reported_as_busy`
 - `tests/cli/test_profile_accounts.py::test_profiles_of_one_account_share_a_lock`
 - `tests/mcp/test_server.py::test_the_generation_cap_is_ten_by_default`
 - `tests/mcp/test_spend_tools.py::test_eleventh_spend_call_gets_spend_limit`
+- `tests/application/test_generate_guards.py::test_spend_cap_counts_24h_may_have_been_sent_and_repeat_does_not_bypass`
+- `tests/application/test_generate_guards.py::test_spend_cap_refuses_before_sending_when_history_cannot_be_written`
+- `tests/application/test_generate_guards.py::test_two_concurrent_commands_second_sees_first_under_lock`
+- `tests/cli/test_spend_guards.py::test_max_generations_from_config_refuses_at_cap_and_with_history_off`
 
-**Not enforced:** the command line has no spend cap
+**Not enforced:** `MUSECTL_MAX_GENERATIONS` is unset by default, counts per profile rather than
+across profiles of one account, and cannot run with `MUSECTL_HISTORY=off` (which is refused)
 ([#45](https://github.com/ffroliva/musectl/issues/45)). The lock is a local file, so it does not
 cover another machine, another musectl home or the muse.ai website. A profile without a saved
 account hash is locked by itself, so two such profiles of one account can generate at once until
@@ -194,17 +217,20 @@ Before repeating an action whose outcome is uncertain, the current state is insp
 uncertainty is reported as uncertainty.
 
 **Mechanism:** the run history records a prompt hash, the times and the outcome of each run, a
-failure after sending names its side chat, and the MCP server reads the history before it sends.
+failure after sending names its side chat, and both the command line (while holding the generation
+lock) and the MCP server read the history before sending.
 
 - `tests/adapters/test_history_sqlite.py::test_redacted_stores_hash_and_type_only`
 - `tests/application/test_generate.py::test_interrupted_send_closes_its_run_as_interrupted`
 - `tests/adapters/test_muse_web.py::test_failure_after_sending_names_the_side_chat`
 - `tests/mcp/test_spend_window.py::test_history_blocks_for_the_window_after_a_run_ends`
 - `tests/mcp/test_spend_tools.py::test_history_off_guards_in_memory`
+- `tests/application/test_generate_guards.py::test_guard_check_runs_while_generation_lock_is_held`
+- `tests/application/test_generate_guards.py::test_history_off_refuses_cap_but_silently_skips_duplicate_guard`
 
-**Not enforced:** the command line does not read the history before it sends. With
-`MUSECTL_HISTORY=off` there is no record, and the MCP guard lasts only as long as its process. The
-history does not record the chat id, and no code reads the chat to reconcile a run
+**Not enforced:** with `MUSECTL_HISTORY=off` there is no record, so the command-line duplicate
+guard is silently absent (and `MUSECTL_MAX_GENERATIONS` is refused), while the MCP guard lasts only
+as long as its process. No code reads the chat to reconcile a run
 ([#45](https://github.com/ffroliva/musectl/issues/45)).
 
 ## Rule 10: Docs are part of the engine

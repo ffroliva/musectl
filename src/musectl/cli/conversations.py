@@ -9,6 +9,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Literal
 
+from musectl import configurator
 from musectl.application import conversations as use_cases
 from musectl.application.chat_send import send_message
 from musectl.application.library import SaveReport
@@ -30,6 +31,7 @@ from musectl.domain.conversation import (
     Message,
     parse_chat_target,
 )
+from musectl.domain.guards import SpendGuard, check_pre_lock, parse_no_spend
 from musectl.domain.library import WorkspacePath
 from musectl.domain.media_filter import MediaFilter
 from musectl.domain.problem import MuseProblem, invalid_input
@@ -495,6 +497,9 @@ async def _send(args: argparse.Namespace, deps: Deps) -> Result:
     require_transport(deps, Capability.SEND_MESSAGE)
     target = parse_chat_target(args.chat)
     prompt = ChatPrompt(args.text, target, args.timeout)
+    # Whether a message uses quota is not measured, so no-spend mode refuses it too.
+    no_spend = parse_no_spend(configurator.resolve_setting("MUSECTL_NO_SPEND"))
+    check_pre_lock(SpendGuard(no_spend=no_spend), history_off=False)
     started = time.monotonic()
     reply = await send_message(prompt, gateway=deps.gateway, lock=deps.lock)
     elapsed_seconds = time.monotonic() - started
