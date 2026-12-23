@@ -13,9 +13,12 @@ import asyncio
 import inspect
 import io
 import json
+import signal
 import sys
+import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from importlib.metadata import version
 from typing import Literal, NoReturn
@@ -368,11 +371,41 @@ def _execute(args: argparse.Namespace, deps: Deps | Callable[[], Deps]) -> Resul
         )
     if getattr(args, "debug_wire", False):
         configurator.trace_wire(lambda line: print(line, file=sys.stderr))
+    # The MCP server keeps the default: its thread that reads stdin would outlive the stop.
+    stoppable = nullcontext() if args.command == "mcp" else _stop_like_ctrl_c()
     try:
-        outcome = args.handler(args, deps)
-        return asyncio.run(outcome) if inspect.iscoroutine(outcome) else outcome
+        with stoppable:
+            outcome = args.handler(args, deps)
+            return asyncio.run(outcome) if inspect.iscoroutine(outcome) else outcome
     finally:
         configurator.trace_wire(None)
+
+
+@contextmanager
+def _stop_like_ctrl_c() -> Iterator[None]:
+    """Let SIGTERM, and Ctrl+Break on Windows, end a run the way Ctrl+C does."""
+    # Only the main thread may set a handler. A background job of a script can have
+    # SIGINT ignored: there SIGTERM must keep its own effect.
+    if (
+        threading.current_thread() is not threading.main_thread()
+        or signal.getsignal(signal.SIGINT) is signal.SIG_IGN
+    ):
+        yield
+        return
+    names = ("SIGTERM", "SIGBREAK")
+    stops = [getattr(signal, name) for name in names if hasattr(signal, name)]
+
+    def interrupt(*_: object) -> None:
+        # Not a KeyboardInterrupt from here: asyncio turns SIGINT into a cancellation,
+        # which lets a finished file and a reading after it survive.
+        signal.raise_signal(signal.SIGINT)
+
+    before = [(stop, signal.signal(stop, interrupt)) for stop in stops]
+    try:
+        yield
+    finally:
+        for stop, handler in before:
+            signal.signal(stop, handler)
 
 
 def _fail_run(

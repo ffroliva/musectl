@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import os
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
-from musectl.application.ports import History
+from musectl.application.ports import History, Lock
 from musectl.domain.history import (
     RunOutcome,
     RunRecord,
@@ -52,6 +52,19 @@ _SELECT = (
 )
 
 
+def _interrupt(connection: sqlite3.Connection, last_id: int) -> None:
+    """Close the open rows up to ``last_id``, whose runs are known to be dead.
+
+    ``elapsed_seconds`` stays 0: ``finished_at`` is when the row was closed, not when
+    the run ended.
+    """
+    connection.execute(
+        "UPDATE runs SET status='interrupted', problem_type='interrupted', finished_at=? "
+        "WHERE status='running' AND id <= ?",
+        (datetime.now(UTC).isoformat(), last_id),
+    )
+
+
 def _record(row: tuple[Any, ...]) -> RunRecord:
     started = datetime.fromisoformat(str(row[1]))
     finished = datetime.fromisoformat(str(row[2])) if row[2] is not None else None
@@ -79,8 +92,16 @@ def _record(row: tuple[Any, ...]) -> RunRecord:
 
 
 class SqliteHistory(History):
-    def __init__(self, path: Path, policy: str) -> None:
+    def __init__(
+        self, path: Path, policy: str, run_lock: Callable[[], Lock] | None = None
+    ) -> None:
+        """``run_lock`` is the lock every run of this history holds until it ends.
+
+        The system frees it when the process dies, so whoever holds it knows that no
+        ``running`` row is alive.
+        """
         self.path = path
+        self._run_lock = run_lock
         self.policy = policy  # checked only before writing: reading needs no policy
 
     def check(self) -> None:
@@ -126,6 +147,8 @@ class SqliteHistory(History):
         now = datetime.now(UTC).isoformat()
         prompt = run.prompt if self.policy == "store" else None
         with self._connect() as connection:
+            if self._run_lock is not None:  # this run holds it, so the others are dead
+                _interrupt(connection, 2**63 - 1)
             cursor = connection.execute(
                 "INSERT INTO runs (started_at, status, command, kind, prompt, prompt_sha256, source) "
                 "VALUES (?, 'running', ?, ?, ?, ?, ?)",
@@ -171,9 +194,10 @@ class SqliteHistory(History):
     def runs(self, limit: int, failed_only: bool) -> list[RunRecord]:
         if self.policy == "off":
             return []
-        where = "WHERE status='fail' " if failed_only else ""
+        where = "WHERE status IN ('fail', 'interrupted') " if failed_only else ""
         query = f"{_SELECT}{where}ORDER BY id DESC LIMIT ?"
         try:
+            self._settle()
             with self._connect() as connection:
                 rows = connection.execute(
                     query, (min(max(0, limit), 2**63 - 1),)
@@ -184,14 +208,39 @@ class SqliteHistory(History):
                 raise
             raise invalid_input("history database could not be read") from None
 
+    def _settle(self) -> None:
+        """Close the rows of dead runs. The rows can be listed even if this fails."""
+        if self._run_lock is None:
+            return
+        try:
+            with self._connect() as connection:
+                query = "SELECT MAX(id) FROM runs WHERE status='running'"
+                last_id = connection.execute(query).fetchone()[0]
+            if last_id is None:
+                return
+            # Held for an instant only, or a generation that starts now would be refused:
+            # a free lock proves that the runs which wrote these rows are gone.
+            with self._run_lock():
+                pass
+            with self._connect() as connection:
+                _interrupt(connection, last_id)
+        except (
+            MuseProblem,
+            OSError,
+            sqlite3.Error,
+        ):  # `busy` means that a run is alive
+            return
+
     def recent(self, ended_since: datetime, open_since: datetime) -> list[RunRecord]:
         if self.policy == "off":
             return []
         try:
             with self._connect() as connection:
                 rows = connection.execute(
-                    f"{_SELECT}WHERE finished_at >= ? "
-                    "OR (finished_at IS NULL AND started_at >= ?) ORDER BY id DESC",
+                    # An interrupted row without a duration was closed by a reader.
+                    f"{_SELECT}WHERE CASE WHEN finished_at IS NULL "
+                    "OR (status = 'interrupted' AND elapsed_seconds = 0) "
+                    "THEN started_at >= ?2 ELSE finished_at >= ?1 END ORDER BY id DESC",
                     (
                         ended_since.astimezone(UTC).isoformat(),
                         open_since.astimezone(UTC).isoformat(),

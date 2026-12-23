@@ -79,6 +79,9 @@ async def generate(
                 record.usage_after = await _read_usage(gateway)
                 _add_usage(exc, record.usage_before, record.usage_after)
             raise
+        except (KeyboardInterrupt, asyncio.CancelledError):
+            record.status, record.problem_type = "interrupted", "interrupted"
+            raise
         finally:
             log.finish(record, time.monotonic() - started)
 

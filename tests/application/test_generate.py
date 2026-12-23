@@ -84,13 +84,14 @@ def test_failed_run_recorded_with_problem_type(tmp_path: Path, gateway) -> None:
     assert record.problem_type == exc.value.problem.type.rsplit("#", 1)[-1]
 
 
-def test_interrupted_send_still_closes_its_run_as_failed(
-    tmp_path: Path, gateway
+@pytest.mark.parametrize("stop", [KeyboardInterrupt, asyncio.CancelledError])
+def test_interrupted_send_closes_its_run_as_interrupted(
+    tmp_path: Path, gateway, stop: type[BaseException]
 ) -> None:
     from tests.memory_history import MemoryHistory
 
     history = MemoryHistory()
-    gateway.error = KeyboardInterrupt()
+    gateway.error = stop()
     coro = generate(
         Turn("prompt", MediaKind.AUDIO, 900),
         gateway=gateway,
@@ -99,10 +100,10 @@ def test_interrupted_send_still_closes_its_run_as_failed(
         history=history,
         run=RunStart("voice tts", MediaKind.AUDIO, "prompt", "cli"),
     )
-    with pytest.raises(KeyboardInterrupt):
+    with pytest.raises(stop):
         asyncio.run(coro)
     [record] = history.runs(20, True)
-    assert record.status == "fail"
+    assert (record.status, record.problem_type) == ("interrupted", "interrupted")
 
 
 def test_history_write_failure_never_fails_run(tmp_path: Path, gateway, capsys) -> None:

@@ -10,8 +10,8 @@ from typing import Literal
 from musectl.domain.media import MediaKind
 
 PromptPolicy = Literal["store", "redacted", "off"]
-RunStatus = Literal["running", "ok", "fail"]
-OutcomeStatus = Literal["ok", "fail"]
+OutcomeStatus = Literal["ok", "fail", "interrupted"]
+RunStatus = Literal["running"] | OutcomeStatus
 RunSource = Literal["cli", "mcp"]
 
 NOTHING_SENT: frozenset[str] = frozenset(

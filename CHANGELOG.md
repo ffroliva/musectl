@@ -83,6 +83,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A run whose process was killed no longer stays `running` in the history. `history list`, the MCP
+  tool `musectl_history` and the next generation mark it `interrupted`, including runs recorded
+  before this change; a live run is left alone. `Ctrl+C`, `SIGTERM`, `Ctrl+Break` and a cancelled
+  MCP call now record `interrupted` instead of `fail`, and `history list --failed` includes both
+  ([#68](https://github.com/ffroliva/musectl/issues/68)).
 - A page load that muse.ai answers with HTTP status 429, 401, 403 or 5xx stops a generation
   command, `credits` and `auth status` over the browser, even when the page shows the chat; no
   prompt is sent. 429 is `rate-limited` (exit 42), 401 and 403 are `not-logged-in` (exit 3) and 5xx

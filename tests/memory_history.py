@@ -86,7 +86,7 @@ class MemoryHistory(History):
         rows = [
             row
             for row in reversed(self._records)
-            if not failed_only or row.status == "fail"
+            if not failed_only or row.status in ("fail", "interrupted")
         ]
         return rows[: max(0, limit)]
 

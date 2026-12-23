@@ -606,7 +606,7 @@ with `--search`.
 ## `musectl history`
 
 History commands work offline. `history list` prints the latest 20 runs by default; `--limit N`
-sets the maximum, `--failed` selects failed runs, and `--json` prints records as JSON. Records
+sets the maximum, `--failed` selects failed and interrupted runs, and `--json` prints records as JSON. Records
 include prompts when `MUSECTL_HISTORY=store`; redacted mode omits prompt text.
 
 ```sh
