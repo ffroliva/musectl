@@ -916,3 +916,17 @@ def test_chat_send_live(capsys: pytest.CaptureFixture[str]) -> None:
     assert isinstance(body["reply"], str)
     assert body["reply"].strip()
     assert isinstance(body["elapsed_seconds"], (int, float))
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("voice tts")
+def test_no_spend_refuses_generation_with_repeat_flag_without_spending(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("MUSECTL_NO_SPEND", "true")
+    code, body = invoke(
+        ["voice", "tts", "Hello.", "--voice", "Calming Shawl", "--repeat"], capsys
+    )
+    assert code == 2
+    assert body["error"]["type"].endswith("#spend-limit")

@@ -19,6 +19,11 @@ from musectl.cli import Deps
 from musectl.cli import image as image_cli
 from musectl.cli import video as video_cli
 from musectl.cli import voice as voice_cli
+from musectl.domain.guards import (
+    DUPLICATE_WINDOW_S,
+    LONGEST_DEADLINE_S,
+    may_have_been_sent,
+)
 from musectl.domain.history import NOTHING_SENT, prompt_hash
 from musectl.domain.problem import (
     MuseProblem,
@@ -33,11 +38,6 @@ from musectl.domain.speech import parse_speaker
 from musectl.mcp.paths import confine
 from musectl.mcp.result import answer
 from musectl.mcp.server import CONTENT_WARNING, McpSettings
-
-DUPLICATE_WINDOW_S = 900
-# The longest result deadline (video). A run with no recorded end, left by a killed
-# process, blocks for at most this plus the window.
-LONGEST_DEADLINE_S = 1200
 
 
 @dataclass(eq=False)
@@ -275,9 +275,7 @@ class _SpendGuard:
             )
         open_cutoff = cutoff - timedelta(seconds=LONGEST_DEADLINE_S)
         for row in self._history.recent(cutoff, open_cutoff):
-            if (row.command, row.prompt_sha256) == key and not (
-                row.status == "fail" and row.problem_type in NOTHING_SENT
-            ):
+            if (row.command, row.prompt_sha256) == key and may_have_been_sent(row):
                 raise duplicate_prompt(
                     f"run {row.id} for this prompt may already be in the muse.ai chat; "
                     "check the chat and musectl history list before continuing"

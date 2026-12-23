@@ -73,6 +73,15 @@ def add_chat_option(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def add_repeat_option(parser: argparse.ArgumentParser) -> None:
+    """``--repeat`` for a generation command."""
+    parser.add_argument(
+        "--repeat",
+        action="store_true",
+        help="send the prompt even if a recent run had an uncertain outcome",
+    )
+
+
 def chat_report(
     target: ChatTarget, chat: ConversationId | None
 ) -> tuple[str | None, str]:

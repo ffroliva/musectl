@@ -25,6 +25,8 @@ Only Windows has been run against muse.ai. What has been run on macOS and Linux 
 |---|---|---|
 | `MUSECTL_HOME` | `~/.musectl` | Folder for the profiles, settings, voice catalog and telemetry |
 | `MUSECTL_PROFILE` | unset | Profile commands use when `--profile` is not given; see [Profiles](USAGE.md#profiles) |
+| `MUSECTL_MAX_GENERATIONS` | unset | Positive integer (at most 9 digits) cap on runs that may have been sent in the last 24 hours in this profile; unset means no cap. Refused when `MUSECTL_HISTORY=off` or the run cannot be recorded; any invalid value exits 2 |
+| `MUSECTL_NO_SPEND` | unset | Set to `true`, `1` or `yes` (in any case) to refuse every command-line generation and `chat send` before anything is sent or a browser starts; `false`, `0` or `no` disables it; any other value exits 2 |
 | `MUSECTL_ENV_FILE` | `./.env` | `.env` file that takes the place of `./.env`; the `--env-file` flag wins. The file must exist |
 | `MUSECTL_HISTORY` | `store` | Prompt retention: `store`, `redacted` (hash only) or `off`; an empty value counts as unset. Any other value makes generation commands refuse before anything is sent |
 | `MUSECTL_TRANSPORT` | `auto` | How Muse is reached: `auto`, `noise` or `browser`; the `--transport` flag wins. Any other value exits 2 |
@@ -48,6 +50,8 @@ command.
 | `MUSECTL_HISTORY` | `store`, `redacted`, `off` | `store` | yes |
 | `MUSECTL_HOME` | a folder | `~/.musectl` | only with `--local` |
 | `MUSECTL_PROFILE` | a profile name | unset | yes (flag `--profile` wins; `musectl auth use` sets it) |
+| `MUSECTL_MAX_GENERATIONS` | positive integer (at most 9 digits) | unset | yes |
+| `MUSECTL_NO_SPEND` | `true`, `false`, `1`, `0`, `yes`, `no` (any case) | unset | yes |
 | `MUSECTL_TELEMETRY` | `on`, `off` | `on` | no: use `musectl telemetry on` or `off` |
 | `MUSECTL_MCP_SPEND` | environment only | unset | no |
 

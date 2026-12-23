@@ -73,7 +73,11 @@ never sent again after a timeout or an unconfirmed submit.
   window and needs the person.
 - Generation commands: `musectl voice tts`, `musectl image t2i`, `musectl image i2i`,
   `musectl video t2v`, `musectl video i2v` and `musectl video r2v`. `musectl <command> --help`
-  shows each one's options.
+  shows each one's options. A recent run of the same command and prompt whose outcome is
+  uncertain is refused with `duplicate-prompt` naming `musectl history show ID` unless `--repeat`
+  is given (succeeded runs are not refused). `MUSECTL_MAX_GENERATIONS` caps runs per profile over
+  24 hours and `MUSECTL_NO_SPEND=true` refuses every generation and `musectl chat send` with `spend-limit` before a
+  browser starts.
 - Reading commands spend no quota: `musectl chat list|show|sync|media`, `musectl search`,
   `musectl library list|get`, `musectl files ls|get` and `musectl feed sync|show`.
   `musectl config` and `musectl telemetry` manage settings and local usage counters.

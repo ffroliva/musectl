@@ -17,6 +17,8 @@ def test_the_keys_are_the_environment_variable_names() -> None:
         "MUSECTL_HISTORY",
         "MUSECTL_HOME",
         "MUSECTL_PROFILE",
+        "MUSECTL_MAX_GENERATIONS",
+        "MUSECTL_NO_SPEND",
         "MUSECTL_TELEMETRY",
         "MUSECTL_MCP_SPEND",
     ]
@@ -50,6 +52,12 @@ def test_suggest(name: str, hint: str | None) -> None:
         ("MUSECTL_HISTORY", "on", True),
         ("MUSECTL_HOME", "/some/where", False),
         ("MUSECTL_HOME", " ", True),
+        ("MUSECTL_MAX_GENERATIONS", "5", False),
+        ("MUSECTL_MAX_GENERATIONS", "0", True),
+        ("MUSECTL_MAX_GENERATIONS", "ten", True),
+        ("MUSECTL_NO_SPEND", "YES", False),
+        ("MUSECTL_NO_SPEND", "false", False),
+        ("MUSECTL_NO_SPEND", "maybe", True),
     ],
 )
 def test_invalid_reason(key: str, value: str, bad: bool) -> None:

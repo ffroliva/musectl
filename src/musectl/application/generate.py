@@ -10,10 +10,19 @@ import time
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 from musectl.application.ports import History, Lock, MuseGateway, Output
 from musectl.domain.conversation import ConversationId, name_chat
+from musectl.domain.guards import (
+    SpendGuard,
+    cap_window,
+    check_duplicate,
+    check_pre_lock,
+    check_spend_cap,
+    duplicate_window,
+)
 from musectl.domain.history import (
     NOTHING_SENT,
     OutcomeStatus,
@@ -26,6 +35,7 @@ from musectl.domain.inspect import Info, inspect
 from musectl.domain.media import MediaKind, Turn, audio_format, extension_of
 from musectl.domain.problem import (
     MuseProblem,
+    NotSent,
     invalid_input,
     output_mismatch,
     quota_exhausted,
@@ -58,13 +68,21 @@ async def generate(
     cost: bool = False,
     history: History | None = None,
     run: RunStart | None = None,
+    guard: SpendGuard | None = None,
 ) -> Artifact:
     # Parsed before the prompt goes out: a bad value must not cost quota.
     ratio = None if aspect is None else _ratio(aspect)
-    log = _RunLog(history if run is not None else None, run)
+    _check_pre_lock(guard, history)
+    log = _RunLog(
+        history if run is not None else None,
+        run,
+        require_record=guard is not None and guard.max_generations is not None,
+    )
     log.check()
     output.check()
     with lock():
+        _check_in_lock(guard, history, run)
+        _stop_if_cancelling()
         record = _Record()
         if isinstance(turn.chat, ConversationId):
             record.chat = turn.chat  # known even if the run stops before a reply
@@ -193,11 +211,18 @@ class _Record:
 
 
 class _RunLog:
-    """The run history of one generation; failing to write it only warns."""
+    """The run history of one generation; failing to write warns unless a cap requires it."""
 
-    def __init__(self, history: History | None, run: RunStart | None) -> None:
+    def __init__(
+        self,
+        history: History | None,
+        run: RunStart | None,
+        *,
+        require_record: bool = False,
+    ) -> None:
         self._history = history
         self._run = run
+        self._require_record = require_record
         self._run_id: int | None = None
         self._started = False
         self._warned = False
@@ -219,6 +244,20 @@ class _RunLog:
         try:
             self._run_id = self._history.start(self._run)
         except Exception:  # noqa: BLE001 - history must not fail generation
+            if self._require_record:
+                problem = invalid_input(
+                    "could not write run history while MUSECTL_MAX_GENERATIONS is set; "
+                    "nothing was sent"
+                ).problem
+                raise NotSent(
+                    replace(
+                        problem,
+                        remediation=(
+                            "Run the command again when no other musectl runs, "
+                            "or see `musectl history clear`."
+                        ),
+                    )
+                ) from None
             self._warn()
         self._started = True
 
@@ -243,6 +282,12 @@ class _RunLog:
 USAGE_TIMEOUT_S = 60
 
 
+def _stop_if_cancelling() -> None:
+    task = asyncio.current_task()
+    if task is not None and task.cancelling():
+        raise asyncio.CancelledError
+
+
 async def _usage_before(gateway: MuseGateway, cost: bool, log: _RunLog) -> int | None:
     """The percentage for ``cost``; a quota proven used up refuses the run here.
 
@@ -255,9 +300,7 @@ async def _usage_before(gateway: MuseGateway, cost: bool, log: _RunLog) -> int |
     elif log.last_hit_a_limit():
         with suppress(Exception):
             usage = await asyncio.wait_for(gateway.read_usage(), USAGE_TIMEOUT_S)
-        task = asyncio.current_task()
-        if task is not None and task.cancelling():  # a cleanup error can replace Ctrl+C
-            raise asyncio.CancelledError
+        _stop_if_cancelling()  # a cleanup error can replace Ctrl+C
     if usage is not None and usage.exhausted:
         raise quota_exhausted.not_sent(f"{usage.used_up_detail}; nothing was sent")
     return usage.percent_used if usage is not None and cost else None
@@ -279,6 +322,34 @@ def _add_usage(exc: Exception, before: int | None, after: int | None) -> None:
             detail=f"{exc.problem.detail}; usage before: {percent(before)}, "
             f"after: {percent(after)}",
         )
+
+
+def _check_pre_lock(guard: SpendGuard | None, history: History | None) -> None:
+    if guard is None:
+        return
+    history_off = history is None or history.policy == "off"
+    check_pre_lock(guard, history_off=history_off)
+
+
+def _check_in_lock(
+    guard: SpendGuard | None, history: History | None, run: RunStart | None
+) -> None:
+    if guard is None or run is None or history is None:
+        return
+    if history.policy == "off":
+        return
+    now = datetime.now(UTC)
+    if not guard.repeat:
+        ended_since, open_since = duplicate_window(now)
+        check_duplicate(
+            history.recent(ended_since, open_since),
+            run.command,
+            run.prompt,
+            run.references,
+        )
+    if guard.max_generations is not None:
+        since = cap_window(now)
+        check_spend_cap(history.recent(since, since), guard.max_generations)
 
 
 def _ratio(aspect: str) -> tuple[int, int]:

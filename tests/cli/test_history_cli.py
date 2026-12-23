@@ -59,6 +59,7 @@ def test_history_database_error_warns_but_generation_succeeds(
                     "Helio",
                     "--out-dir",
                     str(tmp_path),
+                    "--repeat",
                 ],
                 wired,
             )
@@ -155,6 +156,7 @@ def test_an_unwritable_history_warns_and_the_generation_succeeds(
         "Helio",
         "--out-dir",
         str(tmp_path / "out"),
+        "--repeat",
     ]
 
     assert run(argv, Deps(deps.gateway, deps.lock, history)) == 0
@@ -169,3 +171,48 @@ def test_a_huge_limit_lists_everything(monkeypatch, tmp_path, capsys, deps):
 
     assert run(["history", "list", "--limit", str(10**30)], lambda: deps) == 0
     assert "image t2i" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("failure", ["corrupt", "locked"])
+def test_unreadable_or_locked_history_refuses_with_history_remediation(
+    deps, capsys, tmp_path, failure
+):
+    import json
+
+    path = tmp_path / "history.db"
+    blocker = None
+    if failure == "corrupt":
+        path.write_bytes(b"not a sqlite database")
+    else:
+        store = SqliteHistory(path, "store")
+        store.start(RunStart("image t2i", MediaKind.IMAGE, "seed", "cli"))
+        blocker = sqlite3.connect(path)
+        blocker.execute("BEGIN EXCLUSIVE")
+    try:
+        wired = Deps(deps.gateway, deps.lock, SqliteHistory(path, "store"))
+        argv = [
+            "voice",
+            "tts",
+            "prompt",
+            "--voice",
+            "Helio",
+            "--out-dir",
+            str(tmp_path),
+            "--json",
+        ]
+        assert run(argv, wired) == 2
+        err = json.loads(capsys.readouterr().out)["error"]
+        assert err["type"].endswith("#invalid-input")
+        assert "Fix the command or the script" not in err["remediation"]
+        assert "no other musectl" in err["remediation"].lower()
+        assert "musectl history clear" in err["remediation"]
+        assert deps.gateway.turns == []
+    finally:
+        if blocker is not None:
+            blocker.close()
+
+    # Other invalid-input refusals keep the default remediation.
+    assert run(["voice", "tts", "--json"], deps) == 2
+    other = json.loads(capsys.readouterr().out)["error"]
+    assert other["type"].endswith("#invalid-input")
+    assert other["remediation"] == "Fix the command or the script and run it again."

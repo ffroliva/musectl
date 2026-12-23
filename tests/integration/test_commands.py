@@ -1984,3 +1984,64 @@ def test_chat_send_end_to_end_json_plain_media_and_lock(
     assert code == 11
     assert body["error"]["type"].endswith("#busy")
     assert muse.submissions == 2
+
+
+@covers("voice tts", "image t2i", "video t2v")
+def test_cli_spend_guards_refuse_before_sending_against_local_page(
+    muse, _pool, store, tmp_path, capsys, monkeypatch
+) -> None:
+    monkeypatch.setattr(E2EGateway, "accept_timeout_s", 0.5)
+    prompt = "Hello there."
+    argv = [
+        "voice",
+        "tts",
+        prompt,
+        "--voice",
+        "Calming Shawl",
+        "--out-dir",
+        str(tmp_path),
+        "--json",
+    ]
+    # 1. No-spend refuses before starting a browser or submitting.
+    monkeypatch.setenv("MUSECTL_NO_SPEND", "YES")
+    code, body = _run_json(
+        argv, _deps(muse, store, "e2e-audio", _pool), capsys, monkeypatch, _pool
+    )
+    assert (code, muse.submissions) == (2, 0)
+    assert body["error"]["type"].endswith("#spend-limit")
+    monkeypatch.delenv("MUSECTL_NO_SPEND")
+
+    # 2. An uncertain failure blocks a resend until --repeat is passed.
+    deps_fail = _deps(muse, store, "e2e-audio&conflict=transient", _pool)
+    code, body = _run_json(argv, deps_fail, capsys, monkeypatch, _pool)
+    assert (code, muse.submissions) == (44, 1)
+
+    deps_ok = _deps(muse, store, "e2e-audio", _pool)
+    code, body = _run_json(argv, deps_ok, capsys, monkeypatch, _pool)
+    assert (code, muse.submissions) == (2, 1)
+    assert body["error"]["type"].endswith("#duplicate-prompt")
+    assert "musectl history show 1" in body["error"]["detail"]
+
+    code, body = _run_json([*argv, "--repeat"], deps_ok, capsys, monkeypatch, _pool)
+    assert (code, muse.submissions) == (0, 2)
+
+    # 3. Spend cap of 2 refuses the third run in 24 hours before sending.
+    monkeypatch.setenv("MUSECTL_MAX_GENERATIONS", "2")
+    code, body = _run_json(
+        [
+            "voice",
+            "tts",
+            "A different prompt.",
+            "--voice",
+            "Calming Shawl",
+            "--out-dir",
+            str(tmp_path),
+            "--json",
+        ],
+        deps_ok,
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert (code, muse.submissions) == (2, 2)
+    assert body["error"]["type"].endswith("#spend-limit")
