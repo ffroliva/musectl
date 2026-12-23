@@ -516,8 +516,9 @@ class PlaywrightGateway:
 
     # Class attributes so tests can shorten them.
     load_timeout_s = 20.0  # page, composer, history, Settings
-    section_timeout_s = 3.0  # controls of a Settings section, after its heading
-    sections_timeout_s = 20.0  # all sections of Settings together
+    # Muse showed the controls of a Settings section up to 7 s after its heading (OKF-012).
+    section_timeout_s = 10.0
+    sections_timeout_s = 30.0  # all sections of Settings together
     accept_timeout_s = 30.0  # until our user row shows
     quiet_s = 30.0  # audio: a text-only reply unchanged this long is final
     media_quiet_s = 180.0  # image and video: Muse may still be rendering

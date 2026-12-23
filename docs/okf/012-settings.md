@@ -31,6 +31,8 @@ The Settings dialog of one free account, opened in a browser and read without ch
 - Escape does not close the dialog; its Close button does.
 - The heading of a section can show before its controls. In one read, the controls of Browser,
   Permissions and Data controls were absent directly after the click and present 0.3 s later.
+  In one of 40 further reads, General showed a loading state first, and its theme colours came
+  between 5 and 7 s after the heading.
 - The chosen mode has `aria-pressed="true"`, the chosen theme colour and permission are checked
   radio buttons, and switches carry `aria-checked`. The name of the Data controls switch comes
   from `aria-labelledby`; the name of the live avatar switch comes from `aria-label`.
