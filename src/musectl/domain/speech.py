@@ -164,5 +164,12 @@ class SpeechRequest:
         assert self.voice is not None  # noqa: S101
         return f'Generate voice audio: --voice "{self.voice}" --speed 100 --format mp3 --text "{text}"'
 
+    def spoken_lines(self) -> list[tuple[str | None, str]]:
+        """``(speaker, words)`` of what is spoken; speaker names are not."""
+        if not self.speakers:
+            return [(None, self.text)]
+        labels = map(_label, self.text.split("\n"))
+        return [label for label in labels if label]
+
     def turn(self, chat: ChatTarget = ChatChoice.MAIN) -> Turn:
         return Turn(self.prompt(), MediaKind.AUDIO, 900.0, chat=chat)

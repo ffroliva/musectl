@@ -24,6 +24,7 @@ LEAVES = {
     "credits",
     "voice tts",
     "voice list",
+    "voice timings-model",
     "image t2i",
     "image i2i",
     "video t2v",

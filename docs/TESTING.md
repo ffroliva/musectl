@@ -129,6 +129,9 @@ uv run pytest tests/docs -q
 
 The live run requires `MUSECTL_LIVE=1` and spends quota for generation tests.
 
+The test of the real word-timing recogniser is skipped unless the `timings` extra is installed and
+`MUSECTL_TEST_TIMINGS_MODEL` names a folder that holds the pinned model.
+
 ## See also
 
 - [Development](DEVELOPMENT.md)

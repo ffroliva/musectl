@@ -286,6 +286,40 @@ write_unconfirmed = ProblemKind(
     "The change may have been applied. Check the muse.ai Library before running again.",
 )
 
+timings_unmatched = ProblemKind(
+    "timings-unmatched",
+    "Audio words did not match the script",
+    502,
+    43,
+    False,
+    "The audio was saved. No command aligns a saved file again, and another run spends quota. "
+    "Languages written without spaces between words are not supported.",
+)
+timings_failed = ProblemKind(
+    "timings-failed",
+    "The audio was saved without word timings",
+    500,
+    43,
+    False,
+    "The audio was saved. No command aligns a saved file again, and another run spends quota.",
+)
+timings_model_download = ProblemKind(
+    "timings-model-download",
+    "The word timing model could not be downloaded",
+    503,
+    42,
+    True,
+    "Check the connection and run `musectl voice timings-model` again.",
+)
+timings_unavailable = ProblemKind(
+    "timings-unavailable",
+    "Word timing support is unavailable",
+    400,
+    2,
+    False,
+    "Install `musectl[timings]` and run `musectl voice timings-model`.",
+)
+
 ALL_KINDS: tuple[ProblemKind, ...] = (
     invalid_input,
     not_logged_in,
@@ -310,4 +344,8 @@ ALL_KINDS: tuple[ProblemKind, ...] = (
     protocol_changed,
     not_found,
     write_unconfirmed,
+    timings_unmatched,
+    timings_failed,
+    timings_model_download,
+    timings_unavailable,
 )

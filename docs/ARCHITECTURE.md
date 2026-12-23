@@ -8,7 +8,7 @@ dependencies are `cryptography`, `mcp`, Playwright and `websockets`.
 | Layer | Holds | May use |
 |---|---|---|
 | `domain` | Requests, validation, problem types, file inspection, usage parsing, run records | standard library |
-| `application` | The `generate` use case and the ports it needs | `domain` |
+| `application` | The `generate` use case and the ports it needs, and the word timings use case with its aligner and sidecar ports | `domain` |
 | `adapters` | The muse.ai browser gateway, session store, lock, file output, run history | `domain`, `application` ports, Playwright, SQLite |
 | `configurator` | `Deps` and the functions that build every adapter | all of the above |
 | `cli` | Argument parsing, output, exit codes | `domain`, `application`, `configurator` |

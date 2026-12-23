@@ -57,6 +57,10 @@ musectl never resends a prompt by itself, and no failure that follows sending is
 | [`protocol-changed`](#protocol-changed) | 43 | 502 | false | Unknown |
 | [`not-found`](#not-found) | 2 | 404 | false | No |
 | [`write-unconfirmed`](#write-unconfirmed) | 44 | 504 | false | Perhaps |
+| [`timings-unmatched`](#timings-unmatched) | 43 | 502 | false | Yes |
+| [`timings-failed`](#timings-failed) | 43 | 500 | false | Yes |
+| [`timings-model-download`](#timings-model-download) | 42 | 503 | true | No |
+| [`timings-unavailable`](#timings-unavailable) | 2 | 400 | false | No |
 
 ## Exit codes
 
@@ -233,3 +237,24 @@ process to reset the limit.
 
 ## write-unconfirmed
 **Exit:** 44. Muse did not confirm the change. The change may have been applied. Check the muse.ai Library before running again.
+
+## timings-unmatched
+**Exit:** 43. The audio was saved, but fewer than half of the script's words matched the
+recognised words, so no timings are written. Scripts in languages written without spaces between
+words, such as Chinese or Japanese, have one token for a whole sentence and cannot be matched.
+`detail` names the saved audio file. The generation record remains `ok`. No command aligns a saved
+file again; another run of `voice tts` sends the prompt again and spends quota.
+
+## timings-failed
+**Exit:** 43. The audio was saved, but the timings could not be made: the recogniser or one of
+its libraries failed, or the sidecar could not be written. `detail` names the saved audio file.
+The generation record remains `ok`, and nothing is sent again.
+
+## timings-model-download
+**Exit:** 42. `voice timings-model` could not download a file of the model, or the file did not
+have its pinned size and SHA-256. No partial file is kept. Run the command again.
+
+## timings-unavailable
+**Exit:** 2. The optional `musectl[timings]` extra does not load, or a file of the pinned model is
+missing or has the wrong size. Install the extra and run `musectl voice timings-model`. Nothing
+was sent.

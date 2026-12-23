@@ -25,8 +25,10 @@ from musectl.application.ports import (
     MuseGateway,
     Output,
     SessionPort,
+    TimingsStore,
     VoicePort,
     VoiceStorePort,
+    WordAligner,
 )
 from musectl.domain.problem import invalid_input, not_logged_in
 
@@ -61,6 +63,7 @@ class Deps:
     remove_profile: Callable[[], None] | None = None  # deletes the profile folder
     # The generation lock without the signed-in check, for `auth logout`.
     removal_lock: Callable[[], Lock] | None = None
+    word_aligner: WordAligner | None = None
 
 
 def default_deps() -> Deps:
@@ -228,6 +231,38 @@ def file_output(
     from musectl.adapters.output import FileOutput
 
     return FileOutput(out_file, out_dir, stem, suffix)
+
+
+def word_aligner() -> WordAligner:
+    from musectl.adapters.word_aligner import FasterWhisperAligner
+
+    return FasterWhisperAligner(home() / "timings-model")
+
+
+def timings_store() -> TimingsStore:
+    from musectl.adapters.output import SidecarFiles
+
+    return SidecarFiles()
+
+
+def timings_model_to_download() -> tuple[Path, int, str]:
+    """The model folder, the bytes still to fetch and where they come from."""
+    from musectl.adapters import timings_model
+
+    target = home() / "timings-model"
+    source = (
+        f"huggingface.co/{timings_model.REPOSITORY} "
+        f"at revision {timings_model.REVISION[:12]}"
+    )
+    return target, timings_model.bytes_to_download(target), source
+
+
+def install_timings_model() -> Path:
+    from musectl.adapters.timings_model import install
+
+    target = home() / "timings-model"
+    install(target)
+    return target
 
 
 def docs_pages() -> dict[str, str]:

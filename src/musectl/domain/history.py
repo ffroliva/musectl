@@ -28,6 +28,8 @@ NOTHING_SENT: frozenset[str] = frozenset(
         "browser-unavailable",
         "spend-limit",
         "not-found",  # a --chat id that did not open
+        "timings-model-download",
+        "timings-unavailable",
     }
 )
 

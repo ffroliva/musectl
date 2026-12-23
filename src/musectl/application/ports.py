@@ -78,6 +78,28 @@ class Output(Protocol):
         ...
 
 
+class WordAligner(Protocol):
+    """Local speech recognition with word times; no remote calls."""
+
+    def check(self) -> None: ...
+
+    def align(self, audio: Path) -> tuple[int, str, list[tuple[str, float, float]]]: ...
+
+
+class TimingsStore(Protocol):
+    """The files of a timings sidecar."""
+
+    def check(self, sidecar: Path) -> None:
+        """Raise before any quota is spent if ``sidecar`` already exists."""
+        ...
+
+    def sha256(self, audio: Path) -> str: ...
+
+    def write(self, sidecar: Path, data: bytes) -> None:
+        """Create ``sidecar`` whole or not at all; never replace other content."""
+        ...
+
+
 Lock = AbstractContextManager[object]
 """Held for the length of one generation; entering raises ``busy`` if taken."""
 

@@ -401,6 +401,36 @@ def test_voice_tts_live_file(
 
 
 @pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("voice timings-model")
+def test_voice_timings_model_live(capsys: pytest.CaptureFixture[str]) -> None:
+    """Downloads about 148 MB from the model host, unless it is already there."""
+    code = run(["voice", "timings-model", "--json"], default_deps)
+    assert code == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "ok"
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_voice
+@pytest.mark.usefixtures("signed_in")
+@covers("voice tts")
+def test_voice_tts_live_timings(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Needs the extra and the model; without them the run is refused unsent."""
+    if not has_live_session():
+        pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
+    target = tmp_path / "speech.mp3"
+    argv = ["voice", "tts", "A short live verification sample."]
+    argv += ["--voice", "Calming Shawl", "--out-file", str(target), "--timings"]
+    code, body = invoke(argv, capsys)
+    assert code == 0
+    sidecar = json.loads(Path(body["timings_path"]).read_text(encoding="utf-8"))
+    assert sidecar["schema"] == "words/1"
+    assert len(sidecar["words"]) == 5
+
+
+@pytest.mark.e2e
 @pytest.mark.e2e_image
 @pytest.mark.usefixtures("signed_in")
 @covers("image t2i")
