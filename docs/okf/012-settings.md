@@ -34,8 +34,10 @@ The Settings dialog of one free account, opened in a browser and read without ch
 - The chosen mode has `aria-pressed="true"`, the chosen theme colour and permission are checked
   radio buttons, and switches carry `aria-checked`. The name of the Data controls switch comes
   from `aria-labelledby`; the name of the live avatar switch comes from `aria-label`.
-- The page keeps a cookie named `theme`. Which values belong to the account and which to one
-  browser is unknown.
+- Two browsers signed in to the same account showed the same values. No value was changed, so
+  whether a change in one browser reaches the other is unknown.
+- The cookie named `theme` holds the state of a promotion, not the mode or the theme colour. The
+  values of the sections were not found in the page document or in its web requests.
 - The voice in this dialog is the voice of Muse in calls. Whether it affects
   [`voice tts`](002-muse-tts-parameters.md), where the prompt names the voice, is unknown.
 

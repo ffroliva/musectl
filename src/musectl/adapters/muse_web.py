@@ -501,6 +501,7 @@ class PlaywrightGateway:
     # Class attributes so tests can shorten them.
     load_timeout_s = 20.0  # page, composer, history, Settings
     section_timeout_s = 3.0  # controls of a Settings section, after its heading
+    sections_timeout_s = 20.0  # all sections of Settings together
     accept_timeout_s = 30.0  # until our user row shows
     quiet_s = 30.0  # audio: a text-only reply unchanged this long is final
     media_quiet_s = 180.0  # image and video: Muse may still be rendering
@@ -747,31 +748,35 @@ class PlaywrightGateway:
         except PlaywrightError as exc:
             raise page_changed("no section of the Settings dialog showed") from exc
         found: dict[str, dict[str, Any]] = {}
+        wait_ms = self.section_timeout_s * 1000
         with suppress(TimeoutError):
-            async with asyncio.timeout(self.load_timeout_s):
+            async with asyncio.timeout(self.sections_timeout_s):
                 for name, button in buttons.items():
-                    with suppress(PlaywrightError):
+                    heading = dialog.locator("h2").filter(has_text=_exact(name))
+                    try:
                         # Strict: two buttons with the name are an error, not a choice.
-                        await button.wait_for(timeout=self.section_timeout_s * 1000)
-                        await button.click()
-                        await (
-                            dialog.locator("h2")
-                            .filter(has_text=_exact(name))
-                            .wait_for()
-                        )
+                        await button.click(timeout=wait_ms)
+                        await heading.wait_for(timeout=wait_ms)
                         found[name] = await self._settled_section(dialog, name)
+                    except PlaywrightError:
+                        await self._require_session(page)
         if len(found) < len(buttons):
-            _, signed_in = await self._address(page)
-            if not signed_in:
-                raise not_logged_in(NO_CHAT_DETAIL)
+            await self._require_session(page)
         return found
+
+    async def _require_session(self, page: Page) -> None:
+        _, message_box = await self._address(page)
+        if not message_box:
+            raise not_logged_in(NO_CHAT_DETAIL)
 
     async def _settled_section(self, dialog: Locator, name: str) -> dict[str, Any]:
         """Read a section whose controls can show after its heading (OKF-012)."""
         clock = asyncio.get_running_loop().time
         end = clock() + self.section_timeout_s
         while True:
-            raw = await dialog.evaluate(_SECTION_JS, name)
+            raw = await dialog.evaluate(
+                _SECTION_JS, name, timeout=self.section_timeout_s * 1000
+            )
             if section_is_read(name, raw) or clock() > end:
                 return raw
             await asyncio.sleep(0.1)

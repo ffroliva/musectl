@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `voice tts --timings` writes a `words/1` sidecar of word times beside the audio, and
   `voice timings-model` downloads the pinned model it needs. Without the optional extra
   `musectl[timings]` or the model, the run is refused before anything is sent. If the timings fail
-  after the audio is saved, the audio stays and nothing is sent again (part of #7).
+  after the audio is saved, the audio stays and nothing is sent again (#7).
 - Command-line spend guards for generation commands: a duplicate guard refuses a recent run of the
   same operation and prompt whose outcome is uncertain (still running, interrupted, or a failure
   not marked as nothing sent where no file was saved) with `duplicate-prompt` naming

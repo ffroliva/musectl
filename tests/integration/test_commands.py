@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import json
 import re
+import time
 from collections.abc import AsyncGenerator, Callable, Iterator
 from contextlib import asynccontextmanager, suppress
 from dataclasses import replace
@@ -2160,20 +2161,25 @@ def test_settings_show_waits_for_a_late_section(
 
 
 @covers("settings show")
-@pytest.mark.parametrize("section", ["General", "Permissions"])
+@pytest.mark.parametrize(
+    "query", ["&signout=General", "&signout=Permissions", "&vanish=Permissions"]
+)
 def test_settings_show_reports_a_session_that_ends_while_it_reads(
-    section: str,
+    query: str,
     muse: FakeMuse,
     _pool: BrowserPool,
     store: SessionStore,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _, deps = _settings(muse, store, _pool, f"&signout={section}")
+    gateway, deps = _settings(muse, store, _pool, query)
+    started = time.monotonic()
     code, body = _run_json(
         ["settings", "show", "--json"], deps, capsys, monkeypatch, _pool
     )
     assert (code, body["error"]["type"].partition("#")[2]) == (3, "not-logged-in")
+    # At the first section that fails, not once the limit of all sections is over.
+    assert time.monotonic() - started < gateway.sections_timeout_s / 2
 
 
 @covers("settings show")
