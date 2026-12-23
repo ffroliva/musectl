@@ -14,6 +14,8 @@ from pathlib import Path
 from mcp import Client, StdioServerParameters
 from playwright.sync_api import sync_playwright
 
+from musectl.mcp.spend_tools import SPEND_TOOLS
+
 
 def check(passed: bool, message: str) -> None:
     if not passed:
@@ -57,6 +59,12 @@ async def tool_names() -> list[str]:
         return [tool.name for tool in (await client.list_tools()).tools]
 
 
+def check_tools(names: list[str]) -> None:
+    check("musectl_docs" in names, "the MCP server offers no read tools")
+    spending = sorted(SPEND_TOOLS.intersection(names))
+    check(not spending, f"the MCP server offers generation tools: {spending}")
+
+
 def main() -> None:
     check(os.getuid() != 0, "the image runs as root")
     for folder in (os.environ["MUSECTL_HOME"], "/output"):
@@ -70,7 +78,7 @@ def main() -> None:
     check(sandbox.startswith("off"), "docker/README.md states that the sandbox is off")
     names = asyncio.run(tool_names())
     print("MCP tools:", len(names), ", ".join(sorted(names)))
-    check(len(names) == 12, "the MCP server must offer the 12 read tools only")
+    check_tools(names)
 
 
 if __name__ == "__main__":

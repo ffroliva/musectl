@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from musectl.mcp.spend_tools import SPEND_TOOLS
+
 ROOT = Path(__file__).resolve().parents[1]
 # Never in an image, wherever they are under an allowed folder.
 PRIVATE = (
@@ -191,6 +193,25 @@ def _saved_image(path: Path, *layers: tuple[str, ...]) -> str:
 
 
 SCANNER = runpy.run_path(str(ROOT / "docker" / "scan_layers.py"))
+CHECK_TOOLS = runpy.run_path(str(ROOT / "docker" / "smoke.py"))["check_tools"]
+
+
+def test_the_layer_scan_looks_for_every_name_the_build_leaves_out() -> None:
+    assert sorted(SCANNER["PRIVATE"]) == sorted(p.removeprefix("**/") for p in PRIVATE)
+
+
+def test_the_smoke_test_accepts_a_new_tool_that_generates_nothing() -> None:
+    CHECK_TOOLS(["musectl_docs", "musectl_a_read_tool_added_later"])
+
+
+@pytest.mark.parametrize(
+    "names", [[], *(["musectl_docs", t] for t in sorted(SPEND_TOOLS))]
+)
+def test_the_smoke_test_refuses_a_generation_tool_or_an_empty_server(
+    names: list[str],
+) -> None:
+    with pytest.raises(SystemExit, match="smoke test failed"):
+        CHECK_TOOLS(names)
 
 
 @pytest.mark.parametrize(

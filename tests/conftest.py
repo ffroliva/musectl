@@ -51,7 +51,7 @@ def pytest_terminal_summary(
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """CI runs a slow shard in halves: ``PYTEST_SLICE=1/2`` keeps every other test.
+    """CI runs a slow shard in slices: ``PYTEST_SLICE=1/2`` keeps every other test.
 
     Only under ``CI``, so that a variable left in a shell never skips tests locally.
     """
