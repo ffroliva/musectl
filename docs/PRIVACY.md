@@ -77,8 +77,8 @@ Playwright's Chromium binary is downloaded separately into Playwright's own brow
 When `MUSECTL_HISTORY` is `store` (the default), `history.db` stores one row per generation
 run in the `runs` table:
 
-- Run identity and timing: `id`, `started_at`, `finished_at`, `status` (`running`, `ok` or
-  `fail`), `command`, `kind`, `source` and `elapsed_seconds`.
+- Run identity and timing: `id`, `started_at`, `finished_at`, `status` (`running`, `ok`,
+  `fail` or `interrupted`), `command`, `kind`, `source` and `elapsed_seconds`.
 - Prompt data: `prompt` (the prompt or spoken text passed to the command) and `prompt_sha256`
   (the SHA-256 hex digest of the prompt's UTF-8 bytes).
 - Outcome and output metadata: `problem_type` (the problem slug on failure), `detail` (stored
@@ -287,6 +287,13 @@ musectl history list --failed --json
 
 `musectl history list` runs offline, shows the latest 20 runs by default (newest first), and
 accepts `--limit`, `--failed` and `--json`.
+
+A run's `status` is `running`, `ok`, `fail` or `interrupted`. A run that is stopped with `Ctrl+C`,
+`SIGTERM`, `Ctrl+Break` or a cancelled MCP call records `interrupted` itself. A run whose process
+was killed cannot; the next `history list`, or the next generation of the profile, finds that no
+process holds the generation lock and marks the run `interrupted`. Its `finished_at` is then the
+time of that check, not the time the process ended, and `elapsed_seconds` stays 0. The prompt of an
+interrupted run may have reached the chat. `--failed` includes interrupted runs.
 
 ### Clear history
 

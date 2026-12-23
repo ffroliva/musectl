@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
@@ -14,7 +13,7 @@ from mcp import Client
 from mcp.server import MCPServer
 from mcp.types import CallToolResult
 
-from musectl.adapters.history_sqlite import SqliteHistory
+from musectl import configurator
 from musectl.cli import Deps, run
 from musectl.domain.history import RunStart
 from musectl.domain.media import MediaKind
@@ -44,8 +43,7 @@ READ_TOOLS = {
 @pytest.fixture
 def home_deps(gateway: FakeGateway) -> Deps:
     """Deps whose history is the database ``musectl history list`` reads."""
-    history = SqliteHistory(Path(os.environ["MUSECTL_HOME"]) / "history.db", "store")
-    return Deps(gateway, nullcontext, history)
+    return Deps(gateway, nullcontext, configurator.history())
 
 
 def _server(tmp_path: Path, deps: Deps) -> MCPServer:

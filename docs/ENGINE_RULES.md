@@ -195,7 +195,7 @@ uncertainty is reported as uncertainty.
 failure after sending names its side chat, and the MCP server reads the history before it sends.
 
 - `tests/adapters/test_history_sqlite.py::test_redacted_stores_hash_and_type_only`
-- `tests/application/test_generate.py::test_interrupted_send_still_closes_its_run_as_failed`
+- `tests/application/test_generate.py::test_interrupted_send_closes_its_run_as_interrupted`
 - `tests/adapters/test_muse_web.py::test_failure_after_sending_names_the_side_chat`
 - `tests/mcp/test_spend_window.py::test_history_blocks_for_the_window_after_a_run_ends`
 - `tests/mcp/test_spend_tools.py::test_history_off_guards_in_memory`

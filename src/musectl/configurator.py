@@ -199,8 +199,14 @@ def profile_home() -> Path:
 
 def history(root: Path | None = None) -> History:
     from musectl.adapters.history_sqlite import SqliteHistory, history_policy
+    from musectl.adapters.lock import FileLock
+    from musectl.adapters.session_store import SessionStore
 
-    return SqliteHistory((root or profile_home()) / "history.db", history_policy())
+    folder = root or profile_home()
+    lock_path = SessionStore(folder, root=home()).lock_path
+    return SqliteHistory(
+        folder / "history.db", history_policy(), lambda: FileLock(lock_path)
+    )
 
 
 def cache(root: Path | None = None) -> CacheStore:
