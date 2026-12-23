@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `musectl chat send TEXT [--chat main|new|ID] [--timeout S] [--json]` sends one plain-text
+  message to a Muse chat over the browser under the generation lock and returns Muse's text reply.
+  Multiple reply rows are joined with a blank line, media in the reply is reported without
+  downloading, and media limit notices end as `quota-exhausted`. It is not recorded in generation
+  history and is not exposed as an MCP tool. Whether a text message uses quota is not measured.
 - Every problem object has `docs`, the command that explains it offline, and `musectl docs` takes a
   problem type as topic, for example `musectl docs busy`. The user skill states the version it
   describes and sends an agent to these pages

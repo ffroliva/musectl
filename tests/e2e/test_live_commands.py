@@ -869,3 +869,20 @@ def test_chat_sync_all_live(capsys: pytest.CaptureFixture[str]) -> None:
         assert body["unchanged"] >= 0
     else:
         assert code in (2, 3)
+
+
+@pytest.mark.e2e
+@covers("chat send")
+@pytest.mark.usefixtures("signed_in")
+def test_chat_send_live(capsys: pytest.CaptureFixture[str]) -> None:
+    if not has_live_session():
+        pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
+    code, body = invoke(
+        ["chat", "send", "Reply with the single word ok.", "--chat", "new"],
+        capsys,
+    )
+    assert code == 0
+    assert body["status"] == "ok"
+    assert isinstance(body["reply"], str)
+    assert body["reply"].strip()
+    assert isinstance(body["elapsed_seconds"], (int, float))

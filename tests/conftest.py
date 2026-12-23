@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 import pytest
 
 from musectl.cli import Deps
+from musectl.domain.chat_send import ChatPrompt, ChatReply
 from musectl.domain.conversation import ConversationId
 from musectl.domain.media import Generated, Turn
 from musectl.domain.problem import MuseProblem
@@ -84,9 +85,11 @@ class FakeGateway:
 
     def __init__(self) -> None:
         self.turns: list[Turn] = []
+        self.messages: list[ChatPrompt] = []
         self.logins: list[float] = []
         self.logged_in = True
         self.media = b"ID3fake-mp3"
+        self.reply = ChatReply("Reply from Muse.")
         self.chat: ConversationId | None = None
         self.error: BaseException | MuseProblem | None = None
 
@@ -117,6 +120,11 @@ class FakeGateway:
         self.turns.append(turn)
         self._raise()
         return Generated(self.media, self.chat)
+
+    async def send_message(self, prompt: ChatPrompt) -> ChatReply:
+        self.messages.append(prompt)
+        self._raise()
+        return self.reply
 
 
 @pytest.fixture(autouse=True)

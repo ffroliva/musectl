@@ -519,6 +519,7 @@ function answer(prompt, files) {
     // reply= sets the text. A refusal has no fixed wording (OKF-011).
     at(100, () => log.append(textRow('a-1', q.get('reply') ?? "Sorry, I can't make audio now. See https://x.example/help, "
       + 'www.example.com/x or muse.ai/settings. ' + 'More words follow here. '.repeat(10))));
+    if (q.has('reply2')) at(150, () => log.append(textRow('a-1b', q.get('reply2'))));
     // A later turn, not ours, with its own card.
     at(200, () => { log.append(userRow('u2', 'something else', false)); log.append(cardRow('a-2', 'ID3-other', false)); });
   } else if (s === 'slow') {

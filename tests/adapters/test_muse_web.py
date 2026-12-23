@@ -27,6 +27,7 @@ from musectl.adapters.muse_web import PlaywrightGateway, _first_page
 from musectl.adapters.session_store import SESSION_DOMAINS, SessionStore
 from musectl.cli import Deps
 from musectl.cli import run as run_cli
+from musectl.domain.chat_send import ChatPrompt, ChatReply
 from musectl.domain.conversation import ChatChoice, ChatTarget, ConversationId
 from musectl.domain.media import Generated, MediaKind, Turn
 from musectl.domain.problem import (
@@ -1261,7 +1262,7 @@ def test_a_lone_row_with_our_start_but_other_words_is_not_ours(muse, store):
 class LongQuiet(Fast):
     """A run that waited for the quiet time would outlast the test."""
 
-    quiet_s = media_quiet_s = 60.0
+    quiet_s = media_quiet_s = reply_quiet_s = 60.0
 
 
 @pytest.mark.parametrize("scenario", ["limit", "limit&nobutton"])
@@ -1442,3 +1443,90 @@ def test_login_that_never_reaches_muse_says_why(muse, store, monkeypatch):
     )
     assert slug(problem) == "login-timeout"
     assert "no answer from the host" in problem.detail
+
+
+# -- send_message: text replies through the same turn tracker
+
+
+def send_chat(
+    gw: PlaywrightGateway,
+    text: str = "What does Auto voice mean?",
+    chat: ChatTarget = ChatChoice.MAIN,
+    timeout_s: float = 5.0,
+) -> ChatReply:
+    return _run(gw, gw.send_message(ChatPrompt(text, chat, timeout_s)))
+
+
+def test_chat_send_returns_text_reply_and_ignores_later_turn_card(muse, store):
+    gw = gateway(muse, store, "textonly&reply=Auto+picks+a+voice.")
+    reply = send_chat(gw)
+    assert reply == ChatReply("Auto picks a voice.", None, False)
+    assert muse.submissions == 1
+
+
+def test_chat_send_joins_multiple_reply_rows_with_blank_line(muse, store):
+    gw = gateway(
+        muse, store, "textonly&reply=First+paragraph.&reply2=Second+paragraph."
+    )
+    reply = send_chat(gw)
+    assert reply == ChatReply("First paragraph.\n\nSecond paragraph.", None, False)
+    assert muse.submissions == 1
+
+
+def test_chat_send_side_chats_and_missing_chat(muse, store):
+    gw = gateway(muse, store, "textonly&reply=In+side+chat.")
+    assert send_chat(gw, chat=ChatChoice.NEW) == ChatReply(
+        "In side chat.", ConversationId("side-1"), False
+    )
+    assert send_chat(gw, chat=ConversationId("side-1")) == ChatReply(
+        "In side chat.", ConversationId("side-1"), False
+    )
+    muse.reset()
+    problem = problem_of(lambda: send_chat(gw, chat=ConversationId("missing")))
+    assert slug(problem) == "not-found"
+    assert muse.submissions == 0
+
+
+def test_chat_send_reports_media_without_downloading(muse, store):
+    assert send_chat(gateway(muse, store, "audio")) == ChatReply(
+        "Here is your audio:", None, True
+    )
+    assert send_chat(gateway(muse, store, "image")) == ChatReply("", None, True)
+
+
+@pytest.mark.parametrize("scenario", ["limit", "limit&nobutton"])
+def test_chat_send_media_limit_notice_is_quota_exhausted(muse, store, scenario):
+    gw = gateway(muse, store, scenario, LongQuiet)
+    problem = problem_of(lambda: send_chat(gw))
+    assert slug(problem) == "quota-exhausted"
+    assert problem.retryable is False
+    assert (muse.submissions, muse.usage_reads) == (1, 0)
+
+
+def test_chat_send_timeout_after_submission_says_message_may_have_been_sent(
+    muse, store
+):
+    problem = problem_of(lambda: send_chat(gateway(muse, store, "slow"), timeout_s=0.5))
+    assert slug(problem) == "generation-timeout"
+    assert problem.retryable is False
+    assert "may have been sent" in problem.detail
+    assert muse.submissions == 1
+
+
+def test_chat_send_unconfirmed_submission_says_message_may_have_been_sent(muse, store):
+    problem = problem_of(
+        lambda: send_chat(gateway(muse, store, "stranger", Short), timeout_s=1.0)
+    )
+    assert slug(problem) == "submit-unconfirmed"
+    assert problem.retryable is False
+    assert "may have been sent" in problem.detail
+    assert muse.submissions == 1
+
+
+def test_chat_send_lost_row_is_ambiguous_result(muse, store):
+    problem = problem_of(
+        lambda: send_chat(gateway(muse, store, "vanish"), timeout_s=10.0)
+    )
+    assert slug(problem) == "ambiguous-result"
+    assert problem.retryable is False
+    assert muse.submissions == 1
