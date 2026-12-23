@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from musectl.cli import run
+from musectl.domain.generation_record import generation_record
 from musectl.domain.media import MediaKind, Turn
 
 
@@ -91,6 +92,7 @@ def test_t2v_saves_the_video_and_reports_it(deps, gateway, capsys, tmp_path) -> 
     path = Path(data.pop("path"))
     assert path.parent == out
     assert re.fullmatch(r"muse-t2v-[0-9a-f]{8}\.mp4", path.name)
+    assert data.pop("record") == generation_record(deps.history.get(1))
     assert data.pop("elapsed_seconds") >= 0
     assert data == {
         "status": "ok",

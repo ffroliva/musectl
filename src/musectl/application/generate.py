@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import re
 import sys
 import time
@@ -12,10 +13,22 @@ from pathlib import Path
 
 from musectl.application.ports import History, Lock, MuseGateway, Output
 from musectl.domain.conversation import ConversationId, name_chat
-from musectl.domain.history import NOTHING_SENT, OutcomeStatus, RunOutcome, RunStart
+from musectl.domain.history import (
+    NOTHING_SENT,
+    OutcomeStatus,
+    RunOutcome,
+    RunRecord,
+    RunStart,
+    completed,
+)
 from musectl.domain.inspect import Info, inspect
 from musectl.domain.media import MediaKind, Turn, audio_format, extension_of
-from musectl.domain.problem import MuseProblem, invalid_input, output_mismatch
+from musectl.domain.problem import (
+    MuseProblem,
+    invalid_input,
+    output_mismatch,
+    unexpected,
+)
 from musectl.domain.usage import percent
 
 
@@ -30,6 +43,7 @@ class Artifact:
     usage_before: int | None = None
     usage_after: int | None = None
     chat: ConversationId | None = None  # the side chat it went to; None for main
+    run: RunRecord | None = None  # what the history keeps; None without a ``run``
 
 
 async def generate(
@@ -50,8 +64,11 @@ async def generate(
     output.check()
     with lock():
         record = _Record()
+        if isinstance(turn.chat, ConversationId):
+            record.chat = turn.chat  # known even if the run stops before a reply
         started = time.monotonic()
         has_usage_before = False
+        problem: MuseProblem | None = None
         try:
             record.usage_before = (
                 (await gateway.read_usage()).percent_used if cost else None
@@ -61,29 +78,35 @@ async def generate(
             artifact = await _save(turn, gateway, output, aspect, ratio, record)
             record.usage_after = await _read_usage(gateway) if cost else None
             record.status = "ok"
-            return Artifact(
-                artifact.path,
-                artifact.format,
-                artifact.size,
-                artifact.info,
-                record.usage_before,
-                record.usage_after,
-                artifact.chat,
-            )
         except Exception as exc:
             if isinstance(exc, MuseProblem):
+                problem = exc
                 record.problem_type = exc.problem.type.rsplit("#", 1)[-1]
                 if record.returned:  # the prompt was sent: name its chat
                     name_chat(exc, turn.chat, record.chat)
+            else:
+                # Only the class name: a browser error message can carry session URLs.
+                record.problem_type, record.detail = unexpected.slug, type(exc).__name__
             if cost and has_usage_before and record.problem_type not in NOTHING_SENT:
                 record.usage_after = await _read_usage(gateway)
                 _add_usage(exc, record.usage_before, record.usage_after)
+            if problem is not None:
+                record.detail = problem.problem.detail
+                record.chat = problem.chat or record.chat
             raise
         except (KeyboardInterrupt, asyncio.CancelledError):
             record.status, record.problem_type = "interrupted", "interrupted"
             raise
         finally:
-            log.finish(record, time.monotonic() - started)
+            done = log.finish(record, time.monotonic() - started)
+            if problem is not None:
+                problem.run = done
+        return replace(
+            artifact,
+            usage_before=record.usage_before,
+            usage_after=record.usage_after,
+            run=done,
+        )
 
 
 async def _save(
@@ -110,6 +133,7 @@ async def _save(
     extension = extension_of(detected)
     path = output.write(data, extension)
     record.path, record.format, record.size = path, detected, len(data)
+    record.sha256 = hashlib.sha256(data).hexdigest()
     record.info = info
     wrong_audio = turn.kind is MediaKind.AUDIO and detected != "mp3"
     if detected is None or wrong_audio or output.suffix_mismatch(extension):
@@ -145,13 +169,15 @@ class _Record:
     usage_after: int | None = None
     returned: bool = False  # the gateway gave back media
     chat: ConversationId | None = None
+    detail: str | None = None
+    sha256: str | None = None
 
     def outcome(self, seconds: float) -> RunOutcome:
         info = self.info
         return RunOutcome(
             self.status,
             self.problem_type,
-            None,  # detail: recorded by no command
+            self.detail,
             None if self.path is None else str(self.path),
             self.format,
             self.size,
@@ -161,6 +187,8 @@ class _Record:
             seconds,
             self.usage_before,
             self.usage_after,
+            self.sha256,
+            None if self.chat is None else self.chat.value,
         )
 
 
@@ -187,14 +215,17 @@ class _RunLog:
             self._warn()
         self._started = True
 
-    def finish(self, record: _Record, seconds: float) -> None:
-        if self._history is None or not self._started:
-            return
+    def finish(self, record: _Record, seconds: float) -> RunRecord | None:
+        """Close the run and return its record, whether or not it could be stored."""
+        if self._history is None or self._run is None or not self._started:
+            return None
+        outcome = record.outcome(seconds)
         try:
-            self._history.finish(self._run_id, record.outcome(seconds))
+            self._history.finish(self._run_id, outcome)
         except Exception:  # noqa: BLE001 - history must not fail generation
             if not self._warned:
                 self._warn()
+        return completed(self._run_id, self._run, outcome)
 
     def _warn(self) -> None:
         print("could not write run history", file=sys.stderr)

@@ -39,7 +39,7 @@ def test_history_database_error_warns_but_generation_succeeds(
     blocker = None
     if failure == "newer":
         with sqlite3.connect(path) as connection:
-            connection.execute("PRAGMA user_version=2")
+            connection.execute("PRAGMA user_version=3")
     elif failure == "corrupt":
         path.write_bytes(b"not a sqlite database")
     else:

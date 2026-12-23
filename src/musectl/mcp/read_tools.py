@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from argparse import Namespace
+from typing import Any
 
 from mcp.server import MCPServer
 from mcp.types import CallToolResult
@@ -21,12 +22,34 @@ from musectl.cli import (
     search,
     voice_list,
 )
-from musectl.domain.problem import invalid_input
+from musectl.domain.problem import invalid_input, no_media
 from musectl.mcp.result import answer
 from musectl.mcp.server import CONTENT_WARNING
 
 
-def register(server: MCPServer, deps: Deps) -> None:
+def _history(
+    deps: Deps, limit: int, failed_only: bool, run_id: int | None, withhold: bool
+) -> Result:
+    if run_id is None:
+        result = history.list_runs(deps.history, limit, failed_only)
+    else:
+        result = history.show_run(deps.history, run_id)
+    return _without_replies(result) if withhold else result
+
+
+def _without_replies(result: Result) -> Result:
+    """``result`` of a history read, without the replies kept as a ``no-media`` detail."""
+    data: Any = result.data
+    for row in data.get("runs", ()):
+        if row["problem_type"] == no_media.slug:
+            row["detail"] = None
+    problem = data.get("problem")
+    if problem and problem["type"].endswith(f"#{no_media.slug}"):
+        problem["detail"] = None
+    return result
+
+
+def register(server: MCPServer, deps: Deps, *, withhold_replies: bool = False) -> None:
     """Add the read-only tools to ``server``."""
 
     @server.tool(
@@ -109,15 +132,16 @@ def register(server: MCPServer, deps: Deps) -> None:
         description=(
             "Recent generation runs on this computer, newest first: status, command, "
             "file and problem. Offline. Same object as "
-            "`musectl history list [--limit N] [--failed] --json`."
+            "`musectl history list [--limit N] [--failed] --json`. With `run_id`, the full "
+            "record of that run instead, as `musectl history show ID --json`."
             f" {CONTENT_WARNING}"
         ),
     )
     async def musectl_history(
-        limit: int = 20, failed_only: bool = False
+        limit: int = 20, failed_only: bool = False, run_id: int | None = None
     ) -> CallToolResult:
         return await answer(
-            lambda: history.list_runs(deps.history, limit, failed_only),
+            lambda: _history(deps, limit, failed_only, run_id, withhold_replies),
             tool="musectl_history",
         )
 

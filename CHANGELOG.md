@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Every generation has a record, `generation-record/1`: tool version, prompt, options, reference
+  files with their SHA-256, conversation id, saved file with its SHA-256, spend and problem.
+  Generation commands and MCP tools return it as `record` with `--json`, also when a started run
+  fails, and `musectl history show ID` returns it again. `schemas/generation-record-1.schema.json`
+  defines it. The history database moves to schema version 2 and keeps its rows; an older musectl
+  refuses to open it ([#67](https://github.com/ffroliva/musectl/issues/67)).
 - A generation that ends with a text reply reads the usage once, without sending the prompt
   again. With at least 100 % of the weekly quota used and a status other than `SUFFICIENT` it
   fails as `quota-exhausted` (exit 47) with the reset time; otherwise it stays `no-media`, with

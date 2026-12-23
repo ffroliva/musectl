@@ -1,12 +1,19 @@
 import os
 import sqlite3
+from dataclasses import replace
 from pathlib import Path
 from typing import Literal
 
 import pytest
 
 from musectl.adapters.history_sqlite import SqliteHistory, history_policy
-from musectl.domain.history import RunOutcome, RunStart, prompt_hash
+from musectl.domain.history import (
+    Reference,
+    RunOutcome,
+    RunStart,
+    completed,
+    prompt_hash,
+)
 from musectl.domain.media import MediaKind
 from musectl.domain.problem import MuseProblem
 from tests.memory_history import MemoryHistory
@@ -125,12 +132,12 @@ def test_clear_raises_when_damaged_database_files_cannot_be_removed(
 def test_newer_schema_version_refused(tmp_path):
     path = tmp_path / "history.db"
     with sqlite3.connect(path) as connection:
-        connection.execute("PRAGMA user_version = 2")
+        connection.execute("PRAGMA user_version = 3")
     store = SqliteHistory(path, "store")
     with pytest.raises(MuseProblem) as exc:
         store.runs(10, False)
     assert exc.value.problem.type.endswith("#invalid-input")
-    assert "2" in exc.value.problem.detail
+    assert "3" in exc.value.problem.detail
 
 
 def test_storage_errors_reach_the_caller_so_it_can_warn(tmp_path, monkeypatch):
@@ -250,3 +257,58 @@ def test_history_policy_falls_back_to_the_config_file(monkeypatch):
     assert history_policy() == "redacted"
     monkeypatch.setenv("MUSECTL_HISTORY", "off")
     assert history_policy() == "off"
+
+
+# The table as 0.4.0rc1 created it, at schema version 1.
+V1_COLUMNS = (
+    "id INTEGER PRIMARY KEY, started_at TEXT NOT NULL, finished_at TEXT, "
+    "status TEXT NOT NULL, command TEXT NOT NULL, kind TEXT NOT NULL, prompt TEXT, "
+    "prompt_sha256 TEXT NOT NULL, source TEXT NOT NULL, problem_type TEXT, detail TEXT, "
+    "path TEXT, format TEXT, bytes INTEGER, width INTEGER, height INTEGER, "
+    "duration_seconds REAL, elapsed_seconds REAL NOT NULL DEFAULT 0, "
+    "usage_before INTEGER, usage_after INTEGER"
+)
+
+
+def test_a_history_of_0_4_0rc1_is_migrated_and_keeps_its_rows(tmp_path):
+    path = tmp_path / "history.db"
+    with sqlite3.connect(path) as connection:
+        connection.execute(f"CREATE TABLE runs ({V1_COLUMNS})")
+        connection.execute(
+            "INSERT INTO runs (started_at, finished_at, status, command, kind, prompt, "
+            "prompt_sha256, source) VALUES ('2026-12-01T00:00:00+00:00', "
+            "'2026-12-01T00:01:00+00:00', 'ok', 'image t2i', 'image', 'old', 'x', 'cli')"
+        )
+        connection.execute("PRAGMA user_version = 1")
+    connection.close()
+    store = SqliteHistory(path, "store")
+    old = store.get(1)
+    assert old is not None
+    assert (old.prompt, old.options, old.references, old.sha256) == (
+        "old",
+        None,
+        None,
+        None,
+    )
+    new = store.start(_run("new"))
+    assert [row.id for row in store.runs(10, False)] == [new, 1]
+    assert SqliteHistory(path, "store").get(1) == old
+
+
+def test_what_a_run_was_asked_for_round_trips(tmp_path):
+    store = SqliteHistory(tmp_path / "history.db", "store")
+    run = RunStart(
+        "image i2i",
+        MediaKind.IMAGE,
+        "a prompt",
+        "cli",
+        "0.4.0",
+        {"aspect": "16:9"},
+        (Reference("b.png", "b" * 64, 2), Reference("a.png", "a" * 64, 1)),
+    )
+    outcome = replace(_outcome(), sha256="c" * 64, conversation="side-1")
+    run_id = store.start(run)
+    assert run_id is not None
+    store.finish(run_id, outcome)
+    assert store.get(run_id) == completed(run_id, run, outcome)
+    assert store.get(run_id + 1) is None

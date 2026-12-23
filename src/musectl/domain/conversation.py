@@ -53,6 +53,7 @@ def name_chat(
     """Add to ``exc`` the side chat that a prompt which may have been sent went to."""
     if target is ChatChoice.MAIN:
         return
+    exc.chat = chat
     where = (
         f"side chat {chat.value}"
         if chat

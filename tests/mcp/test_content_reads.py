@@ -145,6 +145,13 @@ def test_no_content_reads_withholds_the_reply_from_a_no_media_error(
     assert ("the harbour reply" in result.model_dump_json()) is not no_content_reads
     # Nor may the error send the agent to fetch the reply itself.
     assert ("Read Muse's reply" in result.model_dump_json()) is not no_content_reads
+    record = result.structured_content["record"]
+    assert record["problem"]["detail"] == result.structured_content["error"]["detail"]
+    # The history keeps the reply for the person; its tool withholds it too.
+    for query in ({}, {"run_id": record["ids"]["run"]}):
+        kept: Any = asyncio.run(server.call_tool("musectl_history", query))
+        assert not kept.is_error
+        assert ("the harbour reply" in kept.model_dump_json()) is not no_content_reads
 
 
 def test_no_content_reads_says_the_tools_were_removed_on_purpose(

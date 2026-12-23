@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import astuple
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
 from musectl.application.ports import History, Lock
 from musectl.domain.history import (
+    Reference,
     RunOutcome,
     RunRecord,
     RunStart,
@@ -43,12 +46,16 @@ _SCHEMA = """CREATE TABLE IF NOT EXISTS runs (
     usage_before INTEGER,
     usage_after INTEGER
 )"""
+VERSION = 2
+# What version 2 added for the generation record; NULL in the rows from before it.
+_ADDED = ("tool_version", "options", "input_files", "sha256", "conversation")
 
 
 _SELECT = (
     "SELECT id, started_at, finished_at, status, command, prompt, prompt_sha256, source, "
     "problem_type, detail, path, format, bytes, width, height, duration_seconds, "
-    "elapsed_seconds, usage_before, usage_after FROM runs "
+    "elapsed_seconds, usage_before, usage_after, tool_version, options, input_files, "
+    "sha256, conversation FROM runs "
 )
 
 
@@ -88,7 +95,28 @@ def _record(row: tuple[Any, ...]) -> RunRecord:
         float(row[16]),
         None if row[17] is None else int(row[17]),
         None if row[18] is None else int(row[18]),
+        None if row[19] is None else str(row[19]),
+        None if row[20] is None else dict(json.loads(row[20])),
+        None
+        if row[21] is None
+        else tuple(Reference(*item) for item in json.loads(row[21])),
+        None if row[22] is None else str(row[22]),
+        None if row[23] is None else str(row[23]),
     )
+
+
+def _migrate(connection: sqlite3.Connection) -> None:
+    """Bring the database to ``VERSION`` in one transaction."""
+    connection.execute("BEGIN IMMEDIATE")
+    # Read again: another process may have migrated it while this one waited.
+    version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+    if version == 0:
+        connection.execute(_SCHEMA)
+    if version < VERSION:
+        for column in _ADDED:
+            connection.execute(f"ALTER TABLE runs ADD COLUMN {column} TEXT")
+        connection.execute(f"PRAGMA user_version = {VERSION}")
+    connection.commit()
 
 
 class SqliteHistory(History):
@@ -124,14 +152,13 @@ class SqliteHistory(History):
                 os.chmod(self.path, 0o600)
             connection.execute("PRAGMA secure_delete = ON")
             version = int(connection.execute("PRAGMA user_version").fetchone()[0])
-            if version > 1:
+            if version > VERSION:
                 raise invalid_input(
-                    f"history database schema version {version} is newer than supported version 1"
+                    f"history database schema version {version} is newer than "
+                    f"supported version {VERSION}"
                 )
-            if version == 0:
-                connection.execute(_SCHEMA)
-                connection.execute("PRAGMA user_version = 1")
-                connection.commit()
+            if version < VERSION:
+                _migrate(connection)
             with connection:
                 yield connection
         except (ValueError, TypeError):
@@ -144,21 +171,24 @@ class SqliteHistory(History):
         self.check()
         if self.policy == "off":
             return None
-        now = datetime.now(UTC).isoformat()
         prompt = run.prompt if self.policy == "store" else None
         with self._connect() as connection:
             if self._run_lock is not None:  # this run holds it, so the others are dead
                 _interrupt(connection, 2**63 - 1)
             cursor = connection.execute(
-                "INSERT INTO runs (started_at, status, command, kind, prompt, prompt_sha256, source) "
-                "VALUES (?, 'running', ?, ?, ?, ?, ?)",
+                "INSERT INTO runs (started_at, status, command, kind, prompt, prompt_sha256, "
+                "source, tool_version, options, input_files) "
+                "VALUES (?, 'running', ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
-                    now,
+                    run.started_at.isoformat(),
                     run.command,
                     run.kind.value,
                     prompt,
                     prompt_hash(run.prompt),
                     run.source,
+                    run.tool_version,
+                    json.dumps(dict(run.options)),
+                    json.dumps([astuple(item) for item in run.references]),
                 ),
             )
             return int(cursor.lastrowid or 0)
@@ -166,15 +196,14 @@ class SqliteHistory(History):
     def finish(self, run_id: int | None, outcome: RunOutcome) -> None:
         if self.policy == "off" or run_id is None:
             return
-        now = datetime.now(UTC).isoformat()
         detail = outcome.detail if self.policy == "store" else None
         with self._connect() as connection:
             connection.execute(
                 "UPDATE runs SET finished_at=?, status=?, problem_type=?, detail=?, path=?, format=?, "
-                "bytes=?, width=?, height=?, duration_seconds=?, elapsed_seconds=?, usage_before=?, usage_after=? "
-                "WHERE id=?",
+                "bytes=?, width=?, height=?, duration_seconds=?, elapsed_seconds=?, usage_before=?, usage_after=?, "
+                "sha256=?, conversation=? WHERE id=?",
                 (
-                    now,
+                    outcome.finished_at.isoformat(),
                     outcome.status,
                     outcome.problem_type,
                     detail,
@@ -187,25 +216,34 @@ class SqliteHistory(History):
                     outcome.elapsed_seconds,
                     outcome.usage_before,
                     outcome.usage_after,
+                    outcome.sha256,
+                    outcome.conversation,
                     run_id,
                 ),
             )
 
     def runs(self, limit: int, failed_only: bool) -> list[RunRecord]:
+        where = "WHERE status IN ('fail', 'interrupted') " if failed_only else ""
+        return self._read(
+            f"{where}ORDER BY id DESC LIMIT ?", (min(max(0, limit), 2**63 - 1),)
+        )
+
+    def get(self, run_id: int) -> RunRecord | None:
+        found = self._read("WHERE id = ?", (run_id,))
+        return found[0] if found else None
+
+    def _read(
+        self, where: str, values: tuple[object, ...], *, settle: bool = True
+    ) -> list[RunRecord]:
         if self.policy == "off":
             return []
-        where = "WHERE status IN ('fail', 'interrupted') " if failed_only else ""
-        query = f"{_SELECT}{where}ORDER BY id DESC LIMIT ?"
-        try:
+        if settle:
             self._settle()
+        try:
             with self._connect() as connection:
-                rows = connection.execute(
-                    query, (min(max(0, limit), 2**63 - 1),)
-                ).fetchall()
+                rows = connection.execute(_SELECT + where, values).fetchall()
                 return [_record(row) for row in rows]
-        except (MuseProblem, OSError, sqlite3.Error, ValueError, TypeError) as error:
-            if isinstance(error, MuseProblem):
-                raise
+        except (OSError, OverflowError, sqlite3.Error, ValueError, TypeError):
             raise invalid_input("history database could not be read") from None
 
     def _settle(self) -> None:
@@ -232,25 +270,17 @@ class SqliteHistory(History):
             return
 
     def recent(self, ended_since: datetime, open_since: datetime) -> list[RunRecord]:
-        if self.policy == "off":
-            return []
-        try:
-            with self._connect() as connection:
-                rows = connection.execute(
-                    # An interrupted row without a duration was closed by a reader.
-                    f"{_SELECT}WHERE CASE WHEN finished_at IS NULL "
-                    "OR (status = 'interrupted' AND elapsed_seconds = 0) "
-                    "THEN started_at >= ?2 ELSE finished_at >= ?1 END ORDER BY id DESC",
-                    (
-                        ended_since.astimezone(UTC).isoformat(),
-                        open_since.astimezone(UTC).isoformat(),
-                    ),
-                ).fetchall()
-                return [_record(row) for row in rows]
-        except (MuseProblem, OSError, sqlite3.Error, ValueError, TypeError) as error:
-            if isinstance(error, MuseProblem):
-                raise
-            raise invalid_input("history database could not be read") from None
+        return self._read(
+            # An interrupted row without a duration was closed by a reader.
+            "WHERE CASE WHEN finished_at IS NULL "
+            "OR (status = 'interrupted' AND elapsed_seconds = 0) "
+            "THEN started_at >= ?2 ELSE finished_at >= ?1 END ORDER BY id DESC",
+            (
+                ended_since.astimezone(UTC).isoformat(),
+                open_since.astimezone(UTC).isoformat(),
+            ),
+            settle=False,
+        )
 
     def clear(self) -> int:
         if self.policy == "off" and not self.path.exists():

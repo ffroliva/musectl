@@ -27,6 +27,7 @@ TOOL_FOR_LEAF = {
     "video r2v": "musectl_generate_video",
     "docs": "musectl_docs",
     "history list": "musectl_history",
+    "history show": "musectl_history",
     "chat list": "musectl_list_conversations",
     "chat show": "musectl_show_transcript",
     "chat media": "musectl_list_chat_media",

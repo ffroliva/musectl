@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import re
 from collections.abc import AsyncGenerator, Callable, Iterator
 from contextlib import asynccontextmanager, suppress
+from importlib.metadata import version
 from pathlib import Path
 from typing import Any, TypeVar, cast
 from urllib.parse import quote
@@ -218,6 +220,92 @@ def test_history_list_json_shape(
     assert set(body) == {"runs"}
     assert body["runs"][0]["path"] == saved_path
     assert "session_url" not in body["runs"][0]
+
+
+@covers("history show", "image i2i")
+def test_the_printed_record_is_the_one_history_show_returns(
+    muse, _pool, store, tmp_path, capsys, monkeypatch
+) -> None:
+    refs = [tmp_path / "in" / "first.png", tmp_path / "in" / "second.png"]
+    refs[0].parent.mkdir()
+    for index, ref in enumerate(refs):
+        ref.write_bytes(PNG_REF + bytes([index]))
+    argv = ["image", "i2i", "warmer light", "--aspect", "16:9", "--chat", "new"]
+    argv += ["--ref", str(refs[0]), "--ref", str(refs[1])]
+    code, body = _run_json(
+        [*argv, "--out-dir", str(tmp_path / "out"), "--json"],
+        _deps(muse, store, "e2e-image", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 0
+    record = body["record"]
+    saved = Path(body["path"]).read_bytes()
+    assert record["tool"]["version"] == version("musectl")
+    assert record["prompt"] == "warmer light"
+    assert record["options"]["aspect"] == "16:9"
+    assert record["ids"]["conversation"] == "side-1"
+    assert record["result"]["sha256"] == hashlib.sha256(saved).hexdigest()
+    assert [(r["name"], r["sha256"]) for r in record["references"]] == [
+        (ref.name, hashlib.sha256(ref.read_bytes()).hexdigest()) for ref in refs
+    ]
+    assert str(tmp_path) not in json.dumps(record["references"])
+
+    monkeypatch.setenv("MUSECTL_HOME", str(store.home))
+    assert (
+        run(
+            ["history", "show", str(record["ids"]["run"]), "--json"],
+            lambda: pytest.fail("offline command requested deps"),
+        )
+        == 0
+    )
+    assert json.loads(capsys.readouterr().out) == record
+
+
+@covers("history show", "image t2i")
+def test_a_failed_run_prints_and_keeps_its_record(
+    muse, _pool, store, tmp_path, capsys, monkeypatch
+) -> None:
+    monkeypatch.setattr(E2EGateway, "media_quiet_s", 0.3)
+    code, body = _run_json(
+        ["image", "t2i", "a harbour", "--out-dir", str(tmp_path / "out"), "--json"],
+        _deps(muse, store, "textonly&reply=Not+today.", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 43
+    record = body["record"]
+    assert (record["status"], record["prompt"]) == ("failed", "a harbour")
+    assert record["problem"] == {
+        "type": body["error"]["type"],
+        "detail": body["error"]["detail"],
+    }
+    monkeypatch.setenv("MUSECTL_HOME", str(store.home))
+    assert (
+        run(
+            ["history", "show", str(record["ids"]["run"]), "--json"],
+            lambda: pytest.fail("offline command requested deps"),
+        )
+        == 0
+    )
+    assert json.loads(capsys.readouterr().out) == record
+
+
+@covers("history show")
+def test_history_show_refuses_an_unknown_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path / "home"))
+    assert (
+        run(
+            ["history", "show", "99"],
+            lambda: pytest.fail("offline command requested deps"),
+        )
+        == 2
+    )
+    assert "no run 99" in capsys.readouterr().err
 
 
 @covers("history clear")

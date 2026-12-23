@@ -27,6 +27,7 @@ from musectl import configurator
 from musectl.cli.advice import EXAMPLES, TRANSPORTS, advise
 from musectl.configurator import Deps as Deps  # every command module imports it here
 from musectl.domain.conversation import ChatChoice, ChatTarget, ConversationId
+from musectl.domain.generation_record import failure_body
 from musectl.domain.problem import (
     MuseProblem,
     ProblemDetails,
@@ -323,7 +324,7 @@ def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
         _load_config(args)
         result = _execute(args, deps)
     except MuseProblem as exc:
-        return _fail_run(args, argv, exc.problem, as_json, started)
+        return _fail_run(args, argv, exc.problem, as_json, started, ended=exc)
     except KeyboardInterrupt:
         problem = interrupted("interrupted before the command finished").problem
         return _fail_run(args, argv, problem, as_json, started)
@@ -415,8 +416,9 @@ def _fail_run(
     as_json: bool,
     started: float,
     exc: BaseException | None = None,
+    ended: MuseProblem | None = None,
 ) -> int:
-    code = _fail(problem, as_json)
+    code = _fail(problem, as_json, ended)
     _record_cli_telemetry(
         args,
         argv,
@@ -443,9 +445,11 @@ def _usage_failure(
     return _fail(problem, True)
 
 
-def _fail(problem: ProblemDetails, as_json: bool) -> int:
+def _fail(
+    problem: ProblemDetails, as_json: bool, ended: MuseProblem | None = None
+) -> int:
     if as_json:
-        print(json.dumps({"status": "fail", "error": problem.to_dict()}))
+        print(json.dumps(failure_body(problem, ended)))
     else:
         print(json.dumps(problem.to_dict()), file=sys.stderr)
     return problem.exit_code

@@ -10,6 +10,7 @@ from musectl.adapters.output import FileOutput
 from musectl.application.generate import Artifact, generate
 from musectl.application.ports import MuseGateway
 from musectl.domain.conversation import ChatChoice, ConversationId
+from musectl.domain.generation_record import generation_record
 from musectl.domain.history import RunStart
 from musectl.domain.inspect import Info
 from musectl.domain.media import Generated, MediaKind, Turn
@@ -729,3 +730,29 @@ def test_an_aspect_in_non_ascii_digits_is_refused(tmp_path: Path, gateway) -> No
         asyncio.run(coroutine)
     assert exc.value.problem.type.endswith("#invalid-input")
     assert gateway.turns == []
+
+
+@pytest.mark.parametrize("stop", [KeyboardInterrupt, RuntimeError])
+def test_a_run_that_stops_unplanned_keeps_a_valid_record_with_its_chat(
+    tmp_path: Path, gateway, stop: type[BaseException]
+) -> None:
+    from tests.domain.test_generation_record import VALIDATOR
+    from tests.memory_history import MemoryHistory
+
+    history = MemoryHistory()
+    gateway.error = stop("https://muse.ai/private")
+    with pytest.raises(stop):
+        asyncio.run(
+            generate(
+                Turn("p", MediaKind.AUDIO, 900, chat=ConversationId("side-7")),
+                gateway=gateway,
+                output=FileOutput(None, tmp_path, "clip"),
+                lock=nullcontext,
+                history=history,
+                run=RunStart("voice tts", MediaKind.AUDIO, "p", "cli"),
+            )
+        )
+    [run] = history.runs(20, True)
+    assert run.conversation == "side-7"
+    assert run.detail in (None, "RuntimeError")  # never the message: it can hold a URL
+    VALIDATOR.validate(generation_record(run))

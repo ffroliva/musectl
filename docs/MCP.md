@@ -23,7 +23,7 @@ musectl mcp run --no-content-reads
 them by name is refused as unknown. Every other tool stays, `musectl_history` and
 `musectl_list_voices` included. The server instructions then say that the tools were removed on
 purpose. A generation that returns no media then fails without Muse's reply, which the
-[`no-media`](problems.md#no-media) error otherwise quotes. The option is off by default: generation
+[`no-media`](problems.md#no-media) error otherwise quotes; `musectl_history` leaves it out as well. The option is off by default: generation
 is off by default as well, so reading chats, Feed, library and files is most of what a new
 installation offers. An installation that needs no reads turns the option on.
 
@@ -224,7 +224,7 @@ Each tool returns the object that the matching command prints with `--json`.
 | `musectl_auth_status` | none | `musectl auth status --json` |
 | `musectl_list_voices` | `gender`, `accent`, `tone`, `search`, `limit` (default 50), `refresh` (default false) | `musectl voice list --json` |
 | `musectl_docs` | `topic`, `search` (at most one) | `musectl docs [TOPIC \| --search TERM] --json` |
-| `musectl_history` | `limit` (default 20), `failed_only` (default false) | `musectl history list [--limit N] [--failed] --json` |
+| `musectl_history` | `limit` (default 20), `failed_only` (default false), `run_id` | `musectl history list [--limit N] [--failed] --json`; with `run_id`, `musectl history show ID --json` |
 | `musectl_list_conversations` | `limit` (default 20), `cached` (default false) | `musectl chat list [--limit N] [--cached] --json` |
 | `musectl_show_transcript` | `conversation` (an ID; the main chat when omitted), `limit` (default 20), `cached` (default false) | `musectl chat show [ID] [--limit N] [--cached] --json` |
 | `musectl_list_chat_media` | `chat` (an ID or `main`), `since`, `type`, `ext`; lists only | `musectl chat media [ID\|main] [--since DATETIME] [--type T]... [--ext EXT]... --list --json` |

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import datetime
 
 from musectl.application.ports import History
 from musectl.domain.history import (
@@ -10,7 +11,11 @@ from musectl.domain.history import (
     RunOutcome,
     RunRecord,
     RunStart,
-    prompt_hash,
+    completed,
+)
+
+_OPEN = RunOutcome(
+    "ok", None, None, None, None, None, None, None, None, 0.0, None, None
 )
 
 
@@ -20,6 +25,7 @@ class MemoryHistory(History):
     def __init__(self, policy: PromptPolicy = "store") -> None:
         self.policy = policy
         self._records: list[RunRecord] = []
+        self._started: dict[int, RunStart] = {}
         self._next_id = 1
 
     def check(self) -> None:
@@ -28,59 +34,27 @@ class MemoryHistory(History):
     def start(self, run: RunStart) -> int | None:
         if self.policy == "off":
             return None
-        now = datetime.now(UTC)
-        record = RunRecord(
-            self._next_id,
-            now,
-            None,
-            "running",
-            run.command,
-            run.prompt if self.policy == "store" else None,
-            prompt_hash(run.prompt),
-            run.source,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            0.0,
-            None,
-            None,
+        run_id, self._next_id = self._next_id, self._next_id + 1
+        self._started[run_id] = run
+        opened = completed(run_id, run, _OPEN)
+        self._records.append(
+            self._kept(replace(opened, status="running", finished_at=None))
         )
-        self._next_id += 1
-        self._records.append(record)
-        return record.id
+        return run_id
 
     def finish(self, run_id: int | None, outcome: RunOutcome) -> None:
         if self.policy == "off" or run_id is None:
             return
-        for index, record in enumerate(self._records):
-            if record.id == run_id:
-                self._records[index] = RunRecord(
-                    record.id,
-                    record.started_at,
-                    datetime.now(UTC),
-                    outcome.status,
-                    record.command,
-                    record.prompt,
-                    record.prompt_sha256,
-                    record.source,
-                    outcome.problem_type,
-                    outcome.detail if self.policy == "store" else None,
-                    outcome.path,
-                    outcome.format,
-                    outcome.bytes,
-                    outcome.width,
-                    outcome.height,
-                    outcome.duration_seconds,
-                    outcome.elapsed_seconds,
-                    outcome.usage_before,
-                    outcome.usage_after,
-                )
-                return
+        done = self._kept(completed(run_id, self._started[run_id], outcome))
+        self._records = [done if r.id == run_id else r for r in self._records]
+
+    def _kept(self, record: RunRecord) -> RunRecord:
+        if self.policy == "store":
+            return record
+        return replace(record, prompt=None, detail=None)
+
+    def get(self, run_id: int) -> RunRecord | None:
+        return next((r for r in self._records if r.id == run_id), None)
 
     def runs(self, limit: int, failed_only: bool) -> list[RunRecord]:
         rows = [
