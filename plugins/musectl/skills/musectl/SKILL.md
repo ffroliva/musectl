@@ -8,9 +8,12 @@ description: Use when asked to make speech, an image or a video with Meta Muse, 
 The musectl MCP server drives the muse.ai chat in a headless browser. Its tools are named
 `musectl_*`; each returns the object that the matching command prints with `--json`.
 The same work runs from a terminal with the `musectl` command; see [In a terminal](#in-a-terminal).
+This skill describes musectl 0.4.0. `musectl --version` prints the installed version, and the
+documentation that `musectl_docs` returns always belongs to it.
 
 ## Before generating
 
+0. Before the first call of a session, read `musectl_docs` with `topic: usage`.
 1. Call `musectl_auth_status`. If it fails with `not-logged-in`, ask the person to run
    `uvx musectl auth login` in a terminal and finish signing in in the browser window it
    opens. No tool signs in.
@@ -54,7 +57,9 @@ chats, Feed, library and files; `musectl_history` and `musectl_list_voices` rema
   shows the locally stored feed.
 - These tools spend no quota.
 
-A failure returns `{"status": "fail", "error": {...}}`; the `remediation` field says what to do.
+A failure returns `{"status": "fail", "error": {...}}`; the `remediation` field says what to do,
+and `error.docs` names the documentation of the problem: call `musectl_docs` with its last word
+as `topic`.
 
 ## In a terminal
 
@@ -75,10 +80,12 @@ never sent again after a timeout or an unconfirmed submit.
 - Add `--json` to print one JSON object. A generation success reports the saved file:
   `{"status": "ok", "path": "...", "bytes": 0, "format": "...", "elapsed_seconds": 0.0}`.
 - A failure is an RFC 9457 problem object,
-  `{"status": "fail", "error": {"type", "title", "status", "detail", "retryable", "remediation", "exit_code"}}`,
+  `{"status": "fail", "error": {"type", "title", "status", "detail", "retryable", "remediation", "exit_code", "docs"}}`,
   and the process exits with that typed `exit_code`: 2 invalid input (nothing was sent),
   3 not logged in, 11 busy, 42 network or rate limit, 43 an unexpected page or reply,
   44 a timeout or an unconfirmed submit (check the chat before retrying), 47 a limit is reached,
   130 interrupted.
   Without `--json` the problem object goes to stderr.
+- Read `musectl docs usage` before the first command. After a failure run the command in
+  `error.docs`, such as `musectl docs not-logged-in`; it works offline.
 - `musectl docs problems` lists every problem type and exit code.

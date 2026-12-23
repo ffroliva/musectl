@@ -4,6 +4,7 @@ import pytest
 
 from musectl.adapters import docs_pages
 from musectl.cli import run
+from musectl.domain.problem import ALL_KINDS
 
 
 @pytest.fixture
@@ -192,3 +193,15 @@ def test_docs_voice_list_topic_prints_offline(capsys) -> None:
     out = capsys.readouterr().out
     assert "Helio" in out
     assert "Measured" in out
+
+
+@pytest.mark.parametrize("kind", ALL_KINDS, ids=lambda kind: kind.slug)
+def test_every_problem_names_its_own_part_of_the_documentation(kind, deps, capsys):
+    program, *argv = kind("x").problem.to_dict()["docs"].split()
+    assert (program, argv) == ("musectl", ["docs", kind.slug])
+    assert run([*argv, "--json"], deps) == 0
+    shown = json.loads(capsys.readouterr().out)
+    assert (shown["topic"], shown["file"]) == (kind.slug, "docs/problems.md")
+    assert shown["content"].startswith(f"## {kind.slug}")
+    assert f"**Exit:** {kind.exit_code}" in shown["content"]
+    assert shown["content"].count("\n## ") == 0
