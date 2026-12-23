@@ -41,7 +41,13 @@ def same_account(name: str, accounts: Mapping[str, str | None]) -> list[str]:
 def choose_profile(chosen: str | None, existing: Sequence[str]) -> str:
     """The profile a command uses: the one chosen, else the only one, else ``default``."""
     if chosen is not None:
-        return check_name(chosen)
+        check_name(chosen)
+        same = [n for n in existing if n.casefold() == chosen.casefold()]
+        if same and chosen not in same:  # one folder on Windows and macOS
+            raise invalid_input.not_sent(
+                f"the profile {same[0]} exists; {chosen} differs from it only in case"
+            )
+        return chosen
     if len(existing) == 1:
         return existing[0]
     if not existing:

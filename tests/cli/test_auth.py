@@ -417,3 +417,19 @@ def test_auth_list_names_a_chosen_profile_that_no_longer_exists(
     monkeypatch.setenv("MUSECTL_PROFILE", "gone")
     assert run(["auth", "list"], deps) == 0
     assert "there is no profile gone" in capsys.readouterr().out
+
+
+def test_signing_in_under_another_case_keeps_the_existing_session(deps, gateway):
+    _profile("work")
+    assert run(["auth", "login", "--profile", "Work"], deps) == 2
+    assert gateway.logins == []
+
+
+def test_auth_use_refuses_a_name_in_another_case_without_advising_a_sign_in(
+    deps, capsys
+):
+    _profile("work")
+    assert run(["auth", "use", "Work"], deps) == 2
+    error = capsys.readouterr().err
+    assert "differs from it only in case" in error
+    assert "auth login" not in error

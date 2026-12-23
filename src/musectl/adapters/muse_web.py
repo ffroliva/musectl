@@ -421,26 +421,35 @@ class PlaywrightGateway:
     def __init__(self, store: SessionStore, url: str = MUSE_URL) -> None:
         self.store = store
         self.url = url
+        self._login_error = ""  # why the last sign-in check got no answer
 
     async def _signed_in_state(self, ctx: BrowserContext) -> dict[str, Any]:
         origin = urljoin(self.url, "/")
         check_url = urljoin(origin, AUTH_CHECK_PATH)
         host = urlsplit(origin).hostname or ""
         previous = ""
+        self._login_error = ""
         while True:
             cookies = await ctx.cookies(check_url)
             header = cookie_header(cookies, host)
-            if (
-                header
-                and header != previous
-                and await authenticated(header, origin, self.load_timeout_s)
-            ):
-                state = await ctx.storage_state()
-                # The user may have switched accounts during the request.
-                if cookie_header(await ctx.cookies(check_url), host) == header:
-                    return cast(dict[str, Any], state)
-                continue
-            previous = header
+            try:
+                if (
+                    header
+                    and header != previous
+                    and await authenticated(header, origin, self.load_timeout_s)
+                ):
+                    state = await ctx.storage_state()
+                    # The user may have switched accounts during the request.
+                    if cookie_header(await ctx.cookies(check_url), host) == header:
+                        return cast(dict[str, Any], state)
+                    header = ""  # check these cookies again if they come back
+                previous = header
+                self._login_error = ""
+            except MuseProblem as exc:
+                if exc.problem.type != PROBLEM_BASE + network.slug:
+                    raise
+                # One lost request must not cost the sign-in: ask again.
+                self._login_error = f"; the last check failed: {exc.problem.detail}"
             await asyncio.sleep(self.poll_s)
 
     async def login(self, timeout_s: float) -> tuple[list[str], list[str]]:
@@ -464,6 +473,7 @@ class PlaywrightGateway:
                     except TimeoutError as exc:
                         raise login_timeout(
                             f"Muse did not confirm sign-in within {timeout_s:g} s"
+                            f"{self._login_error}"
                         ) from exc
                     except PlaywrightError as exc:
                         raise login_timeout(

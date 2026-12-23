@@ -173,3 +173,26 @@ def test_a_folder_of_the_user_named_profile_stays(tmp_path: Path) -> None:
     (tmp_path / "profile").mkdir()  # no Default/: not a browser profile
     migrate_single_account(tmp_path)
     assert (tmp_path / "profile").is_dir()
+
+
+def test_a_move_stopped_half_way_never_leaves_a_log_behind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "history.db").write_text("h")
+    (tmp_path / "history.db-wal").write_text("rows not in the database yet")
+    real, moved = os.replace, []
+
+    def killed(src: str | Path, dst: str | Path) -> None:
+        if moved:
+            raise KeyboardInterrupt
+        moved.append(src)
+        real(src, dst)
+
+    monkeypatch.setattr(os, "replace", killed)
+    with pytest.raises(KeyboardInterrupt):
+        migrate_single_account(tmp_path)
+    monkeypatch.setattr(os, "replace", real)
+    migrate_single_account(tmp_path)
+    moved_to = tmp_path / "profile_default"
+    assert (moved_to / "history.db").read_text() == "h"
+    assert (moved_to / "history.db-wal").exists()

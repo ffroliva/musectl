@@ -93,6 +93,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shows its notice. It used to wait three more minutes and end as `no-media`. A refused prompt
   stays `no-media`, because Muse words each refusal itself. Both replies are recorded in OKF-011
   ([#51](https://github.com/ffroliva/musectl/issues/51), part of #38).
+- `auth login --profile Work` no longer replaces the session of the profile `work` on Windows and
+  macOS; a name that differs only in case is refused.
+- A cancelled `auth login` for a new profile leaves no folder behind, which made other commands
+  stop with "several profiles and none chosen".
+- An interrupted move of a home made before profiles keeps the database log with its database.
+- `auth login` survives a lost request to Muse, pauses between its checks, and names the last
+  failed check when it times out ([#73](https://github.com/ffroliva/musectl/issues/73)).
 - A run whose process was killed no longer stays `running` in the history. `history list`, the MCP
   tool `musectl_history` and the next generation mark it `interrupted`, including runs recorded
   before this change; a live run is left alone. `Ctrl+C`, `SIGTERM`, `Ctrl+Break` and a cancelled

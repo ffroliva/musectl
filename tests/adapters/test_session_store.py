@@ -557,3 +557,31 @@ def test_cookie_header_io_error_is_not_logged_in_not_sent(tmp_path, monkeypatch)
 
     assert exc.value.problem.type.endswith("#not-logged-in")
     assert str(tmp_path) not in exc.value.problem.detail
+
+
+def _cancelled_sign_in(home: Path) -> None:
+    with pytest.raises(KeyboardInterrupt), SessionStore(home).login_profile():
+        raise KeyboardInterrupt
+
+
+def test_a_cancelled_sign_in_leaves_no_new_profile_folder(tmp_path):
+    _cancelled_sign_in(tmp_path / "profile_wrk")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_cancelled_sign_in_keeps_a_folder_that_was_there(tmp_path):
+    home = tmp_path / "profile_work"
+    home.mkdir()
+    (home / "history.db").write_text("rows")
+    _cancelled_sign_in(home)
+    assert (home / "history.db").read_text() == "rows"
+
+
+def test_a_home_that_cannot_be_made_keeps_its_own_error(tmp_path):
+    (tmp_path / "file").write_text("")
+    with (
+        pytest.raises(MuseProblem) as exc,
+        SessionStore(tmp_path / "file" / "home").login_profile(),
+    ):
+        pass
+    assert "cannot be made private" in exc.value.problem.detail

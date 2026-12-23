@@ -228,7 +228,8 @@ chooses it (set by `auth use` or `config set`), otherwise the only profile is us
 with no profile the name is `default`. With several profiles and none chosen, a command that
 needs one exits 2 and lists them; nothing is sent. Only `auth login` may name a profile that
 does not exist yet; any other command exits 2 and creates nothing. A name is 1 to 128 letters,
-digits, `_` or `-`; an empty name exits 2. The first command run on a home made before profiles
+digits, `_` or `-`; an empty name exits 2, and so does one that differs from an existing profile
+only in case. The first command run on a home made before profiles
 moves its session, history, cache and any sign-in leftovers into `profile_default`, where
 `auth login` and `auth logout` remove the leftovers; the session moves last, so a move
 interrupted by another process is completed by the next command. A `musectl mcp run` server

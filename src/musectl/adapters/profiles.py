@@ -66,12 +66,15 @@ def write_account(folder: Path, fingerprint: str | None) -> None:
 
 
 def _to_move(home: Path, target: Path) -> list[str]:
-    """The names to move, the session last; a database moves only with its logs."""
+    """The names to move, the session last; a database moves only with its logs.
+
+    Its logs go first: while the database is still in the home, a stopped move goes on.
+    """
     names = [
         f"{db}{log}"
         for db in _DATABASES
         if (home / db).is_file() and not (target / db).exists()
-        for log in ("", *_LOGS)
+        for log in (*_LOGS, "")
         if (home / f"{db}{log}").exists()
     ]
     for path in sorted(home.iterdir()) if home.is_dir() else ():
