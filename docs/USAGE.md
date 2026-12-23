@@ -6,10 +6,12 @@ setup are in [Configuration](CONFIGURATION.md#install).
 ## Synopsis
 
 ```text
-musectl [--help] [--version] [--transport auto|noise|browser] [--env-file PATH] [--debug-wire]
+musectl [--help] [--version] [--transport auto|noise|browser] [--profile NAME] [--env-file PATH] [--debug-wire]
 |-- auth
 |   |-- login   [--json]
 |   |-- status  [--json]
+|   |-- list    [--json]
+|   |-- use     NAME [--json]
 |   `-- logout  [--yes] [--json]
 |-- chat
 |   |-- list    [--limit N] [--cached] [--json]
@@ -31,7 +33,9 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--env-file PATH] 
 |-- credits     [--json]
 |-- voice
 |   |-- tts     (TEXT | --text-file FILE) [--voice NAME | --speaker Name=Voice ...]
-|   |           [--out-file FILE | --out-dir DIR] [--cost] [--chat CHAT] [--repeat] [--json]
+|   |           [--out-file FILE | --out-dir DIR] [--cost] [--timings] [--chat CHAT] [--repeat]
+|   |           [--json]
+|   |-- timings-model  [--json]
 |   `-- list    [--refresh] [--gender G] [--accent A] [--tone T] [--search WORDS] [--limit N] [--json]
 |-- image
 |   |-- t2i     PROMPT [--aspect 16:9|9:16|1:1] [--out-dir DIR | --out DIR | --out-file FILE] [--cost] [--chat CHAT] [--repeat] [--json]
