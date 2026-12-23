@@ -12,6 +12,13 @@ from musectl.domain.script import MAX_SCRIPT_CHARS, ScriptIssue, check_script
 
 _NAME = re.compile(r"[\w .'-]+\Z")
 _VOICE = re.compile(r"[\w .':-]+\Z")
+# A style is quoted in the prompt: no character that could end the quotes.
+_STYLE = re.compile(r"[^\W_ ](?:[^\W_]|[ ,.'-])*\Z")
+
+DEFAULT_SPEED = 100
+SPEED_MAX = 200
+STYLE_MAX = 200
+_NARRATOR = "Narrator"  # the label of one voice in the conversation form
 
 
 def _allowed(value: str, pattern: re.Pattern[str]) -> bool:
@@ -21,10 +28,32 @@ def _allowed(value: str, pattern: re.Pattern[str]) -> bool:
     )
 
 
+def is_speaker_name(value: str) -> bool:
+    return _allowed(value, _NAME)
+
+
+def is_voice(value: str) -> bool:
+    return _allowed(value, _VOICE)
+
+
+def delivery_errors(speed: int, style: str | None) -> list[str]:
+    errors: list[str] = []
+    # A file can hold any JSON value, and `true` is an int in Python.
+    if type(speed) is not int or not 1 <= speed <= SPEED_MAX:
+        errors.append(f"speed must be a whole number from 1 to {SPEED_MAX}")
+    if style is not None and not (len(style) <= STYLE_MAX and _allowed(style, _STYLE)):
+        errors.append(
+            f"style must be 1 to {STYLE_MAX} letters, digits, spaces or , . ' - on one "
+            "line, start with a letter or digit, and hold no ' --'"
+        )
+    return errors
+
+
 @dataclass(frozen=True)
 class Speaker:
     name: str
     voice: str
+    style: str | None = None  # how it speaks, in free words
 
 
 def parse_speaker(arg: str) -> Speaker:
@@ -60,11 +89,11 @@ def _unnamed(line: str) -> str:
     return f"x:{label[1]}" if label else line
 
 
-def _script_issues(text: str, multi_speaker: bool) -> list[ScriptIssue]:
+def _script_issues(text: str, multi_speaker: bool, sent: int) -> list[ScriptIssue]:
     spoken = "\n".join(map(_unnamed, text.split("\n"))) if multi_speaker else text
     found = set(check_script(spoken, multi_speaker=multi_speaker))
     found.discard(ScriptIssue.TOO_LONG)
-    if len(text) > MAX_SCRIPT_CHARS:  # the labels are sent, so they count
+    if sent > MAX_SCRIPT_CHARS:  # the labels are sent, so they count
         found.add(ScriptIssue.TOO_LONG)
     return sorted(found)
 
@@ -126,6 +155,8 @@ class SpeechRequest:
     text: str
     voice: str | None = None
     speakers: tuple[Speaker, ...] = ()
+    speed: int = DEFAULT_SPEED
+    style: str | None = None  # of the one voice; a speaker carries its own
 
     def __post_init__(self) -> None:
         # One kind of line break, so every later step splits the turns alike.
@@ -142,27 +173,49 @@ class SpeechRequest:
             errors.extend(_speaker_errors(text, self.speakers))
         if not text.strip():
             errors.append("text is empty")
-        errors.extend(_script_issues(text, bool(self.speakers)))
+        if self.style is not None and self.speakers:
+            errors.append("a style for the whole text needs one voice")
+        for style in (self.style, *(s.style for s in self.speakers)):
+            errors.extend(delivery_errors(self.speed, style))
+        labelled = self._labelled()
+        if labelled != text and text.strip():
+            errors.extend(_line_errors(labelled, {_NARRATOR: None}))
+        errors.extend(_script_issues(text, bool(self.speakers), len(labelled)))
         if errors:
             raise invalid_input("; ".join(dict.fromkeys(errors)))
+
+    def _labelled(self) -> str:
+        """The text as sent: Muse takes a style only for a named speaker."""
+        if self.style is None or self.speakers:
+            return self.text
+        return "\n".join(
+            f"{_NARRATOR}: {line.strip()}" if line.strip() else line
+            for line in self.text.split("\n")
+        )
 
     def prompt(self) -> str:
         quote = False
         pieces: list[str] = []
-        for char in self.text:
+        for char in self._labelled():
             if char == '"':
                 pieces.append("“" if not quote else "”")
                 quote = not quote
             else:
                 pieces.append(char)
         text = "".join(pieces)
-        if self.speakers:
-            speakers = "\n".join(
-                f"--speaker {speaker.name}={speaker.voice}" for speaker in self.speakers
-            )
-            return f'Generate conversation:\n{speakers}\n--speed 100\n--format mp3\n--text "{text}"'
-        assert self.voice is not None  # noqa: S101
-        return f'Generate voice audio: --voice "{self.voice}" --speed 100 --format mp3 --text "{text}"'
+        speakers = self.speakers
+        if self.voice is not None and self.style is not None:
+            speakers = (Speaker(_NARRATOR, self.voice, self.style),)
+        if speakers:
+            lines = [f"--speaker {s.name}={s.voice}" for s in speakers]
+            lines += [
+                f'--speaker-description "{s.name}={s.style}"'
+                for s in speakers
+                if s.style is not None
+            ]
+            options = "\n".join(lines)
+            return f'Generate conversation:\n{options}\n--speed {self.speed}\n--format mp3\n--text "{text}"'
+        return f'Generate voice audio: --voice "{self.voice}" --speed {self.speed} --format mp3 --text "{text}"'
 
     def spoken_lines(self) -> list[tuple[str | None, str]]:
         """``(speaker, words)`` of what is spoken; speaker names are not."""
