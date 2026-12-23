@@ -759,17 +759,24 @@ class PlaywrightGateway:
                         await heading.wait_for(timeout=wait_ms)
                         found[name] = await self._settled_section(dialog, name)
                     except PlaywrightError:
-                        _, signed_in = await self._address(page)
-                        if not signed_in:
-                            raise not_logged_in(NO_CHAT_DETAIL) from None
+                        await self._require_session(page)
+        if len(found) < len(buttons):
+            await self._require_session(page)
         return found
+
+    async def _require_session(self, page: Page) -> None:
+        _, message_box = await self._address(page)
+        if not message_box:
+            raise not_logged_in(NO_CHAT_DETAIL)
 
     async def _settled_section(self, dialog: Locator, name: str) -> dict[str, Any]:
         """Read a section whose controls can show after its heading (OKF-012)."""
         clock = asyncio.get_running_loop().time
         end = clock() + self.section_timeout_s
         while True:
-            raw = await dialog.evaluate(_SECTION_JS, name)
+            raw = await dialog.evaluate(
+                _SECTION_JS, name, timeout=self.section_timeout_s * 1000
+            )
             if section_is_read(name, raw) or clock() > end:
                 return raw
             await asyncio.sleep(0.1)

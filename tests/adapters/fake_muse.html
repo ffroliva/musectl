@@ -213,11 +213,16 @@ function settingsDialog() {
     const nav = el('button', (q.has('es') ? 'ES ' : '') + name);
     nav.onclick = () => {
       body.textContent = '';
-      if (name === q.get('signout')) {
+      const signOut = () => {
         toMain();
         dialog.remove();
         document.querySelector('textarea').remove();
-        return;
+      };
+      if (name === q.get('signout')) return signOut();
+      // ?vanish=<section>: the session ends once the heading has shown.
+      if (name === q.get('vanish')) {
+        body.innerHTML = `<h2>${name}</h2>`;
+        return at(300, signOut);
       }
       // Measured: the heading shows first and the controls up to 0.3 s later.
       at(100, () => { body.innerHTML = `<h2>${name}</h2>`; });
