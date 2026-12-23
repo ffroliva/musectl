@@ -115,15 +115,14 @@ def _browser(buttons: list[str]) -> dict[str, str | None]:
 
 
 def _permissions(radios: list[list[Any]]) -> tuple[str | None, str | None]:
-    """The two pairs in page order; any other shape would make the order a guess."""
-    pairs = [radios[:2], radios[2:]]
-    if any(
-        sorted(value for value, _ in pair) != sorted(_PERMISSIONS) for pair in pairs
-    ):
+    """``radios`` holds the heading above each choice, its value and its state."""
+    if len(radios) != 4:
         return None, None
-    chosen = [[value for value, on in pair if on] for pair in pairs]
-    first, second = (c[0] if len(c) == 1 else None for c in chosen)
-    return first, second
+    connectors, web = (
+        _only([value for above, value, on in radios if on and above == h], _PERMISSIONS)
+        for h in ("Connector defaults", "Web access defaults")
+    )
+    return connectors, web
 
 
 def _switch(switches: list[list[str]], label: str) -> bool | None:
@@ -133,7 +132,8 @@ def _switch(switches: list[list[str]], label: str) -> bool | None:
 
 
 def _voice(lines: list[str]) -> str | None:
-    if "Voice" not in lines:
+    """The one line between the headings ``Voice`` and ``Live avatar``."""
+    if "Voice" not in lines or "Live avatar" not in lines:
         return None
-    after = lines[lines.index("Voice") + 1 :]
-    return after[0] if after and after[0] != _AVATAR else None
+    between = lines[lines.index("Voice") + 1 : lines.index("Live avatar")]
+    return between[0] if len(between) == 1 else None

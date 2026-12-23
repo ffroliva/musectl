@@ -335,7 +335,7 @@ def test_settings_show(
     code, body = invoke(["settings", "show"], capsys)
     if has_live_session():
         assert code == 0
-        assert body["unread"] == ["mode"]
+        assert body["unread"] == []
     else:
         assert code == 3
         assert body["error"]["exit_code"] == 3

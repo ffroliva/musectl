@@ -5,7 +5,14 @@ import pytest
 from musectl.domain.account_settings import parse_account_settings, section_is_read
 from musectl.domain.problem import MuseProblem
 
-PAIRS = [["auto_allow", False], ["always_ask", True]] * 2
+CONNECTORS = [
+    ["Connector defaults", "auto_allow", False],
+    ["Connector defaults", "always_ask", True],
+]
+WEB = [
+    ["Web access defaults", "auto_allow", True],
+    ["Web access defaults", "always_ask", False],
+]
 
 
 @pytest.mark.parametrize(
@@ -16,10 +23,20 @@ PAIRS = [["auto_allow", False], ["always_ask", True]] * 2
         ("General", {"checked": ["Blue"], "pressed": ["Dark", "Light"]}, "mode"),
         ("General", {"checked": ["Blue"], "pressed": ["Sepia"]}, "mode"),
         ("Browser", {"buttons": ["Visit websites"]}, "browser.visit_websites"),
-        ("Permissions", {"radios": PAIRS[:2]}, "connectors_permission"),
-        ("Permissions", {"radios": PAIRS[:3]}, "web_access_permission"),
+        ("Permissions", {"radios": WEB}, "connectors_permission"),
+        ("Permissions", {"radios": CONNECTORS + WEB[:1]}, "web_access_permission"),
         ("Data controls", {"switches": [["Other", "true"]]}, "improve_models"),
         ("Voice and avatar", {"lines": ["Voice"], "switches": []}, "voice"),
+        (
+            "Voice and avatar",
+            {"lines": ["Voice", "Change voice"], "switches": []},
+            "voice",
+        ),
+        (
+            "Voice and avatar",
+            {"lines": ["Voice", "Live avatar"], "switches": []},
+            "voice",
+        ),
         (
             "Voice and avatar",
             {"lines": ["Voice", "Show the live avatar in voice calls"], "switches": []},
@@ -48,4 +65,12 @@ def test_a_section_is_read_once_all_its_values_are() -> None:
     switch = ["Show the live avatar in voice calls", "true"]
     name = "Voice and avatar"
     assert not section_is_read(name, {"switches": [switch], "lines": [name]})
-    assert section_is_read(name, {"switches": [switch], "lines": ["Voice", "Helio"]})
+    assert section_is_read(
+        name, {"switches": [switch], "lines": ["Voice", "Helio", "Live avatar"]}
+    )
+
+
+def test_permissions_follow_their_heading_and_not_their_order() -> None:
+    settings = parse_account_settings({"Permissions": {"radios": WEB + CONNECTORS}})
+    assert settings.connectors_permission == "always_ask"
+    assert settings.web_access_permission == "auto_allow"

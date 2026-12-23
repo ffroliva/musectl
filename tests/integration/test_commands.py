@@ -2147,8 +2147,38 @@ def test_settings_show_names_what_it_could_not_read(
 
 
 @covers("settings show")
+def test_settings_show_waits_for_a_late_section(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, deps = _settings(muse, store, _pool, "&late=General")
+    result = _run_json(["settings", "show", "--json"], deps, capsys, monkeypatch, _pool)
+    assert result == (0, SETTINGS_BODY)
+
+
+@covers("settings show")
+@pytest.mark.parametrize("section", ["General", "Permissions"])
+def test_settings_show_reports_a_session_that_ends_while_it_reads(
+    section: str,
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, deps = _settings(muse, store, _pool, f"&signout={section}")
+    code, body = _run_json(
+        ["settings", "show", "--json"], deps, capsys, monkeypatch, _pool
+    )
+    assert (code, body["error"]["type"].partition("#")[2]) == (3, "not-logged-in")
+
+
+@covers("settings show")
 @pytest.mark.parametrize(
-    ("query", "last"), [("&es=1", "Ajustes"), ("&bare=1", "Voice and avatar")]
+    ("query", "clicked"), [("&es=1", "Ajustes"), ("&bare=1", "General")]
 )
 def test_settings_show_without_one_known_value_is_page_changed(
     muse: FakeMuse,
@@ -2157,7 +2187,7 @@ def test_settings_show_without_one_known_value_is_page_changed(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
     query: str,
-    last: str,
+    clicked: str,
 ) -> None:
     gateway, deps = _settings(muse, store, _pool, query)
     code, body = _run_json(
@@ -2165,4 +2195,4 @@ def test_settings_show_without_one_known_value_is_page_changed(
     )
     assert body["error"]["type"].endswith("#page-changed")
     assert code == body["error"]["exit_code"]
-    assert gateway.events[-1] == ["click", last]
+    assert ["click", clicked] in gateway.events

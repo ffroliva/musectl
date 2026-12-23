@@ -892,6 +892,7 @@ musectl config path
 | Stage | Limit |
 |---|---|
 | Page, chat history or Settings to load | 20 s |
+| All sections of Settings, for `settings show` | 20 s |
 | Sent prompt to appear in the chat | 30 s |
 | Attachments to upload | 120 s |
 | Speech result | 900 s |

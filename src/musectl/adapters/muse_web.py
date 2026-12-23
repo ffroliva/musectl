@@ -318,7 +318,8 @@ _SECTION_JS = """(dialog, section) => {
     case 'Browser': return {buttons: all('button').map(text)};
     case 'Permissions': return {radios: radios()
       .filter(e => ['auto_allow', 'always_ask'].includes(e.value))
-      .map(e => [e.value, e.checked])};
+      .map(e => [all('h2').filter(h => h.compareDocumentPosition(e)
+        & Node.DOCUMENT_POSITION_FOLLOWING).pop()?.textContent.trim(), e.value, e.checked])};
     case 'Data controls': return {switches: switches()};
     default: return {switches: switches(),
       lines: dialog.innerText.split('\\n').map(l => l.trim()).filter(Boolean)};
@@ -746,16 +747,23 @@ class PlaywrightGateway:
         except PlaywrightError as exc:
             raise page_changed("no section of the Settings dialog showed") from exc
         found: dict[str, dict[str, Any]] = {}
-        for name, button in buttons.items():
-            heading = dialog.locator("h2").filter(has_text=_exact(name))
-            try:
-                async with asyncio.timeout(self.load_timeout_s):
-                    if await button.count() == 1:
+        with suppress(TimeoutError):
+            async with asyncio.timeout(self.load_timeout_s):
+                for name, button in buttons.items():
+                    with suppress(PlaywrightError):
+                        # Strict: two buttons with the name are an error, not a choice.
+                        await button.wait_for(timeout=self.section_timeout_s * 1000)
                         await button.click()
-                        await heading.wait_for()
+                        await (
+                            dialog.locator("h2")
+                            .filter(has_text=_exact(name))
+                            .wait_for()
+                        )
                         found[name] = await self._settled_section(dialog, name)
-            except (PlaywrightError, TimeoutError):
-                continue
+        if len(found) < len(buttons):
+            _, signed_in = await self._address(page)
+            if not signed_in:
+                raise not_logged_in(NO_CHAT_DETAIL)
         return found
 
     async def _settled_section(self, dialog: Locator, name: str) -> dict[str, Any]:

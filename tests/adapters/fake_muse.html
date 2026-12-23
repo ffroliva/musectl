@@ -196,11 +196,12 @@ function settingsDialog() {
       '<button>Fill saved credentials, Ask</button><button>Download files, Allow</button>' +
       '<button>Upload files, Ask</button><button>Background sync, On</button>' +
       '<button>Clear cookies</button>',
-    'Permissions': pair('connectors', 'always_ask') + pair('web', 'auto_allow') +
+    'Permissions': '<h2>Connector defaults</h2>' + pair('connectors', 'always_ask') +
+      '<h2>Web access defaults</h2>' + pair('web', 'auto_allow') +
       '<button>Reset approvals</button>',
     'Data controls': '<p id="improve">Help improve our AI models</p>' +
       '<button role="switch" aria-checked="false" aria-labelledby="improve"></button>' + '<button>Reset Muse</button>',
-    'Voice and avatar': '<p>Voice</p><p>Calming Shawl</p><button>Change voice</button>' +
+    'Voice and avatar': '<p>Voice</p><p>Calming Shawl</p><p>Live avatar</p><button aria-label="Change voice"></button>' +
       toggle('Show the live avatar in voice calls', true),
     'Devices': '<p>Pixel 9 of someone@example.com</p>',
   };
@@ -212,11 +213,19 @@ function settingsDialog() {
     const nav = el('button', (q.has('es') ? 'ES ' : '') + name);
     nav.onclick = () => {
       body.textContent = '';
+      if (name === q.get('signout')) {
+        toMain();
+        dialog.remove();
+        document.querySelector('textarea').remove();
+        return;
+      }
       // Measured: the heading shows first and the controls up to 0.3 s later.
       at(100, () => { body.innerHTML = `<h2>${name}</h2>`; });
       at(400, () => { body.innerHTML = q.has('bare') ? `<h2>${name}</h2>` : `<h2>${name}</h2>${html}`; });
     };
-    dialog.append(nav);
+    // ?late=<section>: its button shows after the others.
+    if (name === q.get('late')) at(500, () => body.before(nav));
+    else dialog.append(nav);
   }
   dialog.append(body);
   at(100, () => document.body.append(dialog));

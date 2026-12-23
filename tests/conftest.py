@@ -119,7 +119,7 @@ class FakeGateway:
 
     async def read_account_settings(self) -> AccountSettings:
         self._raise()
-        return parse_account_settings({"Permissions": {"radios": []}})
+        return parse_account_settings({"General": {"pressed": ["Dark"]}})
 
     async def generate(self, turn: Turn) -> Generated:
         self.turns.append(turn)
