@@ -22,6 +22,7 @@ inspected for their format before they are saved. The saved file is not read bac
 - `tests/adapters/test_muse_web.py::test_ambiguous_prompt_is_not_taken`
 - `tests/adapters/test_muse_web.py::test_our_row_that_stays_busy_is_submit_unconfirmed`
 - `tests/integration/test_commands.py::test_foreign_result_is_not_saved`
+- `tests/integration/test_commands.py::test_settings_set_changes_one_setting_and_reads_it_back`
 - `tests/application/test_generate.py::test_unknown_bytes_never_take_requested_suffix`
 - `tests/application/test_generate.py::test_the_wrong_kind_of_media_is_saved_then_refused`
 - `tests/domain/test_inspect.py::test_video_size_and_duration_come_from_the_movie_boxes`
@@ -136,10 +137,9 @@ work.
 ([OKF-011](okf/011-media-limits-and-refusals.md)). What muse.ai shows for a used-up plan quota is
 unobserved: without the notice of a media limit, `quota-exhausted` rests on the usage read after a
 text reply and is tested only on the local page. What muse.ai shows for a locked or limited
-account is unobserved too ([#38](https://github.com/ffroliva/musectl/issues/38)). A status 429 is read
+account is unobserved too ([Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md)). A status 429 is read
 on the page load, on Settings, at sign-in and over Noise. One that arrives after a prompt is sent
-is not detected, and the run fails later for another reason, such as a timeout
-([#38](https://github.com/ffroliva/musectl/issues/38)). No check tells whether a page labels a
+is not detected, and the run fails later for another reason, such as a timeout. No check tells whether a page labels a
 claim as measured, tested on the local page only, or unmeasured
 ([#45](https://github.com/ffroliva/musectl/issues/45)).
 
