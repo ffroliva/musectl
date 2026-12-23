@@ -182,6 +182,13 @@ PAGE_METADATA: dict[str, tuple[str, str]] = {
             "t2i/i2i and video t2v/i2v/r2v outputs in muse.ai chat."
         ),
     ),
+    "okf/011-media-limits-and-refusals.md": (
+        "OKF-011: Media limits and refusals - musectl",
+        (
+            "Observed muse.ai replies when the weekly video generation limit is reached or a "
+            "prompt is refused, and how musectl tells them apart."
+        ),
+    ),
     "okf/010-accounts.md": (
         "OKF-010: Accounts - musectl",
         (

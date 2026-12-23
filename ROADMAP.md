@@ -13,8 +13,7 @@ scheduled. Each item names the issue that tracks it, or says that none does.
 
 ## Failure reporting
 
-- Observe what muse.ai shows for a refused prompt and for an exhausted quota, and give each a
-  precise problem type (#51).
+- Observe what muse.ai shows for a used-up plan quota and for a limited or locked account (#38).
 - Report a dropped attachment, and a browser crash while files attach or the message box is
   filled, as something other than `page-changed` (no issue).
 

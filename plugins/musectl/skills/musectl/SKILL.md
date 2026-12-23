@@ -78,7 +78,7 @@ never sent again after a timeout or an unconfirmed submit.
   `{"status": "fail", "error": {"type", "title", "status", "detail", "retryable", "remediation", "exit_code"}}`,
   and the process exits with that typed `exit_code`: 2 invalid input (nothing was sent),
   3 not logged in, 11 busy, 42 network or rate limit, 43 an unexpected page or reply,
-  44 a timeout or an unconfirmed submit (check the chat before retrying), 47 the quota is used up,
+  44 a timeout or an unconfirmed submit (check the chat before retrying), 47 a limit is reached,
   130 interrupted.
   Without `--json` the problem object goes to stderr.
 - `musectl docs problems` lists every problem type and exit code.

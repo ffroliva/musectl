@@ -83,6 +83,10 @@ _OPENER = {
 PLACEHOLDER = '[data-testid="chat-video-placeholder"]'
 VIEWER = "[data-hatch-media-lightbox]"  # not any dialog: others can come first
 _CLOSE = 'button[data-pel-click="media_close"]'
+# The notice of a reached media limit (OKF-011): a message with its own button. Muse can
+# write the same words in an answer, so the button is part of the match.
+_NOTICE = '[data-message-has-presentation="true"]:has([data-pel-click="text_with_button_click"])'
+_LIMIT = re.compile(r"You['’]ve reached your ([a-z ]{1,40} limit)\b", re.IGNORECASE)
 THUMB_WIDTH = 498  # the viewer's gallery thumbnails; the opened image is wider
 
 # The redacted turn has a separate, copy-excluded speaker label and a single
@@ -146,6 +150,7 @@ _TRACK_JS = f"""([baseline, prompt, kind, opener]) => {{
         ready: !!card && !!card.querySelector(opener)
           && !card.querySelector('{PLACEHOLDER}'),
         text: followers.map(r => r.innerText.trim()).filter(Boolean).join('\\n'),
+        notice: followers.filter(r => r.matches('{_NOTICE}')).map(r => r.innerText).join('\\n'),
       }};
     }},
     capture(read, tries, limit) {{
@@ -312,6 +317,10 @@ class _Watch:
             return True
         if late:
             raise self.timeout_problem("the result was still being prepared")
+        if idle and not self.card and (limit := _LIMIT.search(snap.get("notice", ""))):
+            raise quota_exhausted(
+                f"Muse reports that the {limit[1]} is reached; it shows no reset time"
+            )
         # A card still being prepared is not a text-only reply.
         self._settle(snap["text"] if idle and not self.card else "", now)
         return False

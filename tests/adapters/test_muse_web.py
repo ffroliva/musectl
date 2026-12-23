@@ -1254,7 +1254,41 @@ def test_a_lone_row_with_our_start_but_other_words_is_not_ours(muse, store):
     assert slug(problem_of(lambda: generate(gw))) == "submit-unconfirmed"
 
 
-# -- quota after a text reply. muse.ai's answer to a used-up quota is not observed:
+# -- the notice of a reached media limit, as recorded in OKF-011.
+
+
+class LongQuiet(Fast):
+    """A run that waited for the quiet time would outlast the test."""
+
+    quiet_s = media_quiet_s = 60.0
+
+
+def test_a_media_limit_notice_ends_the_run_at_once_as_quota_exhausted(muse, store):
+    problem = problem_of(lambda: generate(gateway(muse, store, "limit", LongQuiet)))
+    assert slug(problem) == "quota-exhausted"
+    assert problem.retryable is False
+    assert problem.detail == (
+        "Muse reports that the weekly video generation limit is reached; "
+        "it shows no reset time"
+    )
+    # The plan's own usage does not show this limit, so it is not read.
+    assert (muse.submissions, muse.usage_reads) == (1, 0)
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        "limit&plain",  # the same words in an answer, without the notice's button
+        "limit&notice=Your+plan+has+a+weekly+video+generation+limit.",
+    ],
+)
+def test_words_about_a_limit_are_not_the_notice(muse, store, scenario):
+    problem = problem_of(lambda: generate(gateway(muse, store, scenario)))
+    assert slug(problem) == "no-media"
+    assert muse.submissions == 1
+
+
+# -- quota after a text reply. muse.ai's answer to a used-up plan quota is not observed:
 # the reply and the status "EXHAUSTED" are invented.
 
 REPLY_SCENARIO = "textonly&reply=No+audio+today."

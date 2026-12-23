@@ -118,7 +118,9 @@ observed markers are recorded in [OKF-007](okf/007-chat-turn-markers.md) and
   before any file is written.
 - A nonempty baseline must retain at least one row. Visible text alone cannot distinguish
   a single identical submission from another tab.
-- A text-only reply that stays unchanged is reported as
+- The notice of a reached media limit ends the run as
+  [`quota-exhausted`](problems.md#quota-exhausted) once Muse has finished answering.
+- Any other text-only reply that stays unchanged is reported as
   [`no-media`](problems.md#no-media), or as
   [`quota-exhausted`](problems.md#quota-exhausted) when the usage read that follows shows the
   quota used up.

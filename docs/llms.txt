@@ -14,7 +14,7 @@
 - Run history: `musectl history list` shows recent generation runs kept on the local machine (`--limit N`, default 20; `--failed`; `--json`), and `musectl history clear --yes` deletes them.
 - Quota and safety guards: every generation spends the user's own Muse account quota; no Meta API key is used. A prompt is never re-sent automatically, a local lock allows one generation at a time (exit 11 when busy), an existing `--out-file` is never overwritten, image/video prompts with markdown links or HTML entities are refused before sending, and unexpected muse.ai page changes stop with exit 43 rather than guessing.
 - Session storage: `musectl auth login` opens a browser window once and saves the session locally in `~/.musectl` (or `MUSECTL_HOME`); later commands run headless. `musectl auth logout` deletes the local profile (session, run history and conversation cache; `--yes` skips the confirmation) and does not revoke the session on muse.ai. The session folder holds live cookies and must be kept private.
-- Status and known limits: beta. The live verification record states which builds have run against muse.ai. Refusals and exhausted-quota responses have not been observed. Independent project, not affiliated with Meta.
+- Status and known limits: beta. The live verification record states which builds have run against muse.ai. A refusal and the weekly video limit have been observed; a used-up plan quota and a locked account have not. Independent project, not affiliated with Meta.
 
 This file is published at https://ffroliva.github.io/musectl/llms.txt
 

@@ -114,11 +114,12 @@ work.
 - `tests/integration/test_commands.py::test_auth_login_stops_at_a_rate_limit`
 - `tests/integration/test_commands.py::test_a_text_reply_with_the_quota_used_up_is_quota_exhausted`
 - `tests/adapters/test_muse_web.py::test_a_failed_usage_read_leaves_no_media`
+- `tests/adapters/test_muse_web.py::test_a_media_limit_notice_ends_the_run_at_once_as_quota_exhausted`
 
-**Not enforced:** what muse.ai shows for a refused prompt or an exhausted quota is unobserved. A
-refusal has no problem type of its own; this is not yet mechanised
-([#51](https://github.com/ffroliva/musectl/issues/51)). `quota-exhausted` rests on the usage read
-after a text reply and is tested only on the local page. What muse.ai shows for a locked or limited
+**Not enforced:** a refusal has no problem type of its own, because Muse words each one itself
+([OKF-011](okf/011-media-limits-and-refusals.md)). What muse.ai shows for a used-up plan quota is
+unobserved: without the notice of a media limit, `quota-exhausted` rests on the usage read after a
+text reply and is tested only on the local page. What muse.ai shows for a locked or limited
 account is unobserved too ([#38](https://github.com/ffroliva/musectl/issues/38)). A status 429 is read
 on the page load, on Settings, at sign-in and over Noise. One that arrives after a prompt is sent
 is not detected, and the run fails later for another reason, such as a timeout

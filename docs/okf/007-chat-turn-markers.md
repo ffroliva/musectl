@@ -32,8 +32,9 @@ would then pass as new.
 | Working | `button[aria-label="Stop"]`, then also `button[aria-label="Stop task"]`; `role="status"` reads "Assistant is typing" |
 | Audio result | a row holding `[data-testid="hatch-chat-attachment-presentation-audio"]` |
 | Finished | the audio card is present and no `Stop` button. `Stop task` can stay a few seconds longer |
-| Refused | unknown: not observed |
-| Out of quota | unknown: not observed |
+| Refused | none: an ordinary answer ([OKF-011](011-media-limits-and-refusals.md)) |
+| Weekly video limit reached | a row with a `text_with_button_click` button ([OKF-011](011-media-limits-and-refusals.md)) |
+| Plan quota used up | unknown: not observed |
 
 ## Control identifiers
 

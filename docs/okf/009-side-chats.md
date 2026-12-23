@@ -27,6 +27,9 @@ chat of its own, and generated media is not stored in it.
 | `/thread/<text not in the id format>` | the address stays; about 4 s after loading the composer is removed from the page, `Something went wrong` shows, and the history never finishes loading |
 | any `/thread/...` address while signed out | the address changes to `/`, the public landing page, with no composer |
 
+The HTTP status says nothing about the id. On 2026-12-23 a signed-in browser read status 200 for
+`/`, `/thread/new`, an unknown id, a text not in the id format and a path that does not exist.
+
 Because an unknown id shows the main chat rather than an error, musectl checks the page address
 after the history loads and again before it sends a prompt. A chat address without a composer
 means an id muse.ai cannot read; a move to `/` without a composer means the session is signed

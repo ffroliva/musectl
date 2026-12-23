@@ -502,8 +502,19 @@ function answer(prompt, files) {
     return;
   }
   log.append(userRow('u1', prompt, false));
-  if (s === 'textonly') {
-    // reply= sets the text; what muse.ai answers to a refusal or a used-up quota is not observed.
+  if (s === 'limit') {
+    // Recorded on 2026-12-22 (OKF-011): a lead-in, the notice with its button, an explanation.
+    const notice = textRow('a-2', q.get('notice') ??
+      "You've reached your weekly video generation limit. Upgrade now to create more videos.");
+    notice.dataset.messageHasPresentation = 'true';
+    const upgrade = el('button', 'Upgrade');
+    upgrade.dataset.pelClick = 'text_with_button_click';
+    if (!q.has('plain')) notice.firstChild.append(upgrade);
+    at(100, () => log.append(textRow('a-1', 'Generating that now.')));
+    at(300, () => log.append(notice));
+    at(500, () => log.append(textRow('a-3', 'Blocked: no MP4 was produced.')));
+  } else if (s === 'textonly') {
+    // reply= sets the text. A refusal has no fixed wording (OKF-011).
     at(100, () => log.append(textRow('a-1', q.get('reply') ?? "Sorry, I can't make audio now. See https://x.example/help, "
       + 'www.example.com/x or muse.ai/settings. ' + 'More words follow here. '.repeat(10))));
     // A later turn, not ours, with its own card.
