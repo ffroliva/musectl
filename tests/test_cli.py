@@ -152,5 +152,22 @@ def test_settings_show_prints_one_line_per_value(deps, gateway, capsys):
     gateway.read_account_settings = read_account_settings
     assert run(["settings", "show"], deps) == 0
     lines = [" ".join(line.split()) for line in capsys.readouterr().out.splitlines()]
-    assert {"mode: unread", "improve_models: off"} <= set(lines)
+    assert {"theme: unread", "improve_models: off"} <= set(lines)
     assert "browser.visit_websites: Ask" in lines
+
+
+@pytest.mark.parametrize(
+    ("argv", "old", "line"),
+    [
+        (["theme", "pink"], "Blue", "theme: Blue -> Pink"),
+        (["theme", "blue"], "Blue", "theme is already Blue"),
+        (["live_avatar", "off"], True, "live_avatar: on -> off"),
+    ],
+)
+def test_settings_set_prints_the_change(deps, gateway, capsys, argv, old, line):
+    async def change_account_setting(change):
+        return old
+
+    gateway.change_account_setting = change_account_setting
+    assert run(["settings", "set", *argv], deps) == 0
+    assert capsys.readouterr().out.strip() == line

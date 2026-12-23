@@ -134,7 +134,7 @@ in the page's viewer; the full file, not the thumbnail, is read.
 `generate.lock` is an operating system file lock (`msvcrt` on Windows, `fcntl` elsewhere), so
 a crashed process leaves no stale lock. A second generation on the same profile, or on another profile of the
 same account (`locks/<account>.lock`), exits 11 at once; nothing queues. A generation also exits 11 when the chat shows that Muse is still
-working, for example on a prompt typed in another window. `credits` and `settings show` do not take the lock; of the `auth`
+working, for example on a prompt typed in another window. `credits` and the `settings` commands do not take the lock; of the `auth`
 commands only `auth logout` does.
 
 ## Read transport

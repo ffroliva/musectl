@@ -1,7 +1,8 @@
 """The Muse account's settings, mapped from what the Settings dialog shows (OKF-012).
 
 Only the English page has been observed. A value that is missing or has another
-shape is ``None`` and named in ``unread``; nothing is guessed.
+shape is ``None`` and named in ``unread``; nothing is guessed. The mode (light, dark) is
+left out: each browser keeps its own.
 """
 
 from __future__ import annotations
@@ -10,17 +11,16 @@ from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from typing import Any
 
-from musectl.domain.problem import page_changed
+from musectl.domain.problem import invalid_input, page_changed
 
 # Section of the dialog -> the values it holds that can be read.
 SECTIONS = {
-    "General": ("theme", "mode"),
+    "General": ("theme",),
     "Browser": ("browser",),
     "Permissions": ("connectors_permission", "web_access_permission"),
     "Data controls": ("improve_models",),
     "Voice and avatar": ("voice", "live_avatar"),
 }
-_MODES = ("Light", "Dark", "System")
 _THEMES = (
     "Match my avatar",
     "Default",
@@ -44,12 +44,24 @@ _BROWSER = {
 _PERMISSIONS = ("auto_allow", "always_ask")
 _IMPROVE = "Help improve our AI models"
 _AVATAR = "Show the live avatar in voice calls"
+_LABELS = {
+    "live_avatar": _AVATAR,
+    "connectors_permission": "Connector defaults",
+    "web_access_permission": "Web access defaults",
+}
+_SWITCH = {"on": True, "off": False}
+# Setting -> the values it can be changed to; only changes tried on muse.ai (OKF-012).
+CHANGEABLE: Mapping[str, tuple[str, ...]] = {
+    "theme": _THEMES,
+    "live_avatar": tuple(_SWITCH),
+    "connectors_permission": _PERMISSIONS,
+    "web_access_permission": _PERMISSIONS,
+}
 
 
 @dataclass(frozen=True)
 class AccountSettings:
     theme: str | None
-    mode: str | None
     browser: Mapping[str, str | None]  # Muse's own wording, e.g. "Custom, Allow"
     connectors_permission: str | None
     web_access_permission: str | None
@@ -67,6 +79,26 @@ class AccountSettings:
             elif value is None:
                 names.append(field.name)
         return tuple(names)
+
+
+@dataclass(frozen=True)
+class SettingChange:
+    name: str
+    section: str  # the section of the dialog that holds the setting
+    value: str | bool  # as ``AccountSettings`` holds it
+    label: str  # the control's name on the page; for a permission, the heading above it
+
+
+def parse_change(name: str, text: str) -> SettingChange:
+    choices = CHANGEABLE.get(name)
+    if choices is None:
+        raise invalid_input(f"the setting must be one of: {', '.join(CHANGEABLE)}")
+    chosen = next((c for c in choices if c.casefold() == text.casefold()), None)
+    if chosen is None:
+        raise invalid_input(f"{name} must be one of: {', '.join(choices)}")
+    section = next(s for s, names in SECTIONS.items() if name in names)
+    label = _LABELS.get(name, chosen)
+    return SettingChange(name, section, _SWITCH.get(chosen, chosen), label)
 
 
 def parse_account_settings(raw: Mapping[str, Mapping[str, Any]]) -> AccountSettings:
@@ -88,7 +120,6 @@ def _map(raw: Mapping[str, Mapping[str, Any]]) -> AccountSettings:
     connectors, web = _permissions(raw.get("Permissions", {}).get("radios", []))
     return AccountSettings(
         theme=_only(raw.get("General", {}).get("checked", []), _THEMES),
-        mode=_only(raw.get("General", {}).get("pressed", []), _MODES),
         browser=_browser(raw.get("Browser", {}).get("buttons", [])),
         connectors_permission=connectors,
         web_access_permission=web,
@@ -120,7 +151,7 @@ def _permissions(radios: list[list[Any]]) -> tuple[str | None, str | None]:
         return None, None
     connectors, web = (
         _only([value for above, value, on in radios if on and above == h], _PERMISSIONS)
-        for h in ("Connector defaults", "Web access defaults")
+        for h in (_LABELS["connectors_permission"], _LABELS["web_access_permission"])
     )
     return connectors, web
 

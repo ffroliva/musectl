@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
-from musectl.domain.account_settings import AccountSettings
+from musectl.domain.account_settings import AccountSettings, SettingChange
 from musectl.domain.chat_send import ChatPrompt, ChatReply
 from musectl.domain.conversation import (
     ConversationId,
@@ -56,6 +56,13 @@ class MuseGateway(Protocol):
 
     async def read_account_settings(self) -> AccountSettings:
         """Read the Settings dialog; changes nothing and sends nothing."""
+        ...
+
+    async def change_account_setting(self, change: SettingChange) -> str | bool:
+        """Change one setting, at most once, and return the value it had.
+
+        Returns only after a new browser read the new value.
+        """
         ...
 
     async def generate(self, turn: Turn) -> Generated:

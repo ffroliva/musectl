@@ -111,13 +111,13 @@ closed first. A visible chat alone does not confirm sign-in.
 
 ## network
 **Exit:** 42. muse.ai could not be opened, it answered the page load of a generation command, of
-`credits`, of `settings show` or of `auth status` over the browser with an HTTP 5xx status, or the upload of the
+`credits`, of `settings` or of `auth status` over the browser with an HTTP 5xx status, or the upload of the
 attached files did not finish (too slow, or the browser failed while it ran); nothing was sent. Over the Noise transport, a read
 that Muse still answered with HTTP status 503 after the retries also ends with this problem.
 
 ## rate-limited
 **Exit:** 42. muse.ai answered with HTTP status 429 the page load of a generation command, of
-`credits`, of `settings show`, of `auth status` over the browser or of `auth login`, or the `auth login` sign-in check;
+`credits`, of `settings`, of `auth status` over the browser or of `auth login`, or the `auth login` sign-in check;
 nothing is sent, even when the page shows the chat. `credits` also reports it when a Settings
 request is answered with 429 and no usage figures arrive. Over the Noise transport, Muse answered
 sign-in, the opening of the connection or a read with HTTP status 429, or the command used up its
@@ -135,7 +135,8 @@ read still answered with 503 after three retries spaced 2, 5 and 15 seconds apar
 before anything was sent. A dropped attachment and a browser crash while files attach or the
 message box is filled are also reported this way. Generation stops with this problem
 if the driver cannot identify a single enabled submit control for a text prompt.
-`settings show` reports it when no section of the Settings dialog can be read.
+`settings show` reports it when no section of the Settings dialog can be read, and `settings set`
+when the present value or its control cannot be identified; nothing is changed then.
 
 ## usage-unavailable
 **Exit:** 43. The Settings menu did not open, no response carried the usage record, or the
@@ -245,7 +246,8 @@ window, or raise or unset `MUSECTL_MAX_GENERATIONS`).
 **Exit:** 2. The conversation, file or item does not exist. If the command named a conversation, or a generation named one with `--chat`, check its id with `musectl chat list`; otherwise Muse may have moved a route, so report this with the detail.
 
 ## write-unconfirmed
-**Exit:** 44. Muse did not confirm the change. The change may have been applied. Check the muse.ai Library before running again.
+**Exit:** 44. Muse did not confirm the change. The change may have been applied. Check the muse.ai Library, or `musectl settings show` for an account setting, before running again.
+`settings set` reports it when a new browser does not show the new value; it never clicks again.
 
 ## timings-unmatched
 **Exit:** 43. The audio was saved, but fewer than half of the script's words matched the

@@ -36,6 +36,7 @@ class Capability(StrEnum):
     SEND_MESSAGE = "send-message"
     READ_USAGE = "read-usage"
     READ_SETTINGS = "read-settings"
+    CHANGE_SETTINGS = "change-settings"
     SIGN_IN = "sign-in"
 
 
@@ -66,6 +67,7 @@ CAPABILITY_TABLE: Mapping[Capability, tuple[Engine, ...]] = MappingProxyType(
                 Capability.SEND_MESSAGE,
                 Capability.READ_USAGE,
                 Capability.READ_SETTINGS,
+                Capability.CHANGE_SETTINGS,
                 Capability.SIGN_IN,
             )
         },

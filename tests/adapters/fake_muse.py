@@ -110,6 +110,14 @@ DEFAULT_WEBP = make_vp8l(1152, 648)
 DEFAULT_MP4 = make_mp4(1280, 720, 10_000)
 
 
+ACCOUNT_SETTINGS = {
+    "theme": "Blue",
+    "connectors_permission": "always_ask",
+    "web_access_permission": "auto_allow",
+    "live_avatar": True,
+}
+
+
 class FakeMuse(ThreadingHTTPServer):
     submissions = 0
     submit_delay_s = 0.0
@@ -124,6 +132,8 @@ class FakeMuse(ThreadingHTTPServer):
     def __init__(self) -> None:
         super().__init__(("127.0.0.1", 0), Handler)
         self.prompts: list[str] = []
+        self.settings: dict[str, object] = dict(ACCOUNT_SETTINGS)
+        self.setting_changes: list[list[object]] = []
         self.pages: list[str] = []  # paths the chat page was loaded from
         self.authed_checks = 0
         self.login_checks: list[bool] = []
@@ -133,6 +143,8 @@ class FakeMuse(ThreadingHTTPServer):
         self.submit_delay_s = 0.0
         self.files = 0
         self.prompts = []
+        self.settings = dict(ACCOUNT_SETTINGS)
+        self.setting_changes = []
         self.pages = []
         self.authed_checks = 0
         self.login_checks.clear()
@@ -155,6 +167,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         assert isinstance(self.server, FakeMuse)
         parsed = urlsplit(self.path)
+        if parsed.path == "/settings":
+            self._send("application/json", json.dumps(self.server.settings).encode())
+            return
         if parsed.path == "/media/image.webp":
             self._send("image/webp", self.server.image_bytes)
             return
@@ -202,6 +217,11 @@ class Handler(BaseHTTPRequestHandler):
                 b'{"ok":true}' if signed_in else b'{"ok":false}',
                 status=self.server.check_status,
             )
+        elif self.path == "/settings":
+            name, value = json.loads(body)
+            self.server.setting_changes.append([name, value])
+            self.server.settings[name] = value
+            self._send("application/json", b"{}")
         elif self.path.startswith("/submit?files="):
             time.sleep(self.server.submit_delay_s)
             self.server.submissions += 1

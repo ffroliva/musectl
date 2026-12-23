@@ -343,6 +343,27 @@ def test_settings_show(
 
 @pytest.mark.e2e
 @pytest.mark.e2e_free
+@covers("settings set")
+@pytest.mark.usefixtures("signed_in")
+def test_settings_set_changes_the_theme_and_sets_it_back(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    if not has_live_session():
+        code, body = invoke(["settings", "set", "theme", "Blue"], capsys)
+        assert (code, body["error"]["exit_code"]) == (3, 3)
+        return
+    old = invoke(["settings", "show"], capsys)[1]["theme"]
+    assert old is not None
+    new = "Green" if old == "Blue" else "Blue"
+    try:
+        code, body = invoke(["settings", "set", "theme", new], capsys)
+        assert (code, body["old"], body["changed"]) == (0, old, True)
+    finally:
+        assert invoke(["settings", "set", "theme", old], capsys)[0] == 0
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
 def test_voice_tts_rejects_missing_text(capsys: pytest.CaptureFixture[str]) -> None:
     code, body = invoke(["voice", "tts"], capsys)
     assert code == 2

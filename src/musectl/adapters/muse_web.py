@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import re
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -34,6 +34,7 @@ from musectl.adapters.session_store import (
 from musectl.domain.account_settings import (
     SECTIONS,
     AccountSettings,
+    SettingChange,
     parse_account_settings,
     section_is_read,
 )
@@ -64,6 +65,7 @@ from musectl.domain.problem import (
     rate_limited,
     submit_unconfirmed,
     usage_unavailable,
+    write_unconfirmed,
 )
 from musectl.domain.usage import Usage, parse_usage
 
@@ -313,8 +315,7 @@ _SECTION_JS = """(dialog, section) => {
   const radios = () => all('input[type="radio"]');
   switch (section) {
     case 'General':
-      return {checked: radios().filter(e => e.checked).map(e => text(e) || e.value),
-        pressed: all('button[aria-pressed="true"]').map(text)};
+      return {checked: radios().filter(e => e.checked).map(e => text(e) || e.value)};
     case 'Browser': return {buttons: all('button').map(text)};
     case 'Permissions': return {radios: radios()
       .filter(e => ['auto_allow', 'always_ask'].includes(e.value))
@@ -495,13 +496,29 @@ def _side_chat(url: str, target: ChatTarget) -> ConversationId | None:
         return None
 
 
+def _setting_control(dialog: Locator, change: SettingChange) -> Locator:
+    if change.name.endswith("_permission"):
+        # Both permissions offer the same two values; the heading above tells them apart.
+        return dialog.locator(
+            f'xpath=.//input[@type="radio"][@value="{change.value}"]'
+            f'[preceding::h2[1][normalize-space()="{change.label}"]]'
+        )
+    if isinstance(change.value, bool):
+        # A click flips the switch, so only one that is not there yet may match.
+        return dialog.get_by_role(
+            "switch", name=change.label, exact=True, checked=not change.value
+        )
+    return dialog.get_by_role("radio", name=change.label, exact=True)
+
+
 class PlaywrightGateway:
     """``MuseGateway`` over Playwright."""
 
     # Class attributes so tests can shorten them.
     load_timeout_s = 20.0  # page, composer, history, Settings
-    section_timeout_s = 3.0  # controls of a Settings section, after its heading
-    sections_timeout_s = 20.0  # all sections of Settings together
+    # Muse showed the controls of a Settings section up to 7 s after its heading (OKF-012).
+    section_timeout_s = 10.0
+    sections_timeout_s = 30.0  # all sections of Settings together
     accept_timeout_s = 30.0  # until our user row shows
     quiet_s = 30.0  # audio: a text-only reply unchanged this long is final
     media_quiet_s = 180.0  # image and video: Muse may still be rendering
@@ -729,7 +746,60 @@ class PlaywrightGateway:
             await self._open_chat(page)
             return parse_account_settings(await self._settings_sections(page))
 
-    async def _settings_sections(self, page: Page) -> dict[str, dict[str, Any]]:
+    async def change_account_setting(self, change: SettingChange) -> str | bool:
+        if not self.store.exists():
+            raise not_logged_in(NO_SESSION)
+        clicked = False
+        cause: Exception | None = None
+        try:
+            async with self._page() as page:
+                old = await self._read_setting(page, change)
+                if old is None:
+                    raise page_changed(
+                        f"{change.name} could not be read; nothing changed"
+                    )
+                if old == change.value:
+                    return old
+                control = _setting_control(page.locator('[role="dialog"]').last, change)
+                wait_ms = self.section_timeout_s * 1000
+                try:
+                    # Strict: two such controls are an error, not a choice.
+                    await control.wait_for(state="attached", timeout=wait_ms)
+                except PlaywrightError as exc:
+                    raise page_changed(
+                        f"the control of {change.name} was not found; nothing changed"
+                    ) from exc
+                clicked = True
+                # Sent to the control itself: an element over it cannot receive it.
+                await control.dispatch_event("click", timeout=wait_ms)
+                # This browser stays open: Muse saves a change after it shows (OKF-012).
+                if await self._reads_back(change):
+                    return old
+        except Exception as exc:
+            if not clicked:
+                raise
+            cause = exc
+        raise write_unconfirmed(
+            f"{change.name} did not read back as changed; see `musectl settings show`"
+        ) from cause
+
+    async def _reads_back(self, change: SettingChange) -> bool:
+        """Whether a new browser shows the change; tried twice, as reading changes nothing."""
+        for _ in range(2):
+            with suppress(MuseProblem, PlaywrightError, TimeoutError):
+                async with self._page() as page:
+                    if await self._read_setting(page, change) == change.value:
+                        return True
+        return False
+
+    async def _read_setting(self, page: Page, change: SettingChange) -> Any:
+        await self._open_chat(page)
+        raw = await self._settings_sections(page, (change.section,))
+        return getattr(parse_account_settings(raw), change.name)
+
+    async def _settings_sections(
+        self, page: Page, names: Iterable[str] = SECTIONS
+    ) -> dict[str, dict[str, Any]]:
         """Show each section and read it; one that does not show is left out.
 
         Clicks the Settings menu and the section names, and nothing else.
@@ -737,9 +807,9 @@ class PlaywrightGateway:
         dialog = page.locator('[role="dialog"]').last
         buttons = {
             name: dialog.locator("button").filter(has_text=_exact(name))
-            for name in SECTIONS
+            for name in names
         }
-        any_button = buttons["General"]
+        any_button = next(iter(buttons.values()))
         for button in buttons.values():
             any_button = any_button.or_(button)
         try:
