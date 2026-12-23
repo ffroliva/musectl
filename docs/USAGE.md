@@ -459,19 +459,20 @@ musectl settings show --json
 | Field | Holds |
 |---|---|
 | `theme` | the theme colour |
-| `mode` | always `null`: the dialog shows no observed mark of the chosen mode |
+| `mode` | `Light`, `Dark` or `System` |
 | `browser` | `other_devices`, `visit_websites`, `saved_credentials`, `download_files`, `upload_files`, `background_sync`, each in the words of the page, for example `Custom, Allow` |
 | `connectors_permission`, `web_access_permission` | `auto_allow` or `always_ask` |
 | `improve_models`, `live_avatar` | `true` or `false` |
 | `voice` | the name of the voice of Muse in calls |
-| `unread` | the names of the values that are `null`, for example `mode` or `browser.visit_websites` |
+| `unread` | the names of the values that are `null`, for example `theme` or `browser.visit_websites` |
 
 The text output prints one line for each value, with `unread` for a `null` one and `on` or `off`
 for a switch.
 
 Only the English page has been observed. A value that is missing or not recognised is reported
-as unread and the command succeeds. When no section of the dialog can be read, for example
-because the section names are in another language, it ends as `page-changed`. Devices,
+as unread and the command succeeds. When no value can be read, for example because the section
+names are in another language, it ends as `page-changed`. The values are those that the saved
+session of `musectl` shows; whether another browser shows the same ones is unknown. Devices,
 connected apps, e-mail addresses, phone numbers and plan data are not printed.
 
 Exit codes: 0; 2; 3; 24; 42; 43.

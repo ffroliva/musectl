@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `settings show` prints the settings of the Muse account: theme colour, cloud browser and
+- `settings show` prints the settings of the Muse account: theme colour, mode, cloud browser and
   approval permissions, the model improvement switch, the voice of calls and the live avatar. It
   changes nothing, sends no prompt and needs the browser transport. Only the English page has
   been observed; a value that cannot be read is listed in `unread`.

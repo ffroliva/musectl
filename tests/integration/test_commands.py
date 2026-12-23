@@ -2070,7 +2070,7 @@ def _settings(muse, store, pool, query: str = "") -> tuple[RecordingGateway, Dep
 
 SETTINGS_BODY = {
     "theme": "Blue",
-    "mode": None,
+    "mode": "Dark",
     "browser": {
         "other_devices": "Off",
         "visit_websites": "Custom, Allow",
@@ -2084,7 +2084,7 @@ SETTINGS_BODY = {
     "improve_models": False,
     "voice": "Calming Shawl",
     "live_avatar": True,
-    "unread": ["mode"],
+    "unread": [],
 }
 
 
@@ -2121,10 +2121,10 @@ def test_settings_show_reads_every_section_and_clicks_only_navigation(
 @pytest.mark.parametrize(
     ("query", "unread"),
     [
-        ("&odd=1", ["theme", "mode"]),
+        ("&odd=1", ["theme"]),
         (
             "&missing=Permissions",
-            ["mode", "connectors_permission", "web_access_permission"],
+            ["connectors_permission", "web_access_permission"],
         ),
     ],
     ids=["unknown-value", "missing-section"],
@@ -2147,17 +2147,22 @@ def test_settings_show_names_what_it_could_not_read(
 
 
 @covers("settings show")
-def test_settings_show_with_no_known_section_is_page_changed(
+@pytest.mark.parametrize(
+    ("query", "last"), [("&es=1", "Ajustes"), ("&bare=1", "Voice and avatar")]
+)
+def test_settings_show_without_one_known_value_is_page_changed(
     muse: FakeMuse,
     _pool: BrowserPool,
     store: SessionStore,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
+    query: str,
+    last: str,
 ) -> None:
-    gateway, deps = _settings(muse, store, _pool, "&es=1")
+    gateway, deps = _settings(muse, store, _pool, query)
     code, body = _run_json(
         ["settings", "show", "--json"], deps, capsys, monkeypatch, _pool
     )
     assert body["error"]["type"].endswith("#page-changed")
     assert code == body["error"]["exit_code"]
-    assert [name for _, name in gateway.events] == ["S", "Ajustes"]
+    assert gateway.events[-1] == ["click", last]

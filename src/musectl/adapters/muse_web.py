@@ -15,6 +15,7 @@ from urllib.parse import quote, unquote, urljoin, urlsplit, urlunsplit
 from playwright.async_api import (
     BrowserContext,
     JSHandle,
+    Locator,
     Page,
     Response,
     async_playwright,
@@ -34,6 +35,7 @@ from musectl.domain.account_settings import (
     SECTIONS,
     AccountSettings,
     parse_account_settings,
+    section_is_read,
 )
 from musectl.domain.chat_send import ChatPrompt, ChatReply
 from musectl.domain.conversation import (
@@ -304,13 +306,15 @@ _CAPTURE_JS = f"""async (card, opener, kind, current, tries, limit) => {{
 # General also holds plan data.
 _SECTION_JS = """(dialog, section) => {
   const all = s => [...dialog.querySelectorAll(s)];
-  const text = e => e.getAttribute('aria-label') || e.textContent.trim();
+  const named = e => document.getElementById(e.getAttribute('aria-labelledby'));
+  const text = e => e.getAttribute('aria-label') || (named(e) ?? e).textContent.trim();
   const switches = () => all('[role="switch"]').map(
     e => [text(e), e.getAttribute('aria-checked')]);
   const radios = () => all('input[type="radio"]');
   switch (section) {
     case 'General':
-      return {checked: radios().filter(e => e.checked).map(e => text(e) || e.value)};
+      return {checked: radios().filter(e => e.checked).map(e => text(e) || e.value),
+        pressed: all('button[aria-pressed="true"]').map(text)};
     case 'Browser': return {buttons: all('button').map(text)};
     case 'Permissions': return {radios: radios()
       .filter(e => ['auto_allow', 'always_ask'].includes(e.value))
@@ -495,6 +499,7 @@ class PlaywrightGateway:
 
     # Class attributes so tests can shorten them.
     load_timeout_s = 20.0  # page, composer, history, Settings
+    section_timeout_s = 3.0  # controls of a Settings section, after its heading
     accept_timeout_s = 30.0  # until our user row shows
     quiet_s = 30.0  # audio: a text-only reply unchanged this long is final
     media_quiet_s = 180.0  # image and video: Muse may still be rendering
@@ -732,7 +737,7 @@ class PlaywrightGateway:
             name: dialog.locator("button").filter(has_text=_exact(name))
             for name in SECTIONS
         }
-        any_button = buttons[SECTIONS[0]]
+        any_button = buttons["General"]
         for button in buttons.values():
             any_button = any_button.or_(button)
         try:
@@ -748,10 +753,20 @@ class PlaywrightGateway:
                     if await button.count() == 1:
                         await button.click()
                         await heading.wait_for()
-                        found[name] = await dialog.evaluate(_SECTION_JS, name)
+                        found[name] = await self._settled_section(dialog, name)
             except (PlaywrightError, TimeoutError):
                 continue
         return found
+
+    async def _settled_section(self, dialog: Locator, name: str) -> dict[str, Any]:
+        """Read a section whose controls can show after its heading (OKF-012)."""
+        clock = asyncio.get_running_loop().time
+        end = clock() + self.section_timeout_s
+        while True:
+            raw = await dialog.evaluate(_SECTION_JS, name)
+            if section_is_read(name, raw) or clock() > end:
+                return raw
+            await asyncio.sleep(0.1)
 
     async def _open_settings(self, page: Page) -> None:
         """The two clicks that open Settings; raises PlaywrightError."""

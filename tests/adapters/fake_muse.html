@@ -187,7 +187,8 @@ function settingsDialog() {
   const pair = (name, on) =>
     radio(name, 'auto_allow', on === 'auto_allow') + radio(name, 'always_ask', on === 'always_ask');
   const sections = {
-    'General': '<p>Muse Free plan</p><button>Light</button><button>Dark</button><button>System</button>' +
+    'General': '<p>Muse Free plan</p><button aria-label="Light" aria-pressed="false"></button>' +
+      '<button aria-label="Dark" aria-pressed="true"></button><button aria-label="System" aria-pressed="false"></button>' +
       radio('theme', 'a', false, 'Match my avatar') +
       radio('theme', 'b', true, q.has('odd') ? 'Teal' : 'Blue'),
     'Browser': '<button>Use your browsers on your other devices, Off</button>' +
@@ -197,7 +198,8 @@ function settingsDialog() {
       '<button>Clear cookies</button>',
     'Permissions': pair('connectors', 'always_ask') + pair('web', 'auto_allow') +
       '<button>Reset approvals</button>',
-    'Data controls': toggle('Help improve our AI models', false) + '<button>Reset Muse</button>',
+    'Data controls': '<p id="improve">Help improve our AI models</p>' +
+      '<button role="switch" aria-checked="false" aria-labelledby="improve"></button>' + '<button>Reset Muse</button>',
     'Voice and avatar': '<p>Voice</p><p>Calming Shawl</p><button>Change voice</button>' +
       toggle('Show the live avatar in voice calls', true),
     'Devices': '<p>Pixel 9 of someone@example.com</p>',
@@ -210,7 +212,9 @@ function settingsDialog() {
     const nav = el('button', (q.has('es') ? 'ES ' : '') + name);
     nav.onclick = () => {
       body.textContent = '';
-      at(200, () => { body.innerHTML = `<h2>${name}</h2>${html}`; });
+      // Measured: the heading shows first and the controls up to 0.3 s later.
+      at(100, () => { body.innerHTML = `<h2>${name}</h2>`; });
+      at(400, () => { body.innerHTML = q.has('bare') ? `<h2>${name}</h2>` : `<h2>${name}</h2>${html}`; });
     };
     dialog.append(nav);
   }

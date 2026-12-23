@@ -12,13 +12,15 @@ from typing import Any
 
 from musectl.domain.problem import page_changed
 
-SECTIONS = (
-    "General",
-    "Browser",
-    "Permissions",
-    "Data controls",
-    "Voice and avatar",
-)
+# Section of the dialog -> the values it holds that can be read.
+SECTIONS = {
+    "General": ("theme", "mode"),
+    "Browser": ("browser",),
+    "Permissions": ("connectors_permission", "web_access_permission"),
+    "Data controls": ("improve_models",),
+    "Voice and avatar": ("voice", "live_avatar"),
+}
+_MODES = ("Light", "Dark", "System")
 _THEMES = (
     "Match my avatar",
     "Default",
@@ -47,7 +49,7 @@ _AVATAR = "Show the live avatar in voice calls"
 @dataclass(frozen=True)
 class AccountSettings:
     theme: str | None
-    mode: str | None  # the page shows no mark of the chosen mode
+    mode: str | None
     browser: Mapping[str, str | None]  # Muse's own wording, e.g. "Custom, Allow"
     connectors_permission: str | None
     web_access_permission: str | None
@@ -69,13 +71,24 @@ class AccountSettings:
 
 def parse_account_settings(raw: Mapping[str, Mapping[str, Any]]) -> AccountSettings:
     """``raw`` holds, per section that could be read, what its controls show."""
-    if not raw:
-        raise page_changed("no section of the Settings dialog could be read")
+    settings = _map(raw)
+    if settings == _map({}):
+        raise page_changed("no value of the Settings dialog could be read")
+    return settings
+
+
+def section_is_read(name: str, raw: Mapping[str, Any]) -> bool:
+    """Whether ``raw`` gives every value that the section ``name`` holds."""
+    unread = {value.partition(".")[0] for value in _map({name: raw}).unread}
+    return unread.isdisjoint(SECTIONS[name])
+
+
+def _map(raw: Mapping[str, Mapping[str, Any]]) -> AccountSettings:
     voice = raw.get("Voice and avatar", {})
     connectors, web = _permissions(raw.get("Permissions", {}).get("radios", []))
     return AccountSettings(
-        theme=_theme(raw.get("General", {}).get("checked", [])),
-        mode=None,
+        theme=_only(raw.get("General", {}).get("checked", []), _THEMES),
+        mode=_only(raw.get("General", {}).get("pressed", []), _MODES),
         browser=_browser(raw.get("Browser", {}).get("buttons", [])),
         connectors_permission=connectors,
         web_access_permission=web,
@@ -87,8 +100,8 @@ def parse_account_settings(raw: Mapping[str, Mapping[str, Any]]) -> AccountSetti
     )
 
 
-def _theme(checked: list[str]) -> str | None:
-    known = [name for name in checked if name in _THEMES]
+def _only(chosen: list[str], names: tuple[str, ...]) -> str | None:
+    known = [name for name in chosen if name in names]
     return known[0] if len(known) == 1 else None
 
 
