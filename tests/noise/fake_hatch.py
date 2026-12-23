@@ -194,6 +194,7 @@ class FakeHatch:
         return True
 
     def reset(self) -> None:
+        self._latest_ws = None
         self.routes.clear()
         self.routes.update(self._initial_routes)
         self.received.clear()
@@ -206,7 +207,6 @@ class FakeHatch:
         self.unsolicited_stream_id = None
         self.reverse_responses = False
         self._deferred = None
-        self._latest_ws = None
 
     def unsolicited(self, stream_id: int) -> None:
         self.unsolicited_stream_id = stream_id
