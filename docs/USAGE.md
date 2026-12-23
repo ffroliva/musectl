@@ -548,8 +548,12 @@ match. If the timings fail after the audio is saved, the audio stays, the proble
 generation record remains `ok` and the prompt is not sent again.
 
 On 18 s of synthetic English speech with known word times (38 words, Windows, 2026-12-23), the start
-of a word was off by 88 ms at the median and by 294 ms at most. How accurate the times are on Muse
-audio is unknown.
+of a word was off by 88 ms at the median and by 294 ms at most.
+
+On two recordings made by Muse (22 words, one of them a dialogue of two speakers, Windows,
+2026-12-23), every word of the script was matched, and each word of the dialogue had the right
+speaker. After the two pauses of the dialogue, the word started 25 ms and 37 ms before the sound. The
+error of the other words is unknown, because Muse gives no word times to compare with.
 
 **Exit codes:** 0; 2; 3; 11; 24; 42; 43; 44; 47.
 
