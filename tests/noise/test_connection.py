@@ -347,6 +347,19 @@ def test_one_shot_fault_is_not_consumed_by_an_older_connection(
     asyncio.run(run())
 
 
+def test_a_late_request_from_an_earlier_connection_is_not_recorded(fake_hatch) -> None:
+    async def run() -> None:
+        async with await HatchConnection.open(
+            {}, flow=Flow(), endpoint=fake_hatch.endpoint
+        ) as earlier:
+            fake_hatch.reset()
+            handle = await earlier.send(AppRequest("GET", "/model"), Effect.READ)
+            assert isinstance(await handle.next_event(1), AppResponse)
+            assert fake_hatch.received == []
+
+    asyncio.run(run())
+
+
 def test_queue_overflow_closes_connection(fake_hatch) -> None:
     async def run() -> None:
         fake_hatch.delay_s = 0.02
