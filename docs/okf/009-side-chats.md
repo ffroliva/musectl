@@ -1,3 +1,13 @@
+---
+type: Observation
+title: "OKF-009: Side chats"
+description: "Observed muse.ai side chat addresses, the fallback of an unknown id to the main chat, and how side chats differ from spaces, used by --chat."
+tags: [chat]
+verified:
+  - { by: "process:live-observation", at: 2026-12-16 }
+  - { by: "process:live-observation", at: 2026-12-20 }
+---
+
 # OKF-009: Side chats
 
 **Status:** Verified

@@ -1,3 +1,12 @@
+---
+type: Observation
+title: "OKF-002: Muse TTS Parameter Reference"
+description: "Observed Meta Muse text to speech parameters and prompt syntax verified empirically against live muse.ai audio generation."
+tags: [speech, prompt]
+verified:
+  - { by: "process:live-observation", at: 2026-12-10 }
+---
+
 # OKF-002: Muse TTS Parameter Reference
 
 **Status:** Verified  

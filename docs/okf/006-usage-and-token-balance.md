@@ -1,3 +1,12 @@
+---
+type: Observation
+title: "OKF-006: Usage and Token Balance"
+description: "Observed muse.ai Settings network calls for weekly plan usage, reset time and additional token balance read by musectl credits."
+tags: [usage, settings]
+verified:
+  - { by: "process:live-observation", at: 2026-12-11 }
+---
+
 # OKF-006: Usage and Token Balance
 
 **Status:** Verified

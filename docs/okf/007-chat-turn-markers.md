@@ -1,3 +1,12 @@
+---
+type: Observation
+title: "OKF-007: Markers of one muse.ai chat turn"
+description: "Observed DOM markers for matching a submitted prompt to its generated reply turn in muse.ai chat during headless Playwright runs."
+tags: [chat, page]
+verified:
+  - { by: "process:live-observation", at: 2026-12-13 }
+---
+
 # OKF-007: Markers of one muse.ai chat turn
 
 **Status:** Verified for text-to-speech

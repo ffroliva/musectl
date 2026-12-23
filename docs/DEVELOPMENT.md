@@ -42,8 +42,12 @@ tiers and their limits.
 Do not run generation commands against the regular saved session as tests. Live verification
 uses the opt-in suite and an isolated session directory; generation tests can spend quota.
 
-What a live run shows about muse.ai is recorded in the [knowledge notes](okf/INDEX.md) and,
+What a live run shows about muse.ai is recorded in the [knowledge notes](okf/index.md) and,
 for a release, in a [live verification](LIVE_VERIFICATION_v0.2.0.md) page.
+
+The notes follow Open Knowledge Format 0.3. A new page needs `type`, `title`, `description`, `tags`
+and `verified` with the date of each check in its front matter, and an entry in `docs/okf/index.md`;
+`tests/docs/test_okf.py` checks both.
 
 ## Branches and commits
 

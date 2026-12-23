@@ -1,3 +1,12 @@
+---
+type: Observation
+title: "OKF-010: Accounts"
+description: "Observed muse.ai accounts: one Muse account per Meta account, so every email address of that Meta account signs in to the same usage and chats."
+tags: [account]
+verified:
+  - { by: "process:live-observation", at: 2026-12-17 }
+---
+
 # OKF-010: Accounts
 
 **Status:** Verified

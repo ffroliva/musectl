@@ -1,3 +1,12 @@
+---
+type: Observation
+title: "OKF-005: Practices Adopted from muse-mcp"
+description: "Observed notes on speech script validation and headless Play-capture audio interception adapted in musectl with third-party attribution."
+tags: [speech, page]
+verified:
+  - { by: "process:live-observation", at: 2026-12-11 }
+---
+
 # OKF-005: Practices Adopted from muse-mcp
 
 **Status:** Verified (source read; Play-capture re-tested headless on Windows)

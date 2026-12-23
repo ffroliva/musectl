@@ -1,3 +1,13 @@
+---
+type: Observation
+title: "OKF-011: Media Limits and Refusals"
+description: "Observed muse.ai replies when the weekly video generation limit is reached or a prompt is refused, and how musectl tells them apart."
+tags: [video, limits, page]
+verified:
+  - { by: "process:live-observation", at: 2026-12-20 }
+  - { by: "process:live-observation", at: 2026-12-23 }
+---
+
 # OKF-011: Media Limits and Refusals
 
 **Status:** Verified
