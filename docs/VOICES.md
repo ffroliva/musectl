@@ -70,12 +70,22 @@ musectl voice tts --text-file boat.txt --speaker "Marcus=Dramatic Thundercloud" 
 
 ## Shaping the tone
 
-Today, a musectl user can choose a voice and write the text. Punctuation, sentence length, and
+A saved voice keeps a Muse voice together with a speed and a style in free words:
+
+```sh
+musectl voice save Marcus --voice Helio --speed 70 --style "deep, calm, unhurried"
+musectl voice tts "The storm is moving closer." --voice Marcus --out-file storm.mp3
+```
+
+Muse follows the speed, and a style changed the delivery in the one clip measured
+([OKF-003](okf/003-emotion-and-delivery-control.md)). What a particular style does is unknown until
+it is heard. See [Usage](USAGE.md#musectl-voice-save) for the rules.
+
+The text shapes delivery too. Punctuation, sentence length, and
 capitals can shape delivery: the [emotion and delivery observation](okf/003-emotion-and-delivery-control.md)
 reports that exclamation marks add emphasis, ellipses create pauses, capitals stress words,
 shorter sentences suit urgency, and longer flowing sentences suit calm. These are observations
 about text, not extra musectl controls.
 
 Bracketed stage directions do not work as emotion cues: OKF-003 reports that they are read
-literally or dropped. musectl has no option for speed and no option for per-speaker or per-line
-descriptions.
+literally or dropped. musectl has no option for per-line descriptions and none for pitch.

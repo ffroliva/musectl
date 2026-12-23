@@ -5,6 +5,7 @@ description: "Observed A/B findings on plain text versus bracketed tags and deli
 tags: [speech, prompt]
 verified:
   - { by: "process:live-observation", at: 2026-12-10 }
+  - { by: "process:live-observation", at: 2026-12-23 }
 ---
 
 # OKF-003: Emotion and Delivery Control
@@ -53,6 +54,13 @@ Applied to all turns by that speaker. Free text — no fixed vocabulary.
 --speaker-description "Marcus=intense, brooding, barely containing rage"
 --speaker-description "Elena=empathetic, increasingly distressed"
 ```
+
+Measured on 2026-12-23: the route also accepts a single speaker. The sentence of the speed
+measurement in [OKF-002](002-muse-tts-parameters.md), sent as `Generate conversation:` with
+`--speaker Marcus=Helio`, `--speaker-description "Marcus=deep, calm, unhurried"` and `--speed 100`,
+gave 7.82 s of speech with a median pitch of 84 Hz; the same voice without a description gave
+5.70 s and 90 Hz. This is one clip each. Descriptions for several speakers sent by musectl, and a
+description together with a speed other than 100, are not measured.
 
 ### 2. `--turn-description "N=text"` (per-turn, 1-based)
 

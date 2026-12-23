@@ -88,13 +88,16 @@ virtual machine or open a WebSocket. The browser adapter saves the confirmed sta
 
 | Mode | Message |
 |---|---|
-| Speech, one voice | `Generate voice audio: --voice "..." --speed 100 --format mp3 --text "..."` |
-| Speech, speakers | `Generate conversation:` with one `--speaker Name=Voice` line each, then `--speed`, `--format`, `--text` |
+| Speech, one voice | `Generate voice audio: --voice "..." --speed N --format mp3 --text "..."` |
+| Speech, speakers | `Generate conversation:` with one `--speaker Name=Voice` line each, a `--speaker-description "Name=style"` line for each speaker with a style, then `--speed`, `--format`, `--text` |
+| Speech, one voice with a style | The speakers' form with the single speaker `Narrator`, whose label starts every line that is not blank |
 | `image t2i` | `Generate an image[, aspect ratio W:H]: <prompt>` |
 | `image i2i` | `Edit the attached image into a new image[, aspect ratio W:H]: <prompt>` |
 | `video t2v` | `Generate a video[, aspect ratio W:H]: <prompt>` |
 | `video i2v` | `Animate the attached image into a video, using it as the first frame[: <prompt>]` |
 | `video r2v` | `Generate a video[, aspect ratio W:H], using the attached images as references (not as the first frame): <prompt>` |
+
+The speed is 100 and there is no style unless a [saved voice](USAGE.md#musectl-voice-save) sets them.
 
 ## Matching the result to the turn
 

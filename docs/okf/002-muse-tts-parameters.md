@@ -5,6 +5,7 @@ description: "Observed Meta Muse text to speech parameters and prompt syntax ver
 tags: [speech, prompt]
 verified:
   - { by: "process:live-observation", at: 2026-12-10 }
+  - { by: "process:live-observation", at: 2026-12-23 }
 ---
 
 # OKF-002: Muse TTS Parameter Reference
@@ -20,7 +21,7 @@ Muse has two routes, exposed as internal MCP tools:
 | Tool | Trigger | Voices | Emotion control |
 |---|---|---|---|
 | `tts speak` | Single `--voice` | 1 | None — brackets read literally |
-| `tts synthesize-script` | `--speaker Name=Voice` | 2+ | `--speaker-description`, `--turn-description` |
+| `tts synthesize-script` | `--speaker Name=Voice` | 1+ (one speaker measured on 2026-12-23) | `--speaker-description`, `--turn-description` |
 
 ## Common parameters
 
@@ -33,6 +34,19 @@ Muse has two routes, exposed as internal MCP tools:
 | `--output` | string | — | Filename for saved file |
 | `--stream` | flag | — | Stream audio instead of file |
 | `--timeout-secs` | int | 120 | HTTP timeout |
+
+### Measured speed
+
+One sentence with the voice Helio, one clip per speed, each in a new chat, on 2026-12-23. The prompt
+was `Generate voice audio: --voice "Helio" --speed N --format mp3 --text "..."`:
+
+| `--speed` | Speech | Median pitch |
+|---|---|---|
+| 100 | 5.70 s | 90 Hz |
+| 70 | 8.18 s (5.70 / 0.7 = 8.14) | 91 Hz |
+
+The length follows the speed; the pitch is nearly the same. Other speeds are not measured. No
+parameter that sets the pitch is known.
 
 ## Single-voice parameters (`tts speak`)
 

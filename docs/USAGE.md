@@ -38,6 +38,9 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--profile NAME] [
 |   |-- tts     (TEXT | --text-file FILE) [--voice NAME | --speaker Name=Voice ...]
 |   |           [--out-file FILE | --out-dir DIR] [--cost] [--timings] [--chat CHAT] [--repeat]
 |   |           [--json]
+|   |-- save    NAME --voice BASE [--speed N] [--style TEXT] [--replace] [--json]
+|   |-- saved   [--json]
+|   |-- forget  NAME [--json]
 |   |-- timings-model  [--json]
 |   `-- list    [--refresh] [--gender G] [--accent A] [--tone T] [--search WORDS] [--limit N] [--json]
 |-- image
@@ -528,8 +531,8 @@ Turns text into speech and saves an MP3.
 |---|---|
 | `TEXT` | The words to speak. Give exactly one of `TEXT` or `--text-file` |
 | `--text-file FILE` | Read the words from a UTF-8 file |
-| `--voice NAME` | One voice for the whole text: a name from `musectl voice list` |
-| `--speaker Name=Voice` | Repeat for two or more speakers; cannot be combined with `--voice` |
+| `--voice NAME` | One voice for the whole text: a name from `musectl voice list` or a [saved voice](#musectl-voice-save) |
+| `--speaker Name=Voice` | Repeat for two or more speakers; `Voice` can be a [saved voice](#musectl-voice-save). Cannot be combined with `--voice` |
 | `--out-file FILE` | Exact output file (`.mp3`) |
 | `--out-dir DIR` | Output folder |
 | `--json` | Print JSON |
@@ -652,6 +655,73 @@ when the home folder could not be written; the list is still printed, and the ne
 Muse again). An empty catalog reply is refused as `protocol-changed` and is never saved.
 
 **Exit codes:** 0; 2; 3; 42; 43.
+
+## `musectl voice save`
+
+Names a Muse voice with a speed and a style. `voice tts --voice NAME`, `--speaker Label=NAME` and
+the MCP speech tool then use it by that name. The command sends nothing and spends no quota.
+
+| Flag or argument | Meaning |
+|---|---|
+| `NAME` | The new name: 1 to 50 letters, digits, spaces or `_ . ' -`; compared without case. The name of a Muse voice is refused |
+| `--voice BASE` | The Muse voice, written exactly as `musectl voice list` prints it; another saved voice is refused |
+| `--speed N` | 1 to 200 (default 100, the normal speed) |
+| `--style TEXT` | How the voice speaks: 1 to 200 letters, digits, spaces or `, . ' -` on one line |
+| `--replace` | Overwrite the voice already saved with this name |
+| `--json` | Print JSON |
+
+```sh
+musectl voice save Marcus --voice Helio --speed 70 --style "deep, calm, unhurried"
+musectl voice tts "The harbour lights came on one after another." --voice Marcus --out-file lights.mp3
+```
+
+`BASE` is checked against the local voice list, so `musectl voice list` must have run once. The
+voices are kept in `saved-voices.json` in the home folder and shared by every profile. A file that
+cannot be read is refused by these commands and by every `voice tts`, and is never overwritten.
+If a later voice list holds a voice with the name of a saved one, the saved one is used.
+
+How a saved voice is used:
+
+- Without a style, the prompt is the usual one with the voice's speed.
+- One voice with a style is sent as a dialogue of one speaker, `Narrator`: each line that is not
+  blank gets this label. The labels count toward the 4000 characters, and a line without words is
+  refused. The word timings do not contain the label.
+- In a dialogue, each speaker with a style gets a description. Muse takes one speed per run, so
+  speakers whose voices have different speeds are refused; a voice that is not saved counts as 100.
+
+Muse follows the speed: the same sentence took 5.70 s at speed 100 and 8.18 s at speed 70 (one clip
+each, 2026-12-23). A style changed the delivery in the one clip measured; what a given text does is
+unknown, as are other speeds, a speed below or above 100 together with a style, and styles in a
+dialogue. See [OKF-003](okf/003-emotion-and-delivery-control.md).
+
+**Output:** the saved voice. `--json` fields: `status`, `name`, `voice`, `speed`, `style`.
+
+**Exit codes:** 0; 2.
+
+## `musectl voice saved`
+
+Lists the saved voices in name order, with the Muse voice, speed and style of each. Sends nothing.
+
+```sh
+musectl voice saved
+```
+
+**Output:** one line per voice. `--json` field: `voices` (each with `name`, `voice`, `speed`,
+`style`).
+
+**Exit codes:** 0; 2.
+
+## `musectl voice forget`
+
+Removes the saved voice `NAME`, compared without case. An unknown name is refused. Sends nothing.
+
+```sh
+musectl voice forget Marcus
+```
+
+**Output:** the removed name. `--json` fields: `status`, `name`.
+
+**Exit codes:** 0; 2.
 
 ## `musectl image t2i`
 
@@ -828,7 +898,7 @@ which other tools can share.
 | `started_at`, `finished_at` | UTC, ISO 8601 |
 | `prompt` | the prompt as given to the command; musectl may add words such as the aspect ratio when it sends it |
 | `model` | always `{"name": null, "reported": false}`: no reply of muse.ai names a model |
-| `options` | what was asked for: `aspect`, and for speech `voice` and `speakers`; `resolution`, `duration_s`, `seed` and `count` are `null`, because musectl cannot set them |
+| `options` | what was asked for: `aspect`, and for speech `voice`, `speed`, `style`, `saved_voice` (the saved name, or `null`) and `speakers`; `resolution`, `duration_s`, `seed` and `count` are `null`, because musectl cannot set them |
 | `references` | each input file in order: name without folder, SHA-256 and size |
 | `ids` | `run`, the history id, and `conversation`, the side chat's id; `null` for the main chat, whose id the page does not show, and for a new side chat whose id was not yet known when the run ended |
 | `result` | the saved file: path, SHA-256, size, format, dimensions and duration; `null` without a file |
