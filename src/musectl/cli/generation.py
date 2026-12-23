@@ -26,6 +26,8 @@ def run_start(
     files: tuple[Path, ...] = (),
 ) -> RunStart:
     """The run as it is asked for, with its input files hashed before anything is sent."""
+    if any("\ud800" <= char <= "\udfff" for char in prompt):
+        raise invalid_input("the text must not hold lone surrogates")
     return RunStart(
         command,
         kind,

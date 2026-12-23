@@ -633,15 +633,16 @@ which other tools can share.
 | `model` | always `{"name": null, "reported": false}`: no reply of muse.ai names a model |
 | `options` | what was asked for: `aspect`, and for speech `voice` and `speakers`; `resolution`, `duration_s`, `seed` and `count` are `null`, because musectl cannot set them |
 | `references` | each input file in order: name without folder, SHA-256 and size |
-| `ids` | `run`, the history id, and `conversation`, the side chat's id; `null` for the main chat, whose id the page does not show |
+| `ids` | `run`, the history id, and `conversation`, the side chat's id; `null` for the main chat, whose id the page does not show, and for a new side chat whose id was not yet known when the run ended |
 | `result` | the saved file: path, SHA-256, size, format, dimensions and duration; `null` without a file |
 | `spend` | the weekly quota percentage before and after with `--cost`, and `charged`: `no` when nothing was sent, `yes` when the percentage rose, otherwise `maybe` |
 | `problem` | the problem type and detail when `status` is not `ok` |
 
 A field that musectl cannot know is `null`. `status` is `refused` when a limit is reached
 (`quota-exhausted`); a prompt that Muse declines in its own words is `failed`. Runs of versions
-before 0.4.0 show `null` for what those versions did not store. An interrupted command prints no
-record; `history show` has it. With `MUSECTL_HISTORY=off`, `ids.run` is `null`; with `redacted`,
+before 0.4.0 show `null` for what those versions did not store. A command that is interrupted or
+ends as `unexpected` prints no record; `history show` has it. The hash of a reference is taken just
+before the run starts, so a file that changes during the run can differ from what was sent. With `MUSECTL_HISTORY=off`, `ids.run` is `null`; with `redacted`,
 `history show` returns `prompt` and `problem.detail` as `null`.
 
 `history clear` requires `--yes`; without it the command exits with code 2. `auth logout` deletes

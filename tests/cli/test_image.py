@@ -201,3 +201,14 @@ def test_i2i_lists_every_file_it_cannot_use(deps, gateway, capsys, tmp_path) -> 
     assert f"cannot read image file: {missing}" in detail
     assert f"cannot read image file: {tmp_path}" in detail
     assert gateway.turns == []
+
+
+def test_a_prompt_that_is_not_valid_text_is_refused_before_sending(
+    deps, gateway, tmp_path, capsys
+) -> None:
+    argv = ["image", "t2i", "hi \udc80", "--out", str(tmp_path), "--json"]
+    assert run(argv, deps) == 2
+    assert json.loads(capsys.readouterr().out)["error"]["type"].endswith(
+        "invalid-input"
+    )
+    assert gateway.turns == []

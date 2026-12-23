@@ -23,7 +23,12 @@ from musectl.domain.history import (
 )
 from musectl.domain.inspect import Info, inspect
 from musectl.domain.media import MediaKind, Turn, audio_format, extension_of
-from musectl.domain.problem import MuseProblem, invalid_input, output_mismatch
+from musectl.domain.problem import (
+    MuseProblem,
+    invalid_input,
+    output_mismatch,
+    unexpected,
+)
 from musectl.domain.usage import percent
 
 
@@ -59,6 +64,8 @@ async def generate(
     output.check()
     with lock():
         record = _Record()
+        if isinstance(turn.chat, ConversationId):
+            record.chat = turn.chat  # known even if the run stops before a reply
         started = time.monotonic()
         has_usage_before = False
         problem: MuseProblem | None = None
@@ -77,12 +84,15 @@ async def generate(
                 record.problem_type = exc.problem.type.rsplit("#", 1)[-1]
                 if record.returned:  # the prompt was sent: name its chat
                     name_chat(exc, turn.chat, record.chat)
+            else:
+                # Only the class name: a browser error message can carry session URLs.
+                record.problem_type, record.detail = unexpected.slug, type(exc).__name__
             if cost and has_usage_before and record.problem_type not in NOTHING_SENT:
                 record.usage_after = await _read_usage(gateway)
                 _add_usage(exc, record.usage_before, record.usage_after)
             if problem is not None:
                 record.detail = problem.problem.detail
-                record.chat = problem.chat
+                record.chat = problem.chat or record.chat
             raise
         except (KeyboardInterrupt, asyncio.CancelledError):
             record.status, record.problem_type = "interrupted", "interrupted"

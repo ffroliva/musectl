@@ -174,7 +174,7 @@
             "properties": {
               "name": {
                 "type": "string",
-                "pattern": "^[^/\\\\]+$",
+                "pattern": "^[^/]+$",
                 "description": "File name only, no directory."
               },
               "sha256": {
