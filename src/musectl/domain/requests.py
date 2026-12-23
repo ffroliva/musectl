@@ -29,6 +29,11 @@ HEAD_BYTES = 12  # enough to tell the accepted formats apart
 _MARKDOWN_LINK = re.compile(r"\[[^\[\]]*\]\(")
 
 
+def has_chat_altered_text(text: str) -> bool:
+    """Whether ``text`` holds a markdown link or HTML entity the chat may alter."""
+    return bool(_MARKDOWN_LINK.search(text)) or has_html_entity(text)
+
+
 def is_image(head: bytes) -> bool:
     """Whether these first bytes start a PNG, JPEG or WebP file."""
     return (
@@ -70,7 +75,7 @@ class MediaRequest:
         errors: list[str] = []
         if self.mode != "animate" and not self.prompt.strip():
             errors.append("prompt is empty")
-        if _MARKDOWN_LINK.search(self.prompt) or has_html_entity(self.prompt):
+        if has_chat_altered_text(self.prompt):
             errors.append(
                 "prompt has a markdown link or an HTML entity: write it as plain text"
             )

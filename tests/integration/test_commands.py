@@ -1899,3 +1899,45 @@ def test_voice_list_saves_the_catalog_and_refresh_reports_changes(
         run(["--transport", "browser", "voice", "list", "--refresh"], lambda: deps) == 2
     )
     assert port.calls == 2
+
+
+@covers("chat send")
+def test_chat_send_end_to_end_json_plain_media_and_lock(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    deps = _deps(muse, store, "textonly&reply=Auto+picks+a+voice.", _pool)
+    code, body = _run_json(
+        ["chat", "send", "What does Auto voice mean?", "--chat", "new", "--json"],
+        deps,
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 0
+    assert body["status"] == "ok"
+    assert body["reply"] == "Auto picks a voice."
+    assert body["chat"] == "side-1"
+    assert body["media"] is False
+    assert isinstance(body["elapsed_seconds"], float)
+    assert muse.submissions == 1
+    assert deps.history.runs(10, False) == []
+
+    monkeypatch.setattr(asyncio, "run", _pool.loop.run_until_complete)
+    monkeypatch.setattr(muse_web, "async_playwright", _pool.driver)
+    assert run(["chat", "send", "Say hi"], _deps(muse, store, "audio", _pool)) == 0
+    captured = capsys.readouterr()
+    assert captured.out == "Here is your audio:\n"
+    assert len(captured.err.strip().splitlines()) == 1
+    assert "media" in captured.err.lower()
+
+    with FileLock(store.lock_path):
+        code, body = _run_json(
+            ["chat", "send", "Blocked", "--json"], deps, capsys, monkeypatch, _pool
+        )
+    assert code == 11
+    assert body["error"]["type"].endswith("#busy")
+    assert muse.submissions == 2

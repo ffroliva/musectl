@@ -267,6 +267,9 @@ saved session. No tool downloads library items, workspace files or chat media; t
 No tool signs in or out. Signing in needs a person at a browser window: after a
 `not-logged-in` failure, run `musectl auth login` in a terminal.
 
+No tool sends free text through `musectl chat send`, because Muse can act on a message with
+account powers and exposing that to an agent is a separate decision.
+
 ## Results and failures
 
 A successful call returns the object as structured content and as JSON text. A failure raised

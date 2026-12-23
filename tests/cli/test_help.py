@@ -19,6 +19,7 @@ LEAVES = {
     "chat media",
     "chat show",
     "chat sync",
+    "chat send",
     "search",
     "credits",
     "voice tts",

@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
+from musectl.domain.chat_send import ChatPrompt, ChatReply
 from musectl.domain.conversation import (
     ConversationId,
     ConversationRow,
@@ -54,6 +55,10 @@ class MuseGateway(Protocol):
 
     async def generate(self, turn: Turn) -> Generated:
         """Send ``turn`` once and return the media Muse made for it. Never resends."""
+        ...
+
+    async def send_message(self, prompt: ChatPrompt) -> ChatReply:
+        """Send ``prompt`` once and return Muse's text reply. Never resends."""
         ...
 
 

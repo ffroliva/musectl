@@ -17,16 +17,16 @@ chosen for each command.
 | `profile_<name>/` | home folder | One folder per profile; two profiles may hold one Muse account. It holds that profile's `session.json`, sign-in profile, `history.db`, `cache.db`, `account`, `generate.lock` and `login.lock`; the rows below marked "profile folder" are in it | `musectl auth login`, and any command on a home made before profiles |
 | `session.json` | profile folder | Unencrypted Playwright browser storage state limited to `muse.ai`: cookies whose domain is `muse.ai` or a subdomain of it, and the origin storage of origins on those hosts | `musectl auth login` |
 | `account` | profile folder | 16 hexadecimal characters: a truncated SHA-256 of the id of the account's main chat, used to tell profiles of one account apart; no chat id, name or address | `musectl auth login` |
-| `locks/<account>.lock` | home folder | OS handle lock that allows one generation at a time per Muse account, named after `account` | Generation commands, `musectl auth logout` |
+| `locks/<account>.lock` | home folder | OS handle lock that allows one generation at a time per Muse account, named after `account` | Generation commands, `musectl chat send`, `musectl auth logout` |
 | `musectl-profile-*/` | profile folder | Temporary Chromium browser profile used for interactive sign-in; deleted when the sign-in browser closes | `musectl auth login` |
 | `.env` | home folder; also the working directory with `--local` | Settings written by the user (`MUSECTL_TRANSPORT`, `MUSECTL_HISTORY`, `MUSECTL_HOME`, `MUSECTL_PROFILE`); no credentials | `musectl config set`, `musectl config unset` |
 | `history.db` | profile folder | SQLite database of generation runs, including prompt text by default | Generation commands, `musectl history list` (when not `off`), `musectl history clear --yes` |
-| `cache.db` | profile folder | SQLite database of conversations, messages and Feed items read with `musectl`; message text is kept when `MUSECTL_HISTORY` is `store` and dropped when it is `redacted`; Feed titles, text and media names are kept when `MUSECTL_HISTORY` is `store` and omitted when it is `redacted`; nothing is written when it is `off`. It also holds a word index of the cached message text for `musectl search`, which a purge, `musectl auth logout` and a `redacted` rewrite clear with the text. While another `musectl` process reads the cache, cleared text can remain in the cache log (`cache.db-wal`) until that process ends. | `musectl chat` and `musectl feed`; deleted by `musectl auth logout` |
+| `cache.db` | profile folder | SQLite database of conversations, messages and Feed items read with `musectl`; message text is kept when `MUSECTL_HISTORY` is `store` and dropped when it is `redacted`; Feed titles, text and media names are kept when `MUSECTL_HISTORY` is `store` and omitted when it is `redacted`; nothing is written when it is `off`. It also holds a word index of the cached message text for `musectl search`, which a purge, `musectl auth logout` and a `redacted` rewrite clear with the text. While another `musectl` process reads the cache, cleared text can remain in the cache log (`cache.db-wal`) until that process ends. | `musectl chat list`, `show`, `sync`, `media` and `musectl feed`; deleted by `musectl auth logout` |
 | `telemetry.db` | home folder | SQLite database of weekly local usage and failure counters, and the state of the weekly upload (notice shown, reports sent, last attempt) | CLI commands (except `--help`, `--version`, `musectl docs` and `musectl telemetry`) and MCP tool calls when enabled; `musectl telemetry on` |
 | `telemetry.consent` | home folder | Time and notice version of the consent to the weekly upload | `musectl telemetry on`; deleted by `musectl telemetry off` |
 | `telemetry.off` | home folder | Empty opt-out sentinel file that keeps local telemetry disabled even if `telemetry.db` is deleted | `musectl telemetry off` |
 | `voices.json` | home folder | Muse's voice catalog (ids, names, genders, accents, tones, descriptions) and the time it was read; no account data | `musectl voice list` |
-| `generate.lock` | profile folder | OS handle lock that allows one generation at a time per profile | Generation commands, `musectl auth logout` |
+| `generate.lock` | profile folder | OS handle lock that allows one generation at a time per profile | Generation commands, `musectl chat send`, `musectl auth logout` |
 | `login.lock` | profile folder | OS handle lock that allows one sign-in at a time; holds no account data | `musectl auth login`, `musectl auth logout` |
 | `muse-<subcommand>-<8 hex>.<ext>` or a safe title-based name | current directory or chosen output path | Generated media or downloaded library/workspace files | Generation, `musectl library get` and `musectl files get` |
 
@@ -75,7 +75,8 @@ Playwright's Chromium binary is downloaded separately into Playwright's own brow
 ### What run history records
 
 When `MUSECTL_HISTORY` is `store` (the default), `history.db` stores one row per generation
-run in the `runs` table:
+run in the `runs` table (`musectl chat send` is not recorded in `history.db`, which holds
+generation runs only):
 
 - Run identity and timing: `id`, `started_at`, `finished_at`, `status` (`running`, `ok`,
   `fail` or `interrupted`), `command`, `kind`, `source` and `elapsed_seconds`.
@@ -159,10 +160,10 @@ It saves the browser state only after Muse accepts the cookies.
 
 ### Noise transport
 
-`musectl auth status` and the `musectl chat` commands use the Noise transport, as does
-`musectl auth login` after sign-in, to read the session list and identify the account (not with
-`--transport browser`); generation commands
-and `musectl credits` use the browser. The Noise transport sends, in order:
+`musectl auth status` and the `musectl chat` read and sync commands (`list`, `show`, `sync`,
+`media`) use the Noise transport, as does `musectl auth login` after sign-in, to read the
+session list and identify the account (not with `--transport browser`); generation commands,
+`musectl chat send` and `musectl credits` use the browser. The Noise transport sends, in order:
 
 1. Over HTTPS to `https://muse.ai`, with the cookie header built from `session.json`: `GET /`
    (the page that names the gateway and the virtual machine), then `POST /api/auth/check`,
@@ -209,6 +210,7 @@ Browser commands launch Chromium and navigate to `https://muse.ai`:
 | `musectl voice tts` | Headless with `session.json` | Saved browser storage state plus the formatted prompt containing the spoken text (inline or from `--text-file`) and `--voice` or `--speaker` values; after a text reply without the media, also reads Settings once; with `--cost`, also reads Settings before and after generation |
 | `musectl image t2i`, `musectl image i2i` | Headless with `session.json` | Saved browser storage state, formatted prompt (with `--aspect` wording if given), and any `--ref` image files; after a text reply without the media, or with `--cost`, also reads Settings |
 | `musectl video t2v`, `musectl video i2v`, `musectl video r2v` | Headless with `session.json` | Saved browser storage state, formatted prompt (with `--aspect` wording if given), and any source image, `--initial-frame` or `--ref` image files; after a text reply without the media, or with `--cost`, also reads Settings |
+| `musectl chat send` | Headless with `session.json` | Saved browser storage state and the message text; the message and reply remain in the account's `muse.ai` chat history and are not written to `history.db` or `cache.db` |
 
 Attached files (`--ref` on `musectl image i2i` and `musectl video r2v`, and the source image or
 `--initial-frame` on `musectl video i2v`) are uploaded unmodified as stored on disk, including

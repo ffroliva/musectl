@@ -33,6 +33,7 @@ class Capability(StrEnum):
     GENERATE_AUDIO = "generate-audio"
     GENERATE_IMAGE = "generate-image"
     GENERATE_VIDEO = "generate-video"
+    SEND_MESSAGE = "send-message"
     READ_USAGE = "read-usage"
     SIGN_IN = "sign-in"
 
@@ -61,6 +62,7 @@ CAPABILITY_TABLE: Mapping[Capability, tuple[Engine, ...]] = MappingProxyType(
                 Capability.GENERATE_AUDIO,
                 Capability.GENERATE_IMAGE,
                 Capability.GENERATE_VIDEO,
+                Capability.SEND_MESSAGE,
                 Capability.READ_USAGE,
                 Capability.SIGN_IN,
             )

@@ -305,6 +305,7 @@ class Fast(PlaywrightGateway):
     accept_timeout_s = 5.0
     quiet_s = 0.3
     media_quiet_s = 3.0
+    reply_quiet_s = 0.3
     poll_s = 0.05
     capture_timeout_s = 3.0
     view_timeout_s = 3.0
