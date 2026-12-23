@@ -200,13 +200,14 @@ def test_problem_kinds_contract_and_frozen_objects():
             ),
         ),
         "quota-exhausted": (
-            "Muse replied without the media because a limit is reached",
+            "A generation limit of muse.ai is reached",
             429,
             47,
             False,
             (
                 "Run again after the limit resets; the detail gives the time if Muse shows one. "
-                "Check the chat first. `musectl credits` shows the plan quota, "
+                "If the prompt was sent, check the chat first. "
+                "`musectl credits` shows the plan quota, "
                 "not a media limit."
             ),
         ),

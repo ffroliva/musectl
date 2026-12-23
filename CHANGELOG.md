@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A run is refused before anything is sent when the weekly quota is proven used up. Usage is read
+  first with `--cost` and after a run that ended with `quota-exhausted`
+  ([#59](https://github.com/ffroliva/musectl/issues/59)).
 - Every generation has a record, `generation-record/1`: tool version, prompt, options, reference
   files with their SHA-256, conversation id, saved file with its SHA-256, spend and problem.
   Generation commands and MCP tools return it as `record` with `--json`, also when a started run

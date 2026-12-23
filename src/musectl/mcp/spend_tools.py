@@ -22,6 +22,7 @@ from musectl.cli import voice as voice_cli
 from musectl.domain.history import NOTHING_SENT, prompt_hash
 from musectl.domain.problem import (
     MuseProblem,
+    NotSent,
     duplicate_prompt,
     invalid_input,
     no_media,
@@ -234,7 +235,7 @@ class _SpendGuard:
                 if isinstance(exc, MuseProblem)
                 else None
             )
-            if slug in NOTHING_SENT:
+            if slug in NOTHING_SENT or isinstance(exc, NotSent):
                 refunded = True
                 async with self._lock:
                     self._refund(key, attempt)
