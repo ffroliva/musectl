@@ -120,9 +120,11 @@ def test_a_slice_left_in_a_local_shell_skips_nothing() -> None:
     assert _collected("1/2", ci="") == _collected("", ci="")
 
 
-def test_a_new_test_directory_lands_in_the_last_shard_without_an_edit() -> None:
-    assert _shards_running("tests/new_area/test_new.py") == [_shards()[-1][0]]
-    assert _shards_running("tests/test_new.py") == [_shards()[-1][0]]
+def test_a_new_test_directory_lands_in_the_core_shards_without_an_edit() -> None:
+    core = [name for name, _, _ in _shards() if name.startswith("core-")]
+    assert core
+    assert _shards_running("tests/new_area/test_new.py") == core
+    assert _shards_running("tests/test_new.py") == core
 
 
 def test_a_shard_without_a_browser_runs_no_browser_test() -> None:

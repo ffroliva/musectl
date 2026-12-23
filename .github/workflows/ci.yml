@@ -70,8 +70,8 @@ jobs:
       fail-fast: false
       matrix:
         include: &shards
-          # The slow browser groups run as two halves, so that each job stays inside its limit on
-          # Windows and macOS.
+          # The slow groups run in slices, so that each job stays well inside its limit: on Windows
+          # about 40 s of a job is setup.
           - shard: browser-1
             paths: tests/adapters tests/integration
             browser: true
@@ -84,19 +84,27 @@ jobs:
           - shard: site-1
             paths: tests/docs/test_site_builder.py
             browser: true
-            slice: 1/2
+            slice: 1/3
           - shard: site-2
             paths: tests/docs/test_site_builder.py
             browser: true
-            slice: 2/2
+            slice: 2/3
+          - shard: site-3
+            paths: tests/docs/test_site_builder.py
+            browser: true
+            slice: 3/3
           - shard: docs-1
             paths: tests/docs --ignore=tests/docs/test_site_builder.py
             browser: true
-            slice: 1/2
+            slice: 1/3
           - shard: docs-2
             paths: tests/docs --ignore=tests/docs/test_site_builder.py
             browser: true
-            slice: 2/2
+            slice: 2/3
+          - shard: docs-3
+            paths: tests/docs --ignore=tests/docs/test_site_builder.py
+            browser: true
+            slice: 3/3
           # Its own shard: with it inside core, Windows runs past the job limit.
           - shard: cli
             paths: tests/cli
@@ -106,9 +114,14 @@ jobs:
             paths: tests/mcp
             browser: false
           # Everything else, so that a new test directory runs without an edit here.
-          - shard: core
+          - shard: core-1
             paths: tests --ignore=tests/adapters --ignore=tests/integration --ignore=tests/docs --ignore=tests/cli --ignore=tests/mcp
             browser: false
+            slice: 1/2
+          - shard: core-2
+            paths: tests --ignore=tests/adapters --ignore=tests/integration --ignore=tests/docs --ignore=tests/cli --ignore=tests/mcp
+            browser: false
+            slice: 2/2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -142,7 +155,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ github.event_name == 'pull_request' && fromJSON('["windows-latest"]') || fromJSON('["windows-latest", "macos-latest"]') }}
-        shard: [browser-1, browser-2, site-1, site-2, docs-1, docs-2, cli, mcp, core]
+        shard: [browser-1, browser-2, site-1, site-2, site-3, docs-1, docs-2, docs-3, cli, mcp, core-1, core-2]
         include: *shards
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
