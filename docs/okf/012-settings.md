@@ -50,6 +50,6 @@ changes was tried.
 
 ## What this means for musectl
 
-musectl reads plan usage from this dialog ([OKF-006](006-usage-and-token-balance.md)) and changes
-nothing in it. A change asked for in a chat depends on how Muse understands the message, and its
+musectl reads plan usage from this dialog ([OKF-006](006-usage-and-token-balance.md)) and account
+settings through `musectl settings show`, and changes nothing in it. A change asked for in a chat depends on how Muse understands the message, and its
 answer in words does not prove the change.

@@ -30,6 +30,11 @@ from musectl.adapters.session_store import (
     cookie_header,
     keep_session_domains,
 )
+from musectl.domain.account_settings import (
+    SECTIONS,
+    AccountSettings,
+    parse_account_settings,
+)
 from musectl.domain.chat_send import ChatPrompt, ChatReply
 from musectl.domain.conversation import (
     ChatChoice,
@@ -293,6 +298,32 @@ _CAPTURE_JS = f"""async (card, opener, kind, current, tries, limit) => {{
     if (!audio) viewer()?.querySelector('{_CLOSE}')?.click();
   }}
 }}"""
+
+
+# What one Settings section shows. Returned only for the controls the section needs:
+# General also holds plan data.
+_SECTION_JS = """(dialog, section) => {
+  const all = s => [...dialog.querySelectorAll(s)];
+  const text = e => e.getAttribute('aria-label') || e.textContent.trim();
+  const switches = () => all('[role="switch"]').map(
+    e => [text(e), e.getAttribute('aria-checked')]);
+  const radios = () => all('input[type="radio"]');
+  switch (section) {
+    case 'General':
+      return {checked: radios().filter(e => e.checked).map(e => text(e) || e.value)};
+    case 'Browser': return {buttons: all('button').map(text)};
+    case 'Permissions': return {radios: radios()
+      .filter(e => ['auto_allow', 'always_ask'].includes(e.value))
+      .map(e => [e.value, e.checked])};
+    case 'Data controls': return {switches: switches()};
+    default: return {switches: switches(),
+      lines: dialog.innerText.split('\\n').map(l => l.trim()).filter(Boolean)};
+  }
+}"""
+
+
+def _exact(text: str) -> re.Pattern[str]:
+    return re.compile(rf"^\s*{re.escape(text)}\s*$")
 
 
 async def _first_page(ctx: BrowserContext) -> Page:
@@ -684,6 +715,53 @@ class PlaywrightGateway:
             await self._open_chat(page)
             return parse_usage(await self._settings_payload(page))
 
+    async def read_account_settings(self) -> AccountSettings:
+        if not self.store.exists():
+            raise not_logged_in(NO_SESSION)
+        async with self._page() as page:
+            await self._open_chat(page)
+            return parse_account_settings(await self._settings_sections(page))
+
+    async def _settings_sections(self, page: Page) -> dict[str, dict[str, Any]]:
+        """Show each section and read it; one that does not show is left out.
+
+        Clicks the Settings menu and the section names, and nothing else.
+        """
+        dialog = page.locator('[role="dialog"]').last
+        buttons = {
+            name: dialog.locator("button").filter(has_text=_exact(name))
+            for name in SECTIONS
+        }
+        any_button = buttons[SECTIONS[0]]
+        for button in buttons.values():
+            any_button = any_button.or_(button)
+        try:
+            await self._open_settings(page)
+            await any_button.first.wait_for(timeout=self.load_timeout_s * 1000)
+        except PlaywrightError as exc:
+            raise page_changed("no section of the Settings dialog showed") from exc
+        found: dict[str, dict[str, Any]] = {}
+        for name, button in buttons.items():
+            heading = dialog.locator("h2").filter(has_text=_exact(name))
+            try:
+                async with asyncio.timeout(self.load_timeout_s):
+                    if await button.count() == 1:
+                        await button.click()
+                        await heading.wait_for()
+                        found[name] = await dialog.evaluate(_SECTION_JS, name)
+            except (PlaywrightError, TimeoutError):
+                continue
+        return found
+
+    async def _open_settings(self, page: Page) -> None:
+        """The two clicks that open Settings; raises PlaywrightError."""
+        timeout_ms = self.load_timeout_s * 1000
+        await page.locator('button[data-pel-click="settings_menu_open_click"]').click(
+            timeout=timeout_ms
+        )
+        menu = page.locator('[role="menuitem"][data-pel-click="settings_nav_click"]')
+        await menu.click(timeout=timeout_ms)
+
     @asynccontextmanager
     async def _page(self) -> AsyncGenerator[Page]:
         async with async_playwright() as pw:
@@ -930,16 +1008,9 @@ class PlaywrightGateway:
             if '"subscription"' in body and not found.done():
                 found.set_result(body)
 
-        timeout_ms = self.load_timeout_s * 1000
         page.on("response", on_response)
         try:
-            await page.locator(
-                'button[data-pel-click="settings_menu_open_click"]'
-            ).click(timeout=timeout_ms)
-            menu = page.locator(
-                '[role="menuitem"][data-pel-click="settings_nav_click"]'
-            )
-            await menu.click(timeout=timeout_ms)
+            await self._open_settings(page)
         except PlaywrightError as exc:
             raise usage_unavailable("the Settings menu did not open") from exc
         try:

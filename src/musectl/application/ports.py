@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
+from musectl.domain.account_settings import AccountSettings
 from musectl.domain.chat_send import ChatPrompt, ChatReply
 from musectl.domain.conversation import (
     ConversationId,
@@ -52,6 +53,10 @@ class MuseGateway(Protocol):
         ...
 
     async def read_usage(self) -> Usage: ...
+
+    async def read_account_settings(self) -> AccountSettings:
+        """Read the Settings dialog; changes nothing and sends nothing."""
+        ...
 
     async def generate(self, turn: Turn) -> Generated:
         """Send ``turn`` once and return the media Muse made for it. Never resends."""

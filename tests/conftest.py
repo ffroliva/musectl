@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 import pytest
 
 from musectl.cli import Deps
+from musectl.domain.account_settings import AccountSettings, parse_account_settings
 from musectl.domain.chat_send import ChatPrompt, ChatReply
 from musectl.domain.conversation import ConversationId
 from musectl.domain.media import Generated, Turn
@@ -115,6 +116,10 @@ class FakeGateway:
     async def read_usage(self) -> Usage:
         self._raise()
         return USAGE
+
+    async def read_account_settings(self) -> AccountSettings:
+        self._raise()
+        return parse_account_settings({"Permissions": {"radios": []}})
 
     async def generate(self, turn: Turn) -> Generated:
         self.turns.append(turn)

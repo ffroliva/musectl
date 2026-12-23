@@ -38,6 +38,7 @@ TOOL_FOR_LEAF = {
 }
 EXEMPT = {
     "voice timings-model": "downloads an optional local model; no Muse capability",
+    "settings show": "account settings stay out of an agent's reach unless decided separately",
     "auth login": "needs a person and a visible window",
     "auth logout": "destructive, operator only",
     "auth list": "local profile folders; an MCP server runs on one profile",

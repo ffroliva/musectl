@@ -22,6 +22,7 @@ LEAVES = {
     "chat send",
     "search",
     "credits",
+    "settings show",
     "voice tts",
     "voice list",
     "voice timings-model",

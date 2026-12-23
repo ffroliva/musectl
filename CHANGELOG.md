@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `settings show` prints the settings of the Muse account: theme colour, cloud browser and
+  approval permissions, the model improvement switch, the voice of calls and the live avatar. It
+  changes nothing, sends no prompt and needs the browser transport. Only the English page has
+  been observed; a value that cannot be read is listed in `unread`.
 - `voice tts --timings` writes a `words/1` sidecar of word times beside the audio, and
   `voice timings-model` downloads the pinned model it needs. Without the optional extra
   `musectl[timings]` or the model, the run is refused before anything is sent. If the timings fail

@@ -165,9 +165,58 @@ settings.onclick = () => {
     // other429: another server action is limited while Settings loads.
     if (s === 'other429') action('/limited');
     if (s !== 'nousage') action('/usage');
+    if (s === 'settings') settingsDialog();
   };
   document.getElementById('menu').append(item);
 };
+
+// The Settings dialog, as observed on 2026-12-23. ?missing=<section> drops its button,
+// ?odd=1 makes one value unknown, ?es=1 translates the section names. The bait controls
+// and texts must never be clicked or printed.
+window.events = [];
+for (const type of ['click', 'change']) {
+  document.addEventListener(type, e => window.events.push(
+    [type, e.target.textContent.trim() || e.target.getAttribute('aria-label')]), true);
+}
+function settingsDialog() {
+  const radio = (name, value, on, label) =>
+    `<input type="radio" name="${name}" value="${value}"${on ? ' checked' : ''}` +
+    `${label ? ` aria-label="${label}"` : ''}>`;
+  const toggle = (label, on) =>
+    `<button role="switch" aria-checked="${on}" aria-label="${label}">o</button>`;
+  const pair = (name, on) =>
+    radio(name, 'auto_allow', on === 'auto_allow') + radio(name, 'always_ask', on === 'always_ask');
+  const sections = {
+    'General': '<p>Muse Free plan</p><button>Light</button><button>Dark</button><button>System</button>' +
+      radio('theme', 'a', false, 'Match my avatar') +
+      radio('theme', 'b', true, q.has('odd') ? 'Teal' : 'Blue'),
+    'Browser': '<button>Use your browsers on your other devices, Off</button>' +
+      '<button aria-label="Visit websites, Custom, Allow">&gt;</button>' +
+      '<button>Fill saved credentials, Ask</button><button>Download files, Allow</button>' +
+      '<button>Upload files, Ask</button><button>Background sync, On</button>' +
+      '<button>Clear cookies</button>',
+    'Permissions': pair('connectors', 'always_ask') + pair('web', 'auto_allow') +
+      '<button>Reset approvals</button>',
+    'Data controls': toggle('Help improve our AI models', false) + '<button>Reset Muse</button>',
+    'Voice and avatar': '<p>Voice</p><p>Calming Shawl</p><button>Change voice</button>' +
+      toggle('Show the live avatar in voice calls', true),
+    'Devices': '<p>Pixel 9 of someone@example.com</p>',
+  };
+  const dialog = el('div');
+  dialog.setAttribute('role', 'dialog');
+  const body = el('div');
+  for (const [name, html] of Object.entries(sections)) {
+    if (name === q.get('missing')) continue;
+    const nav = el('button', (q.has('es') ? 'ES ' : '') + name);
+    nav.onclick = () => {
+      body.textContent = '';
+      at(200, () => { body.innerHTML = `<h2>${name}</h2>${html}`; });
+    };
+    dialog.append(nav);
+  }
+  dialog.append(body);
+  at(100, () => document.body.append(dialog));
+}
 
 let log;
 if (s === 'auth_api' || s === 'auth_rejected') {
