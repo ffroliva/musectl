@@ -1047,6 +1047,41 @@ def test_voice_tts_single_speaker(
     assert "Calming Shawl" in muse.prompts[0]
 
 
+@covers("voice tts")
+def test_voice_tts_with_a_saved_styled_voice(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from musectl.adapters.voice_store import JsonSavedVoiceStore
+    from musectl.domain.saved_voice import SavedVoice
+
+    voices = JsonSavedVoiceStore(tmp_path / "saved-voices.json")
+    voices.save((SavedVoice("Marcus", "Helio", 70, "deep, calm"),))
+    target = tmp_path / "styled.mp3"
+    argv = ["voice", "tts", "Hello there.\n\nGoodbye.", "--voice", "Marcus"]
+    code, body = _run_json(
+        [*argv, "--out-file", str(target), "--json"],
+        replace(_deps(muse, store, "e2e-audio", _pool), saved_voices=lambda: voices),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert (code, body.get("status"), muse.submissions) == (0, "ok", 1)
+    assert target.read_bytes().startswith(b"ID3")
+    for part in (
+        "--speaker Narrator=Helio",
+        "Narrator=deep, calm",
+        "--speed 70",
+        "Narrator: Hello there.",
+        "Narrator: Goodbye.",
+    ):
+        assert part in muse.prompts[0]
+
+
 @covers("voice timings-model")
 def test_voice_timings_model_uses_configured_home(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys

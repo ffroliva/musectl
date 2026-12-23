@@ -8,6 +8,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from musectl.cli import run
+from musectl.domain.saved_voice import SavedVoice
 
 
 def test_speak_returns_handler_result(deps, tmp_path) -> None:
@@ -388,3 +389,93 @@ def test_an_out_file_without_a_name_is_invalid_input(deps, gateway, capsys) -> N
     code = _timed(deps, FakeAligner(), "Hi.", "--voice", "Helio", "--out-file", ".")
     assert code == 2
     assert gateway.turns == []
+
+
+def _with_saved(deps, tmp_path, *voices):
+    from musectl.adapters.voice_store import JsonSavedVoiceStore
+
+    store = JsonSavedVoiceStore(tmp_path / "home" / "saved-voices.json")
+    store.save(voices)
+    return replace(deps, saved_voices=lambda: store)
+
+
+MARCUS = SavedVoice("Marcus", "Helio", 70, "deep, calm")
+
+
+def test_a_saved_voice_is_sent_with_its_speed_and_style(
+    deps, gateway, tmp_path, capsys
+) -> None:
+    argv = ["voice", "tts", "Hello.", "--voice", "marcus", "--out-dir", str(tmp_path)]
+    assert run([*argv, "--json"], _with_saved(deps, tmp_path, MARCUS)) == 0
+    assert gateway.turns[0].prompt == (
+        "Generate conversation:\n--speaker Narrator=Helio\n"
+        '--speaker-description "Narrator=deep, calm"\n'
+        '--speed 70\n--format mp3\n--text "Narrator: Hello."'
+    )
+    body = json.loads(capsys.readouterr().out)
+    options = body["record"]["options"]
+    asked = {k: options[k] for k in ("voice", "speed", "style", "saved_voice")}
+    assert asked == {
+        "voice": "Helio",
+        "speed": 70,
+        "style": "deep, calm",
+        "saved_voice": "Marcus",
+    }
+
+
+def test_speakers_use_saved_voices(deps, gateway, tmp_path, capsys) -> None:
+    slow = SavedVoice("Slow", "Aria", 70)
+    argv = ["voice", "tts", "A: hi\nB: hello", "--out-dir", str(tmp_path), "--json"]
+    argv += ["--speaker", "A=Marcus", "--speaker", "B=slow"]
+    assert run(argv, _with_saved(deps, tmp_path, MARCUS, slow)) == 0
+    assert gateway.turns[0].prompt == (
+        "Generate conversation:\n--speaker A=Helio\n--speaker B=Aria\n"
+        '--speaker-description "A=deep, calm"\n'
+        '--speed 70\n--format mp3\n--text "A: hi\nB: hello"'
+    )
+    options = json.loads(capsys.readouterr().out)["record"]["options"]
+    assert options["speed"] == 70
+    assert options["speakers"] == [
+        {
+            "name": "A",
+            "voice": "Helio",
+            "style": "deep, calm",
+            "saved_voice": "Marcus",
+        },
+        {"name": "B", "voice": "Aria", "style": None, "saved_voice": "Slow"},
+    ]
+
+
+def test_another_voice_is_sent_as_given_beside_saved_ones(
+    deps, gateway, tmp_path
+) -> None:
+    argv = ["voice", "tts", "Hello.", "--voice", "Helio", "--out-dir", str(tmp_path)]
+    assert run(argv, _with_saved(deps, tmp_path, MARCUS)) == 0
+    assert gateway.turns[0].prompt == (
+        'Generate voice audio: --voice "Helio" --speed 100 --format mp3 --text "Hello."'
+    )
+
+
+def test_saved_voices_that_cannot_be_used_send_nothing(
+    deps, gateway, tmp_path, capsys
+) -> None:
+    saved = _with_saved(deps, tmp_path, MARCUS)
+    argv = ["voice", "tts", "A: hi\nB: hello", "--out-dir", str(tmp_path)]
+    argv += ["--speaker", "A=Marcus", "--speaker", "B=Aria"]
+    assert run(argv, saved) == 2
+    assert "one speed" in capsys.readouterr().err
+    (tmp_path / "home" / "saved-voices.json").write_text("{", encoding="utf-8")
+    argv = ["voice", "tts", "Hello.", "--voice", "Helio", "--out-dir", str(tmp_path)]
+    assert run(argv, saved) == 2
+    assert "saved-voices.json" in capsys.readouterr().err
+    assert gateway.turns == []
+
+
+def test_the_timings_of_a_styled_voice_hold_no_label(deps, capsys, tmp_path) -> None:
+    target = tmp_path / "a.mp3"
+    argv = ["Hello.\n\nThere.", "--voice", "Marcus", "--out-file", str(target)]
+    saved = _with_saved(deps, tmp_path, MARCUS)
+    assert _timed(saved, FakeAligner("hello there"), *argv) == 0
+    sidecar = json.loads((tmp_path / "a.mp3.words.json").read_text(encoding="utf-8"))
+    assert [w["text"] for w in sidecar["words"]] == ["Hello.", "There."]
+    assert all("speaker" not in w for w in sidecar["words"])

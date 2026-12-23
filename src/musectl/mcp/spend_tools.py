@@ -70,7 +70,8 @@ def register(server: MCPServer, deps: Deps, settings: McpSettings) -> None:
     @server.tool(
         name="musectl_voice_tts",
         description=(
-            "Generate speech and save an MP3 under the MCP root. `chat` is main (default), "
+            "Generate speech and save an MP3 under the MCP root. A voice is a Muse voice "
+            "or a name the person saved with `musectl voice save`. `chat` is main (default), "
             "new (a new side chat) or a conversation id. Never call again after "
             "a timeout; check `musectl_history` first."
             f" {CONTENT_WARNING}"
