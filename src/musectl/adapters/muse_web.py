@@ -501,6 +501,7 @@ class PlaywrightGateway:
     # Class attributes so tests can shorten them.
     load_timeout_s = 20.0  # page, composer, history, Settings
     section_timeout_s = 3.0  # controls of a Settings section, after its heading
+    sections_timeout_s = 20.0  # all sections of Settings together
     accept_timeout_s = 30.0  # until our user row shows
     quiet_s = 30.0  # audio: a text-only reply unchanged this long is final
     media_quiet_s = 180.0  # image and video: Muse may still be rendering
@@ -748,7 +749,7 @@ class PlaywrightGateway:
             raise page_changed("no section of the Settings dialog showed") from exc
         found: dict[str, dict[str, Any]] = {}
         with suppress(TimeoutError):
-            async with asyncio.timeout(self.load_timeout_s):
+            async with asyncio.timeout(self.sections_timeout_s):
                 for name, button in buttons.items():
                     with suppress(PlaywrightError):
                         # Strict: two buttons with the name are an error, not a choice.
