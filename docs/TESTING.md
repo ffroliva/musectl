@@ -75,7 +75,7 @@ SonarQube Cloud job, at three. A job that exceeds its limit is cancelled, and th
 |---|---|
 | Lint and types | `ruff check`, `ruff format --check` and `pyright` |
 | Tests (browser-1, browser-2) | `tests/adapters/` and `tests/integration/`, half each |
-| Tests (site-1 to site-3) | `tests/docs/test_site_builder.py`, a third each |
+| Tests (site-1 to site-4) | `tests/docs/test_site_builder.py`, a quarter each |
 | Tests (docs-1 to docs-3) | The other tests in `tests/docs/`, a third each |
 | Tests (cli) | `tests/cli/`, with no browser installed |
 | Tests (mcp) | `tests/mcp/`, with no browser installed |
