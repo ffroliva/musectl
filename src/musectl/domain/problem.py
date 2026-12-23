@@ -185,12 +185,12 @@ no_media = ProblemKind(
 )
 quota_exhausted = ProblemKind(
     "quota-exhausted",
-    "Muse replied without the media and the quota is used up",
+    "Muse replied without the media because a limit is reached",
     429,
     47,
     False,
-    "Run again after the reset time in the detail. "
-    "Check `musectl credits` and the chat first.",
+    "Run again after the limit resets; the detail gives the time if Muse shows one. "
+    "Check the chat first. `musectl credits` shows the plan quota, not a media limit.",
 )
 capture_failed = ProblemKind(
     "capture-failed",

@@ -507,7 +507,7 @@ def test_the_pages_on_refusals_and_quota_agree() -> None:
         + _section(catalog, "## quota-exhausted"),
         "KNOWN_ISSUES.md": _section(
             ROOT / "KNOWN_ISSUES.md",
-            "### Refusals and exhausted quota have not been observed",
+            "### A refusal has no type of its own, and a used-up plan quota has not been observed",
         ),
         "README.md": _section(
             ROOT / "README.md",

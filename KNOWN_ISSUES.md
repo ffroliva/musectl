@@ -32,11 +32,11 @@ Living list of behaviour that is broken, surprising or limited by design, with w
 - **Cause:** the measured Spaces route returned no items, so populated item details are unknown. No podcast read route with verified item data is available.
 - **Workaround:** Spaces can be listed; podcast listing is refused.
 
-### Refusals and exhausted quota have not been observed
+### A refusal has no type of its own, and a used-up plan quota has not been observed
 
 - **Status:** Open · **Affected:** every generation command
-- **Issue:** #51
-- **Cause:** what muse.ai shows when it refuses a prompt or runs out of quota has not been observed. After a text reply, whatever it says, the usage is read once and the prompt is not sent again. With at least 100 % of the weekly quota used and a status other than `SUFFICIENT`, the run ends as `quota-exhausted` (exit 47); otherwise, or when the read fails, as `no-media` (exit 43). A refusal has no problem type of its own. A limited or locked account has not been observed either. All of this is tested on a local page with invented replies. A page load answered with HTTP status 429, 401 or 403 stops the command before the prompt is sent; that too is tested only on the local page.
+- **Issue:** #38
+- **Cause:** Muse words each refusal itself, with no marker in the page, so a refusal ends as `no-media` with the start of the reply. The notice of the weekly video limit has been observed and ends the run as `quota-exhausted` (exit 47) at once; notices in other languages, or for other limits, have not. After any other text reply the usage is read once and the prompt is not sent again. With at least 100 % of the weekly quota used and a status other than `SUFFICIENT`, the run ends as `quota-exhausted` (exit 47); otherwise, or when the read fails, as `no-media` (exit 43). What muse.ai shows for a used-up plan quota, or for a limited or locked account, has not been observed; that handling is tested on a local page with invented replies. A page load answered with HTTP status 429, 401 or 403 stops the command before the prompt is sent; that too is tested only on the local page.
 - **Workaround:** read the reply in the muse.ai chat, and check `musectl credits`.
 
 ### Another tab can send an indistinguishable prompt

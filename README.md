@@ -163,7 +163,7 @@ No. It deletes the local profile folder: the session, the run history and the co
 
 ### What happens when Muse refuses a prompt or the quota runs out?
 
-It has not been observed. After a text reply the usage is read once and the prompt is not sent again. With at least 100 % of the weekly quota used and a status other than `SUFFICIENT`, the command ends as `quota-exhausted` (exit 47); otherwise as `no-media` (exit 43). A page load answered with HTTP status 429, 401 or 403 stops the command before the prompt is sent. All of this is tested only on a local page. A limited or locked account has not been observed. See [Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md).
+Muse words each refusal itself, so a refused prompt ends as `no-media` (exit 43) with the start of the reply. When the weekly video limit is reached, muse.ai shows a notice and the command ends as `quota-exhausted` (exit 47); `musectl credits` does not show that limit. After any other text reply the usage is read once. With at least 100 % of the weekly quota used and a status other than `SUFFICIENT`, the command ends as `quota-exhausted` (exit 47); otherwise as `no-media`. The prompt is not sent again in any of these cases. A page load answered with HTTP status 429, 401 or 403 stops the command before the prompt is sent. A used-up plan quota and a limited or locked account have not been observed; their handling is tested only on a local page. See [Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md).
 
 ### Which Python version?
 

@@ -71,7 +71,7 @@ musectl never resends a prompt by itself, and no failure that follows sending is
 | 42 | Muse could not be reached, limited the requests, or an upload did not finish |
 | 43 | Muse's page, service reply or result was not as expected |
 | 44 | Timeout, unconfirmed submission or ambiguous result. Check the chat. |
-| 47 | Muse replied without the media and the quota is used up |
+| 47 | Muse replied without the media because a limit is reached |
 | 130 | Interrupted (`Ctrl+C`); if generating, check the chat before retrying |
 
 ## invalid-input
@@ -161,19 +161,27 @@ appends the quota status to `detail`; `--cost` then reads the usage again, as it
 status.
 
 Muse may have refused the prompt, or the quota may be used up. A refusal has no type of its own,
-because the form muse.ai gives it has not been observed. A limited or locked account has not been
-observed either. The handling is tested only on a local page with invented replies, as are the
-page loads refused with HTTP status 401, 403 or 429. Read the reply and check `musectl credits`
+because Muse words each one itself, with no marker in the page
+([OKF-011](okf/011-media-limits-and-refusals.md)). A limited or locked account has not been
+observed; its handling is tested only on a local page, as are the page loads refused with HTTP
+status 401, 403 or 429. Read the reply and check `musectl credits`
 before running again.
 
 ## quota-exhausted
-**Exit:** 47. Muse answered without the requested media, and the usage read that follows showed
+**Exit:** 47. Muse answered without the requested media because a limit is reached. This has two
+sources.
+
+The first is the notice muse.ai shows for a media limit, such as the weekly video limit. `detail`
+names the limit. The notice gives no reset time, and `musectl credits` does not show the limit
+([OKF-011](okf/011-media-limits-and-refusals.md)).
+
+The second is the plan's weekly quota: the usage read that follows a text reply showed
 at least 100 % of the weekly quota used with a quota status other than `SUFFICIENT`. `detail`
 names the percentage, the status and the reset time. It leaves out Muse's reply, which is in the
 chat. The prompt was sent, and musectl does not send it again. 100 % alone is not enough: a
 top-up balance keeps generation going with the status `SUFFICIENT`
-([OKF-008](okf/008-image-and-video-results.md)). What muse.ai shows when the quota runs out has
-not been observed: the handling is tested only on a local page with invented replies and an
+([OKF-008](okf/008-image-and-video-results.md)). What muse.ai shows when the plan quota runs
+out has not been observed: this second handling is tested only on a local page with invented replies and an
 invented status.
 
 ## capture-failed

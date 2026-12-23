@@ -13,3 +13,4 @@ Muse platform, not inferred from docs.
 | [008](008-image-and-video-results.md) | Image and Video Results | Verified |
 | [009](009-side-chats.md) | Side chats | Verified |
 | [010](010-accounts.md) | Accounts | Verified |
+| [011](011-media-limits-and-refusals.md) | Media Limits and Refusals | Verified |
