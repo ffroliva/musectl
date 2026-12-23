@@ -29,6 +29,7 @@ from musectl.domain.library import (
 )
 from musectl.domain.media import Generated, Turn
 from musectl.domain.problem import MuseProblem
+from musectl.domain.saved_voice import SavedVoice
 from musectl.domain.search import ChatScope, SearchHit, SearchQuery
 from musectl.domain.usage import Usage
 from musectl.domain.voice import Voice, VoiceCatalog
@@ -180,6 +181,16 @@ class VoiceStorePort(Protocol):
 
     def save(self, catalog: VoiceCatalog) -> bool:
         """Whether it was saved; a failure keeps the previous copy."""
+        ...
+
+
+class SavedVoiceStorePort(Protocol):
+    def load(self) -> tuple[SavedVoice, ...]:
+        """The user's saved voices; a file that cannot be read is a problem."""
+        ...
+
+    def save(self, voices: tuple[SavedVoice, ...]) -> None:
+        """Replace them all; a failure is a problem and keeps the previous file."""
         ...
 
 

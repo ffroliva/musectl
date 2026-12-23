@@ -24,6 +24,7 @@ from musectl.application.ports import (
     Lock,
     MuseGateway,
     Output,
+    SavedVoiceStorePort,
     SessionPort,
     TimingsStore,
     VoicePort,
@@ -59,6 +60,7 @@ class Deps:
     pacer: Pacer | None = None
     voices: VoicePort | None = None
     voice_store: Callable[[], VoiceStorePort] | None = None
+    saved_voices: Callable[[], SavedVoiceStorePort] | None = None
     profile: str = "default"  # the profile these adapters were built for
     remove_profile: Callable[[], None] | None = None  # deletes the profile folder
     # The generation lock without the signed-in check, for `auth logout`.
@@ -103,6 +105,7 @@ def default_deps() -> Deps:
         pacer=pacer,
         voices=noise,
         voice_store=voice_store,  # one catalog for every profile
+        saved_voices=saved_voice_store,  # shared by every profile too
         profile=name,
         remove_profile=lambda: store.remove_home(removal_lock),
         removal_lock=removal_lock,
@@ -223,6 +226,12 @@ def voice_store(root: Path | None = None) -> VoiceStorePort:
     from musectl.adapters.voice_store import JsonVoiceStore
 
     return JsonVoiceStore((root or home()) / "voices.json")
+
+
+def saved_voice_store() -> SavedVoiceStorePort:
+    from musectl.adapters.voice_store import JsonSavedVoiceStore
+
+    return JsonSavedVoiceStore(home() / "saved-voices.json")
 
 
 def file_output(
