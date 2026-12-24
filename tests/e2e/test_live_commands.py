@@ -15,6 +15,7 @@ from musectl.adapters.session_store import SESSION_DOMAINS, keep_session_domains
 from musectl.cli import run
 from musectl.configurator import default_deps
 from musectl.domain.media import audio_format
+from musectl.domain.settings import SETTINGS
 
 
 def covers(*commands: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
@@ -303,7 +304,8 @@ def test_config_is_offline(
     assert body["value"] == "off"
     assert invoke(["config", "get", "MUSECTL_HISTORY"], capsys)[1]["effective"] == "off"
     assert invoke(["config", "path"], capsys)[1]["path"].endswith(".env")
-    assert len(invoke(["config", "list", "--all"], capsys)[1]["settings"]) == 5
+    listed = invoke(["config", "list", "--all"], capsys)[1]["settings"]
+    assert [row["key"] for row in listed] == list(SETTINGS)
     assert invoke(["config", "unset", "MUSECTL_HISTORY"], capsys)[1]["removed"] is True
 
 
@@ -886,7 +888,17 @@ def test_chat_media_live(capsys: pytest.CaptureFixture[str]) -> None:
     body = json.loads(capsys.readouterr().out)
     if has_live_session():
         assert code == 0
-        assert set(body) == {"media", "saved", "skipped", "conflicts", "unknown"}
+        assert set(body) == {
+            "media",
+            "saved",
+            "skipped",
+            "conflicts",
+            "failed",
+            "unknown",
+            "truncated",
+            "stopped",
+            "remaining",
+        }
         assert isinstance(body["media"], list)
     else:
         assert code in (2, 3)
