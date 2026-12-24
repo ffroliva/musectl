@@ -159,8 +159,12 @@ def test_library_get_live(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
 def test_auth_login(
     capsys: pytest.CaptureFixture[str], login_state: dict[str, bool]
 ) -> None:
-    code, body = invoke(["auth", "login"], capsys)
+    code = run(["auth", "login", "--json"], default_deps)
+    # Set first: a finding below must not waste the sign-in of the whole run.
+    login_state["logged_in"] = code == 0 and has_live_session()
+    captured = capsys.readouterr()
     assert code == 0
+    body = json.loads(captured.out)
     assert set(body) == {
         "status",
         "profile",
@@ -182,7 +186,7 @@ def test_auth_login(
         body["cookie_domains_dropped"],
     )
     assert has_live_session()
-    login_state["logged_in"] = True
+    assert captured.err == ""
 
 
 @pytest.mark.e2e

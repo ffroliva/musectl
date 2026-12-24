@@ -138,9 +138,14 @@ async def _remember_account(deps: Deps) -> None:
             main = rows[0] if rows and rows[0].primary else None
             if main is not None and main.summary.id is not None:
                 fingerprint = account_fingerprint(main.summary.id.value)
-        except Exception:  # noqa: BLE001 - only the duplicate check is lost
+        except Exception as exc:  # noqa: BLE001 - only the duplicate check is lost
+            # The kind only: a detail could carry what a problem message must not.
+            kind = type(exc).__name__
+            if isinstance(exc, MuseProblem):
+                kind = exc.problem.type.rsplit("#", 1)[-1]
             print(
-                "warning: the account could not be read; duplicate profiles were not checked",
+                f"warning: the account could not be read ({kind}); "
+                "duplicate profiles were not checked",
                 file=sys.stderr,
             )
     try:

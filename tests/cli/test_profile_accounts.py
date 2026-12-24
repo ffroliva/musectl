@@ -104,6 +104,13 @@ def test_login_without_a_readable_account_drops_the_old_one(gateway, capsys, por
     assert _list(deps, capsys)["work"]["account"] is None
 
 
+def test_the_warning_names_the_kind_of_failure_and_not_its_detail(gateway, capsys):
+    assert run(["auth", "login"], _deps(gateway, "work", _unreachable())) == 0
+    err = capsys.readouterr().err
+    assert "the account could not be read (network)" in err
+    assert len(err.splitlines()) == 1
+
+
 def test_a_damaged_account_file_is_not_used(gateway, capsys):
     _profile("work", "../../x")
     assert _list(_deps(gateway, "work"), capsys)["work"]["account"] is None
