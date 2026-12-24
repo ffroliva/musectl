@@ -17,7 +17,7 @@ body:
     id: proposal
     attributes:
       label: Proposal
-      description: The behaviour you would like. Example commands are welcome.
+      description: The behaviour you would like. Example commands are welcome; remove muse.ai links, account emails and balances, private prompt text, local paths (they carry the OS user name), Muse's reply text, and conversation titles and IDs from them.
     validations:
       required: true
   - type: textarea
