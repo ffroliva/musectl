@@ -8,6 +8,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
+from musectl.domain.account_settings import AccountSettings, SettingChange
+from musectl.domain.chat_send import ChatPrompt, ChatReply
 from musectl.domain.conversation import (
     ConversationId,
     ConversationRow,
@@ -16,6 +18,7 @@ from musectl.domain.conversation import (
     SyncMark,
     Transcript,
 )
+from musectl.domain.custom_voice import CustomVoice
 from musectl.domain.feed import FeedItem
 from musectl.domain.history import RunOutcome, RunRecord, RunStart
 from musectl.domain.library import (
@@ -25,10 +28,11 @@ from musectl.domain.library import (
     WorkspaceEntry,
     WorkspacePath,
 )
-from musectl.domain.media import Turn
+from musectl.domain.media import Generated, Turn
 from musectl.domain.problem import MuseProblem
 from musectl.domain.search import ChatScope, SearchHit, SearchQuery
 from musectl.domain.usage import Usage
+from musectl.domain.voice import Voice, VoiceCatalog
 
 
 class MuseGateway(Protocol):
@@ -51,8 +55,23 @@ class MuseGateway(Protocol):
 
     async def read_usage(self) -> Usage: ...
 
-    async def generate(self, turn: Turn) -> bytes:
+    async def read_account_settings(self) -> AccountSettings:
+        """Read the Settings dialog; changes nothing and sends nothing."""
+        ...
+
+    async def change_account_setting(self, change: SettingChange) -> str | bool:
+        """Change one setting, at most once, and return the value it had.
+
+        Returns only after a new browser read the new value.
+        """
+        ...
+
+    async def generate(self, turn: Turn) -> Generated:
         """Send ``turn`` once and return the media Muse made for it. Never resends."""
+        ...
+
+    async def send_message(self, prompt: ChatPrompt) -> ChatReply:
+        """Send ``prompt`` once and return Muse's text reply. Never resends."""
         ...
 
 
@@ -72,12 +91,36 @@ class Output(Protocol):
         ...
 
 
+class WordAligner(Protocol):
+    """Local speech recognition with word times; no remote calls."""
+
+    def check(self) -> None: ...
+
+    def align(self, audio: Path) -> tuple[int, str, list[tuple[str, float, float]]]: ...
+
+
+class TimingsStore(Protocol):
+    """The files of a timings sidecar."""
+
+    def check(self, sidecar: Path) -> None:
+        """Raise before any quota is spent if ``sidecar`` already exists."""
+        ...
+
+    def sha256(self, audio: Path) -> str: ...
+
+    def write(self, sidecar: Path, data: bytes) -> None:
+        """Create ``sidecar`` whole or not at all; never replace other content."""
+        ...
+
+
 Lock = AbstractContextManager[object]
 """Held for the length of one generation; entering raises ``busy`` if taken."""
 
 
 class History(Protocol):
     """Persistent or in-process records of completed and running requests."""
+
+    policy: str
 
     def check(self) -> None:
         """Raise before any quota is spent if the history setting is unusable."""
@@ -89,8 +132,10 @@ class History(Protocol):
 
     def runs(self, limit: int, failed_only: bool) -> list[RunRecord]: ...
 
+    def get(self, run_id: int) -> RunRecord | None: ...
+
     def recent(self, ended_since: datetime, open_since: datetime) -> list[RunRecord]:
-        """Runs that ended at or after ``ended_since``, and runs with no recorded end
+        """Runs that ended at or after ``ended_since``, and runs whose end is unknown
         that started at or after ``open_since``."""
         ...
 
@@ -120,6 +165,32 @@ class ConversationPort(Protocol):
         self, conversation: ConversationId | None, limit: int
     ) -> Transcript:
         """The latest ``limit`` messages; ``None`` is the main chat."""
+        ...
+
+
+class VoicePort(Protocol):
+    async def voices(self) -> tuple[Voice, ...]:
+        """Every voice in the live catalog."""
+        ...
+
+
+class VoiceStorePort(Protocol):
+    def load(self) -> VoiceCatalog | None:
+        """The catalog saved last, or ``None`` before the first reading."""
+        ...
+
+    def save(self, catalog: VoiceCatalog) -> bool:
+        """Whether it was saved; a failure keeps the previous copy."""
+        ...
+
+
+class CustomVoiceStorePort(Protocol):
+    def load(self) -> tuple[CustomVoice, ...]:
+        """The user's custom voices; a file that cannot be read is a problem."""
+        ...
+
+    def save(self, voices: tuple[CustomVoice, ...]) -> None:
+        """Replace them all; a failure is a problem and keeps the previous file."""
         ...
 
 
@@ -193,6 +264,9 @@ class CachePort(Protocol):
         ...
 
     def remember_account_key(self, account_key: str) -> None: ...
+
+    def remember_primary(self, account_key: str, conversation: ConversationId) -> None:
+        """Record the main chat's id; what is cached under it joins the main chat."""
 
     def save_feed(self, account_key: str, items: list[FeedItem]) -> tuple[int, int]: ...
 

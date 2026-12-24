@@ -8,9 +8,17 @@ import uuid
 from pathlib import Path
 from typing import Literal
 
+from musectl import configurator
 from musectl.application.generate import generate
-from musectl.cli import Deps, Result, report_usage_failure, require_transport
-from musectl.domain.history import RunStart
+from musectl.cli import (
+    Deps,
+    Result,
+    add_chat_option,
+    add_repeat_option,
+    require_transport,
+)
+from musectl.cli.generation import cli_guard, run_start, saved
+from musectl.domain.conversation import parse_chat_target
 from musectl.domain.media import MediaKind
 from musectl.domain.problem import invalid_input
 from musectl.domain.requests import (
@@ -20,7 +28,6 @@ from musectl.domain.requests import (
     MediaRequest,
 )
 from musectl.domain.transport import Capability
-from musectl.domain.usage import percent
 
 _SUFFIX = {MediaKind.IMAGE: ".webp", MediaKind.VIDEO: ".mp4"}
 
@@ -60,6 +67,8 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         leaf.add_argument(
             "--cost", action="store_true", help="measure usage percentage"
         )
+        add_chat_option(leaf)
+        add_repeat_option(leaf)
         leaf.set_defaults(handler=_image)
 
 
@@ -81,6 +90,8 @@ async def _image(args: argparse.Namespace, deps: Deps) -> Result:
         out_file=args.out_file,
         out_dir=args.out_dir,
         cost=args.cost,
+        chat=args.chat,
+        repeat=args.repeat,
         source="cli",
         deps=deps,
     )
@@ -95,6 +106,8 @@ async def make_image(
     out_file: Path | None,
     out_dir: Path | None,
     cost: bool,
+    chat: str = "main",
+    repeat: bool = False,
     source: Literal["cli", "mcp"],
     deps: Deps,
 ) -> Result:
@@ -105,7 +118,9 @@ async def make_image(
     mode = "edit" if command == "i2i" else "text"
     images = tuple(map(read_image, refs))
     request = MediaRequest(MediaKind.IMAGE, prompt, mode, aspect, images)
-    args = argparse.Namespace(out_file=out_file, out_dir=out_dir, cost=cost)
+    args = argparse.Namespace(
+        out_file=out_file, out_dir=out_dir, cost=cost, chat=chat, repeat=repeat
+    )
     return await save_media(request, command, args, deps, source=source)
 
 
@@ -118,8 +133,7 @@ async def save_media(
     source: Literal["cli", "mcp"] = "cli",
 ) -> Result:
     """Generate an image or video for ``command`` and report the saved file."""
-    from musectl.adapters.output import FileOutput
-
+    target = parse_chat_target(args.chat)
     require_transport(
         deps,
         Capability.GENERATE_IMAGE
@@ -127,43 +141,33 @@ async def save_media(
         else Capability.GENERATE_VIDEO,
     )
     stem = f"muse-{command}-{uuid.uuid4().hex[:8]}"
-    output = FileOutput(args.out_file, args.out_dir, stem, _SUFFIX[request.kind])
+    output = configurator.file_output(
+        args.out_file, args.out_dir, stem, _SUFFIX[request.kind]
+    )
+    run = run_start(
+        f"{request.kind.value} {command}",
+        request.kind,
+        request.prompt,
+        source,
+        {"aspect": request.aspect},
+        tuple(file.path for file in request.files),
+    )
     start = time.monotonic()
     artifact = await generate(
-        request.turn(),
+        request.turn(target),
         gateway=deps.gateway,
         output=output,
         lock=deps.lock,
         aspect=request.aspect,
         cost=args.cost,
         history=deps.history,
-        run=RunStart(
-            f"{request.kind.value} {command}", request.kind, request.prompt, source
-        ),
+        run=run,
+        guard=cli_guard(source, repeat=args.repeat),
     )
-    elapsed = time.monotonic() - start
     assert artifact.info is not None  # noqa: S101
-    values = {
-        "status": "ok",
-        "path": str(artifact.path),
-        "bytes": artifact.size,
-        "format": artifact.format,
+    measured = {
         "width": artifact.info.width,
         "height": artifact.info.height,
         "duration_seconds": artifact.info.duration_seconds,
-        "elapsed_seconds": elapsed,
     }
-    if args.cost:
-        values["usage_before_percent"] = artifact.usage_before
-        values["usage_after_percent"] = artifact.usage_after
-        report_usage_failure(artifact.usage_after)
-    text = str(artifact.path)
-    if args.cost:
-        text += (
-            f"\nUsage before: {percent(artifact.usage_before)}; "
-            f"after: {percent(artifact.usage_after)}"
-        )
-    return Result(
-        values,
-        text,
-    )
+    return saved(artifact, target, time.monotonic() - start, args.cost, measured)

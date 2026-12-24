@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import struct
 import threading
 import time
@@ -19,15 +20,28 @@ from playwright.async_api import Error as PlaywrightError
 from musectl.adapters.muse_web import PlaywrightGateway
 
 PAGE = (Path(__file__).parent / "fake_muse.html").read_bytes()
-USAGE_BODY = (
-    b'0:{"a":"$@1"}\n'
-    b'1:{"success":true,"subscription":{"tier":{"name":"Muse Free"},"usage":'
-    b'{"percentUsed":1,"resetsAt":1780272000,"quotaStatus":"SUFFICIENT"}}}\n'
-)
+
+
+def make_usage_body(percent: object = 1, status: str = "SUFFICIENT") -> bytes:
+    """The usage server action's reply; the quota resets on 2026-06-01 00:00 UTC."""
+    usage = {"percentUsed": percent, "resetsAt": 1780272000, "quotaStatus": status}
+    record = {
+        "success": True,
+        "subscription": {"tier": {"name": "Muse Free"}, "usage": usage},
+    }
+    return f'0:{{"a":"$@1"}}\n1:{json.dumps(record)}\n'.encode()
+
+
+USAGE_BODY = make_usage_body()
 AUTH_COOKIE_NAME = "muse_session"
 AUTH_COOKIE_VALUE = "e2e-token"
 AUTH_COOKIE = f"{AUTH_COOKIE_NAME}={AUTH_COOKIE_VALUE}"
-SIGN_IN_PAGE = b"<!doctype html><html><body><p>Sign in</p></body></html>"
+# As measured: signed out, a chat address such as /thread/<id> goes to "/".
+SIGN_IN_PAGE = (
+    b"<!doctype html><html><body><p>Sign in</p><script>"
+    b"if (location.pathname !== '/') history.replaceState(null, '', '/' + location.search);"
+    b"</script></body></html>"
+)
 
 
 def make_vp8l(width: int, height: int) -> bytes:
@@ -96,26 +110,52 @@ DEFAULT_WEBP = make_vp8l(1152, 648)
 DEFAULT_MP4 = make_mp4(1280, 720, 10_000)
 
 
+ACCOUNT_SETTINGS = {
+    "theme": "Blue",
+    "connectors_permission": "always_ask",
+    "web_access_permission": "auto_allow",
+    "live_avatar": True,
+    "browser.upload_files": "Ask",
+    "voice": "Calming Shawl",
+}
+
+
 class FakeMuse(ThreadingHTTPServer):
     submissions = 0
     submit_delay_s = 0.0
     files = 0  # attachments sent with the last prompt
     image_bytes = DEFAULT_WEBP
     video_bytes = DEFAULT_MP4
+    check_status = 200  # POST /api/auth/check
+    usage_status = 200  # the usage server action
+    usage_body = USAGE_BODY
+    usage_reads = 0
 
     def __init__(self) -> None:
         super().__init__(("127.0.0.1", 0), Handler)
         self.prompts: list[str] = []
+        self.settings: dict[str, object] = dict(ACCOUNT_SETTINGS)
+        self.setting_changes: list[list[object]] = []
+        self.pages: list[str] = []  # paths the chat page was loaded from
         self.authed_checks = 0
+        self.login_checks: list[bool] = []
 
     def reset(self) -> None:
         self.submissions = 0
         self.submit_delay_s = 0.0
         self.files = 0
         self.prompts = []
+        self.settings = dict(ACCOUNT_SETTINGS)
+        self.setting_changes = []
+        self.pages = []
         self.authed_checks = 0
+        self.login_checks.clear()
         self.image_bytes = DEFAULT_WEBP
         self.video_bytes = DEFAULT_MP4
+        self.check_status = 200
+        self.usage_status = 200
+        self.usage_body = USAGE_BODY
+        self.usage_reads = 0
 
     def url(self, scenario: str) -> str:
         host, port = self.server_address[:2]
@@ -129,14 +169,30 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         assert isinstance(self.server, FakeMuse)
         parsed = urlsplit(self.path)
+        if parsed.path == "/settings":
+            self._send("application/json", json.dumps(self.server.settings).encode())
+            return
         if parsed.path == "/media/image.webp":
             self._send("image/webp", self.server.image_bytes)
             return
         if parsed.path == "/media/video.mp4":
             self._send("video/mp4", self.server.video_bytes)
             return
-        scenario = parse_qs(parsed.query).get("s", [""])[0]
-        if scenario == "auth_login":
+        query = parse_qs(parsed.query)
+        scenario = query.get("s", [""])[0]
+        # status=N answers the page load with N; empty=1 leaves its body out.
+        status = int(query.get("status", ["200"])[0])
+        page = b"" if "empty" in query else PAGE
+        self.server.pages.append(parsed.path)
+        if scenario in ("auth_denied", "auth_later"):
+            self._send(
+                "text/html; charset=utf-8",
+                page,
+                headers={"Set-Cookie": "consent=yes; Path=/"},
+                status=status,
+            )
+            return
+        if scenario in ("auth_login", "auth_api"):
             self._send(
                 "text/html; charset=utf-8",
                 PAGE,
@@ -149,26 +205,49 @@ class Handler(BaseHTTPRequestHandler):
                 self._send("text/html; charset=utf-8", SIGN_IN_PAGE)
                 return
             self.server.authed_checks += 1
-        self._send("text/html; charset=utf-8", PAGE)
+        self._send("text/html; charset=utf-8", page, status=status)
 
     def do_POST(self) -> None:
         assert isinstance(self.server, FakeMuse)
         length = int(self.headers.get("Content-Length") or "0")
         body = self.rfile.read(length) if length > 0 else b""
-        if self.path.startswith("/submit?files="):
+        if self.path == "/api/auth/check":
+            signed_in = AUTH_COOKIE in (self.headers.get("Cookie") or "")
+            self.server.login_checks.append(signed_in)
+            self._send(
+                "application/json",
+                b'{"ok":true}' if signed_in else b'{"ok":false}',
+                status=self.server.check_status,
+            )
+        elif self.path == "/settings":
+            name, value = json.loads(body)
+            self.server.setting_changes.append([name, value])
+            self.server.settings[name] = value
+            self._send("application/json", b"{}")
+        elif self.path.startswith("/submit?files="):
             time.sleep(self.server.submit_delay_s)
             self.server.submissions += 1
             self.server.files = int(self.path.rsplit("=", 1)[1])
             if body:
                 self.server.prompts.append(body.decode("utf-8", errors="replace"))
             self._send("text/plain", b"")
+        elif self.path == "/limited":
+            self._send("text/plain", b"", status=429)
         else:
-            self._send("text/x-component", USAGE_BODY)
+            if self.path == "/usage":
+                self.server.usage_reads += 1
+            status = self.server.usage_status
+            body = self.server.usage_body if status == 200 else b""
+            self._send("text/x-component", body, status=status)
 
     def _send(
-        self, kind: str, body: bytes, headers: dict[str, str] | None = None
+        self,
+        kind: str,
+        body: bytes,
+        headers: dict[str, str] | None = None,
+        status: int = 200,
     ) -> None:
-        self.send_response(200)
+        self.send_response(status)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
         for name, value in (headers or {}).items():
@@ -248,9 +327,11 @@ class Fast(PlaywrightGateway):
     accept_timeout_s = 5.0
     quiet_s = 0.3
     media_quiet_s = 3.0
+    reply_quiet_s = 0.3
     poll_s = 0.05
     capture_timeout_s = 3.0
     view_timeout_s = 3.0
     upload_timeout_s = 5.0
+    section_timeout_s = 1.0
     headless = True
     session_domains = ("127.0.0.1",)  # the local page's cookie host

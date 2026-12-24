@@ -17,10 +17,10 @@ The tool works on a signed-in Muse session, so Meta's terms apply to the account
 | **What it is** | One Python package with the commands `musectl` and `mctl` |
 | **Speech** | One voice or several speakers, MP3 |
 | **Images** | Text-to-image and image-to-image, WebP, 16:9, 9:16 or 1:1 |
-| **Video** | Text-, image- and reference-to-video, MP4 with sound, 16:9 or 9:16, always 10 s |
+| **Video** | Text-, image- and reference-to-video, MP4 with sound, 16:9 or 9:16, usually 10 s |
 | **For scripts** | `--json` on every generation, typed exit codes, RFC 9457 problem details |
 | **For assistants** | An MCP server (`musectl mcp run`) with speech, image and video generation tools, read-only tools and spend guards |
-| **Requirements** | Python 3.12 or newer, two runtime dependencies (Playwright and `mcp`) and Playwright's Chromium |
+| **Requirements** | Python 3.12 or newer, four runtime dependencies (Playwright, `mcp`, `cryptography` and `websockets`) and Playwright's Chromium |
 | **Maturity** | Beta. Releases are listed in the [changelog](https://github.com/ffroliva/musectl/blob/main/CHANGELOG.md) |
 
 ## What can musectl do?
@@ -37,10 +37,10 @@ The tool works on a signed-in Muse session, so Meta's terms apply to the account
 Add `--json` to get one JSON object. A successful generation reports the saved file:
 
 ```json
-{"status": "ok", "path": "...", "bytes": 0, "format": "...", "elapsed_seconds": 0.0}
+{"status": "ok", "path": "...", "bytes": 0, "format": "...", "elapsed_seconds": 0.0, "chat": "main"}
 ```
 
-Images and video also report `width`, `height` and `duration_seconds`. `musectl credits --json` prints the usage fields without a `status` member. A failure is a problem object with a `retryable` flag, a `remediation` and an `exit_code`:
+`chat` is `main` or the id of the side chat the prompt went to. Images and video also report `width`, `height` and `duration_seconds`. `musectl credits --json` prints the usage fields without a `status` member. A failure is a problem object with a `retryable` flag, a `remediation` and an `exit_code`:
 
 ```json
 {"status": "fail", "error": {"type": "...", "title": "...", "status": 0, "detail": "...", "retryable": false, "remediation": "...", "exit_code": 0}}
@@ -54,7 +54,7 @@ A mistyped command, subcommand, option or choice exits 2 and suggests the correc
 
 Yes. `musectl mcp run` is a [Model Context Protocol](https://modelcontextprotocol.io) server over stdin and stdout offering tools for speech, image and video generation with spend guards, plus read-only tools for credits, sign-in status, voices, documentation, run history, conversations and their media, the library and workspace files, search and the Feed.
 
-The three generation tools spend quota. They stop after ten attempts per server process by default, refuse a prompt that may have been sent in the last 15 minutes and write only under `--root`. `--no-spend` removes them. Client configuration and every tool are in [MCP.md](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md).
+The three generation tools spend quota, so they are off until `MUSECTL_MCP_SPEND` is set to `true`, `1` or `yes`. Once on, they stop after ten attempts per server process by default, refuse a prompt that may have been sent in the last 15 minutes and write only under `--root`. `--no-spend` removes them whatever the variable says. Client configuration and every tool are in [MCP.md](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md).
 
 ## 60-second quick start
 
@@ -64,7 +64,9 @@ The three generation tools spend quota. They stop after ten attempts per server 
 - a Muse account that can use the muse.ai chat;
 - a display for the one-time sign-in.
 
-Windows is the only platform measured. macOS and Linux are unverified.
+Only Windows has been run against muse.ai. On macOS and Linux, CI installs the package and runs the
+tests that do not contact muse.ai; sign-in and generation there are unverified
+([first-run record](https://github.com/ffroliva/musectl/blob/main/docs/FIRST_RUN.md)).
 
 ```bash
 # 1 · Install, then download the browser
@@ -82,7 +84,9 @@ musectl image t2i "A stone bridge over a quiet river at dawn" --aspect 16:9
 musectl video t2v "Waves rolling onto a pebble beach" --aspect 16:9
 ```
 
-To install from a checkout instead, run `uv tool install .`. The [live verification record](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.3.0.md) states what has been run against the live site. `auth login` needs a person at a terminal; it was last run live for [0.2.0](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.2.0.md).
+An MCP client is added with `musectl mcp setup --target claude-desktop` or `--target codex`. The server offers no generation tool until the client's entry sets `MUSECTL_MCP_SPEND` to `true`; see [how to opt in](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md#opt-in-to-generation).
+
+To install from a checkout instead, run `uv tool install .`, or run it apart from the host in a [container](https://github.com/ffroliva/musectl/blob/main/docker/README.md). The [live verification record](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.4.0.md) states what has been run against the live site. `auth login` needs a person at a terminal.
 
 ## Examples
 
@@ -97,8 +101,8 @@ Outputs from the 0.2.0 live verification: a `t2i` image, an `i2i` image and a fr
 | `voice tts` | MP3, 24 kHz mono | 17 to 38 s per run |
 | `image t2i` | WebP: 2048x1152, 1152x2048 or 1600x1600 with `--aspect` (1920x1280 seen without it) | 20 to 39 s |
 | `image i2i` | WebP in the requested aspect | 25 to 45 s |
-| `video t2v`, `video r2v` | MP4 H.264 and AAC, 10 s, 1280x720 or 720x1280 (`r2v` has also given 1248x704, with and without `--aspect`) | 49 to 66 s |
-| `video i2v` | MP4, 10 s, the source picture's shape (704x1248 or 1248x704 measured) | 52 to 66 s |
+| `video t2v`, `video r2v` | MP4 H.264 and AAC, usually 10 s, 1280x720 or 720x1280 (`r2v` has also given 1248x704, with and without `--aspect`) | 49 to 66 s |
+| `video i2v` | MP4, usually 10 s, the source picture's shape (704x1248 or 1248x704 measured) | 52 to 66 s |
 
 Measured on 2026-12-13 on Windows 11, with one account on the Free plan. Other plans are unknown.
 
@@ -123,7 +127,7 @@ A file is named `muse-<command>-<8 hex>.<ext>` in the current directory unless `
 - **Fails loudly.** When the muse.ai page is not as expected, the run stops with exit 43 instead of guessing.
 - **The session stays local.** It is stored in `~/.musectl` (move it with `MUSECTL_HOME`). It holds live cookies: treat it like a password.
 
-Measured on the Free plan: speech and images moved the weekly usage percentage by at most one point, and one video used 2 to 3 points. `musectl credits` shows the current figure.
+Measured on the Free plan: speech and images moved the weekly usage percentage by at most one point, and one video of the usual 10 s used 2 to 3 points. `musectl credits` shows the current figure.
 
 ## Frequently asked questions
 
@@ -137,15 +141,29 @@ No. It uses the signed-in muse.ai session of the user's own account.
 
 ### Can a clip be longer or shorter than 10 seconds?
 
-No. Every clip is 10 s.
+Yes, through the prompt. There is no length flag. Without a length in the prompt, clips are
+usually 10 s. Prompts asking for exactly 4, 20 and 30 seconds gave clips of exactly that
+length; a 2 second request gave a 4 second clip cut to 2 s. See
+[OKF-008](https://github.com/ffroliva/musectl/blob/main/docs/okf/008-image-and-video-results.md).
+
+### Can one install use several Muse accounts?
+
+Yes. Each account is a profile in the same home: `musectl auth login --profile work` signs one in,
+`musectl auth list` shows them and `musectl auth use work` chooses the one commands use;
+`--profile NAME` chooses for a single command. See [Profiles](https://github.com/ffroliva/musectl/blob/main/docs/USAGE.md#profiles).
+
+A profile is a separate Muse account only if it signs in to a separate Meta account. Muse
+accounts belong to Meta accounts, so two email addresses of one Meta account open the same Muse
+account, with the same usage and top-up. See
+[Several accounts](https://github.com/ffroliva/musectl/blob/main/docs/AUTHENTICATION.md#several-accounts).
 
 ### Does `auth logout` revoke the Muse session?
 
-No. It removes the local session only.
+No. It deletes the local profile folder: the session, the run history and the conversation cache.
 
 ### What happens when Muse refuses a prompt or the quota runs out?
 
-It has not been observed. See [Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md).
+Muse words each refusal itself, so a refused prompt ends as `no-media` (exit 43) with the start of the reply. When the weekly video limit is reached, muse.ai shows a notice and the command ends as `quota-exhausted` (exit 47); `musectl credits` does not show that limit. After any other text reply the usage is read once. With at least 100 % of the weekly quota used and a status other than `SUFFICIENT`, the command ends as `quota-exhausted` (exit 47); otherwise as `no-media`. The prompt is not sent again in any of these cases. A page load answered with HTTP status 429, 401 or 403 stops the command before the prompt is sent. A used-up plan quota and a limited or locked account have not been observed; their handling is tested only on a local page. See [Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md).
 
 ### Which Python version?
 
@@ -160,7 +178,7 @@ It has not been observed. See [Known issues](https://github.com/ffroliva/musectl
 | **Getting started** | [Usage](https://github.com/ffroliva/musectl/blob/main/docs/USAGE.md) · [Authentication](https://github.com/ffroliva/musectl/blob/main/docs/AUTHENTICATION.md) · [Configuration](https://github.com/ffroliva/musectl/blob/main/docs/CONFIGURATION.md) |
 | **Assistants** | [MCP server](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md) |
 | **Errors** | [Problem types](https://github.com/ffroliva/musectl/blob/main/docs/problems.md) · [Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md) |
-| **Internals** | [Architecture](https://github.com/ffroliva/musectl/blob/main/docs/ARCHITECTURE.md) · [Security](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md) · [Live verification of 0.3.0](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.3.0.md) |
+| **Internals** | [Architecture](https://github.com/ffroliva/musectl/blob/main/docs/ARCHITECTURE.md) · [Security](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md) · [Live verification of 0.4.0](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.4.0.md) |
 | **Releases** | [Changelog](https://github.com/ffroliva/musectl/blob/main/CHANGELOG.md) · [Roadmap](https://github.com/ffroliva/musectl/blob/main/ROADMAP.md) · [Release protocol](https://github.com/ffroliva/musectl/blob/main/RELEASE.md) |
 | **Contributing** | [Contributing](https://github.com/ffroliva/musectl/blob/main/CONTRIBUTING.md) · [Development](https://github.com/ffroliva/musectl/blob/main/docs/DEVELOPMENT.md) |
 
@@ -183,10 +201,14 @@ musectl / mctl
                           └─→ session, lock and output files
 ```
 
+The design follows ten [engine rules](https://github.com/ffroliva/musectl/blob/main/docs/ENGINE_RULES.md),
+such as never re-sending a prompt and refusing before spending; the page names the tests for each
+and what is not yet enforced.
+
 **Remaining limits.**
 
 - The site can change at any time; then commands fail with exit 43 rather than guess.
-- Only Windows has been measured.
+- Only Windows has been run against muse.ai.
 - A dropped attachment, or a browser crash while files attach or the message box is filled, is reported as `page-changed`.
 
 The full list is in [KNOWN_ISSUES.md](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md).

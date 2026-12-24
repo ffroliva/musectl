@@ -14,16 +14,21 @@ chosen for each command.
 
 | Path | Location | Purpose | Written by |
 |---|---|---|---|
-| `session.json` | home folder | Unencrypted Playwright browser storage state limited to `muse.ai`: cookies whose domain is `muse.ai` or a subdomain of it, and the origin storage of origins on those hosts | `musectl auth login` |
-| `musectl-profile-*/` | home folder | Temporary Chromium browser profile used for interactive sign-in; deleted when the sign-in browser closes | `musectl auth login` |
-| `.env` | home folder; also the working directory with `--local` | Settings written by the user (`MUSECTL_TRANSPORT`, `MUSECTL_HISTORY`, `MUSECTL_HOME`); no credentials | `musectl config set`, `musectl config unset` |
-| `history.db` | home folder | SQLite database of generation runs, including prompt text by default | Generation commands, `musectl history list` (when not `off`), `musectl history clear --yes` |
-| `cache.db` | home folder | SQLite database of conversations, messages and Feed items read with `musectl`; message text is kept when `MUSECTL_HISTORY` is `store` and dropped when it is `redacted`; Feed titles, text and media names are kept when `MUSECTL_HISTORY` is `store` and omitted when it is `redacted`; nothing is written when it is `off`. It also holds a word index of the cached message text for `musectl search`, which a purge, `musectl auth logout` and a `redacted` rewrite clear with the text. While another `musectl` process reads the cache, cleared text can remain in the cache log (`cache.db-wal`) until that process ends. | `musectl chat` and `musectl feed`; emptied by `musectl auth logout` |
-| `telemetry.db` | home folder | SQLite database of weekly local usage and failure counters, and the state of the weekly upload (notice shown, reports sent, last attempt) | CLI commands (except `--help`, `--version`, `musectl docs` and `musectl telemetry`) and MCP tool calls when enabled |
-| `telemetry.consent` | home folder | Time and notice version of the consent to the weekly upload, where consent is required | `musectl telemetry on`; deleted by `musectl telemetry off` |
+| `profile_<name>/` | home folder | One folder per profile; two profiles may hold one Muse account. It holds that profile's `session.json`, sign-in profile, `history.db`, `cache.db`, `account`, `generate.lock` and `login.lock`; the rows below marked "profile folder" are in it | `musectl auth login`, and any command on a home made before profiles |
+| `session.json` | profile folder | Unencrypted Playwright browser storage state limited to `muse.ai`: cookies whose domain is `muse.ai` or a subdomain of it, and the origin storage of origins on those hosts | `musectl auth login` |
+| `account` | profile folder | 16 hexadecimal characters: a truncated SHA-256 of the id of the account's main chat, used to tell profiles of one account apart; no chat id, name or address | `musectl auth login` |
+| `locks/<account>.lock` | home folder | OS handle lock that allows one generation at a time per Muse account, named after `account` | Generation commands, `musectl chat send`, `musectl auth logout` |
+| `musectl-profile-*/` | profile folder | Temporary Chromium browser profile used for interactive sign-in; deleted when the sign-in browser closes | `musectl auth login` |
+| `.env` | home folder; also the working directory with `--local` | Settings written by the user (`MUSECTL_TRANSPORT`, `MUSECTL_HISTORY`, `MUSECTL_HOME`, `MUSECTL_PROFILE`); no credentials | `musectl config set`, `musectl config unset` |
+| `history.db` | profile folder | SQLite database of generation runs, including prompt text by default | Generation commands, `musectl history list` (when not `off`), `musectl history clear --yes` |
+| `cache.db` | profile folder | SQLite database of conversations, messages and Feed items read with `musectl`; message text is kept when `MUSECTL_HISTORY` is `store` and dropped when it is `redacted`; Feed titles, text and media names are kept when `MUSECTL_HISTORY` is `store` and omitted when it is `redacted`; nothing is written when it is `off`. It also holds a word index of the cached message text for `musectl search`, which a purge, `musectl auth logout` and a `redacted` rewrite clear with the text. While another `musectl` process reads the cache, cleared text can remain in the cache log (`cache.db-wal`) until that process ends. | `musectl chat list`, `show`, `sync`, `media` and `musectl feed`; deleted by `musectl auth logout` |
+| `telemetry.db` | home folder | SQLite database of weekly local usage and failure counters, and the state of the weekly upload (notice shown, reports sent, last attempt) | CLI commands (except `--help`, `--version`, `musectl docs` and `musectl telemetry`) and MCP tool calls when enabled; `musectl telemetry on` |
+| `telemetry.consent` | home folder | Time and notice version of the consent to the weekly upload | `musectl telemetry on`; deleted by `musectl telemetry off` |
 | `telemetry.off` | home folder | Empty opt-out sentinel file that keeps local telemetry disabled even if `telemetry.db` is deleted | `musectl telemetry off` |
-| `generate.lock` | home folder | OS handle lock that allows one generation at a time | Generation commands |
-| `login.lock` | home folder | OS handle lock that allows one sign-in at a time; holds no account data | `musectl auth login`, `musectl auth logout` |
+| `voices.json` | home folder | Muse's voice catalog (ids, names, genders, accents, tones, descriptions) and the time it was read; no account data | `musectl voice list` |
+| `custom-voices.json` | home folder | The voices the user named: name, Muse voice, speed and style text; no account data | `musectl voice custom create`, `musectl voice custom delete` |
+| `generate.lock` | profile folder | OS handle lock that allows one generation at a time per profile | Generation commands, `musectl chat send`, `musectl auth logout` |
+| `login.lock` | profile folder | OS handle lock that allows one sign-in at a time; holds no account data | `musectl auth login`, `musectl auth logout` |
 | `muse-<subcommand>-<8 hex>.<ext>` or a safe title-based name | current directory or chosen output path | Generated media or downloaded library/workspace files | Generation, `musectl library get` and `musectl files get` |
 
 `musectl mcp setup` writes outside the home folder: it adds an entry to the configuration file of
@@ -51,7 +56,7 @@ interrupted or killed:
   still holds a file of it, until the next `musectl auth login`, `musectl auth logout` or manual
   deletion removes it. A `profile/` folder written by an earlier release is deleted the same
   way when it holds Chromium's `Default/` folder, as is such a `profile-` folder of the 0.2.0 release candidate (see [What `auth logout` removes](#what-auth-logout-removes)). Only folders are removed.
-- `session-*.tmp` in the home folder while `session.json` is written atomically before
+- `session-*.tmp` in the profile folder while `session.json` is written atomically before
   replacing `session.json`. If a save is killed mid-write, a `session-*.tmp` file (holding
   session cookies) can persist until `musectl auth logout` or manual deletion removes it.
 - `history.db-journal` created by SQLite as its rollback journal alongside `history.db` during
@@ -71,16 +76,20 @@ Playwright's Chromium binary is downloaded separately into Playwright's own brow
 ### What run history records
 
 When `MUSECTL_HISTORY` is `store` (the default), `history.db` stores one row per generation
-run in the `runs` table:
+run in the `runs` table (`musectl chat send` is not recorded in `history.db`, which holds
+generation runs only):
 
-- Run identity and timing: `id`, `started_at`, `finished_at`, `status` (`running`, `ok` or
-  `fail`), `command`, `kind`, `source` and `elapsed_seconds`.
+- Run identity and timing: `id`, `started_at`, `finished_at`, `status` (`running`, `ok`,
+  `fail` or `interrupted`), `command`, `kind`, `source` and `elapsed_seconds`.
 - Prompt data: `prompt` (the prompt or spoken text passed to the command) and `prompt_sha256`
   (the SHA-256 hex digest of the prompt's UTF-8 bytes).
-- Outcome and output metadata: `problem_type` (the problem slug on failure), `detail` (stored
-  when supplied under `store`, left `null` by CLI generations), `path`, `format`, `bytes`,
+- Outcome and output metadata: `problem_type` (the problem slug on failure), `detail` (on failure
+  under `store`: for `no-media` it holds the start of Muse's reply), `path`, `format`, `bytes`,
   `width`, `height`, `duration_seconds`, and `usage_before` and `usage_after` when `--cost` is
   passed.
+- Request metadata: `tool_version`, `options` (aspect ratio, voice, speed, style
+  text, custom voice name, and speaker names with their voices and styles), `input_files` (file name without folder, SHA-256 and size of each reference),
+  `sha256` of the saved file, and `conversation` (the id of the side chat a prompt went to).
 
 No row is written for runs refused before generation starts:
 
@@ -88,6 +97,7 @@ No row is written for runs refused before generation starts:
   failures, and pre-flight output checks such as an existing `--out-file`, a file-like
   `--out-dir` name, or an unwritable output folder).
 - Local lock contention (`busy` when another generation holds `generate.lock`).
+- A weekly quota that is proven used up before the prompt is sent (`quota-exhausted`).
 - A failed initial `--cost` usage reading before generation begins.
 
 Once those checks pass, `musectl` inserts a `running` row before calling the browser driver for
@@ -104,7 +114,9 @@ chat, network or page errors, timeouts, capture failures or output mismatches) a
 | `session.json` | Written to a `tempfile.mkstemp` file that is set to mode `0600` (owner read and write only) whatever the umask, then moved into place | Inherits NTFS permissions from the home folder |
 | `history.db` | Created with mode `0600` before SQLite opens it, and set to `0600` on each connection | Inherits NTFS permissions from the home folder |
 | `telemetry.db` | Created with mode `0600` before SQLite opens it, and set to `0600` on each write | Inherits NTFS permissions from the home folder |
-| `generate.lock`, `login.lock` | Created with default file permissions (subject to the process umask) | Inherits NTFS permissions from the home folder |
+| `voices.json` | Written to a temporary file created with mode `0600`, then moved into place | Inherits NTFS permissions from the home folder |
+| `custom-voices.json` | Written to a temporary file created with mode `0600`, then moved into place | Inherits NTFS permissions from the home folder |
+| `generate.lock`, `login.lock`, `locks/*.lock`, `account` | Created with default file permissions (subject to the process umask) | Inherits NTFS permissions from the home folder |
 | Generated output files | Created with default file permissions (subject to the process umask) | Follow inherited NTFS permissions of the chosen output folder |
 
 `musectl` does not encrypt `session.json`, `history.db` or `telemetry.db`. It calls `os.chmod` on the home
@@ -116,9 +128,10 @@ and Linux have not been measured against `muse.ai`.
 
 ## What musectl sends and to whom
 
-Apart from Muse itself, `musectl` sends one thing: a weekly report of the usage counters in
-`telemetry.db`, to `https://musectl-telemetry.ffroliva.workers.dev/v1/report`, under the conditions
-in [Weekly upload](#weekly-upload). The only URL configured in its browser driver is
+Apart from Muse itself, `musectl` sends one thing, and only after `musectl telemetry on`: a weekly
+report of the usage counters in `telemetry.db`, to
+`https://musectl-telemetry.ffroliva.workers.dev/v1/report`, under the conditions in
+[Weekly upload](#weekly-upload). The only URL configured in its browser driver is
 `https://muse.ai`.
 
 These commands open no browser and make no network requests:
@@ -126,12 +139,13 @@ These commands open no browser and make no network requests:
 - `musectl --help` and `musectl --version`
 - `musectl docs` (and `musectl documentation`)
 - `musectl history list` and `musectl history clear --yes`
+- `musectl voice custom create`, `musectl voice custom list` and `musectl voice custom delete`
 - `musectl telemetry status`, `musectl telemetry show`, `musectl telemetry on` and
   `musectl telemetry off`
 - `musectl auth logout`
 
-Except for `--help`, `--version`, `musectl docs` and the `musectl telemetry` commands, each CLI
-command, including those above, can start the detached process that sends the weekly report, at
+Once `musectl telemetry on` has been run, each CLI command except `--help`, `--version`,
+`musectl docs` and the `musectl telemetry` commands, including those above, can start the detached process that sends the weekly report, at
 most once a day; the command itself does not wait for it.
 
 Online commands reach Muse in one of two ways, chosen by `--transport` or `MUSECTL_TRANSPORT`
@@ -140,10 +154,19 @@ Noise transport, which makes no browser. With `auto`, the Noise transport is tri
 browser is used only when it fails before anything is sent. `--debug-wire` prints the shape of the Noise
 traffic (routes, key names and value types) to stderr and never a value, token, cookie or text.
 
+### Sign-in verification
+
+During interactive sign-in the browser supplies the cookies applicable to
+`https://muse.ai/api/auth/check`. The command sends them directly to that endpoint
+in a POST request with an empty JSON object when the cookie header changes.
+It saves the browser state only after Muse accepts the cookies.
+
 ### Noise transport
 
-`musectl auth status` and the `musectl chat` commands use the Noise transport; generation commands
-and `musectl credits` use the browser. The Noise transport sends, in order:
+`musectl auth status` and the `musectl chat` read and sync commands (`list`, `show`, `sync`,
+`media`) use the Noise transport, as does `musectl auth login` after sign-in, to read the
+session list and identify the account (not with `--transport browser`); generation commands,
+`musectl chat send` and `musectl credits` use the browser. The Noise transport sends, in order:
 
 1. Over HTTPS to `https://muse.ai`, with the cookie header built from `session.json`: `GET /`
    (the page that names the gateway and the virtual machine), then `POST /api/auth/check`,
@@ -165,6 +188,9 @@ and `musectl credits` use the browser. The Noise transport sends, in order:
 `musectl feed sync` uses the Noise transport and sends the request to `GET /api/feed` with the
 `timezone` parameter described above.
 
+`musectl voice list` uses the Noise transport on its first run and with `--refresh`, and sends
+`GET /api/voice/available-voices` with no parameters. Other runs send nothing.
+
 `musectl library list`, `musectl library get`, `musectl files ls`, and `musectl files get` use the
 Noise transport. Listing sends a library preset and paging values, a workspace path, or the Spaces
 list query. Downloads send the
@@ -184,9 +210,12 @@ Browser commands launch Chromium and navigate to `https://muse.ai`:
 | `musectl auth login` | Visible window using a new temporary `musectl-profile-*/` folder | Credentials and input entered by the user during sign-in; `musectl` does not ask for, read or store a password. Reads the browser context's `storage_state()`, keeps only cookies whose domain is `muse.ai` or a subdomain of it and the origin storage of origins on those hosts, and saves that to `session.json`; cookies and origin storage of other sites used during sign-in are dropped, and their cookie domain names (never values) are printed |
 | `musectl auth status` | Headless with `session.json` | Saved browser storage state from `session.json` |
 | `musectl credits` | Headless with `session.json` | Saved browser storage state; opens Settings to read weekly usage and additional token balance |
-| `musectl voice tts` | Headless with `session.json` | Saved browser storage state plus the formatted prompt containing the spoken text (inline or from `--text-file`) and `--voice` or `--speaker` values; with `--cost`, also reads Settings before and after generation |
-| `musectl image t2i`, `musectl image i2i` | Headless with `session.json` | Saved browser storage state, formatted prompt (with `--aspect` wording if given), and any `--ref` image files; with `--cost`, also reads Settings |
-| `musectl video t2v`, `musectl video i2v`, `musectl video r2v` | Headless with `session.json` | Saved browser storage state, formatted prompt (with `--aspect` wording if given), and any source image, `--initial-frame` or `--ref` image files; with `--cost`, also reads Settings |
+| `musectl settings show` | Headless with `session.json` | Saved browser storage state; opens Settings and the sections General, Browser, Permissions, Data controls, and Voice and avatar, and changes nothing. It prints the theme colour, the cloud browser and approval permissions, the model improvement switch, the voice name and the live avatar switch; devices, connected apps, e-mail addresses, phone numbers and plan data are not output |
+| `musectl settings set` | Headless with `session.json`, then one or two more headless browsers that read the setting back | Saved browser storage state; opens the section that holds the setting and makes at most one changing click, unless the value is already set; for `voice`, it also types the voice name into the search box of the voice picker. Plan, payment, reset, export and sign-out controls are never used |
+| `musectl voice tts` | Headless with `session.json` | Saved browser storage state plus the formatted prompt containing the spoken text (inline or from `--text-file`) and `--voice` or `--speaker` values; after a text reply without the media, also reads Settings once; with `--cost`, also reads Settings before and after generation |
+| `musectl image t2i`, `musectl image i2i` | Headless with `session.json` | Saved browser storage state, formatted prompt (with `--aspect` wording if given), and any `--ref` image files; after a text reply without the media, or with `--cost`, also reads Settings |
+| `musectl video t2v`, `musectl video i2v`, `musectl video r2v` | Headless with `session.json` | Saved browser storage state, formatted prompt (with `--aspect` wording if given), and any source image, `--initial-frame` or `--ref` image files; after a text reply without the media, or with `--cost`, also reads Settings |
+| `musectl chat send` | Headless with `session.json` | Saved browser storage state and the message text; the message and reply remain in the account's `muse.ai` chat history and are not written to `history.db` or `cache.db` |
 
 Attached files (`--ref` on `musectl image i2i` and `musectl video r2v`, and the source image or
 `--initial-frame` on `musectl video i2v`) are uploaded unmodified as stored on disk, including
@@ -256,7 +285,7 @@ $env:MUSECTL_HISTORY = "redacted"
 
 In `redacted` mode, `prompt` and `detail` are stored as `null`. Timestamps, command name,
 status, failure slug (`problem_type`), output file `path`, media dimensions and size, usage
-percentages and the unsalted `prompt_sha256` hash are still stored. Earlier rows written under
+percentages, the request metadata and the unsalted `prompt_sha256` hash are still stored. Earlier rows written under
 `store` are not rewritten automatically; remove them with `musectl history clear --yes`.
 
 ### List history
@@ -265,10 +294,18 @@ percentages and the unsalted `prompt_sha256` hash are still stored. Earlier rows
 musectl history list
 musectl history list --limit 50
 musectl history list --failed --json
+musectl history show 12
 ```
 
 `musectl history list` runs offline, shows the latest 20 runs by default (newest first), and
 accepts `--limit`, `--failed` and `--json`.
+
+A run's `status` is `running`, `ok`, `fail` or `interrupted`. A run that is stopped with `Ctrl+C`,
+`SIGTERM`, `Ctrl+Break` or a cancelled MCP call records `interrupted` itself. A run whose process
+was killed cannot; the next `history list`, or the next generation of the profile, finds that no
+process holds the generation lock and marks the run `interrupted`. Its `finished_at` is then the
+time of that check, not the time the process ended, and `elapsed_seconds` stays 0. The prompt of an
+interrupted run may have reached the chat. `--failed` includes interrupted runs.
 
 ### Clear history
 
@@ -289,8 +326,8 @@ generated output files or `muse.ai` chat history.
 ## Local usage telemetry
 
 `musectl` records aggregated weekly integer counters in `telemetry.db` inside the home folder
-(`~/.musectl` or `MUSECTL_HOME`), separate from `history.db`. Completed weeks are sent once a week
-as described in [Weekly upload](#weekly-upload).
+(`~/.musectl` or `MUSECTL_HOME`), separate from `history.db`. With consent, completed weeks are
+sent once a week as described in [Weekly upload](#weekly-upload).
 
 ### What is recorded and what is excluded
 
@@ -332,15 +369,13 @@ When a report is sent:
 
 - A one-time notice is printed on stderr after a command, only when stderr is a terminal,
   local telemetry is enabled and `CI` is not set. Its time is recorded in `telemetry.db`.
-- In the EU/EEA, nothing is sent until consent is given with `musectl telemetry on`. The region
-  is read from the local time zone only (`TZ`, else the operating system's setting); a time
-  zone that cannot be read, or that the system's time zone database does not know, is treated
-  as requiring consent. The region is decided when the notice is first shown and stored in
-  `telemetry.db`: a later change of time zone does not lift the need for consent, and a time
-  zone in the EU/EEA at the time of sending also requires it.
+- Nothing is sent until `musectl telemetry on` has been run, on every machine. That command
+  prints what is sent, records the notice as seen in `telemetry.db`, creating it if needed, and
+  records the consent in `telemetry.consent`. Local counting does not depend on it and stays on
+  until it is turned off. An installation whose earlier notice announced an upload that needed
+  no consent, and that has no consent on record, sends nothing and prints the notice once more.
 - Only completed ISO weeks that start after the notice, after the last `musectl telemetry on`
-  and, where consent is required, after the consent are sent, no earlier than one day after the
-  week ends, oldest first, one report per week, and at most one attempt per day.
+  and after the consent are sent, no earlier than one day after the week ends, oldest first, one report per week, and at most one attempt per day.
 - After a CLI command records its counters, a check reads `telemetry.db`; when a week is due it
   starts a detached `musectl` process that sends the report with a 5-second timeout and does not
   follow redirects. The command neither waits for that process nor changes its exit code, output
@@ -356,8 +391,12 @@ with the two-letter country code that Cloudflare derives from the connection. It
 `report_id` for 63 days, so that a retried report is counted once, and keeps no IP address or
 other request detail.
 
+`musectl` only sends reports; it has no request that deletes them. A report carries no account or
+installation identifier and the endpoint keeps only totals, so what has been sent cannot be
+deleted for one installation.
+
 `musectl telemetry show` prints the exact JSON body of the next report that would be sent, or
-says why none will be sent. Where consent is required and missing, it names
+says why none will be sent. Without consent, it names
 `musectl telemetry on` and also prints a preview built from the recorded weeks, labelled as a
 report that is sent only after consent, for weeks that start after it; the sender itself still
 waits for consent. It applies the same rules as the sender, only reads `telemetry.db`, and
@@ -365,13 +404,15 @@ shows `<assigned when sent>` as the `report_id` of a week whose report has not b
 yet. `musectl telemetry status` says whether the upload is on and, if not, why.
 
 No upload is ever made while `MUSECTL_TELEMETRY=0`, `DO_NOT_TRACK=1` or `telemetry.off` is in
-effect, while `CI` is set, before the notice has been shown, or, where consent is required, before
+effect, while `CI` is set, before the notice has been shown, or before
 `musectl telemetry on`. `musectl telemetry off` also deletes `telemetry.consent`.
 
 ### Inspecting and disabling local telemetry
 
 Local telemetry can be inspected offline and disabled through environment variables or the
-`telemetry.off` sentinel file in the home folder:
+`telemetry.off` sentinel file in the home folder. `musectl telemetry on` also records consent to
+the weekly upload, so running it to turn counting back on allows the
+[weekly upload](#weekly-upload):
 
 ```sh
 musectl telemetry status
@@ -405,32 +446,34 @@ recording stays off. `musectl telemetry on` removes `telemetry.off`; it does not
 
 ```sh
 musectl auth logout
-musectl auth logout --json
+musectl auth logout --profile work --yes
+musectl auth logout --json --yes
 ```
 
-`musectl auth logout` opens no browser and removes only the local sign-in files from the home
-folder, in this order:
+`musectl auth logout` opens no browser. It deletes the whole folder of one profile,
+`profile_<name>/`: the profile named by `--profile`, or else the one in use. It asks for
+confirmation on a terminal; `--yes` (`-y`) skips the question. Without `--yes`, when standard input
+is not a terminal or with `--json`, it exits 2 and removes nothing. It removes, in this order:
 
 1. `profile/` and the sign-in profiles: any `musectl-profile-*/` folder left by a killed
    sign-in, and the profiles of earlier releases that hold Chromium's `Default/` folder, which
    are `profile/` and those of the 0.2.0 release candidate, named `profile-` followed by eight characters from
-   `a`-`z`, `0`-`9` and `_`. Any other `profile/` or `profile-*` folder or file is kept,
-   including a left-over one without `Default/`, which holds no cookies
+   `a`-`z`, `0`-`9` and `_`
 2. leftover `session-*.tmp` files
 3. `session.json`
+4. `profile_<name>/`, with everything left in it, `history.db` and `cache.db` included
 
-While `musectl auth login` is running, `musectl auth logout` removes nothing and fails with
-exit code 11 (`busy`).
+While `musectl auth login` or a generation is running for the profile or its account,
+`musectl auth logout` removes nothing and fails with exit code 11 (`busy`).
 
-Removing the profile folders first is intended behaviour: if removing one fails (for example,
-because a browser window holds a file open), the command fails with exit code 11 (`busy`) and
-leaves any `session-*.tmp` files and `session.json` in place so a retry after closing the
-browser still finds and removes the session. Likewise, if a `session-*.tmp` file or
-`session.json` cannot be removed, the command fails with exit code 11 (`busy`).
+The credentials go first on purpose: if a file cannot be removed (for example, because a browser
+window or another `musectl` process holds it open), the command fails with exit code 11 (`busy`)
+and can be run again. A stored `MUSECTL_PROFILE` in `<home>/.env` that names the deleted profile
+is removed.
 
-It keeps `history.db`, `telemetry.db`, `telemetry.off`, `generate.lock`, `login.lock`, generated output files and any unrelated files in the
-home folder. It does not revoke the session on `muse.ai`: any copy of `session.json` made
-earlier may keep working until `muse.ai` ends the session.
+It keeps the other profiles, `.env`, `voices.json`, `custom-voices.json`, `telemetry.db`, `telemetry.off`, `locks/` and
+generated output files. It does not revoke the session on `muse.ai`: any copy of `session.json`
+made earlier may keep working until `muse.ai` ends the session.
 
 ## Documentation website
 

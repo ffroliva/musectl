@@ -24,7 +24,7 @@ PAGE_METADATA: dict[str, tuple[str, str]] = {
         "Muse commands: speech, image and video reference - musectl",
         (
             "Full musectl and mctl command reference for Muse text to speech (voice tts), "
-            "image t2i/i2i, 10 s video t2v/i2v/r2v, credits, --json output and exit codes."
+            "image t2i/i2i, video t2v/i2v/r2v, credits, --json output and exit codes."
         ),
     ),
     "RECIPES.md": (
@@ -67,6 +67,13 @@ PAGE_METADATA: dict[str, tuple[str, str]] = {
         (
             "How musectl structures domain validation, application use cases and "
             "Playwright adapters to drive muse.ai chat safely without automatic retries."
+        ),
+    ),
+    "ENGINE_RULES.md": (
+        "Engine rules: guarding Muse quota and accounts - musectl",
+        (
+            "The ten operating rules of musectl, with the tests that prove each one "
+            "and the parts that are not yet enforced."
         ),
     ),
     "DEVELOPMENT.md": (
@@ -112,60 +119,25 @@ PAGE_METADATA: dict[str, tuple[str, str]] = {
             "and unverified items from v0.2.0 live runs on Windows 11."
         ),
     ),
+    "LIVE_VERIFICATION_v0.4.0.md": (
+        "Live verification v0.4.0: results and limits - musectl",
+        (
+            "Which musectl 0.4.0 commands ran against muse.ai on Windows 11, "
+            "what was measured, and what stays unverified."
+        ),
+    ),
+    "FIRST_RUN.md": (
+        "First run of musectl on macOS and Linux - musectl",
+        (
+            "What CI has run for musectl on macOS and Linux: wheel install, Chromium "
+            "download, headless launch and offline tests, and what stays unverified."
+        ),
+    ),
     "reference/voice-list.md": (
         "Voice list: Muse text to speech aliases and styles - musectl",
         (
             "Tested and notable Meta Muse text to speech voice aliases, styles and IDs "
             "for musectl voice tts single-voice narration and multi-speaker dialogues."
-        ),
-    ),
-    "okf/INDEX.md": (
-        "Observed knowledge facts: how muse.ai behaves - musectl",
-        (
-            "Index of observed knowledge facts (OKF) documenting live muse.ai behaviour "
-            "verified from browser spikes for musectl."
-        ),
-    ),
-    "okf/002-muse-tts-parameters.md": (
-        "OKF-002: Muse TTS parameter reference - musectl",
-        (
-            "Observed Meta Muse text to speech parameters and prompt syntax verified "
-            "empirically against live muse.ai audio generation."
-        ),
-    ),
-    "okf/003-emotion-and-delivery-control.md": (
-        "OKF-003: Emotion and delivery control in Muse TTS - musectl",
-        (
-            "Observed A/B findings on plain text versus bracketed tags and delivery "
-            "descriptions in Meta Muse text to speech turns."
-        ),
-    ),
-    "okf/005-adopted-from-muse-mcp.md": (
-        "OKF-005: Script checks and audio capture notes - musectl",
-        (
-            "Observed notes on speech script validation and headless Play-capture "
-            "audio interception adapted in musectl with third-party attribution."
-        ),
-    ),
-    "okf/006-usage-and-token-balance.md": (
-        "OKF-006: Muse usage and token balance - musectl",
-        (
-            "Observed muse.ai Settings network calls for weekly plan usage, reset time "
-            "and additional token balance read by musectl credits."
-        ),
-    ),
-    "okf/007-chat-turn-markers.md": (
-        "OKF-007: Markers of one muse.ai chat turn - musectl",
-        (
-            "Observed DOM markers for matching a submitted prompt to its generated "
-            "reply turn in muse.ai chat during headless Playwright runs."
-        ),
-    ),
-    "okf/008-image-and-video-results.md": (
-        "OKF-008: Image and video results in muse.ai chat - musectl",
-        (
-            "Observed DOM structure, attachments and media viewers for Muse image "
-            "t2i/i2i and video t2v/i2v/r2v outputs in muse.ai chat."
         ),
     ),
 }
@@ -280,6 +252,8 @@ def on_page_markdown(markdown: str, page: Any, **_: Any) -> str:
         seo_title, description = entry
         page.meta["seo_title"] = seo_title
         page.meta["description"] = description
+    elif page.file.src_uri.startswith("okf/"):  # its front matter has both
+        page.meta["seo_title"] = f"{page.meta['title']} - musectl"
     # main.html replaces INDEX.md's body with the custom home layout, so keep it out of search.
     if page.file.src_uri == "INDEX.md":
         page.meta["search"] = {"exclude": True}

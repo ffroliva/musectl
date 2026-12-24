@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import json
 
 from musectl.application.ports import History
 from musectl.cli import Result
+from musectl.domain.generation_record import generation_record
 from musectl.domain.problem import invalid_input
 
 
@@ -16,9 +18,15 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     listing.add_argument(
         "--limit", type=int, default=20, help="maximum records to show (default: 20)"
     )
-    listing.add_argument("--failed", action="store_true", help="show only failed runs")
+    listing.add_argument(
+        "--failed", action="store_true", help="show only failed and interrupted runs"
+    )
     listing.add_argument("--json", action="store_true", help="print JSON")
     listing.set_defaults(offline=_list)
+    show = commands.add_parser("show", help="show the full record of one run")
+    show.add_argument("id", type=int, help="run id, as `history list` prints it")
+    show.add_argument("--json", action="store_true", help="print JSON on one line")
+    show.set_defaults(offline=_show)
     clear = commands.add_parser("clear", help="clear local generation history")
     clear.add_argument("--yes", action="store_true", help="confirm deletion of history")
     clear.add_argument("--json", action="store_true", help="print JSON")
@@ -26,10 +34,9 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
 
 
 def _history() -> History:
-    from musectl.adapters.history_sqlite import SqliteHistory, history_policy
-    from musectl.adapters.session_store import default_home
+    from musectl import configurator
 
-    return SqliteHistory(default_home() / "history.db", history_policy())
+    return configurator.history()
 
 
 def _list(args: argparse.Namespace) -> Result:
@@ -73,6 +80,21 @@ def list_runs(history: History, limit: int, failed_only: bool) -> Result:
         or "No history."
     )
     return Result({"runs": rows}, text)
+
+
+def _show(args: argparse.Namespace) -> Result:
+    return show_run(_history(), args.id)
+
+
+def show_run(history: History, run_id: int) -> Result:
+    """What ``history show`` prints, from any history."""
+    run = history.get(run_id)
+    if run is None:
+        raise invalid_input(f"there is no run {run_id}; see `musectl history list`")
+    if run.status == "running":
+        raise invalid_input(f"run {run_id} has not ended yet, so it has no record")
+    record = generation_record(run)
+    return Result(record, json.dumps(record, indent=2))
 
 
 def _clear(args: argparse.Namespace) -> Result:

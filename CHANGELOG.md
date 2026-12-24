@@ -7,6 +7,182 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-24
+
+### Added
+
+- `voice custom create NAME --voice BASE [--speed N] [--style TEXT]` names a Muse voice
+  with a speed and a style, `voice custom list` lists these voices and `voice custom delete NAME`
+  deletes one. `voice tts --voice`, `--speaker` and the MCP speech tool take the name of a custom
+  voice. The voices are kept in `custom-voices.json` in the home folder; a file that cannot be read is refused and never overwritten. The generation
+  record also holds `speed`, `style` and `custom_voice` (part of #45).
+- `settings show` prints the settings of the Muse account: theme colour, cloud browser and
+  approval permissions, the model improvement switch, the voice of calls and the live avatar. It
+  changes nothing, sends no prompt and needs the browser transport. Only the English page has
+  been observed; a value that cannot be read is listed in `unread`. The mode (light or dark) is left out,
+  because each browser keeps its own.
+- `settings set NAME VALUE` changes the theme colour, the voice of calls, the live avatar, the
+  connector and web access permission or the upload permission of the cloud browser of the Muse
+  account. It reports success only after a new browser reads
+  the new value, makes at most one changing click and never repeats a change that Muse did not confirm.
+- `voice tts --timings` writes a `words/1` sidecar of word times beside the audio, and
+  `voice timings-model` downloads the pinned model it needs. Without the optional extra
+  `musectl[timings]` or the model, the run is refused before anything is sent. If the timings fail
+  after the audio is saved, the audio stays and nothing is sent again (#7).
+- Command-line spend guards for generation commands: a duplicate guard refuses a recent run of the
+  same operation and prompt whose outcome is uncertain (still running, interrupted, or a failure
+  not marked as nothing sent where no file was saved) with `duplicate-prompt` naming
+  `musectl history show ID` unless `--repeat` is passed (succeeded runs are not refused; absent
+  when `MUSECTL_HISTORY=off`); `MUSECTL_MAX_GENERATIONS` caps runs that may have been sent in the
+  last 24 hours per profile (refused when `MUSECTL_HISTORY=off`); and `MUSECTL_NO_SPEND` (`true`,
+  `1` or `yes`) refuses every generation and `chat send` before anything is sent or a browser starts. Checks run
+  while the generation lock is held (part of #45).
+- `musectl chat send TEXT [--chat main|new|ID] [--timeout S] [--json]` sends one plain-text
+  message to a Muse chat over the browser under the generation lock and returns Muse's text reply.
+  Multiple reply rows are joined with a blank line, media in the reply is reported without
+  downloading, and media limit notices end as `quota-exhausted`. It is not recorded in generation
+  history and is not exposed as an MCP tool. Whether a text message uses quota is not measured.
+- Every problem object has `docs`, the command that explains it offline, and `musectl docs` takes a
+  problem type as topic, for example `musectl docs busy`. The user skill states the version it
+  describes and sends an agent to these pages
+  ([#26](https://github.com/ffroliva/musectl/issues/26)).
+- A run is refused before anything is sent when the weekly quota is proven used up. Usage is read
+  first with `--cost` and after a run that ended with `quota-exhausted`
+  ([#59](https://github.com/ffroliva/musectl/issues/59)).
+- Every generation has a record, `generation-record/1`: tool version, prompt, options, reference
+  files with their SHA-256, conversation id, saved file with its SHA-256, spend and problem.
+  Generation commands and MCP tools return it as `record` with `--json`, also when a started run
+  fails, and `musectl history show ID` returns it again. `schemas/generation-record-1.schema.json`
+  defines it. The history database moves to schema version 2 and keeps its rows; an older musectl
+  refuses to open it ([#67](https://github.com/ffroliva/musectl/issues/67)).
+- The knowledge notes in `docs/okf/` are an Open Knowledge Format 0.3 bundle: the front matter of
+  each page states what it describes and on which days it was checked. A new page describes the
+  Settings dialog of muse.ai.
+- A generation that ends with a text reply reads the usage once, without sending the prompt
+  again. With at least 100 % of the weekly quota used and a status other than `SUFFICIENT` it
+  fails as `quota-exhausted` (exit 47) with the reset time; otherwise it stays `no-media`, with
+  the quota status added to `detail`. This is tested only on a local page: what muse.ai shows when
+  the quota runs out has not been observed (part of #38).
+- A root `SECURITY.md`, and bug report and feature request forms that say what never to attach
+  to a report.
+- `docker/` holds a Dockerfile and a compose file that run musectl apart from the host, with the
+  musectl home in a named volume and the MCP generation tools off. No image is published, and
+  sign-in inside the container is not verified
+  ([#52](https://github.com/ffroliva/musectl/issues/52)).
+- `docs/ENGINE_RULES.md` states the ten operating rules, the tests that prove each one and the
+  parts that are not yet enforced ([#45](https://github.com/ffroliva/musectl/issues/45)).
+- `musectl mcp run --no-content-reads` leaves out the seven MCP tools that read chats, Feed,
+  library and files. The server instructions say that they were removed on purpose, and a
+  `no-media` error from a generation tool omits Muse's reply. The server instructions and every
+  tool that returns content say that returned Muse content is untrusted private data, not to be
+  copied elsewhere without the user's permission.
+- `musectl mcp setup` says that the generation tools are off unless the client entry sets
+  `MUSECTL_MCP_SPEND`.
+- CI runs the test shards on Windows and macOS, and installs the built wheel for a first run on
+  Windows, macOS and Ubuntu. Pull requests leave macOS out (#39).
+
+- `musectl auth login` saves a short hash that identifies the account. `auth list` reports it as
+  `account`, with the profiles sharing it in `same_as`, and `auth login` warns about a duplicate.
+  Profiles of one account share one generation lock in `locks/`. A profile signed in earlier has
+  no hash until `auth login` is run again.
+
+- Profiles: several Muse accounts in one musectl home. `--profile NAME` on every command,
+  `MUSECTL_PROFILE`, `musectl auth list` and `musectl auth use NAME`. Each profile keeps its own
+  session, history and conversation cache in `profile_<name>/`; settings, the voice catalog and
+  telemetry stay shared. A home made before profiles becomes the `default` profile on the first
+  command. `auth login`, `status` and `logout` report the `profile` in their JSON. An MCP server
+  keeps the profile it started on; restart a running `musectl mcp run` after upgrading.
+  A Muse account belongs to a Meta account: two email addresses of one Meta account sign in
+  to the same Muse account ([OKF-010](docs/okf/010-accounts.md)).
+
+- `musectl voice list` lists Muse's voice catalog (1,249 voices on 2026-12-16) with each voice's
+  id, name, gender, accent, tone and description, filtered by `--gender`, `--accent`, `--tone`
+  and `--search`. The first run reads the catalog over the Noise transport and saves it as
+  `voices.json`; later runs read the saved copy, and `--refresh` reads Muse again and reports
+  the voices added, removed and changed. It spends no quota.
+- `--chat main|new|ID` on `voice tts`, `image t2i`, `image i2i`, `video t2v`, `video i2v` and
+  `video r2v`, and a `chat` parameter on the MCP generation tools, send the prompt to the main
+  chat, to a new side chat, or to the side chat with that conversation id. The output reports
+  the chat in a `chat` field. An id that is not a chat is `not-found` and nothing is sent.
+
+### Changed
+
+- **MCP generation is off unless `MUSECTL_MCP_SPEND` is `true`, `1` or `yes`.** Existing
+  `musectl mcp setup` entries, the Codex plugin and `uvx musectl mcp run` lose the generation
+  tools on upgrade until the variable is set, with `"env": {"MUSECTL_MCP_SPEND": "true"}` in a
+  JSON entry or `env = { MUSECTL_MCP_SPEND = "true" }` in the Codex `config.toml`.
+- The weekly usage upload happens only after `musectl telemetry on`, on every machine; the rule
+  that asked for consent by time zone is removed. Every install without a recorded consent stops
+  uploading, including one where `musectl telemetry on` was run outside the EU/EEA. An install
+  that was told the upload needed no consent prints the notice once more. `musectl telemetry on`
+  prints what is sent and records the notice as seen. Local counting stays on
+  ([#40](https://github.com/ffroliva/musectl/issues/40)).
+- `musectl auth logout` deletes the whole profile folder, run history and conversation cache
+  included, not only the session and cache. It asks first; `--yes` (`-y`) skips the question and is
+  required when standard input is not a terminal or with `--json`.
+- The `musectl_list_voices` MCP tool returns the voice catalog, as `musectl voice list --json`
+  does, with the same filters and `refresh`, instead of the documented subset.
+
+- A rate limit (HTTP status 429) stops the command. A read answered with 429 is no longer retried
+  after 2, 5 and 15 s, so `chat sync` and `chat media` stop at the first one; a 503 is still
+  retried. `auth status` with `--transport auto` ends as `rate-limited` (exit 42) instead of
+  trying the browser (#38).
+- The advice of a `no-media` problem names a refused prompt and a used-up quota as possible
+  causes (#38).
+
+### Fixed
+
+- Several processes that use a home without a history database at the same moment no longer
+  fail for some of them, and local telemetry no longer drops a count when its switch to
+  write-ahead logging finds the new database held by another process.
+- A run that meets the weekly video limit ends as `quota-exhausted` (exit 47) as soon as muse.ai
+  shows its notice. It used to wait three more minutes and end as `no-media`. A refused prompt
+  stays `no-media`, because Muse words each refusal itself. Both replies are recorded in OKF-011
+  ([#51](https://github.com/ffroliva/musectl/issues/51), part of #38).
+- `image t2i` and `image i2i` read the picture in the viewer's slide. The full-size preview that
+  muse.ai shows for a moment before it no longer ends a run as `ambiguous-result`.
+- `auth login --profile Work` no longer replaces the session of the profile `work` on Windows and
+  macOS; a name that differs only in case is refused.
+- A cancelled `auth login` for a new profile leaves no folder behind, which made other commands
+  stop with "several profiles and none chosen".
+- An interrupted move of a home made before profiles keeps the database log with its database.
+- `auth login` survives a lost request to Muse, pauses between its checks, and names the last
+  failed check when it times out ([#73](https://github.com/ffroliva/musectl/issues/73)).
+- A run whose process was killed no longer stays `running` in the history. `history list`, the MCP
+  tool `musectl_history` and the next generation mark it `interrupted`, including runs recorded
+  before this change; a live run is left alone. `Ctrl+C`, `SIGTERM`, `Ctrl+Break` and a cancelled
+  MCP call now record `interrupted` instead of `fail`, and `history list --failed` includes both
+  ([#68](https://github.com/ffroliva/musectl/issues/68)).
+- A page load that muse.ai answers with HTTP status 429, 401, 403 or 5xx stops a generation
+  command, `credits` and `auth status` over the browser, even when the page shows the chat; no
+  prompt is sent. 429 is `rate-limited` (exit 42), 401 and 403 are `not-logged-in` (exit 3) and 5xx
+  is `network` (exit 42). `auth status` names the status. A 429 or 5xx without a page was reported
+  as `not-logged-in` (part of #38).
+- `auth login` ends as `rate-limited` at once when its page load is answered with 429, instead of
+  waiting 300 s for sign-in; after 401 or 403 it keeps waiting (part of #38).
+- `credits` ends as `rate-limited` when a Settings request is answered with 429 and no usage
+  figures arrive, instead of `usage-unavailable` (part of #38).
+
+- The documentation site keeps its header when a docs page is opened from the home page: the header no longer turns black and hides the project name.
+- The documentation site keeps the repository button on screen while the search box is open.
+- The full-screen search on small screens no longer covers the number of matching documents.
+- CLI and MCP generation require a single full prompt match. A shortened row, a longer
+  message containing the prompt or duplicate matches no longer suffice to save media.
+  A rendering that drops literal characters reports `submit-unconfirmed`.
+  Loss of attribution after acceptance reports `ambiguous-result` (exit 44) before saving (#37).
+
+- `auth login` verifies cookies directly with Muse in any display language. A visible
+  composer cannot override a failed check ([#33](https://github.com/ffroliva/musectl/issues/33)).
+- The browser driver uses DOM structure and control attributes independently of translated
+  labels. Generation stops before submission if the submit control is missing or ambiguous.
+- The documentation no longer states that every video clip is 10 seconds long: a length in
+  seconds written in the prompt has been followed, from 4 to 30 seconds. `video --help` and the
+  advice on a `--duration` flag say the same.
+- The main chat has one cache key, whichever form reads it. `chat list` and `chat sync --all`
+  record the main chat's conversation id; `chat show ID` and `chat sync ID` with that id then
+  store under `main`, and messages already cached under the id join the main chat. `chat list
+  --cached` lists the main chat once, and `search` returns each of its messages once (#16).
+
 ## [0.3.0] - 2026-12-15
 
 ### Added
@@ -202,6 +378,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`docs/okf/`).
 - A manual PyPI publish workflow that uploads the wheel through Trusted Publishing.
 
-[Unreleased]: https://github.com/ffroliva/musectl/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/ffroliva/musectl/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/ffroliva/musectl/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ffroliva/musectl/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ffroliva/musectl/releases/tag/v0.2.0

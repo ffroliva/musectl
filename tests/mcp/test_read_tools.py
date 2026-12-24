@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
@@ -14,9 +13,9 @@ from mcp import Client
 from mcp.server import MCPServer
 from mcp.types import CallToolResult
 
-from musectl.adapters.history_sqlite import SqliteHistory
+from musectl import configurator
 from musectl.cli import Deps, run
-from musectl.domain.history import RunStart
+from musectl.domain.history import RunOutcome, RunStart
 from musectl.domain.media import MediaKind
 from musectl.domain.problem import not_logged_in
 from musectl.mcp.server import McpSettings, build_server
@@ -44,8 +43,7 @@ READ_TOOLS = {
 @pytest.fixture
 def home_deps(gateway: FakeGateway) -> Deps:
     """Deps whose history is the database ``musectl history list`` reads."""
-    history = SqliteHistory(Path(os.environ["MUSECTL_HOME"]) / "history.db", "store")
-    return Deps(gateway, nullcontext, history)
+    return Deps(gateway, nullcontext, configurator.history())
 
 
 def _server(tmp_path: Path, deps: Deps) -> MCPServer:
@@ -100,7 +98,7 @@ def test_tools_list_shows_the_read_tools_and_their_parameters(
     tools = asyncio.run(go())
     assert set(tools) == READ_TOOLS
     assert tools["musectl_docs"] == {"topic", "search"}
-    assert tools["musectl_history"] == {"limit", "failed_only"}
+    assert tools["musectl_history"] == {"limit", "failed_only", "run_id"}
     assert tools["musectl_list_library"] == {"view", "ext", "limit"}
     assert tools["musectl_list_files"] == {"path"}
     assert tools["musectl_search"] == {"text", "chat", "limit"}
@@ -112,6 +110,7 @@ def test_tools_list_shows_the_read_tools_and_their_parameters(
         "out_dir",
         "cost",
         "repeat",
+        "chat",
     }
     assert tools["musectl_generate_image"] == {
         "prompt",
@@ -121,6 +120,7 @@ def test_tools_list_shows_the_read_tools_and_their_parameters(
         "out_dir",
         "cost",
         "repeat",
+        "chat",
     }
     assert tools["musectl_generate_video"] == {
         "prompt",
@@ -131,6 +131,7 @@ def test_tools_list_shows_the_read_tools_and_their_parameters(
         "out_dir",
         "cost",
         "repeat",
+        "chat",
     }
 
 
@@ -139,7 +140,6 @@ def test_tools_list_shows_the_read_tools_and_their_parameters(
     [
         ("musectl_get_credits", {}, ["credits"]),
         ("musectl_auth_status", {}, ["auth", "status"]),
-        ("musectl_list_voices", {}, ["docs", "voice-list"]),
         ("musectl_docs", {}, ["docs"]),
         ("musectl_docs", {"topic": "usage"}, ["docs", "usage"]),
         ("musectl_docs", {"search": "aspect"}, ["docs", "--search", "aspect"]),
@@ -164,6 +164,52 @@ def test_read_tools_return_json_objects(
     assert not result.is_error
     assert result.structured_content == _cli_json(argv, home_deps, capsys)
     assert json.loads(result.content[0].text) == result.structured_content  # type: ignore[union-attr]
+
+
+def test_the_history_tool_with_a_run_id_returns_the_record_of_history_show(
+    tmp_path: Path, home_deps: Deps, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run = RunStart("voice tts", MediaKind.AUDIO, "hello", "cli")
+    run_id = home_deps.history.start(run)
+    unknown = _call(_server(tmp_path, home_deps), "musectl_history", {"run_id": 99})
+    assert unknown.is_error
+    assert run_id is not None
+    home_deps.history.finish(
+        run_id,
+        RunOutcome(
+            "ok", None, None, "a.mp3", "mp3", 9, None, None, 1.0, 2.0, None, None
+        ),
+    )
+    result = _call(_server(tmp_path, home_deps), "musectl_history", {"run_id": run_id})
+    shown = _cli_json(["history", "show", str(run_id)], home_deps, capsys)
+    assert result.structured_content == shown
+
+
+def test_list_voices_tool_returns_the_cli_object(
+    tmp_path: Path, home_deps: Deps, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from dataclasses import replace
+    from datetime import UTC, datetime
+
+    from musectl.adapters.voice_store import JsonVoiceStore
+    from musectl.domain.voice import Voice, VoiceCatalog
+
+    store = JsonVoiceStore(tmp_path / "voices.json")
+    store.save(
+        VoiceCatalog(
+            datetime(2026, 12, 16, tzinfo=UTC),
+            (Voice("avocado_v2:a", "Aria", "Feminine", "British", "Warm", "bright"),),
+        )
+    )
+    deps = replace(home_deps, voice_store=lambda: store)
+
+    result = _call(_server(tmp_path, deps), "musectl_list_voices", {"gender": "F"})
+
+    assert not result.is_error
+    assert result.structured_content == _cli_json(
+        ["voice", "list", "--gender", "F"], deps, capsys
+    )
+    assert (result.structured_content or {})["voices"][0]["name"] == "Aria"
 
 
 def test_history_tool_reads_the_injected_history(tmp_path: Path, deps: Deps) -> None:

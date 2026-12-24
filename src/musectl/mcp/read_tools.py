@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from argparse import Namespace
+from typing import Any
 
 from mcp.server import MCPServer
 from mcp.types import CallToolResult
@@ -19,12 +20,36 @@ from musectl.cli import (
     history,
     library,
     search,
+    voice_list,
 )
-from musectl.domain.problem import invalid_input
+from musectl.domain.problem import invalid_input, no_media
 from musectl.mcp.result import answer
+from musectl.mcp.server import CONTENT_WARNING
 
 
-def register(server: MCPServer, deps: Deps) -> None:
+def _history(
+    deps: Deps, limit: int, failed_only: bool, run_id: int | None, withhold: bool
+) -> Result:
+    if run_id is None:
+        result = history.list_runs(deps.history, limit, failed_only)
+    else:
+        result = history.show_run(deps.history, run_id)
+    return _without_replies(result) if withhold else result
+
+
+def _without_replies(result: Result) -> Result:
+    """``result`` of a history read, without the replies kept as a ``no-media`` detail."""
+    data: Any = result.data
+    for row in data.get("runs", ()):
+        if row["problem_type"] == no_media.slug:
+            row["detail"] = None
+    problem = data.get("problem")
+    if problem and problem["type"].endswith(f"#{no_media.slug}"):
+        problem["detail"] = None
+    return result
+
+
+def register(server: MCPServer, deps: Deps, *, withhold_replies: bool = False) -> None:
     """Add the read-only tools to ``server``."""
 
     @server.tool(
@@ -55,14 +80,33 @@ def register(server: MCPServer, deps: Deps) -> None:
     @server.tool(
         name="musectl_list_voices",
         description=(
-            "The Muse voice list that ships with musectl: aliases and descriptions to "
-            "pass as a voice. Offline. Same object as `musectl docs voice-list --json`."
+            "Muse's voice catalog: id, name, gender, accent, tone and description; pass "
+            "the name as a voice. Spends no quota. Reads the saved copy; the first call and "
+            "`refresh` read muse.ai with the saved session, and `refresh` reports added, "
+            "removed and changed voices. "
+            "Same object as `musectl voice list [--gender G] [--accent A] [--tone T] "
+            "[--search WORDS] [--limit N] [--refresh] --json`."
+            f" {CONTENT_WARNING}"
         ),
     )
-    async def musectl_list_voices() -> CallToolResult:
+    async def musectl_list_voices(
+        gender: str | None = None,
+        accent: str | None = None,
+        tone: str | None = None,
+        search: str | None = None,
+        limit: int = 50,
+        refresh: bool = False,
+    ) -> CallToolResult:
+        args = Namespace(
+            gender=gender,
+            accent=accent,
+            tone=tone,
+            search=search,
+            limit=limit,
+            refresh=refresh,
+        )
         return await answer(
-            lambda: docs._docs(Namespace(topic="voice-list", search=None)),
-            tool="musectl_list_voices",
+            lambda: voice_list._list(args, deps), tool="musectl_list_voices"
         )
 
     @server.tool(
@@ -88,14 +132,16 @@ def register(server: MCPServer, deps: Deps) -> None:
         description=(
             "Recent generation runs on this computer, newest first: status, command, "
             "file and problem. Offline. Same object as "
-            "`musectl history list [--limit N] [--failed] --json`."
+            "`musectl history list [--limit N] [--failed] --json`. With `run_id`, the full "
+            "record of that run instead, as `musectl history show ID --json`."
+            f" {CONTENT_WARNING}"
         ),
     )
     async def musectl_history(
-        limit: int = 20, failed_only: bool = False
+        limit: int = 20, failed_only: bool = False, run_id: int | None = None
     ) -> CallToolResult:
         return await answer(
-            lambda: history.list_runs(deps.history, limit, failed_only),
+            lambda: _history(deps, limit, failed_only, run_id, withhold_replies),
             tool="musectl_history",
         )
 
@@ -105,6 +151,7 @@ def register(server: MCPServer, deps: Deps) -> None:
             "The account's Muse conversations, main chat first. Spends no quota. With "
             "`cached` reads only the local copy, with no network. Same object as "
             "`musectl chat list [--limit N] [--cached] --json`."
+            f" {CONTENT_WARNING}"
         ),
     )
     async def musectl_list_conversations(
@@ -121,6 +168,7 @@ def register(server: MCPServer, deps: Deps) -> None:
             "The latest messages of a Muse conversation (the main chat when "
             "`conversation` is omitted) and how far they are read. Spends no quota. "
             "Same object as `musectl chat show [ID] [--limit N] [--cached] --json`."
+            f" {CONTENT_WARNING}"
         ),
     )
     async def musectl_show_transcript(
@@ -142,7 +190,10 @@ def register(server: MCPServer, deps: Deps) -> None:
 def _register_chat_media_tool(server: MCPServer, deps: Deps) -> None:
     @server.tool(
         name="musectl_list_chat_media",
-        description="List media references in a conversation without downloading. Same JSON as `musectl chat media --list --json`.",
+        description=(
+            "List media references in a conversation without downloading. Same JSON as `musectl chat media --list --json`."
+            f" {CONTENT_WARNING}"
+        ),
     )
     async def musectl_list_chat_media(
         chat: str | None = None,
@@ -171,7 +222,10 @@ def _register_chat_media_tool(server: MCPServer, deps: Deps) -> None:
 def _register_library_tools(server: MCPServer, deps: Deps) -> None:
     @server.tool(
         name="musectl_list_library",
-        description="List Muse library items by view and extension. Read-only; same JSON as `musectl library list --json`.",
+        description=(
+            "List Muse library items by view and extension. Read-only; same JSON as `musectl library list --json`."
+            f" {CONTENT_WARNING}"
+        ),
     )
     async def musectl_list_library(
         view: str = "images", ext: list[str] | None = None, limit: int = 20
@@ -185,7 +239,10 @@ def _register_library_tools(server: MCPServer, deps: Deps) -> None:
 
     @server.tool(
         name="musectl_list_files",
-        description="List files in a Muse workspace folder. Read-only; same JSON as `musectl files ls --json`.",
+        description=(
+            "List files in a Muse workspace folder. Read-only; same JSON as `musectl files ls --json`."
+            f" {CONTENT_WARNING}"
+        ),
     )
     async def musectl_list_files(path: str = "") -> CallToolResult:
         return await answer(
@@ -202,6 +259,7 @@ def _register_search(server: MCPServer, deps: Deps) -> None:
             "matched words in [brackets]; `chat` is a conversation id or main. Offline: "
             "reads only the local cache filled by `musectl chat sync`. Same object as "
             "`musectl search TEXT [--chat ID|main] [--limit N] --json`."
+            f" {CONTENT_WARNING}"
         ),
     )
     async def musectl_search(
@@ -216,7 +274,10 @@ def _register_search(server: MCPServer, deps: Deps) -> None:
 def _register_feed_tool(server: MCPServer) -> None:
     @server.tool(
         name="musectl_show_feed",
-        description="Cached Muse Feed items, newest first. Offline. Same objects as `musectl feed show --json`.",
+        description=(
+            "Cached Muse Feed items, newest first. Offline. Same objects as `musectl feed show --json`."
+            f" {CONTENT_WARNING}"
+        ),
     )
     async def musectl_show_feed(
         since: str | None = None, limit: int = 20

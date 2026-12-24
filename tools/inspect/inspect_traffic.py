@@ -25,7 +25,8 @@ from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
 from musectl.adapters.noise import wire
-from musectl.adapters.session_store import SessionStore, default_home
+from musectl.adapters.session_store import SessionStore
+from musectl.configurator import profile_home
 
 VIEWS = (
     ("/", ()),
@@ -444,7 +445,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    store = SessionStore(default_home())
+    store = SessionStore(profile_home())
     if not store.exists():
         print("no saved session: run `musectl auth login` first", file=sys.stderr)
         return 1

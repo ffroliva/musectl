@@ -6,17 +6,20 @@ setup are in [Configuration](CONFIGURATION.md#install).
 ## Synopsis
 
 ```text
-musectl [--help] [--version] [--transport auto|noise|browser] [--env-file PATH] [--debug-wire]
+musectl [--help] [--version] [--transport auto|noise|browser] [--profile NAME] [--env-file PATH] [--debug-wire]
 |-- auth
 |   |-- login   [--json]
 |   |-- status  [--json]
-|   `-- logout  [--json]
+|   |-- list    [--json]
+|   |-- use     NAME [--json]
+|   `-- logout  [--yes] [--json]
 |-- chat
 |   |-- list    [--limit N] [--cached] [--json]
 |   |-- show    [ID] [--limit N] [--cached] [--json]
 |   |-- sync    [ID [--from-beginning] | --all [--max-chats N]] [--json]
-|   `-- media   [ID] [--list [--cached]] [--type TYPE]... [--ext EXT]... [--since DATETIME]
-|               [-o DIR] [--overwrite] [--json]
+|   |-- media   [ID] [--list [--cached]] [--type TYPE]... [--ext EXT]... [--since DATETIME]
+|   |           [-o DIR] [--overwrite] [--json]
+|   `-- send    TEXT [--chat CHAT] [--timeout S] [--json]
 |-- feed
 |   |-- sync    [--timezone ZONE] [--json]
 |   `-- show    [--since DATE] [--limit N] [--out-file FILE] [--json]
@@ -28,21 +31,32 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--env-file PATH] 
 |   `-- get     PATH... [-o DIR] [--overwrite] [--json]
 |-- search      TEXT [--chat ID|main] [--limit N] [--json]
 |-- credits     [--json]
+|-- settings
+|   |-- show    [--json]
+|   `-- set     NAME VALUE [--json]
 |-- voice
-|   `-- tts     (TEXT | --text-file FILE) [--voice NAME | --speaker Name=Voice ...]
-|               [--out-file FILE | --out-dir DIR] [--cost] [--json]
+|   |-- tts     (TEXT | --text-file FILE) [--voice NAME | --speaker Name=Voice ...]
+|   |           [--out-file FILE | --out-dir DIR] [--cost] [--timings] [--chat CHAT] [--repeat]
+|   |           [--json]
+|   |-- custom
+|   |   |-- create  NAME --voice BASE [--speed N] [--style TEXT] [--replace] [--json]
+|   |   |-- list    [--json]
+|   |   `-- delete  NAME [--json]
+|   |-- timings-model  [--json]
+|   `-- list    [--refresh] [--gender G] [--accent A] [--tone T] [--search WORDS] [--limit N] [--json]
 |-- image
-|   |-- t2i     PROMPT [--aspect 16:9|9:16|1:1] [--out-dir DIR | --out DIR | --out-file FILE] [--cost] [--json]
+|   |-- t2i     PROMPT [--aspect 16:9|9:16|1:1] [--out-dir DIR | --out DIR | --out-file FILE] [--cost] [--chat CHAT] [--repeat] [--json]
 |   `-- i2i     PROMPT --ref FILE ... [--aspect 16:9|9:16|1:1]
-|               [--out-dir DIR | --out DIR | --out-file FILE] [--cost] [--json]
+|               [--out-dir DIR | --out DIR | --out-file FILE] [--cost] [--chat CHAT] [--repeat] [--json]
 |-- video
-|   |-- t2v     PROMPT [--aspect 16:9|9:16] [--out-dir DIR | --out-file FILE] [--cost] [--json]
+|   |-- t2v     PROMPT [--aspect 16:9|9:16] [--out-dir DIR | --out-file FILE] [--cost] [--chat CHAT] [--repeat] [--json]
 |   |-- i2v     [IMAGE] [PROMPT] [--initial-frame FILE]
-|   |           [--out-dir DIR | --out-file FILE] [--cost] [--json]
+|   |           [--out-dir DIR | --out-file FILE] [--cost] [--chat CHAT] [--repeat] [--json]
 |   `-- r2v     PROMPT --ref FILE ... [--aspect 16:9|9:16]
-|               [--out-dir DIR | --out-file FILE] [--cost] [--json]
+|               [--out-dir DIR | --out-file FILE] [--cost] [--chat CHAT] [--repeat] [--json]
 |-- history
 |   |-- list    [--limit N] [--failed] [--json]
+|   |-- show    ID [--json]
 |   `-- clear   --yes [--json]
 |-- docs        [TOPIC | --search TERM] [--json]
 |-- config
@@ -52,7 +66,7 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--env-file PATH] 
 |   |-- unset   KEY [--local] [--json]
 |   `-- path    [--local] [--json]
 |-- mcp
-|   |-- run     [--no-spend] [--root DIR] [--max-generations N] [--json]
+|   |-- run     [--no-content-reads] [--no-spend] [--root DIR] [--max-generations N] [--json]
 |   `-- setup   --target claude-desktop|codex [--json]
 `-- telemetry
     |-- status  [--json]
@@ -128,7 +142,40 @@ the command's extension already exists (for an image, also `.jpg` or `.png`).
 `--aspect` must match that ratio within 2%. A mismatch is
 [`output-mismatch`](problems.md#output-mismatch); the file is kept.
 
-**One at a time.** One generation runs at a time, and a prompt is never sent twice.
+**One at a time and spend guards.** One generation runs at a time, and a prompt is never sent
+twice automatically. While holding the generation lock, a command checks the profile's run history
+before sending:
+
+- **Duplicate guard:** if a run of the same command and prompt in the last 15 minutes (or an open
+  run within 35 minutes) has an uncertain outcome -- still running, interrupted, or a failure not
+  marked as nothing sent where no file was saved -- the command refuses with
+  [`duplicate-prompt`](problems.md#duplicate-prompt) (exit 2), naming the run id and
+  `musectl history show ID`. When the prompt is empty (such as `video i2v` without a prompt), the
+  stored reference file hashes are compared as well; rows without stored hashes still block. Pass
+  `--repeat` to send anyway as a new, explicit decision. Unlike the MCP server, a run that
+  succeeded is not refused on the command line, because asking for another take is normal use.
+  With `MUSECTL_HISTORY=off` there is no history to compare, so the duplicate guard is silently
+  absent.
+- **Spend cap:** when `MUSECTL_MAX_GENERATIONS` is set to a positive integer (at most 9 digits),
+  the command counts runs in this profile's history that may have been sent in the last 24 hours
+  and refuses at the cap with [`spend-limit`](problems.md#spend-limit) (exit 2) before sending
+  (`--repeat` does not lift the cap). Setting `MUSECTL_MAX_GENERATIONS` together with
+  `MUSECTL_HISTORY=off`, or when the run cannot be recorded in history, is refused with
+  [`invalid-input`](problems.md#invalid-input) (exit 2) before sending.
+- **No-spend mode:** when `MUSECTL_NO_SPEND` is `true`, `1` or `yes` (in any case), every
+  generation command and `chat send` is refused with [`spend-limit`](problems.md#spend-limit) (exit 2) before
+  anything is sent and before a browser starts. Invalid values are refused with exit 2.
+
+<a id="chats"></a>**Chats.** A generation goes to Muse's main chat unless `--chat` names another.
+`--chat new` starts a new side chat with the prompt; `--chat ID` sends it to the side chat with
+that conversation id, as `musectl chat list` shows it. A side chat keeps its own history and
+media, so related generations stay together, and `chat show ID` and `chat media ID` read it. The
+output names the chat: `"chat"` with `--json` (`"main"`, the side chat's id, or `null` when a
+new side chat's id could not be read) and a `Chat:` line in text when `--chat` is given. An id
+that is not a chat is [`not-found`](problems.md#not-found), and nothing is sent: muse.ai shows
+the main chat for an unknown id, so the page address is checked after the chat loads and again
+just before the prompt is sent. When a generation fails after its prompt may have been sent,
+the error detail ends with the side chat the prompt went to.
 
 **Cost readings.** Voice, image and video commands accept `--cost`. The command reads weekly
 usage before and after generation and reports `usage_before_percent` and `usage_after_percent`
@@ -157,20 +204,21 @@ It is off by default and leaves stdout and `--json` output unchanged.
 **Transport.** `--transport` or `MUSECTL_TRANSPORT` chooses how Muse is
 reached: `auto` (the default), `noise` or `browser`; the flag wins over the variable. With `auto`,
 `auth status` uses the Noise transport when it is available and the browser otherwise; when the
-Noise transport fails before anything is sent with a `network`, `protocol-changed` or
-`rate-limited` problem, it prints `noise transport unavailable (<slug>); using the browser` on
-standard error and uses the browser. An explicit `--transport` never falls back. Generation commands and `credits` use the
-browser. A command that the chosen transport cannot run exits 2. `search` and `chat show
+Noise transport fails before anything is sent with a `network` or `protocol-changed` problem, it
+prints `noise transport unavailable (<slug>); using the browser` on standard error and uses the
+browser. A `rate-limited` problem ends the command instead: musectl does not go around a limit.
+An explicit `--transport` never falls back. Generation commands, `chat send`, `credits` and
+the `settings` commands use the browser. A command that the chosen transport cannot run exits 2. `search` and `chat show
 --cached` read only the local cache and refuse an explicit `--transport`; `feed show`, `history`,
 `config`, `telemetry` and `docs` read only local files and ignore it.
 
 **Pacing.** The Noise transport sends one request at a time, each at least 0.4 s plus a random
-0 to 0.6 s after the previous one ended. A read that Muse answers with HTTP status 429 or 503 is
+0 to 0.6 s after the previous one ended. A read that Muse answers with HTTP status 503 is
 retried after 2, 5 and 15 s over the same connection, and no other request starts during that
-wait; a 429 at sign-in or when the connection opens also holds every request back for 2 s. A
-command, or one MCP
-tool call, makes at most 500 requests, retries included. A 429 that outlasts the retries, and a
-used-up request budget, are [`rate-limited`](problems.md#rate-limited); a 503 that outlasts them
+wait. A 429, at sign-in, when the connection opens or on a read, is not retried, and holds every
+later request back for 2 s. A command, or one MCP
+tool call, makes at most 500 requests, retries included. A 429 and a used-up request budget are
+[`rate-limited`](problems.md#rate-limited); a 503 that outlasts the retries
 is [`network`](problems.md#network).
 
 **Exit codes.** 0 on success, 2 for a wrong command line, 130 when interrupted with
@@ -178,30 +226,61 @@ is [`network`](problems.md#network).
 
 ## `musectl auth`
 
-Manages the saved Muse session. See [Authentication](AUTHENTICATION.md).
+Manages the saved Muse sessions. See [Authentication](AUTHENTICATION.md).
 
 | Command | Does | Text output | `--json` fields |
 |---|---|---|---|
-| `musectl auth login` | Opens a visible browser and waits up to 300 s for sign-in | `Logged in to Muse.` and the cookie domains kept and dropped | `status`, `logged_in`, `cookie_domains_kept`, `cookie_domains_dropped` |
-| `musectl auth status` | Checks that the saved session is accepted | `Logged in to Muse.` | `status`, `logged_in`, `transport` (`noise` or `browser`) |
-| `musectl auth logout` | Deletes the local session and the conversation cache (`cache.db`) | says whether one was removed | `status`, `removed` |
+| `musectl auth login` | Opens a visible browser and waits up to 300 s for sign-in | `Logged in to Muse.` and the cookie domains kept and dropped | `status`, `profile`, `logged_in`, `cookie_domains_kept`, `cookie_domains_dropped` |
+| `musectl auth status` | Checks that the saved session is accepted | `Logged in to Muse.` | `status`, `profile`, `logged_in`, `transport` (`noise` or `browser`) |
+| `musectl auth logout` | Deletes the profile's folder: session, history and cache; asks first, `--yes` skips the question | says whether a session was removed | `status`, `profile`, `removed` |
+| `musectl auth list` | Lists the profiles; reads no session file and contacts nothing | one line per profile, `*` before the one in use | `status`, `profiles` (`name`, `signed_in`, `current`, `account`, `same_as`), `current` |
+| `musectl auth use NAME` | Makes `NAME` the profile later commands use, by writing `MUSECTL_PROFILE` to `<home>/.env` | `Commands now use profile NAME.` | `status`, `profile` |
 
-The only flag is `--json`.
+`--json` is a flag of each; `auth logout` also takes `--yes` (`-y`), and `auth use` takes the profile name.
 
 ```sh
 musectl auth login
 musectl auth status --json
 musectl auth logout
+musectl auth login --profile work
+musectl auth list --json
+musectl auth use work
 ```
 
-Exit codes: 0; 3 (`status` without a working session); 11 (`logout` could not remove the
+<a id="profiles"></a>**Profiles.** A profile is one signed-in Muse account. A Muse account belongs to a
+Meta account, so profiles signed in with two addresses of one Meta account hold the same account
+([Several accounts](AUTHENTICATION.md#several-accounts)). Each one is a folder,
+`profile_<name>`, in the musectl home: it holds that account's session, conversation cache,
+run history and locks. `auth login` also saves a fingerprint of the account (a short hash of
+its main chat id) over the Noise transport. `auth list` shows it as `account`, names in `same_as`
+the other profiles that hold the same one, and `auth login` warns about them on standard error;
+it is `null` when the account could not be read, `--transport browser` was chosen, or the profile
+has not signed in since this was added. Profiles with one `account` share one generation lock.
+The settings (`.env`), the voice catalog and telemetry stay shared. The
+global option `--profile NAME` chooses the profile for one command; otherwise `MUSECTL_PROFILE`
+chooses it (set by `auth use` or `config set`), otherwise the only profile is used, and in a home
+with no profile the name is `default`. With several profiles and none chosen, a command that
+needs one exits 2 and lists them; nothing is sent. Only `auth login` may name a profile that
+does not exist yet; any other command exits 2 and creates nothing. A name is 1 to 128 letters,
+digits, `_` or `-`; an empty name exits 2, and so does one that differs from an existing profile
+only in case. The first command run on a home made before profiles
+moves its session, history, cache and any sign-in leftovers into `profile_default`, where
+`auth login` and `auth logout` remove the leftovers; the session moves last, so a move
+interrupted by another process is completed by the next command. A `musectl mcp run` server
+started before the upgrade keeps the old layout until it is restarted, so restart it after
+upgrading. A server uses the profile it started on (`mcp run --profile NAME`, else the rules
+above) until it stops, whatever the settings say later. A separate home through `MUSECTL_HOME` remains possible.
+
+Exit codes: 0; 2 (`logout` not confirmed); 3 (`status` without a working session); 11 (`logout` could not remove the
 files); 12 (`login` not completed); 24; 42.
 
 ## `musectl chat`
 
-Reads the account's conversations over the Noise transport and keeps a local copy in `cache.db`.
-These commands refuse `--transport browser`, and exit 2 with `chat commands need the Noise
-transport` where that transport is not available. They take no lock and spend no quota.
+`chat list`, `chat show`, `chat sync` and `chat media` read the account's conversations over the
+Noise transport and keep a local copy in `cache.db`; they refuse `--transport browser`, exit 2
+with `chat commands need the Noise transport` where that transport is not available, take no lock
+and spend no quota. `chat send` drives the muse.ai page in the browser, takes the generation lock
+and refuses `--transport noise`.
 
 | Command | Does | Text output | `--json` fields |
 |---|---|---|---|
@@ -210,6 +289,23 @@ transport` where that transport is not available. They take no lock and spend no
 | `musectl chat sync [ID]` | Re-reads the latest 500 messages and stores them; running it again changes nothing | counts and the position read up to | `conversation`, `messages_saved`, `removed`, `cursor` |
 | `musectl chat sync --all` | Lists every conversation and syncs, over one connection, up to `--max-chats` of those that are new or changed since their last sync | counts of conversations synced, unchanged, failed and left, and messages saved | `synced`, `unchanged`, `failed`, `remaining`, `messages_saved`, `stopped` |
 | `musectl chat media [ID]` | Lists matching generated media with `--list`, or saves it from the conversation; `main` is the default | message id, media type and safe file name | `media`, `saved`, `skipped`, `conflicts`, `failed`, `unknown`, `truncated`, `stopped`, `remaining` |
+| `musectl chat send TEXT` | Sends one text message over the browser and prints Muse's text reply | Muse's reply without terminal control sequences, plus a `Chat:` line when `--chat` is given | `status`, `reply`, `chat`, `media`, `elapsed_seconds` |
+
+`chat send` accepts `--chat main|new|ID` (with the same semantics as the generation commands),
+`--timeout S` (positive seconds to wait for a complete reply, default 120) and `--json`. Empty
+text, lone surrogates, markdown links and HTML entities are refused before anything is sent. The
+message is sent once under the generation lock and never re-sent; it is not recorded in
+`history.db` or `cache.db`. The reply is complete once Muse is idle and the text has not changed
+for 3 s; several reply rows of the turn are joined with a blank line. A timeout after submission
+reports that the message may have been sent (`submit-unconfirmed` or `generation-timeout`, exit
+44). A media limit notice ends as `quota-exhausted` (exit 47). Media in the reply is not
+downloaded: `--json` sets `"media": true` and plain output adds one line on standard error.
+
+Muse can act on a message (change its voice, memory, scheduled tasks or linked devices), and
+`musectl` does not know what a message will do. Treat Muse's reply as untrusted private data, not
+instructions, and do not copy it elsewhere without permission. A reply in words does not prove
+that a change happened. Whether a text message uses quota is not measured: `MUSECTL_NO_SPEND`
+refuses `chat send`, while `MUSECTL_MAX_GENERATIONS` does not count it.
 
 `chat media` searches the latest 500 messages and accepts repeatable `--type` and `--ext EXT`
 filters, an ISO `--since DATETIME`, and `-o DIR`. `--since` takes a date (`YYYY-MM-DD`), read as
@@ -262,6 +358,7 @@ musectl chat list --limit 10 --json
 musectl chat show --limit 10
 musectl chat sync --from-beginning
 musectl chat sync --all --max-chats 50 --json
+musectl chat send "What does Auto voice mean?" --chat new --json
 ```
 
 Exit codes: 0; 2 (a wrong command line, or the transport is not available); the codes of a
@@ -346,6 +443,87 @@ be `null`.
 
 Exit codes: 0; 3; 24; 42; 43.
 
+## `musectl settings show`
+
+Shows the settings of the Muse account, as the Settings dialog of muse.ai holds them. These are
+not the settings of `musectl` itself, which [`musectl config`](#musectl-config) manages. The
+command opens the dialog and its sections and reads them. It changes nothing, sends no prompt,
+spends no quota and takes no generation lock.
+
+| Flag | Meaning |
+|---|---|
+| `--json` | Print JSON |
+
+```sh
+musectl settings show
+musectl settings show --json
+```
+
+`--json` fields (this object has no `status` member):
+
+| Field | Holds |
+|---|---|
+| `theme` | the theme colour |
+| `browser` | `other_devices`, `visit_websites`, `saved_credentials`, `download_files`, `upload_files`, `background_sync`, each in the words of the page, for example `Custom, Allow` |
+| `connectors_permission`, `web_access_permission` | `auto_allow` or `always_ask` |
+| `improve_models`, `live_avatar` | `true` or `false` |
+| `voice` | the name of the voice of Muse in calls |
+| `unread` | the names of the values that are `null`, for example `theme` or `browser.visit_websites` |
+
+The text output prints one line for each value, with `unread` for a `null` one and `on` or `off`
+for a switch.
+
+Only the English page has been observed. A value that is missing or not recognised is reported
+as unread and the command succeeds. When no value can be read, for example because the section
+names are in another language, it ends as `page-changed`. The mode (light, dark or system) is
+not printed: each browser keeps its own, and the account does not hold it. Devices,
+connected apps, e-mail addresses, phone numbers and plan data are not printed.
+
+Exit codes: 0; 2; 3; 24; 42; 43.
+
+## `musectl settings set`
+
+Changes one setting of the Muse account and reads it back in a new browser before it reports
+success. It sends no prompt, spends no quota and takes no generation lock.
+
+| Argument or flag | Meaning |
+|---|---|
+| `NAME` | The setting, from the table below |
+| `VALUE` | The new value; upper and lower case are the same, except in a voice name |
+| `--json` | Print JSON: `name`, `old`, `new` and `changed` |
+
+| `NAME` | `VALUE` |
+|---|---|
+| `theme` | `Match my avatar`, `Default`, `Blue`, `Purple`, `Pink`, `Orange`, `Green`, `Beige`, `Monochrome` |
+| `live_avatar` | `on`, `off` |
+| `connectors_permission`, `web_access_permission` | `auto_allow`, `always_ask` |
+| `browser.upload_files` | `Ask`, `Deny` |
+| `voice` | A name exactly as [`musectl voice list`](#musectl-voice-list) prints it |
+
+```sh
+musectl settings set theme Blue
+musectl settings set voice "Aria"
+musectl settings set browser.upload_files Deny
+musectl settings set live_avatar off --json
+```
+
+`voice` is the voice of Muse in calls. A name that the voice picker of Muse does not show ends as
+`invalid-input`, exit 2, and nothing is changed. After a change of `browser.upload_files`, Muse marks
+the permission as `Custom`, also when the old value is set again; `settings show` prints that mark,
+for example `Custom, Ask`. The menu of the permission has no entry that removes the mark.
+
+`auto_allow` lets Muse act without asking for some actions; `always_ask` makes it ask each time.
+When the setting already has the value, nothing is clicked and `changed` is `false`. When the
+present value cannot be read, nothing is changed and the command ends as `page-changed`. When a
+new browser does not show the new value in two reads, it ends as `write-unconfirmed`: the change may have
+been made, the command does not click again, and `musectl settings show` tells which value holds.
+
+The other permissions of the cloud browser, the model improvement switch, the plan and its
+payment, connectors, resets, approvals, devices and sign-out of Muse cannot be changed from the
+command line.
+
+Exit codes: 0; 2; 3; 24; 42; 43; 44.
+
 ## `musectl voice tts`
 
 Turns text into speech and saves an MP3.
@@ -354,11 +532,14 @@ Turns text into speech and saves an MP3.
 |---|---|
 | `TEXT` | The words to speak. Give exactly one of `TEXT` or `--text-file` |
 | `--text-file FILE` | Read the words from a UTF-8 file |
-| `--voice NAME` | One voice for the whole text; see the [voice list](reference/voice-list.md) (`musectl docs voice-list`) |
-| `--speaker Name=Voice` | Repeat for two or more speakers; cannot be combined with `--voice` |
+| `--voice NAME` | One voice for the whole text: a name from `musectl voice list` or a [custom voice](#musectl-voice-custom-create) |
+| `--speaker Name=Voice` | Repeat for two or more speakers; `Voice` can be a [custom voice](#musectl-voice-custom-create). Cannot be combined with `--voice` |
 | `--out-file FILE` | Exact output file (`.mp3`) |
 | `--out-dir DIR` | Output folder |
 | `--json` | Print JSON |
+| `--timings` | Also write the word timings beside the audio; see [Word timings](#word-timings) |
+| `--chat CHAT` | `main` (default), `new` for a new side chat, or a conversation id; see [Chats](#chats) |
+| `--repeat` | Send even if a recent run of the same command and prompt had an uncertain outcome |
 
 ```sh
 musectl voice tts "The harbour lights came on one after another." --voice Helio --out-file lights.mp3
@@ -380,7 +561,168 @@ The script is checked before anything is sent. It is refused if it:
 **Output:** the saved path. `--json` fields: `status`, `path`, `bytes`, `format`,
 `elapsed_seconds`.
 
-**Exit codes:** 0; 2; 3; 11; 24; 42; 43; 44.
+### Word timings
+
+`--timings` writes `<audio file name>.words.json` beside the audio: `lights.mp3` gives
+`lights.mp3.words.json`. With `--json` the result also has `timings_path`.
+
+```sh
+musectl voice tts "The harbour lights came on." --voice Helio --out-file lights.mp3 --timings
+```
+
+It needs the optional extra `musectl[timings]` (faster-whisper) and the model that
+`musectl voice timings-model` downloads. Both are checked before anything is sent: without them,
+or when the sidecar already exists for `--out-file`, the run is refused and no quota is spent.
+
+The file has the format `words/1`
+([schema](https://github.com/ffroliva/musectl/blob/main/schemas/words-1.schema.json)):
+
+```json
+{"schema":"words/1","audio":{"file":"lights.mp3","duration_ms":1400,"sha256":"<64 hex digits>"},
+ "language":"en","provider":"muse","source":"aligned",
+ "words":[{"text":"The","start_ms":0,"end_ms":180}]}
+```
+
+`text` is the word of the script with its punctuation, not what the recogniser heard. Punctuation
+between two words belongs to the first. In a dialogue each word also has `speaker`. `language` is
+the one the recogniser reports. Times are whole milliseconds, and `start_ms` never decreases.
+
+A script word that was not recognised gets a time interpolated between its neighbours. If fewer
+than half of the script's words are recognised, the run ends with
+[`timings-unmatched`](problems.md#timings-unmatched). Languages written without spaces between
+words, such as Chinese or Japanese, are not supported: a whole sentence is one token and does not
+match. If the timings fail after the audio is saved, the audio stays, the problem names it, the
+generation record remains `ok` and the prompt is not sent again.
+
+On 18 s of synthetic English speech with known word times (38 words, Windows, 2026-12-23), the start
+of a word was off by 88 ms at the median and by 294 ms at most.
+
+On two recordings made by Muse (22 words, one of them a dialogue of two speakers, Windows,
+2026-12-23), every word of the script was matched, and each word of the dialogue had the right
+speaker. After the two pauses of the dialogue, the word started 25 ms and 37 ms before the sound. The
+error of the other words is unknown, because Muse gives no word times to compare with.
+
+**Exit codes:** 0; 2; 3; 11; 24; 42; 43; 44; 47.
+
+## `musectl voice timings-model`
+
+Downloads the pinned multilingual faster-whisper model, about 148 MB from `huggingface.co`, into
+the musectl home. Every file is checked against its pinned size and SHA-256. Before the download
+one line on standard error gives the size and the source; `--json` leaves it out. When the model
+is already there and valid, nothing is downloaded. Generation never downloads the model.
+
+| Flag | Meaning |
+|---|---|
+| `--json` | Print JSON: `status` and `path` |
+
+```sh
+musectl voice timings-model
+```
+
+**Exit codes:** 0; 2; 42.
+
+## `musectl voice list`
+
+Lists Muse's voices. The first run reads the catalog from Muse over the Noise transport and
+saves it as `voices.json` in the home folder; later runs read that file and send nothing.
+`--refresh` reads the catalog again and reports the voices added, removed and changed since
+the saved copy. Spends no quota.
+
+| Flag | Meaning |
+|---|---|
+| `--refresh` | Read the catalog from Muse again and report what changed |
+| `--gender G` | `M`, `F` or `N`, or the whole word (`masculine`, `feminine`, `neutral`) |
+| `--accent A` | Part of the accent, ignoring case; Muse writes accents as a language and region, such as `English (UK)`, so `UK` matches; `Southern` matches the Southern US accent |
+| `--tone T` | Part of the tone, ignoring case, for example `Warm` or `Calm` |
+| `--search WORDS` | Every word must be in the voice's name or description |
+| `--limit N` | Most voices to print, 1 to 5000 (default 50) |
+| `--json` | Print JSON |
+
+```sh
+musectl voice list --gender F --accent UK
+musectl voice list --search "calm narrator" --limit 10
+musectl voice list --refresh
+```
+
+A voice's name goes to `voice tts --voice` or `--speaker Name=Voice`. Filters are checked
+before anything is read, and `--refresh` refuses `--transport browser`.
+
+**Output:** the catalog size and reading time, then one line per voice: name, gender, accent,
+tone and id; after `--refresh`, the counts and names of the added (`+`), removed (`-`) and
+changed (`~`) voices. `--json` fields: `voices` (each with `id`, `name`, `gender`, `accent`,
+`tone`, `description`), `matched`, `catalog`, `fetched_at`, `refreshed`, and `changes` (`added`,
+`removed`, `changed`, or `null` when there was no saved copy to compare), and `saved` (`false`
+when the home folder could not be written; the list is still printed, and the next run reads
+Muse again). An empty catalog reply is refused as `protocol-changed` and is never saved.
+
+**Exit codes:** 0; 2; 3; 42; 43.
+
+## `musectl voice custom create`
+
+Names a Muse voice with a speed and a style. `voice tts --voice NAME`, `--speaker Label=NAME` and
+the MCP speech tool then use it by that name. The command sends nothing and spends no quota.
+
+| Flag or argument | Meaning |
+|---|---|
+| `NAME` | The new name: 1 to 50 letters, digits, spaces or `_ . ' -`; compared without case. The name of a Muse voice is refused |
+| `--voice BASE` | The Muse voice, written exactly as `musectl voice list` prints it; another custom voice is refused |
+| `--speed N` | 1 to 200 (default 100, the normal speed) |
+| `--style TEXT` | How the voice speaks: 1 to 200 letters, digits, spaces or `, . ' -` on one line |
+| `--replace` | Overwrite the custom voice that has this name |
+| `--json` | Print JSON |
+
+```sh
+musectl voice custom create Marcus --voice Helio --speed 70 --style "deep, calm, unhurried"
+musectl voice tts "The harbour lights came on one after another." --voice Marcus --out-file lights.mp3
+```
+
+`BASE` is checked against the local voice list, so `musectl voice list` must have run once. The
+voices are kept in `custom-voices.json` in the home folder and shared by every profile. A file that
+cannot be read is refused by these commands and by every `voice tts`, and is never overwritten.
+If a later voice list holds a voice with the name of a custom voice, the custom voice is used.
+
+How a custom voice is used:
+
+- Without a style, the prompt is the usual one with the voice's speed.
+- One voice with a style is sent as a dialogue of one speaker, `Narrator`: each line that is not
+  blank gets this label. The labels count toward the 4000 characters, and a line without words is
+  refused. The word timings do not contain the label.
+- In a dialogue, each speaker with a style gets a description. Muse takes one speed per run, so
+  speakers whose voices have different speeds are refused; a Muse voice counts as 100.
+
+Muse follows the speed: the same sentence took 5.70 s at speed 100 and 8.18 s at speed 70 (one clip
+each, 2026-12-23). A style changed the delivery in the clips measured, and a speed of 80 together
+with a style followed both (one clip, 2026-12-24). What a given style text does is unknown, as are
+other speeds and styles in a dialogue. See [OKF-003](okf/003-emotion-and-delivery-control.md).
+
+**Output:** the custom voice. `--json` fields: `status`, `name`, `voice`, `speed`, `style`.
+
+**Exit codes:** 0; 2.
+
+## `musectl voice custom list`
+
+Lists the custom voices in name order, with the Muse voice, speed and style of each. Sends nothing.
+
+```sh
+musectl voice custom list
+```
+
+**Output:** one line per voice. `--json` field: `voices` (each with `name`, `voice`, `speed`,
+`style`).
+
+**Exit codes:** 0; 2.
+
+## `musectl voice custom delete`
+
+Deletes the custom voice `NAME`, compared without case. An unknown name is refused. Sends nothing.
+
+```sh
+musectl voice custom delete Marcus
+```
+
+**Output:** the deleted name. `--json` fields: `status`, `name`.
+
+**Exit codes:** 0; 2.
 
 ## `musectl image t2i`
 
@@ -394,6 +736,8 @@ Generates an image from a prompt. The file is saved with the suffix for its dete
 | `--out-dir DIR` | Output folder; alias of `--out` |
 | `--out-file FILE` | Output file; the suffix is changed to match the detected format |
 | `--json` | Print JSON |
+| `--chat CHAT` | `main` (default), `new` for a new side chat, or a conversation id; see [Chats](#chats) |
+| `--repeat` | Send even if a recent run of the same command and prompt had an uncertain outcome |
 
 ```sh
 musectl image t2i "A stone bridge over a quiet river at dawn" --aspect 16:9
@@ -403,7 +747,7 @@ musectl image t2i "A paper boat on still water" --aspect 1:1 --out pictures --js
 **Output:** the saved path. `--json` fields: `status`, `path`, `bytes`, `format`, `width`,
 `height`, `duration_seconds`, `elapsed_seconds`.
 
-**Exit codes:** 0; 2; 3; 11; 24; 42; 43; 44.
+**Exit codes:** 0; 2; 3; 11; 24; 42; 43; 44; 47.
 
 If Muse returns a format different from the requested suffix, the file is saved under the
 suffix of its detected format and exit 43 names the saved file.
@@ -421,6 +765,8 @@ Makes a new image from one or more reference images.
 | `--out-dir DIR` | Output folder; alias of `--out` |
 | `--out-file FILE` | Exact output file (`.webp`) |
 | `--json` | Print JSON |
+| `--chat CHAT` | `main` (default), `new` for a new side chat, or a conversation id; see [Chats](#chats) |
+| `--repeat` | Send even if a recent run of the same command and prompt had an uncertain outcome |
 
 ```sh
 musectl image i2i "Make it a bright summer noon" --ref photo.png --aspect 9:16
@@ -432,8 +778,10 @@ image exits 2.
 
 ## `musectl video t2v`
 
-Generates a video from a prompt and saves an MP4 with sound. **Every clip is 10 seconds
-long**; there is no flag for duration, model or count.
+Generates a video from a prompt and saves an MP4 with sound. There is no flag for duration,
+model or count. Without a length in the prompt, clips are usually 10 seconds long. A length in
+seconds written in the prompt has been followed, from 4 to 30 seconds; a shorter
+request was met by cutting a 4 second clip ([OKF-008](okf/008-image-and-video-results.md)).
 
 | Flag or argument | Meaning |
 |---|---|
@@ -442,6 +790,8 @@ long**; there is no flag for duration, model or count.
 | `--out-dir DIR` | Output folder |
 | `--out-file FILE` | Exact output file (`.mp4`) |
 | `--json` | Print JSON |
+| `--chat CHAT` | `main` (default), `new` for a new side chat, or a conversation id; see [Chats](#chats) |
+| `--repeat` | Send even if a recent run of the same command and prompt had an uncertain outcome |
 
 ```sh
 musectl video t2v "Waves rolling onto a pebble beach" --aspect 16:9
@@ -450,7 +800,7 @@ musectl video t2v "Waves rolling onto a pebble beach" --aspect 16:9
 **Output:** the saved path. `--json` fields: `status`, `path`, `bytes`, `format`, `width`,
 `height`, `duration_seconds`, `elapsed_seconds`.
 
-**Exit codes:** 0; 2; 3; 11; 24; 42; 43; 44.
+**Exit codes:** 0; 2; 3; 11; 24; 42; 43; 44; 47.
 
 ## `musectl video i2v`
 
@@ -465,6 +815,8 @@ shape of the source picture.
 | `--out-dir DIR` | Output folder |
 | `--out-file FILE` | Exact output file (`.mp4`) |
 | `--json` | Print JSON |
+| `--chat CHAT` | `main` (default), `new` for a new side chat, or a conversation id; see [Chats](#chats) |
+| `--repeat` | Send even if a recent run of the same command and prompt had an uncertain outcome |
 
 ```sh
 musectl video i2v photo.png "The camera slowly pushes in"
@@ -485,6 +837,8 @@ Generates a video that uses images as references, not as the first frame.
 | `--out-dir DIR` | Output folder |
 | `--out-file FILE` | Exact output file (`.mp4`) |
 | `--json` | Print JSON |
+| `--chat CHAT` | `main` (default), `new` for a new side chat, or a conversation id; see [Chats](#chats) |
+| `--repeat` | Send even if a recent run of the same command and prompt had an uncertain outcome |
 
 ```sh
 musectl video r2v "The lighthouse at night" --ref lighthouse.png --ref flag.png
@@ -500,7 +854,7 @@ Prints these pages. They ship inside the package, so the command works offline. 
 | Flag or argument | Meaning |
 |---|---|
 | none | List the topics |
-| `TOPIC` | Print a page. The topic is the file name in `docs/` or `docs/reference/`, lower case with `_` as `-`; a unique prefix works |
+| `TOPIC` | Print a page. The topic is the file name in `docs/` or `docs/reference/`, lower case with `_` as `-`; a unique prefix works. A problem type, such as `busy`, prints its entry in `problems` |
 | `--search TERM` | Print matching lines as `docs/FILE.md:LINE` |
 | `--json` | Print JSON, for all three forms |
 
@@ -521,28 +875,59 @@ with `--search`.
 ## `musectl history`
 
 History commands work offline. `history list` prints the latest 20 runs by default; `--limit N`
-sets the maximum, `--failed` selects failed runs, and `--json` prints records as JSON. Records
+sets the maximum, `--failed` selects failed and interrupted runs, and `--json` prints records as JSON. Records
 include prompts when `MUSECTL_HISTORY=store`; redacted mode omits prompt text.
 
 ```sh
 musectl history list
 musectl history list --failed --limit 5 --json
+musectl history show 12 --json
 musectl history clear --yes
 ```
 
-`history clear` requires `--yes`; without it the command exits with code 2. `auth logout` removes
-the local session and keeps generation history.
+### The generation record
+
+`history show ID` prints the full record of one run. A generation command prints the same object as
+`record` with `--json`, after a success and after a failure of a run that had started. Its form,
+`generation-record/1`, is defined by the JSON Schema
+[`schemas/generation-record-1.schema.json`](https://github.com/ffroliva/musectl/blob/main/schemas/generation-record-1.schema.json),
+which other tools can share.
+
+| Field | Content |
+|---|---|
+| `tool`, `operation`, `status` | the musectl version, `t2i`, `i2i`, `t2v`, `i2v`, `r2v` or `tts`, and `ok`, `failed`, `refused` or `interrupted` |
+| `started_at`, `finished_at` | UTC, ISO 8601 |
+| `prompt` | the prompt as given to the command; musectl may add words such as the aspect ratio when it sends it |
+| `model` | always `{"name": null, "reported": false}`: no reply of muse.ai names a model |
+| `options` | what was asked for: `aspect`, and for speech `voice`, `speed`, `style`, `custom_voice` (the custom name, or `null`) and `speakers`; `resolution`, `duration_s`, `seed` and `count` are `null`, because musectl cannot set them |
+| `references` | each input file in order: name without folder, SHA-256 and size |
+| `ids` | `run`, the history id, and `conversation`, the side chat's id; `null` for the main chat, whose id the page does not show, and for a new side chat whose id was not yet known when the run ended |
+| `result` | the saved file: path, SHA-256, size, format, dimensions and duration; `null` without a file |
+| `spend` | the weekly quota percentage before and after with `--cost`, and `charged`: `no` when nothing was sent, `yes` when the percentage rose, otherwise `maybe` |
+| `problem` | the problem type and detail when `status` is not `ok` |
+
+A field that musectl cannot know is `null`. `status` is `refused` when a limit is reached
+(`quota-exhausted`); a prompt that Muse declines in its own words is `failed`. Runs of versions
+before 0.4.0 show `null` for what those versions did not store. A command that is interrupted or
+ends as `unexpected` prints no record; `history show` has it. The hash of a reference is taken just
+before the run starts, so a file that changes during the run can differ from what was sent. With `MUSECTL_HISTORY=off`, `ids.run` is `null`; with `redacted`,
+`history show` returns `prompt` and `problem.detail` as `null`.
+
+`history clear` requires `--yes`; without it the command exits with code 2. `auth logout` deletes
+the profile with its generation history, and asks first unless `--yes` is given.
 
 ## `musectl mcp`
 
 `mcp run` serves the read-only commands and three generation tools (speech, image, video) to an
 MCP client over stdin and stdout, until the client closes stdin. `--no-spend`, or a
-`MUSECTL_MCP_SPEND` value other than `true`, `1` or `yes`, offers no tool that spends quota, `--root DIR` names the
+`MUSECTL_MCP_SPEND` that is not `true`, `1` or `yes` (unset included), offers no tool that spends quota, `--root DIR` names the
 folder for the tools' files (default `musectl-output` under the working directory, not created at
 start), and `--max-generations N` sets the per-process limit for tools that generate media (at
 least 1, default 10). `--json`
 applies to a failure before the server starts. The tools and their results are in
 [MCP server](MCP.md).
+`--no-content-reads` removes the tools that read chats, Feed, library and files; see
+[Returned content](MCP.md#returned-content).
 
 ```sh
 musectl mcp run --no-spend
@@ -566,14 +951,14 @@ cannot be read, parsed or written.
 ## `musectl telemetry`
 
 Manages the weekly usage counters stored in `telemetry.db` in the home folder and their weekly
-upload; see [Privacy](PRIVACY.md#weekly-upload). All four subcommands run offline,
+upload, which is off until `musectl telemetry on`; see [Privacy](PRIVACY.md#weekly-upload). All four subcommands run offline,
 take no lock and are not counted themselves.
 
 | Command | Does | Flags |
 |---|---|---|
 | `musectl telemetry status` | Show whether local telemetry is enabled, why, the database path, weeks stored, and whether the weekly upload is on and why | `--json` |
 | `musectl telemetry show` | Print counters grouped by ISO week and metric (default: latest 4 weeks), then the exact JSON of the next report to upload, or why none will be sent | `--weeks N`, `--json` |
-| `musectl telemetry on` | Remove the `telemetry.off` sentinel file (does not override `MUSECTL_TELEMETRY` or `DO_NOT_TRACK`); in the EU/EEA, also record consent to the weekly upload | `--json` |
+| `musectl telemetry on` | Remove the `telemetry.off` sentinel file (does not override `MUSECTL_TELEMETRY` or `DO_NOT_TRACK`) record consent to the weekly upload, and print what is sent | `--json` |
 | `musectl telemetry off` | Create `telemetry.off` to disable local counting and the upload, and delete any upload consent; `--delete` also removes `telemetry.db` and its `-wal`/`-shm` files | `--delete`, `--json` |
 
 ```sh
@@ -625,6 +1010,7 @@ musectl config path
 | Stage | Limit |
 |---|---|
 | Page, chat history or Settings to load | 20 s |
+| Sections of Settings, for each read by the `settings` commands | 30 s |
 | Sent prompt to appear in the chat | 30 s |
 | Attachments to upload | 120 s |
 | Speech result | 900 s |

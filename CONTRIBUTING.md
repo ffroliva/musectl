@@ -21,6 +21,9 @@ Coverage must stay at 90 % or above. More detail is in
 
 ## Rules for a change
 
+The [engine rules](docs/ENGINE_RULES.md) say what the tool guarantees and which tests prove it.
+A pull request states which of them it touches.
+
 1. **Test first.** A behaviour change comes with a test that fails without it. Every leaf
    command has an integration test against the local page, enforced by
    `tests/integration/test_coverage_gate.py`, and a live test in `tests/e2e/`. See
@@ -36,6 +39,14 @@ Coverage must stay at 90 % or above. More detail is in
    implement them; `cli` wires them together.
 7. **Update the documents** the change touches, and add a line under `[Unreleased]` in
    [CHANGELOG.md](CHANGELOG.md).
+
+A pull request records the delivery gates in its description; the form lists them, and the
+[workflow skill](skills/workflow/SKILL.md#gates) says what each one needs.
+
+## Working with a coding agent
+
+The project workflow is written as skills in [skills/](skills/README.md), with routing in
+[AGENTS.md](AGENTS.md#skill-routing).
 
 ## Commits and branches
 
@@ -53,9 +64,15 @@ release owner gives explicit go-ahead. See [RELEASE.md](RELEASE.md) for the comp
 
 ## Reporting a problem
 
-Include the command, the exit code, the problem object (`--json`), the operating system and
-`musectl --version`. Never attach `session.json`, cookies, a HAR file or anything from
-`~/.musectl`.
+Open a [bug report or a feature request](https://github.com/ffroliva/musectl/issues/new/choose).
+A bug report asks for the install method, the command, the exit code, the problem object
+(`--json`), the operating system and `musectl --version`. Report a security defect privately, as
+[SECURITY.md](SECURITY.md) describes.
+
+Never attach `session.json`, cookies, HAR captures, screenshots of a signed-in page or anything
+from the musectl home (`~/.musectl` or `MUSECTL_HOME`).
+Before posting output, remove local paths (they carry the OS user name), Muse's reply
+text and conversation titles.
 
 ## Third-party code
 

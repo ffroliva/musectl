@@ -2,8 +2,8 @@
 
 For copy-and-run voice examples and dialogue pairings, see [Voices](../VOICES.md).
 
-There are 1,044 voices in total: 676 male, 367 female, 1 neutral.
-This is a subset captured on 2026-12-10.
+The catalog holds 1,249 voices (measured on 2026-12-16); `musectl voice list` lists and filters
+all of them. This page is a subset captured on 2026-12-10.
 
 ## Tested voices
 

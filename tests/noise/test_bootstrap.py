@@ -18,6 +18,7 @@ import pytest
 from musectl.adapters.noise.bootstrap import (
     HatchBootstrap,
     UrllibBootstrap,
+    authenticated,
     bootstrap,
     parse_bootstrap_page,
 )
@@ -575,6 +576,9 @@ def test_urllib_adapter_against_local_server() -> None:
             raw = self.rfile.read(length)
             self._capture(raw)
             if self.path == "/api/auth/check":
+                if mode["scenario"] == "rejected":
+                    self._send(401, b'{"ok":true}')
+                    return
                 if mode["scenario"] == "non_json":
                     self._send(200, b"<html>not json</html>", "text/html")
                     return
@@ -637,6 +641,12 @@ def test_urllib_adapter_against_local_server() -> None:
             assert ": " not in raw_text
             assert ", " not in raw_text
 
+        recorded.clear()
+        assert asyncio.run(authenticated("sid=canary", base_url, 5))
+        assert [r["path"] for r in recorded] == ["/api/auth/check"]
+        mode["scenario"] = "rejected"
+        assert not asyncio.run(authenticated("sid=canary", base_url, 5))
+
         # Same-origin redirect is followed.
         mode["scenario"] = "same_origin_redirect"
         assert asyncio.run(adapter.get_page()) == (200, VALID_HTML)
@@ -646,6 +656,10 @@ def test_urllib_adapter_against_local_server() -> None:
         status, parsed = asyncio.run(adapter.post_json("/api/auth/check", {}))
         assert status == 200
         assert parsed is None
+        check = authenticated("sid=canary", base_url, 5)
+        with pytest.raises(NotSent) as malformed:
+            asyncio.run(check)
+        assert _slug(malformed.value) == "protocol-changed"
 
         # HTTP error statuses flow back as (status, ...) and map to NotSent.
         mode["scenario"] = "page_401"

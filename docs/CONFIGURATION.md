@@ -16,17 +16,21 @@ uvx --from playwright==1.65.3 playwright install chromium
 From a checkout, use `uv tool install .` instead of the first line. Both `musectl` and
 `mctl` are installed.
 
-Windows is the only platform measured. macOS and Linux are unverified.
+Only Windows has been run against muse.ai. What has been run on macOS and Linux is in the
+[first-run record](FIRST_RUN.md).
 
 ## Environment variables
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `MUSECTL_HOME` | `~/.musectl` | Folder for the session, login profile and lock |
+| `MUSECTL_HOME` | `~/.musectl` | Folder for the profiles, settings, voice catalog and telemetry |
+| `MUSECTL_PROFILE` | unset | Profile commands use when `--profile` is not given; see [Profiles](USAGE.md#profiles) |
+| `MUSECTL_MAX_GENERATIONS` | unset | Positive integer (at most 9 digits) cap on runs that may have been sent in the last 24 hours in this profile; unset means no cap. Refused when `MUSECTL_HISTORY=off` or the run cannot be recorded; any invalid value exits 2 |
+| `MUSECTL_NO_SPEND` | unset | Set to `true`, `1` or `yes` (in any case) to refuse every command-line generation and `chat send` before anything is sent or a browser starts; `false`, `0` or `no` disables it; any other value exits 2 |
 | `MUSECTL_ENV_FILE` | `./.env` | `.env` file that takes the place of `./.env`; the `--env-file` flag wins. The file must exist |
 | `MUSECTL_HISTORY` | `store` | Prompt retention: `store`, `redacted` (hash only) or `off`; an empty value counts as unset. Any other value makes generation commands refuse before anything is sent |
 | `MUSECTL_TRANSPORT` | `auto` | How Muse is reached: `auto`, `noise` or `browser`; the `--transport` flag wins. Any other value exits 2 |
-| `MUSECTL_MCP_SPEND` | unset | Read by `mcp run`: when set, only `true`, `1` or `yes` keeps the [MCP](MCP.md#start) generation tools |
+| `MUSECTL_MCP_SPEND` | unset | Read by `mcp run`: only `true`, `1` or `yes` offers the [MCP](MCP.md#start) generation tools |
 | `MUSECTL_TELEMETRY` | unset | Set to `0`, `false`, `off` or `no` to disable local usage counters in `telemetry.db` and the weekly upload |
 | `DO_NOT_TRACK` | unset | Any non-empty value other than `0` disables local usage counters in `telemetry.db` and the weekly upload |
 
@@ -45,12 +49,14 @@ command.
 | `MUSECTL_TRANSPORT` | `auto`, `noise`, `browser` | `auto` | yes (flag `--transport` wins) |
 | `MUSECTL_HISTORY` | `store`, `redacted`, `off` | `store` | yes |
 | `MUSECTL_HOME` | a folder | `~/.musectl` | only with `--local` |
+| `MUSECTL_PROFILE` | a profile name | unset | yes (flag `--profile` wins; `musectl auth use` sets it) |
+| `MUSECTL_MAX_GENERATIONS` | positive integer (at most 9 digits) | unset | yes |
+| `MUSECTL_NO_SPEND` | `true`, `false`, `1`, `0`, `yes`, `no` (any case) | unset | yes |
 | `MUSECTL_TELEMETRY` | `on`, `off` | `on` | no: use `musectl telemetry on` or `off` |
 | `MUSECTL_MCP_SPEND` | environment only | unset | no |
 
 With `MUSECTL_TRANSPORT` at `auto`, a command tries the Noise transport first and uses the browser
-only when the Noise transport fails before anything is sent (`network`, `protocol-changed` or
-`rate-limited`).
+only when the Noise transport fails before anything is sent (`network` or `protocol-changed`).
 
 The home is resolved from the environment variable, else from `MUSECTL_HOME` in `./.env`, else from
 the default; a `MUSECTL_HOME` line in `<home>/.env` has no effect, and `config list` says so. A line
@@ -67,15 +73,19 @@ be fixed with `musectl config set KEY VALUE` or `musectl config unset KEY` (add 
 
 | File | Where | Written by |
 |---|---|---|
-| `session.json` | home folder | `auth login` |
-| `musectl-profile-*/` | home folder, only while `auth login` runs | `auth login` |
-| `login.lock` | home folder | `auth login`, `auth logout` |
-| `generate.lock` | home folder | every generation |
+| `session.json` | profile folder | `auth login` |
+| `musectl-profile-*/` | profile folder, only while `auth login` runs | `auth login` |
+| `login.lock` | profile folder | `auth login`, `auth logout` |
+| `generate.lock` | profile folder | every generation, `auth logout` |
+| `account` | profile folder | `auth login` |
+| `locks/<account>.lock` | home folder | every generation, `auth logout` |
 | `.env` | home folder, and the working directory with `--local` | `config set`, `config unset` |
-| `history.db` | home folder | generations and `history clear` |
-| `cache.db` | home folder | `chat list`, `chat show`, `chat sync`, read by `search`; removed content by `auth logout` |
-| `telemetry.db` | home folder | local weekly usage counters, sent weekly ([Privacy](PRIVACY.md#weekly-upload)) |
-| `telemetry.consent` | home folder | `telemetry on` where consent to the weekly upload is required |
+| `history.db` | profile folder | generations and `history clear` |
+| `cache.db` | profile folder | `chat list`, `chat show`, `chat sync`, read by `search`; removed content by `auth logout` |
+| `voices.json` | home folder | `voice list` |
+| `custom-voices.json` | home folder | `voice custom create`, `voice custom delete` |
+| `telemetry.db` | home folder | local weekly usage counters, sent weekly only after `telemetry on` ([Privacy](PRIVACY.md#weekly-upload)) |
+| `telemetry.consent` | home folder | `telemetry on` (consent to the weekly upload) |
 | `telemetry.off` | home folder | `telemetry off` (keeps local telemetry disabled) |
 | `muse-<command>-<8 hex>.<ext>` | current directory, `--out-dir` or `--out` | generation commands |
 
@@ -96,7 +106,7 @@ The folder flag and `--out-file` cannot be combined.
 | Aspect | Value |
 |---|---|
 | Engine | Playwright's Chromium (`playwright==1.65.3`) |
-| Generation, `credits`, `auth status` | headless |
+| Generation, `credits`, `settings show`, `settings set`, `auth status` | headless |
 | `auth login` | visible window |
 
 Timeouts are fixed; see [Usage](USAGE.md#timeouts).

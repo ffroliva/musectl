@@ -1,3 +1,14 @@
+---
+type: Observation
+title: "OKF-003: Emotion and Delivery Control"
+description: "Observed A/B findings on plain text versus bracketed tags and delivery descriptions in Meta Muse text to speech turns."
+tags: [speech, prompt]
+verified:
+  - { by: "process:live-observation", at: 2026-12-10 }
+  - { by: "process:live-observation", at: 2026-12-23 }
+  - { by: "process:live-observation", at: 2026-12-24 }
+---
+
 # OKF-003: Emotion and Delivery Control
 
 **Status:** Verified  
@@ -45,6 +56,18 @@ Applied to all turns by that speaker. Free text — no fixed vocabulary.
 --speaker-description "Elena=empathetic, increasingly distressed"
 ```
 
+Measured on 2026-12-23: the route also accepts a single speaker. The sentence of the speed
+measurement in [OKF-002](002-muse-tts-parameters.md), sent as `Generate conversation:` with
+`--speaker Marcus=Helio`, `--speaker-description "Marcus=deep, calm, unhurried"` and `--speed 100`,
+gave 7.82 s of speech with a median pitch of 84 Hz; the same voice without a description gave
+5.70 s and 90 Hz. This is one clip each. Descriptions for several speakers sent by musectl are not
+measured.
+
+Measured on 2026-12-24: a description and a speed apply together. The same sentence, split into two
+paragraphs and sent by `musectl voice tts` with a custom voice (Helio, speed 80, "deep, calm,
+unhurried"), gave 10.50 s of speech with a median pitch of 83 Hz. A local transcript of the clip
+holds the whole sentence and not the label `Narrator`. This is one clip.
+
 ### 2. `--turn-description "N=text"` (per-turn, 1-based)
 
 Applied to one specific turn. Overrides or augments the speaker description.
@@ -61,7 +84,7 @@ description (the TTS service's style control)."
 
 ### 3. Voice choice
 
-Each of the 1,044 voices has a built-in tone (Warm, Dramatic, Soothing,
+Each voice in the catalog has a built-in tone (Warm, Dramatic, Soothing,
 Energetic, etc.). Picking the right voice is the strongest delivery lever.
 
 ### 4. Text itself

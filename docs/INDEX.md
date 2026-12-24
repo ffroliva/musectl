@@ -16,13 +16,16 @@ Meta, and a change to the muse.ai page can break it.
 | [Architecture](ARCHITECTURE.md) | Layers, the path of a generation, testing | Changing the code |
 | [Security](SECURITY.md) | Threat model and secrets | Deciding whether and where to run it |
 | [Privacy](PRIVACY.md) | Local storage, network traffic, history controls and website privacy | Checking what is stored or sent |
+| [Engine rules](ENGINE_RULES.md) | The operating rules, their tests and their gaps | Checking a change against them |
 | [Development](DEVELOPMENT.md) | Tests, checks, documentation build | Contributing |
 | [Testing](TESTING.md) | Test tiers, end-to-end and live release gates | Verifying changes or releases |
+| [Live verification v0.4.0](LIVE_VERIFICATION_v0.4.0.md) | What was measured against muse.ai for 0.4.0 | Judging what is proven |
 | [Live verification v0.3.0](LIVE_VERIFICATION_v0.3.0.md) | What was measured against muse.ai for 0.3.0 | Judging what is proven |
 | [Live verification v0.2.0](LIVE_VERIFICATION_v0.2.0.md) | What was measured against muse.ai | Judging what is proven |
+| [First run](FIRST_RUN.md) | What has been run on macOS and Linux | Installing on a platform other than Windows |
 | [Voice list](reference/voice-list.md) | Voices for `voice tts` | Choosing a voice |
 | [Voices](VOICES.md) | Voice suggestions, commands and dialogue pairings | Choosing or pairing voices |
-| [Knowledge notes](okf/INDEX.md) | How muse.ai behaves, as observed | The page changed, or a detail is in doubt |
+| [Knowledge notes](okf/index.md) | How muse.ai behaves, as observed | The page changed, or a detail is in doubt |
 
 The top-level pages and the voice list are available offline (the `okf/` notes are not shipped):
 
@@ -50,7 +53,7 @@ musectl docs usage
 - A claim about muse.ai rests on a measurement or on the code. No documentation claims a
   behaviour that no test or live record covers; anything else is stated as unknown. See
   [Testing](TESTING.md).
-- Observations of the live site are recorded in the [knowledge notes](okf/INDEX.md).
+- Observations of the live site are recorded in the [knowledge notes](okf/index.md).
 - A change to a command, flag, problem type or file layout updates its page in the same
   change. `tests/docs/` checks links, problem types, the command reference, the version and
   the command examples.

@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
+from musectl.domain.conversation import ChatChoice, ChatTarget, ConversationId
+
 
 class MediaKind(StrEnum):
     AUDIO = "audio"
@@ -35,6 +37,17 @@ class Turn:
     kind: MediaKind
     deadline_s: float
     files: tuple[Path, ...] = ()
+    chat: ChatTarget = ChatChoice.MAIN
+
+
+@dataclass(frozen=True)
+class Generated:
+    """The media one turn produced, and the chat it went to."""
+
+    data: bytes
+    # The side chat's id: the one named, or the one a new chat got; None for main
+    # or when the page did not show the new chat's id.
+    chat: ConversationId | None = None
 
 
 def audio_format(data: bytes) -> str | None:

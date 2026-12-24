@@ -8,6 +8,11 @@ raise site supplies only the detail. Exit codes follow gflow's stable core
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from musectl.domain.conversation import ConversationId
+    from musectl.domain.history import RunRecord
 
 PROBLEM_BASE = "https://github.com/ffroliva/musectl/blob/main/docs/problems.md#"
 
@@ -35,13 +40,16 @@ class ProblemDetails:
     exit_code: int
 
     def to_dict(self) -> dict[str, object]:
-        return asdict(self)
+        """The object as printed; ``docs`` is the command that explains it offline."""
+        return {**asdict(self), "docs": f"musectl docs {self.type.rpartition('#')[2]}"}
 
 
 class MuseProblem(Exception):
     def __init__(self, problem: ProblemDetails) -> None:
         super().__init__(problem.detail)
         self.problem = problem
+        self.run: RunRecord | None = None  # the generation that ended with it
+        self.chat: ConversationId | None = None  # the side chat its prompt went to
 
 
 class NotSent(MuseProblem):
@@ -156,7 +164,15 @@ submit_unconfirmed = ProblemKind(
     504,
     44,
     False,
-    _CHECK_CHAT,
+    _CHECK_CHAT + " Quota may have been spent.",
+)
+ambiguous_result = ProblemKind(
+    "ambiguous-result",
+    "The result could not be attributed to the accepted prompt",
+    409,
+    44,
+    False,
+    "Quota may have been spent. Check the muse.ai chat before submitting again.",
 )
 generation_timeout = ProblemKind(
     "generation-timeout",
@@ -172,7 +188,17 @@ no_media = ProblemKind(
     502,
     43,
     False,
+    "Muse may have refused the prompt, or the quota may be used up. "
     "Read Muse's reply, check `musectl credits`, and check the chat.",
+)
+quota_exhausted = ProblemKind(
+    "quota-exhausted",
+    "A generation limit of muse.ai is reached",
+    429,
+    47,
+    False,
+    "Run again after the limit resets; the detail gives the time if Muse shows one. "
+    "If the prompt was sent, check the chat first. `musectl credits` shows the plan quota, not a media limit.",
 )
 capture_failed = ProblemKind(
     "capture-failed",
@@ -257,7 +283,41 @@ write_unconfirmed = ProblemKind(
     504,
     44,
     False,
-    "The change may have been applied. Check the muse.ai Library before running again.",
+    "The change may have been applied. Check the muse.ai Library, or `musectl settings show` for an account setting, before running again.",
+)
+
+timings_unmatched = ProblemKind(
+    "timings-unmatched",
+    "Audio words did not match the script",
+    502,
+    43,
+    False,
+    "The audio was saved. No command aligns a saved file again, and another run spends quota. "
+    "Languages written without spaces between words are not supported.",
+)
+timings_failed = ProblemKind(
+    "timings-failed",
+    "The audio was saved without word timings",
+    500,
+    43,
+    False,
+    "The audio was saved. No command aligns a saved file again, and another run spends quota.",
+)
+timings_model_download = ProblemKind(
+    "timings-model-download",
+    "The word timing model could not be downloaded",
+    503,
+    42,
+    True,
+    "Check the connection and run `musectl voice timings-model` again.",
+)
+timings_unavailable = ProblemKind(
+    "timings-unavailable",
+    "Word timing support is unavailable",
+    400,
+    2,
+    False,
+    "Install `musectl[timings]` and run `musectl voice timings-model`.",
 )
 
 ALL_KINDS: tuple[ProblemKind, ...] = (
@@ -270,8 +330,10 @@ ALL_KINDS: tuple[ProblemKind, ...] = (
     page_changed,
     usage_unavailable,
     submit_unconfirmed,
+    ambiguous_result,
     generation_timeout,
     no_media,
+    quota_exhausted,
     capture_failed,
     output_mismatch,
     browser_unavailable,
@@ -282,4 +344,8 @@ ALL_KINDS: tuple[ProblemKind, ...] = (
     protocol_changed,
     not_found,
     write_unconfirmed,
+    timings_unmatched,
+    timings_failed,
+    timings_model_download,
+    timings_unavailable,
 )

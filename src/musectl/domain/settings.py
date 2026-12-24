@@ -6,11 +6,17 @@ import difflib
 from dataclasses import dataclass
 from typing import Literal
 
+from musectl.domain.guards import (
+    max_generations_invalid_reason,
+    no_spend_invalid_reason,
+)
 from musectl.domain.problem import invalid_input
 
 # file: read from `.env` files; home: locates `<home>/.env`, so only `./.env` may set it;
 # env-only: no effect from a file; telemetry: stored by `musectl telemetry on|off`.
 Kind = Literal["file", "home", "env-only", "telemetry"]
+# Where a value comes from, highest precedence first.
+Origin = Literal["env", "./.env", "env-file", "<home>/.env", "telemetry", "default"]
 
 
 @dataclass(frozen=True)
@@ -27,6 +33,9 @@ SETTINGS: dict[str, Setting] = {
         Setting("MUSECTL_TRANSPORT", "file", ("auto", "noise", "browser"), "auto"),
         Setting("MUSECTL_HISTORY", "file", ("off", "redacted", "store"), "store"),
         Setting("MUSECTL_HOME", "home"),
+        Setting("MUSECTL_PROFILE", "file"),
+        Setting("MUSECTL_MAX_GENERATIONS", "file"),
+        Setting("MUSECTL_NO_SPEND", "file"),
         Setting("MUSECTL_TELEMETRY", "telemetry", default="on"),
         Setting("MUSECTL_MCP_SPEND", "env-only"),
     )
@@ -52,6 +61,10 @@ def invalid_reason(setting: Setting, value: str) -> str | None:
         return f"must be one of {', '.join(setting.allowed)}"
     if setting.kind == "home" and not value.strip():
         return "must be a folder path"
+    if setting.key == "MUSECTL_MAX_GENERATIONS":
+        return max_generations_invalid_reason(value)
+    if setting.key == "MUSECTL_NO_SPEND":
+        return no_spend_invalid_reason(value)
     return None
 
 
@@ -86,3 +99,19 @@ def check_settable(name: str, *, local: bool) -> Setting:
             "write it to ./.env with --local, or set it in the environment"
         )
     return setting
+
+
+@dataclass(frozen=True)
+class Entry:
+    """One key as musectl sees it: what is stored (*value*) and what applies (*effective*)."""
+
+    key: str
+    value: str | None
+    origin: Origin
+    path: str | None
+    note: str | None = None
+    effective: str | None = None
+
+    @property
+    def state(self) -> Literal["set", "unset"]:
+        return "unset" if self.origin == "default" else "set"

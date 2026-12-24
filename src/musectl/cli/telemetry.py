@@ -6,10 +6,11 @@ import argparse
 import json
 from typing import TYPE_CHECKING
 
+from musectl import configurator
 from musectl.cli import Result
 
 if TYPE_CHECKING:
-    from musectl.adapters.telemetry_sqlite import SqliteTelemetry
+    from musectl.configurator import SqliteTelemetry
 
 _JSON_HELP = "print JSON"
 
@@ -36,7 +37,9 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     show.add_argument("--json", action="store_true", help=_JSON_HELP)
     show.set_defaults(offline=_show)
 
-    enable = commands.add_parser("on", help="enable local usage telemetry")
+    enable = commands.add_parser(
+        "on", help="enable local usage telemetry and consent to the weekly upload"
+    )
     enable.add_argument("--json", action="store_true", help=_JSON_HELP)
     enable.set_defaults(offline=_on)
 
@@ -51,19 +54,16 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
 
 
 def _store() -> SqliteTelemetry:
-    from musectl.adapters.session_store import default_home
-    from musectl.adapters.telemetry_sqlite import SqliteTelemetry
-
-    return SqliteTelemetry(default_home())
+    return configurator.telemetry()
 
 
 def _status(args: argparse.Namespace) -> Result:
-    from musectl.adapters.telemetry_upload import upload_disabled_reason
+    upload = configurator.telemetry_upload()
 
     store = _store()
     status = store.status()
     weeks = store.weeks_stored()
-    upload_reason = upload_disabled_reason(store.home)
+    upload_reason = upload.upload_disabled_reason(store.home)
     if status.enabled:
         state = "enabled"
     elif status.reason == "sentinel":
@@ -123,23 +123,19 @@ def _show(args: argparse.Namespace) -> Result:
     import sqlite3
     from datetime import UTC, datetime
 
-    from musectl.adapters.telemetry_upload import (
-        CONSENT_REASON,
-        next_report,
-        upload_disabled_reason,
-    )
+    upload = configurator.telemetry_upload()
     from musectl.domain.problem import invalid_input
 
     store = _store()
     grouped = store.counters(args.weeks)
-    reason = upload_disabled_reason(store.home)
+    reason = upload.upload_disabled_reason(store.home)
     now = datetime.now(UTC)
     try:
-        report = next_report(store.home, now)
+        report = upload.next_report(store.home, now)
         # Shown so the report can be read before agreeing; the sender still waits.
         preview = (
-            next_report(store.home, now, ignore_consent=True)
-            if reason == CONSENT_REASON
+            upload.next_report(store.home, now, ignore_consent=True)
+            if reason == upload.CONSENT_REASON
             else None
         )
     except (sqlite3.Error, ValueError):
@@ -161,21 +157,24 @@ def _show(args: argparse.Namespace) -> Result:
 def _on(args: argparse.Namespace) -> Result:
     import sqlite3
 
-    from musectl.adapters.telemetry_upload import give_consent, restart_upload_window
-    from musectl.domain.problem import busy, invalid_input
+    upload = configurator.telemetry_upload()
+    from musectl.domain.problem import MuseProblem, busy, invalid_input
 
     store = _store()
     # The opt-out file goes last, so a failure before it leaves telemetry off.
     try:
-        restart_upload_window(store.home)
-        consent = give_consent(store.home)
+        upload.opt_in(store.home)
     except sqlite3.OperationalError as error:
         if "locked" in str(error) or "busy" in str(error):
             raise busy("telemetry.db is in use by another musectl process") from None
         raise invalid_input("telemetry.db could not be updated") from None
     except (sqlite3.Error, OSError):
         raise invalid_input("telemetry.db could not be updated") from None
-    removed, status = store.enable()
+    try:
+        removed, status = store.enable()
+    except MuseProblem:
+        upload.withdraw_consent(store.home)  # `on` failed, so no consent stays
+        raise
     if status.enabled:
         text = "Local telemetry enabled."
     elif removed:
@@ -192,19 +191,20 @@ def _on(args: argparse.Namespace) -> Result:
         "enabled": status.enabled,
         "reason": status.reason,
         "removed_sentinel": removed,
-        "consent_recorded": consent,
+        "consent_recorded": True,
+        "notice": upload.CONSENT_TEXT,
     }
-    if consent:
-        text += " Upload consent recorded."
-    return Result(data, text)
+    return Result(data, f"{text} Upload consent recorded.\n{upload.CONSENT_TEXT}")
 
 
 def _off(args: argparse.Namespace) -> Result:
-    from musectl.adapters.telemetry_upload import withdraw_consent
+    upload = configurator.telemetry_upload()
 
     store = _store()
-    deleted, status = store.disable(delete=args.delete)
-    withdraw_consent(store.home)
+    try:
+        upload.withdraw_consent(store.home)
+    finally:  # a failed withdrawal must still leave counting off
+        deleted, status = store.disable(delete=args.delete)
     if args.delete:
         text = (
             "Local telemetry disabled and database deleted."

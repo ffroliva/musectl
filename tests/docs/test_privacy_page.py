@@ -234,13 +234,15 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
     assert _code_env_vars() == {
         "MUSECTL_ENV_FILE",
         "MUSECTL_HOME",
+        "MUSECTL_PROFILE",
+        "MUSECTL_MAX_GENERATIONS",
+        "MUSECTL_NO_SPEND",
         "MUSECTL_HISTORY",
         "MUSECTL_MCP_SPEND",
         "MUSECTL_TELEMETRY",
         "MUSECTL_TRANSPORT",
         "DO_NOT_TRACK",
-        "CI",  # with TZ, decides whether the weekly upload may run and needs consent
-        "TZ",
+        "CI",  # stops the weekly upload and its notice
         "APPDATA",  # these three locate the client configuration of ``mcp setup``
         "XDG_CONFIG_HOME",
         "CODEX_HOME",
@@ -281,6 +283,89 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
     mkdocs_yml = MKDOCS_YML.read_text(encoding="utf-8")
     assert "font: false" in mkdocs_yml
     assert "analytics:" not in mkdocs_yml
+
+
+# The upload needs `musectl telemetry on` everywhere: no page may describe another rule.
+_STALE_UPLOAD = re.compile(
+    r"\bin the (?:EU|EEA)\b|\bin (?:this|your) region\b|\bwhere consent\b|\bthe region is\b",
+    re.IGNORECASE,
+)
+
+
+def _current_pages() -> dict[str, str]:
+    """Pages that describe today's behaviour; released notes and live records do not."""
+    pages = [
+        ROOT / name
+        for name in ("README.md", "DISCLAIMER.md", "KNOWN_ISSUES.md", "SECURITY.md")
+    ]
+    pages += [
+        path
+        for path in DOCS.rglob("*.md")
+        if not path.name.startswith("LIVE_VERIFICATION_")
+    ]
+    pages += [ROOT / "llms.txt", DOCS / "llms.txt"]
+    pages += [*(ROOT / "plugins").rglob("*.md"), *(ROOT / "skills").rglob("*.md")]
+    pages += (ROOT / "website" / "overrides").rglob("*.html")
+    found = {
+        path.relative_to(ROOT).as_posix(): path.read_text(encoding="utf-8")
+        for path in pages
+        if path.is_file()
+    }
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    unreleased = changelog.split("## [Unreleased]", 1)[1].split("\n## [", 1)[0]
+    found["CHANGELOG.md [Unreleased]"] = unreleased
+    return found
+
+
+def test_no_current_page_calls_the_upload_opt_out_or_region_based() -> None:
+    from musectl.adapters.telemetry_upload import NOTICE_TEXT
+
+    pages = {**_current_pages(), "the notice": NOTICE_TEXT}
+    stale = [
+        f"{name}: {match.group()}"
+        for name, text in pages.items()
+        for match in _STALE_UPLOAD.finditer(" ".join(text.split()))
+    ]
+    assert stale == []
+
+    privacy = " ".join(pages["docs/PRIVACY.md"].split())
+    assert "Nothing is sent until `musectl telemetry on` has been run" in privacy
+    assert "cannot be deleted for one installation" in privacy
+
+
+def test_the_stale_upload_pattern_matches_only_the_old_rule() -> None:
+    for current in (
+        "including one where `musectl telemetry on` was run outside the EU/EEA",
+        "the EU AI Act",
+    ):
+        assert _STALE_UPLOAD.search(current) is None, current
+    for stale in (
+        "in the EU/EEA, only with consent",
+        "In your region nothing is sent",
+        "consent needed in this region",
+        "where consent to the weekly upload is required",
+        "where consent is required",
+        "The region is read from the time zone",
+        "a time zone in the EU/EEA",
+    ):
+        assert _STALE_UPLOAD.search(stale), stale
+
+
+def test_website_banner_is_scanned_and_says_the_report_needs_telemetry_on() -> None:
+    pages = _current_pages()
+    assert "website/overrides/main.html" in pages
+    banner = " ".join(pages["website/overrides/main.html"].split())
+    assert (
+        "a weekly report of usage counters, sent only after <code>musectl telemetry on</code>"
+        in banner
+    )
+
+
+def test_privacy_disable_section_says_on_records_consent() -> None:
+    markdown = PRIVACY_MD.read_text(encoding="utf-8")
+    section = markdown.split("\n### Inspecting and disabling local telemetry\n", 1)[1]
+    flat = " ".join(section.split("\n## ", 1)[0].split())
+    assert "`musectl telemetry on` also records consent to the weekly upload" in flat
 
 
 def test_privacy_reference_checker_rejects_invented_items() -> None:
@@ -384,7 +469,12 @@ def test_privacy_logout_order_matches_session_store_delete(
     documented_order = [
         m.group(1) for m in re.finditer(r"^\d+\.\s+.*?`([^`]+)`", section, re.MULTILINE)
     ]
-    assert documented_order == ["profile/", "session-*.tmp", "session.json"]
+    assert documented_order == [
+        "profile/",
+        "session-*.tmp",
+        "session.json",
+        "profile_<name>/",
+    ]
     assert "exit code 11 (`busy`)" in section
 
     # Pin actual deletion order in SessionStore.delete().
@@ -412,11 +502,21 @@ def test_privacy_logout_order_matches_session_store_delete(
             events.append("session.json")
         real_unlink(self, *args, **kwargs)  # type: ignore[arg-type]
 
+    real_rmdir = Path.rmdir
+
+    def spy_rmdir(self: Path) -> None:
+        if self == store.home:
+            events.append("profile_<name>/")
+        real_rmdir(self)
+
     monkeypatch.setattr(shutil, "rmtree", spy_rmtree)
     monkeypatch.setattr(Path, "unlink", spy_unlink)
+    monkeypatch.setattr(Path, "rmdir", spy_rmdir)
 
-    assert store.delete() is True
+    # `auth logout` removes the session, then the folder that held it.
+    store.remove_home()
     assert events == documented_order
+    assert not store.home.exists()
 
     # If profile/ removal fails, exit 11 (busy) and session.json stays.
     held = SessionStore(tmp_path / "held")
@@ -464,6 +564,8 @@ def test_privacy_permission_modes_and_output_options_match_code(
     assert "`0600`" in rows["`session.json`"]
     assert "`0600`" in rows["`history.db`"]
     assert "`0600`" in rows["`telemetry.db`"]
+    assert "`0600`" in rows["`voices.json`"]
+    assert "`0600`" in rows["`custom-voices.json`"]
 
     # Pin actual directory and file creation modes in code.
     mkdir_modes: dict[Path, int] = {}
@@ -525,6 +627,19 @@ def test_privacy_permission_modes_and_output_options_match_code(
     SqliteTelemetry(telemetry_home).record(TelemetryEvent(command="credits"))
     assert mkdir_modes[telemetry_home] == 0o700
     assert open_modes[telemetry_home / "telemetry.db"] == 0o600
+
+    from datetime import UTC, datetime
+
+    from musectl.adapters.voice_store import JsonCustomVoiceStore, JsonVoiceStore
+    from musectl.domain.voice import VoiceCatalog
+
+    voices_home = tmp_path / "perm-voices"
+    assert JsonVoiceStore(voices_home / "voices.json").save(
+        VoiceCatalog(datetime.now(UTC), ())
+    )
+    JsonCustomVoiceStore(voices_home / "custom-voices.json").save(())
+    assert mkdir_modes[voices_home] == 0o700
+    assert {m for p, m in open_modes.items() if p.parent == voices_home} == {0o600}
 
     lock_path = tmp_path / "perm-lock" / "generate.lock"
     with FileLock(lock_path):

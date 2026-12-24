@@ -17,8 +17,16 @@ from mcp.types import CallToolResult
 
 from musectl.adapters.history_sqlite import SqliteHistory
 from musectl.cli import Deps
+from musectl.domain.conversation import ChatChoice, ConversationId
 from musectl.domain.history import RunOutcome, RunStart
-from musectl.domain.media import MediaKind
+from musectl.domain.media import Generated, MediaKind
+from musectl.domain.problem import (
+    ProblemKind,
+    ambiguous_result,
+    not_found,
+    submit_unconfirmed,
+)
+from musectl.domain.usage import Usage
 from musectl.mcp.server import McpSettings, build_server
 from tests.conftest import FakeGateway
 from tests.memory_history import MemoryHistory
@@ -53,6 +61,34 @@ def _mp4(width: int, height: int) -> bytes:
     size = (width << 16).to_bytes(4, "big") + (height << 16).to_bytes(4, "big")
     trak = box(b"trak", box(b"tkhd", bytes(76) + size))
     return box(b"ftyp", b"isom") + box(b"moov", trak)
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "media"),
+    [
+        ("musectl_voice_tts", {"text": "side chat", "voice": "Helio"}, b"ID3fake-mp3"),
+        (
+            "musectl_generate_image",
+            {"prompt": "side chat"},
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x10\x00\x00\x00\x09",
+        ),
+        ("musectl_generate_video", {"prompt": "side chat"}, _mp4(16, 9)),
+    ],
+)
+def test_each_tool_sends_to_the_chat_it_is_given(
+    tmp_path: Path,
+    deps: Deps,
+    gateway: FakeGateway,
+    tool: str,
+    arguments: dict[str, Any],
+    media: bytes,
+) -> None:
+    gateway.media, gateway.chat = media, ConversationId("side-1")
+    result = _call(_server(tmp_path, deps), tool, {**arguments, "chat": "new"})
+    assert not result.is_error
+    assert gateway.turns[0].chat is ChatChoice.NEW
+    assert result.structured_content
+    assert result.structured_content["chat"] == "side-1"
 
 
 @pytest.mark.parametrize("out_file", ["../x.webp"])
@@ -188,6 +224,20 @@ def test_ref_not_an_image_refused(
     assert gateway.turns == []
 
 
+def test_a_chat_that_did_not_open_does_not_block_the_corrected_retry(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway
+) -> None:
+    server = _server(tmp_path, deps)
+    arguments = {"text": "retry me", "voice": "Helio"}
+    gateway.error = not_found("chat typo did not open")
+    failed = _call(server, "musectl_voice_tts", {**arguments, "chat": "typo"})
+    assert _error(failed)["type"].endswith("#not-found")
+    gateway.error = None
+    assert not _call(
+        server, "musectl_voice_tts", {**arguments, "chat": "side-0"}
+    ).is_error
+
+
 def test_duplicate_prompt_within_window_refused(
     tmp_path: Path, deps: Deps, gateway: FakeGateway
 ) -> None:
@@ -260,6 +310,30 @@ def test_eleventh_spend_call_gets_spend_limit(
     assert len(gateway.turns) == 10
 
 
+@pytest.mark.parametrize("problem", [submit_unconfirmed, ambiguous_result])
+def test_match_failure_keeps_spend_and_duplicate_reservations(
+    tmp_path: Path, gateway: FakeGateway, problem: ProblemKind
+) -> None:
+    db = tmp_path / "history.db"
+
+    def server() -> MCPServer:
+        deps = Deps(gateway, nullcontext, SqliteHistory(db, "store"))
+        return _server(tmp_path / "root", deps, 1)
+
+    first = server()
+    gateway.error = problem("no unique match")
+    result = _call(first, "musectl_generate_image", {"prompt": "a lake"})
+    error = _error(result)
+    assert error["type"].endswith("#" + problem.slug)
+    assert error["retryable"] is False
+    assert SqliteHistory(db, "store").runs(1, True)[0].problem_type == problem.slug
+    second = _call(first, "musectl_generate_image", {"prompt": "a mountain"})
+    assert _error(second)["type"].endswith("#spend-limit")
+    repeat = _call(server(), "musectl_generate_image", {"prompt": "a lake"})
+    assert _error(repeat)["type"].endswith("#duplicate-prompt")
+    assert len(gateway.turns) == 1
+
+
 def test_nothing_sent_failure_refunds_spend_and_duplicate_reservation(
     tmp_path: Path, deps: Deps, gateway: FakeGateway
 ) -> None:
@@ -275,6 +349,26 @@ def test_nothing_sent_failure_refunds_spend_and_duplicate_reservation(
     assert len(gateway.turns) == 2
 
 
+def test_a_run_refused_for_a_used_up_quota_is_not_counted_as_sent(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway
+) -> None:
+    server = _server(tmp_path / "root", deps, 1)
+    room = asyncio.run(gateway.read_usage())
+    usage = replace(room, percent_used=100, quota_status="NONE")
+
+    async def read_usage() -> Usage:
+        return usage
+
+    gateway.read_usage = read_usage
+    call = {"text": "retry", "voice": "Helio", "cost": True}
+    assert _error(_call(server, "musectl_voice_tts", call))["type"].endswith(
+        "#quota-exhausted"
+    )
+    assert gateway.turns == []
+    usage = room
+    assert not _call(server, "musectl_voice_tts", call).is_error
+
+
 def test_concurrent_duplicate_prompt_is_refused_without_spending_count(
     tmp_path: Path, deps: Deps, gateway: FakeGateway
 ) -> None:
@@ -282,11 +376,11 @@ def test_concurrent_duplicate_prompt_is_refused_without_spending_count(
     server = _server(tmp_path / "root", history_off, 2)
     entered, release = asyncio.Event(), asyncio.Event()
 
-    async def held_generate(turn: Any) -> bytes:
+    async def held_generate(turn: Any) -> Generated:
         gateway.turns.append(turn)
         entered.set()
         await asyncio.wait_for(release.wait(), 10)
-        return gateway.media
+        return Generated(gateway.media)
 
     gateway.generate = held_generate
 
@@ -364,10 +458,10 @@ def test_progress_reported_while_generating(
 
     reports: list[Any] = []
 
-    async def slow(turn: Any) -> bytes:
+    async def slow(turn: Any) -> Generated:
         await asyncio.sleep(0.12)
         gateway.turns.append(turn)
-        return gateway.media
+        return Generated(gateway.media)
 
     monkeypatch.setattr(gateway, "generate", slow)
     monkeypatch.setattr(spend_tools.SpendTools, "PROGRESS_EVERY_S", 0.05)
@@ -431,10 +525,10 @@ def _progress_reports(
 
     reports: list[float] = []
 
-    async def slow(turn: Any) -> bytes:
+    async def slow(turn: Any) -> Generated:
         await asyncio.sleep(0.25)
         gateway.turns.append(turn)
-        return gateway.media
+        return Generated(gateway.media)
 
     monkeypatch.setattr(gateway, "generate", slow)
     monkeypatch.setattr(spend_tools.SpendTools, "PROGRESS_EVERY_S", 0.05)
@@ -507,3 +601,41 @@ def test_arguments_that_cannot_succeed_are_refused_before_sending(
     assert error["type"].endswith("#invalid-input")
     assert detail in error["detail"]
     assert gateway.turns == []
+
+
+def test_mcp_spend_limit_keeps_original_title_and_remediation(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway
+) -> None:
+    server = _server(tmp_path / "root", deps, 1)
+    first = _call(server, "musectl_voice_tts", {"text": "first", "voice": "Helio"})
+    assert not first.is_error
+    second = _call(server, "musectl_voice_tts", {"text": "second", "voice": "Helio"})
+    assert _error(second) == {
+        "type": "https://github.com/ffroliva/musectl/blob/main/docs/problems.md#spend-limit",
+        "title": "MCP generation limit reached",
+        "status": 429,
+        "detail": "this server has reached its generation limit",
+        "retryable": False,
+        "remediation": "Start a new MCP server process to reset its generation limit.",
+        "exit_code": 2,
+        "docs": "musectl docs spend-limit",
+    }
+
+
+def test_the_speech_tool_uses_a_custom_voice(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway
+) -> None:
+    from musectl.adapters.voice_store import JsonCustomVoiceStore
+    from musectl.domain.custom_voice import CustomVoice
+
+    store = JsonCustomVoiceStore(tmp_path / "custom-voices.json")
+    store.save((CustomVoice("Marcus", "Helio", 70),))
+    server = _server(tmp_path, replace(deps, custom_voices=lambda: store))
+    sent = _call(server, "musectl_voice_tts", {"text": "Hello.", "voice": "marcus"})
+    assert not sent.is_error
+    assert '--voice "Helio" --speed 70 ' in gateway.turns[0].prompt
+
+    store.path.write_text("{", encoding="utf-8")
+    refused = _call(server, "musectl_voice_tts", {"text": "Bye.", "voice": "Helio"})
+    assert "custom-voices.json" in _error(refused)["detail"]
+    assert len(gateway.turns) == 1

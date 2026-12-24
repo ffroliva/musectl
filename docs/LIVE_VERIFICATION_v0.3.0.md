@@ -27,8 +27,9 @@ Every other row below ran on the final release source.
 | `feed sync`, `feed show` | CLI, MCP | Yes | none |
 | `auth status` wording over Noise with no session | CLI | Yes | none |
 | Plain generation (step 0): `image t2i`, file opened | CLI | Yes | under 1 point |
+| Generation tools | MCP | Yes, after the release | 3 points |
 | Other generation commands | CLI | Yes | 8 points in all |
-| `auth login` | CLI | No: needs a person to sign in | none |
+| `auth login` and the whole live suite | CLI, MCP | Yes, after the release, with a person signing in | 6 generation tests |
 
 ## Results
 
@@ -37,7 +38,7 @@ start of the process. No failed command was run again with the same input.
 
 | Command | Seconds | Result |
 |---|---|---|
-| `auth login` | n/a | Not run for 0.3.0: it needs a person at a terminal. The saved session from an earlier login was used |
+| `auth login` | under 300 | Passed in the whole live suite after the release: a person signed in, and the session was saved with the expected cookie domains. The other rows used the saved session from an earlier login |
 | `auth status` | 3.7 | Passed: signed in, transport `noise`. With no session, exit 3 under `--transport noise` and under `auto`; the detail names a missing, unreadable or refused session |
 | `auth logout` | n/a | Passed in the live suite, in an isolated home with no saved session; the real session was not logged out |
 | `credits` | 7.7-10.9 | Passed: plan, weekly percentage, reset time and additional tokens. With no session, exit 3 |
@@ -78,7 +79,13 @@ start of the process. No failed command was run again with the same input.
 `tests/e2e/test_live_commands.py` ran with `MUSECTL_LIVE=1`, without `test_auth_login`, in its
 own empty home: 31 passed and 6 failed in 10.1 s. The six failures are the generation tests, which
 stop with "run auth login first" when no session is saved; the same six commands passed on the
-saved session (above). A run of the whole suite needs a person to sign in.
+saved session (above).
+
+After the release, the whole suite ran on the released source with a person signing in: 37 passed
+and 1 failed in 643 s. `auth login` and the six generation tests passed. The failure was
+`test_mcp_run_live_read_tools`, whose signed-in branch expected the `musectl_auth_status` reply
+without the `transport` key that 0.3.0 adds; the test is corrected, and the tool's reply matches
+the documentation.
 
 ### MCP tools
 
@@ -87,13 +94,22 @@ tools. Each read tool was called once: `musectl_auth_status`, `musectl_get_credi
 `musectl_list_voices`, `musectl_docs`, `musectl_history`, `musectl_list_conversations` (live and
 cached), `musectl_show_transcript` (live and cached), `musectl_list_chat_media`,
 `musectl_list_library`, `musectl_list_files`, `musectl_show_feed` and `musectl_search`. All 14
-calls returned without an error; the slowest, `musectl_get_credits`, took 9.3 s. The three
-generation tools were not called; the commands they share were run from the command line.
+calls returned without an error; the slowest, `musectl_get_credits`, took 9.3 s.
+
+After the release, the three generation tools were called once each on the released source, in a
+second session with a temporary output folder:
+
+| Tool | Seconds | Result |
+|---|---|---|
+| `musectl_voice_tts` | 16.8 | MP3, 3.56 s of speech, 78,308 bytes |
+| `musectl_generate_image` | 22.1 | WebP 2048x1152, 627,248 bytes |
+| `musectl_generate_video` | 62.5 | MP4, H.264 + AAC, 1280x720, 10.0 s, 13,280,287 bytes |
 
 ## Quota
 
 The session moved the weekly usage percentage from 59% to 67% on the Free plan; the additional
-tokens did not change. The six generation commands account for the change.
+tokens did not change. The six generation commands account for the change. The three MCP
+generation calls moved it from 67% to 70%.
 
 ## Known issues found
 
@@ -106,8 +122,6 @@ tokens did not change. The six generation commands account for the change.
 
 ## Not verified
 
-- `auth login` and a run of the whole live suite after it.
-- The three MCP generation tools.
 - Two-speaker `voice tts`.
 - The rate-limit stop of `chat media` and `chat sync --all`: Muse did not limit any request.
 - The cause of the difference between the live (86) and cached (92) `chat media` lists.

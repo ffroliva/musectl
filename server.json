@@ -3,7 +3,7 @@
   "name": "io.github.ffroliva/musectl",
   "title": "musectl",
   "description": "MCP server and CLI for muse.ai: speech, images and video from Meta Muse",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "websiteUrl": "https://ffroliva.github.io/musectl/",
   "repository": {
     "url": "https://github.com/ffroliva/musectl",
@@ -14,7 +14,7 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "musectl",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
@@ -33,6 +33,12 @@
         {
           "name": "MUSECTL_HOME",
           "description": "Where musectl keeps its browser session and run history. Defaults to ~/.musectl.",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "MUSECTL_MCP_SPEND",
+          "description": "Set to true, 1 or yes to offer the tools that spend Muse quota. Off otherwise.",
           "isRequired": false,
           "isSecret": false
         }

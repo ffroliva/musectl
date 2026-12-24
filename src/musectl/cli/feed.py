@@ -62,13 +62,9 @@ def _show(args: argparse.Namespace) -> Result:
         since = datetime.fromisoformat(args.since) if args.since else None
     except ValueError:
         raise invalid_input("since must be an ISO date or datetime") from None
-    from musectl.adapters.history_sqlite import history_policy
-    from musectl.adapters.session_store import default_home
-    from musectl.adapters.sqlite.conversations import CacheStore
+    from musectl import configurator
 
-    items = use_cases.show_feed(
-        CacheStore(default_home() / "cache.db", history_policy()), since, args.limit
-    )
+    items = use_cases.show_feed(configurator.cache(), since, args.limit)
     objects = [
         {
             "id": i.id,

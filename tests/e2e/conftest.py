@@ -19,3 +19,10 @@ def require_live_opt_in(request: pytest.FixtureRequest) -> None:
         if live_enabled() == "1":
             pytest.fail(reason, pytrace=False)
         pytest.skip(reason)
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Keep the shared live session between login and logout."""
+    order = {"test_auth_login": -1, "test_auth_logout": 1}
+    items.sort(key=lambda item: order.get(item.name, 0))

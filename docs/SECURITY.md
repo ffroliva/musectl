@@ -6,9 +6,9 @@ musectl runs on one user's machine and acts with that user's muse.ai session.
 
 | Asset | Risk | What limits it |
 |---|---|---|
-| Saved session (`session.json`, temporary `musectl-profile-*/` during sign-in) | Whoever copies it can use the account | Only muse.ai cookies and origin storage are saved; the sign-in profile is deleted after each login, or by the next login or logout if it could not be; a login that keeps no muse.ai data saves nothing; owner-only modes on macOS and Linux; folder permissions on Windows |
+| Saved session (`profile_<name>/session.json`, temporary `profile_<name>/musectl-profile-*/` during sign-in) | Whoever copies it can use the account | Only muse.ai cookies and origin storage are saved; the sign-in profile is deleted after each login, or by the next login or logout if it could not be; a login that keeps no muse.ai data saves nothing; owner-only modes on macOS and Linux; folder permissions on Windows |
 | Quota and tokens | Spent by an unintended or repeated prompt | Checks before sending; one generation at a time; no automatic resend |
-| MCP account quota and local files | An agent spends quota or reaches files outside its output area | `--no-spend`; per-process generation limit; duplicate-prompt window; resolved paths stay under `--root` and outside the musectl home |
+| MCP account quota and local files | An agent spends quota or reaches files outside its output area | Generation off until `MUSECTL_MCP_SPEND` is set; `--no-spend`; per-process generation limit; duplicate-prompt window; resolved paths stay under `--root` and outside the musectl home |
 | Local files | Overwritten by a result | Existing files are never overwritten |
 | Error messages | A session URL or link leaks into logs | Unexpected errors name the error class only; links in Muse's replies are replaced with `[link]` |
 | Speech prompt | A crafted speaker or voice value adds a parameter to the message | Restricted characters; values starting with `-` or containing ` --` are refused |
@@ -20,7 +20,7 @@ folder, and the security of muse.ai itself.
 
 - It does not ask for, read or store a password.
 - It sends no telemetry other than the weekly report of usage counters described in
-  [Privacy](PRIVACY.md#weekly-upload). The browser transport's traffic is that of the browser it drives.
+  [Privacy](PRIVACY.md#weekly-upload), and sends that only after `musectl telemetry on`. An installation whose earlier notice announced an upload without consent sends nothing until then. The browser transport's traffic is that of the browser it drives.
   The Noise transport is a network client of its own: it sends the saved session cookies to
   `muse.ai` over HTTPS, then opens a TLS WebSocket to the Hatch endpoint (`hatch.metaaivm.com`)
   secured with `Noise_XX_25519_AESGCM_SHA256`. See [Privacy](PRIVACY.md#noise-transport).
@@ -34,12 +34,12 @@ folder, and the security of muse.ai itself.
 
 | Secret | Location |
 |---|---|
-| Session cookies and storage of muse.ai | `~/.musectl/session.json` (or `$MUSECTL_HOME`) |
-| Sign-in browser profile, while `auth login` runs or until the next login or logout after a killed or failed sign-in | `~/.musectl/musectl-profile-*/` |
-| Generation history | `~/.musectl/history.db` (or `$MUSECTL_HOME`) |
+| Session cookies and storage of muse.ai | `~/.musectl/profile_<name>/session.json` (or `$MUSECTL_HOME`) |
+| Sign-in browser profile, while `auth login` runs or until the next login or logout after a killed or failed sign-in | `~/.musectl/profile_<name>/musectl-profile-*/` |
+| Generation history | `~/.musectl/profile_<name>/history.db` (or `$MUSECTL_HOME`) |
 
 Keep the home folder out of repositories, shared drives, backups that others can read and bug
-reports. Do not attach HAR captures or screenshots of a signed-in page to an issue.
+reports.
 
 `auth login` saves only cookies whose domain is `muse.ai` or one of its subdomains, and only
 the origin storage of origins on those hosts. Data that other sites used during sign-in set in
@@ -75,7 +75,7 @@ its own access control list: musectl does not change it.
 
 ## If a session is exposed
 
-1. Run `musectl auth logout` to delete the local copy.
+1. Run `musectl auth logout --profile NAME` for each exposed profile to delete its local copy.
 2. musectl cannot revoke the session at Muse: deleting the local copy does not invalidate
    a copy taken elsewhere.
 
@@ -112,5 +112,7 @@ publishing rights; the job that publishes runs no code from the repository.
 Report a security defect privately through
 [GitHub's advisory form](https://github.com/ffroliva/musectl/security/advisories/new), not in a
 public issue. Report other problems at
-[github.com/ffroliva/musectl/issues](https://github.com/ffroliva/musectl/issues). Do not
-include session files, cookies or captures.
+[github.com/ffroliva/musectl/issues](https://github.com/ffroliva/musectl/issues).
+
+Never attach `session.json`, cookies, HAR captures, screenshots of a signed-in page or anything
+from the musectl home (`~/.musectl` or `MUSECTL_HOME`).

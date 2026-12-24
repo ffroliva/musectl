@@ -1,21 +1,26 @@
 # Architecture
 
-musectl is a single Python package arranged as ports and adapters. Its two runtime
-dependencies are Playwright and `mcp`.
+musectl is a single Python package arranged as ports and adapters. Its four runtime
+dependencies are `cryptography`, `mcp`, Playwright and `websockets`.
 
 ## Layers
 
 | Layer | Holds | May use |
 |---|---|---|
 | `domain` | Requests, validation, problem types, file inspection, usage parsing, run records | standard library |
-| `application` | The `generate` use case and the ports it needs | `domain` |
+| `application` | The `generate` use case and the ports it needs, and the word timings use case with its aligner and sidecar ports | `domain` |
 | `adapters` | The muse.ai browser gateway, session store, lock, file output, run history | `domain`, `application` ports, Playwright, SQLite |
-| `cli` | Argument parsing, output, exit codes | all of the above |
-| `mcp` | The MCP server and its tools | `cli`, `domain`, `mcp` |
+| `configurator` | `Deps` and the functions that build every adapter | all of the above |
+| `cli` | Argument parsing, output, exit codes | `domain`, `application`, `configurator` |
+| `mcp` | The MCP server and its tools | `cli`, `domain`, `configurator`, `mcp` |
 
-`cli` is the composition root: it builds the real gateway, lock and history and passes them to
-each command, so tests can pass replacements. `mcp` receives the same objects and calls the
-functions the commands call.
+`configurator.py` is the composition root and the only module outside `adapters` that imports
+an adapter; `tests/test_configurator.py` enforces this. `default_deps()` builds the real
+gateway, lock, history and Noise ports into a `Deps`, which `cli` passes to each command, so
+tests can pass replacements. Offline commands, such as `config`, `docs`, `history` and
+`telemetry`, take their adapters from the configurator's functions. Each function imports its
+adapter only when it is called, so parsing a command loads no browser or session adapter. `mcp`
+receives the same `Deps` and calls the functions the commands call.
 
 ## Folder layout
 
@@ -31,7 +36,9 @@ src/musectl/
 |   |-- library.py        workspace paths, library views, items and pages
 |   |-- media_filter.py   selection of media by type and extension
 |   |-- history.py        run records and prompt hashing
-|   `-- usage.py          plan usage parsing
+|   |-- transport.py      transport choices and the engines of each capability
+|   |-- usage.py          plan usage parsing
+|   `-- account_settings.py  values of the Settings dialog
 |-- application/
 |   |-- ports.py          MuseGateway, Output, Lock, History, LibraryPort, FolderPort
 |   |-- generate.py       one validated generation
@@ -43,11 +50,19 @@ src/musectl/
 |   |-- output.py         FileOutput, and FolderOutput for downloads into a folder
 |   |-- history_sqlite.py SqliteHistory, the run history database
 |   `-- docs_pages.py     the pages `docs` reads
+|-- configurator.py       Deps and the adapter factories, the composition root
 |-- cli/                  one module per command group
 `-- mcp/
     |-- server.py         settings, result envelope, stdio transport
     `-- read_tools.py     the tools that spend no quota
 ```
+
+## Sign-in
+
+The browser handles user interaction and supplies cookies scoped to the authentication
+endpoint. The HTTP client in `adapters/noise/bootstrap.py` validates the cookies with the
+same check that precedes the Noise connection. Validation alone does not wake the Muse
+virtual machine or open a WebSocket. The browser adapter saves the confirmed state.
 
 ## The path of one generation
 
@@ -57,9 +72,11 @@ src/musectl/
    unwritable target fails before quota is spent.
 3. The lock is taken. The run is recorded in the history before the prompt is sent, and its
    outcome afterwards; a history that cannot be written prints a warning and stops nothing.
-4. The gateway opens muse.ai headlessly with the saved session, waits for the chat history to
-   load, and stops if Muse is still answering.
-5. Input files are attached, the message box is filled, and the upload is awaited.
+4. The gateway opens muse.ai headlessly with the saved session. It stops if the page load is
+   answered with HTTP status 429, 401, 403 or 5xx, whatever the page shows; otherwise it waits
+   for the chat history to load, and stops if Muse is still answering.
+5. Input files are attached, the message box is filled, and the gateway waits for an
+   unambiguous, enabled submit control, including for prompts without files.
 6. The rows already in the chat are recorded, then Enter is pressed. From this point nothing
    is retried.
 7. The page is polled until the result card for this turn is ready, then the file is read
@@ -71,13 +88,16 @@ src/musectl/
 
 | Mode | Message |
 |---|---|
-| Speech, one voice | `Generate voice audio: --voice "..." --speed 100 --format mp3 --text "..."` |
-| Speech, speakers | `Generate conversation:` with one `--speaker Name=Voice` line each, then `--speed`, `--format`, `--text` |
+| Speech, one voice | `Generate voice audio: --voice "..." --speed N --format mp3 --text "..."` |
+| Speech, speakers | `Generate conversation:` with one `--speaker Name=Voice` line each, a `--speaker-description "Name=style"` line for each speaker with a style, then `--speed`, `--format`, `--text` |
+| Speech, one voice with a style | The speakers' form with the single speaker `Narrator`, whose label starts every line that is not blank |
 | `image t2i` | `Generate an image[, aspect ratio W:H]: <prompt>` |
 | `image i2i` | `Edit the attached image into a new image[, aspect ratio W:H]: <prompt>` |
 | `video t2v` | `Generate a video[, aspect ratio W:H]: <prompt>` |
 | `video i2v` | `Animate the attached image into a video, using it as the first frame[: <prompt>]` |
 | `video r2v` | `Generate a video[, aspect ratio W:H], using the attached images as references (not as the first frame): <prompt>` |
+
+The speed is 100 and there is no style unless a [custom voice](USAGE.md#musectl-voice-custom-create) sets them.
 
 ## Matching the result to the turn
 
@@ -88,17 +108,26 @@ observed markers are recorded in [OKF-007](okf/007-chat-turn-markers.md) and
 - The chat history loads after the message box. musectl waits until the history is
   complete; otherwise an old clip would pass as new.
 - The message ids present just before Enter are the baseline.
-- The turn's row is a user row after the baseline whose letters and digits match the prompt.
-  Case, spacing and punctuation are ignored, so markdown rendering does not matter. If the
-  whole prompt appears in a row, that row is selected. A shortened row is considered only
-  when the prompt is longer than 766 characters and the row is the sole candidate after the
-  baseline. OKF-007 measured messages up to 766 characters in full; truncation beyond that
-  length is unmeasured.
+- Exactly one new user row must contain the complete prompt in its message paragraph.
+  Line endings are normalized to LF. Case, spacing, punctuation and Unicode are preserved.
+  A missing or ambiguous match at the acceptance deadline produces
+  [`submit-unconfirmed`](problems.md#submit-unconfirmed).
 - The result is the last card of the requested kind in the assistant rows between that row
-  and the next user row.
-- If the history was re-rendered and no baseline row is left, nothing is matched.
-- A text-only reply that stays unchanged is reported as
-  [`no-media`](problems.md#no-media).
+  and the next user row. The accepted row can change its ID without changing its DOM node,
+  and it can be redrawn: absent for a moment, then a new node with the same ID, as a new chat
+  does when it gets its address. An absence longer than the acceptance wait, or still open at
+  the deadline, is a loss of attribution.
+  Capture checks the row and card before opening the media and after reading the bytes.
+  An observed loss of attribution produces [`ambiguous-result`](problems.md#ambiguous-result)
+  before any file is written.
+- A nonempty baseline must retain at least one row. Visible text alone cannot distinguish
+  a single identical submission from another tab.
+- The notice of a reached media limit ends the run as
+  [`quota-exhausted`](problems.md#quota-exhausted) once Muse has finished answering.
+- Any other text-only reply that stays unchanged is reported as
+  [`no-media`](problems.md#no-media), or as
+  [`quota-exhausted`](problems.md#quota-exhausted) when the usage read that follows shows the
+  quota used up.
 
 Audio is captured by pressing Play and reading the loaded file. Images and videos are opened
 in the page's viewer; the full file, not the thumbnail, is read.
@@ -106,10 +135,61 @@ in the page's viewer; the full file, not the thumbnail, is read.
 ## Concurrency
 
 `generate.lock` is an operating system file lock (`msvcrt` on Windows, `fcntl` elsewhere), so
-a crashed process leaves no stale lock. A second generation using the same home folder exits
-11 at once; nothing queues. A generation also exits 11 when the chat shows that Muse is still
-working, for example on a prompt typed in another window. `credits` and `auth` do not take
-the lock.
+a crashed process leaves no stale lock. A second generation on the same profile, or on another profile of the
+same account (`locks/<account>.lock`), exits 11 at once; nothing queues. A generation also exits 11 when the chat shows that Muse is still
+working, for example on a prompt typed in another window. `credits` and the `settings` commands do not take the lock; of the `auth`
+commands only `auth logout` does.
+
+## Read transport
+
+musectl has no HTTP transport for read operations.
+[Issue #46](https://github.com/ffroliva/musectl/issues/46) proposes replaying the muse.ai
+frontend's own traffic as plain HTTP for three reads.
+
+`CAPABILITY_TABLE` in `domain/transport.py` gives the engines of those reads:
+
+| Read | Capability | Engines |
+|---|---|---|
+| Chat list | `list-conversations` | Noise |
+| Voice list | `list-voices` | Noise |
+| Credits | `read-usage` | browser |
+
+Decision (2026-12-20): no HTTP transport. The three reads keep the engines above.
+
+Rationale:
+
+- The chat list and the voice list run over the Noise transport only. They do not drive the page,
+  and they have no browser path to compare an HTTP replay with. The measured run below recorded
+  no same-origin HTTP request for either list; it opened Settings only, never the voice picker.
+- Credits are read through the browser. The page gets them from a Next.js server action whose
+  identifiers change with every Muse deployment
+  ([OKF-006](okf/006-usage-and-token-balance.md)). Calling it outside the browser needs the
+  current identifier and an accepted request. The measured run found no identifier without the
+  browser, and its replay of the captured one was refused.
+
+Measured on 2026-12-20 with one signed-in account, musectl 0.4.0rc1 on Windows, by
+`tools/inspect/inspect_reads_http.py`:
+
+| What | Result |
+|---|---|
+| From starting headless Chromium to the usage reply | 5.21 s |
+| Plain HTTPS load of `/` with the saved cookies | status 200 in 0.37 s |
+| Deployment identifier in that page | present, equal to the one the browser sent |
+| Action identifier in `/` or in the 116 scripts it lists | absent |
+| Script that holds the identifier and the name `fetchSubscriptionAction` | loaded by the browser, not listed by `/` |
+| Replay of the captured request over plain HTTPS (headers listed below) | status 403 in 0.08 s |
+
+The replay sent the captured body, the `accept`, `content-type`, `next-action`,
+`next-router-state-tree` and `x-deployment-id` headers, an `Origin` header, the cookies and
+musectl's own `User-Agent`. The browser's other headers and its `User-Agent` were not sent.
+
+Not measured: the cause of the 403, and any other header set, because the probe stops at the
+first status other than 200; whether a replay would return the same figures; and how the
+identifiers change between deployments.
+
+As a consequence, `musectl credits` keeps needing Chromium. Synthetic request and reply shapes
+of the three reads are in `tests/noise/test_gateway.py` (chat list and voice list),
+`tests/scripts/test_inspect_reads_http.py` and `tests/adapters/fake_muse.py` (credits).
 
 ## Testing topology
 

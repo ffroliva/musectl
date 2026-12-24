@@ -1,0 +1,76 @@
+name: Bug report
+description: A musectl command or MCP tool did something wrong.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Never attach `session.json`, cookies, HAR captures, screenshots of a signed-in page or anything from the musectl home (`~/.musectl` or `MUSECTL_HOME`).
+
+        Report a security defect [privately](https://github.com/ffroliva/musectl/security/advisories/new), not here. [KNOWN_ISSUES.md](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md) lists known limits and workarounds.
+  - type: input
+    id: version
+    attributes:
+      label: musectl version
+      description: Output of `musectl --version`. With the Claude Code or Codex plugin, which starts musectl through `uvx`, run `uvx musectl --version`. For the .mcpb bundle, enter the version of the GitHub Release it came from.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Windows 11, macOS 15, Ubuntu 24.04
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Install method
+      options:
+        - uv tool
+        - uvx
+        - pipx
+        - pip
+        - source checkout
+        - Claude Code plugin
+        - Codex plugin
+        - .mcpb bundle
+        - other
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Exact command or MCP tool call
+      description: The full `musectl ...` command line, or the MCP tool name and its arguments. Remove private prompt text.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: exit_code
+    attributes:
+      label: Exit code
+      description: The exit code of the command (`0` when it succeeded), or "none" for an MCP tool call.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem object
+      description: The JSON that `--json` printed, or the failed MCP result. Do not re-run a generation to collect it, because that spends quota; without one, paste the error text you have. Remove local paths (they carry the OS user name), Muse's reply text and conversation titles. If the command succeeded and there is no failure, enter "none".
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: expected_actual
+    attributes:
+      label: Expected and actual behaviour
+    validations:
+      required: true
+  - type: checkboxes
+    id: redaction
+    attributes:
+      label: Redaction
+      options:
+        - label: I attached no session file, cookie, HAR capture, signed-in screenshot or file from the musectl home, and removed links, account emails, private prompt text, local paths (they carry the OS user name), Muse's reply text and conversation titles.
+          required: true

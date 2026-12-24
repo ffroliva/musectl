@@ -8,7 +8,10 @@ BROWSER_ONLY = [
     ["voice", "tts", "hello", "--voice", "Helio"],
     ["image", "t2i", "a fox"],
     ["video", "t2v", "a fox"],
+    ["chat", "send", "hello"],
     ["credits"],
+    ["settings", "show"],
+    ["settings", "set", "theme", "Blue"],
     ["auth", "login"],
 ]
 
@@ -21,6 +24,7 @@ def test_noise_transport_is_refused_with_nothing_sent(deps, gateway, argv, tmp_p
     )
     assert run(["--transport", "noise", *argv, *extra], deps) == 2
     assert gateway.turns == []
+    assert gateway.messages == []
     assert gateway.logins == []
 
 

@@ -13,26 +13,21 @@ import asyncio
 import inspect
 import io
 import json
+import signal
 import sys
+import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from importlib.metadata import version
-from pathlib import Path
-from typing import TYPE_CHECKING, Literal, NoReturn
+from typing import Literal, NoReturn
 
-from musectl.application.ports import (
-    CachePort,
-    ConversationPort,
-    FeedPort,
-    FolderPort,
-    History,
-    LibraryPort,
-    Lock,
-    MuseGateway,
-    SessionPort,
-)
+from musectl import configurator
 from musectl.cli.advice import EXAMPLES, TRANSPORTS, advise
+from musectl.configurator import Deps as Deps  # every command module imports it here
+from musectl.domain.conversation import ChatChoice, ChatTarget, ConversationId
+from musectl.domain.generation_record import failure_body
 from musectl.domain.problem import (
     MuseProblem,
     ProblemDetails,
@@ -41,29 +36,6 @@ from musectl.domain.problem import (
     unexpected,
 )
 from musectl.domain.transport import Capability, Transport, engines_for
-
-if TYPE_CHECKING:
-    from musectl.adapters.noise.pacer import Pacer
-
-
-@dataclass(frozen=True)
-class Deps:
-    gateway: MuseGateway
-    lock: Callable[[], Lock]
-    history: History
-    # The Noise-transport ports; ``None`` where that transport is not wired in.
-    conversations: ConversationPort | None = None
-    session: SessionPort | None = None
-    cache: Callable[[], CachePort] | None = None
-    transport: str = "auto"
-    transport_flag: str | None = (
-        None  # only what --transport carried on the command line
-    )
-    feed: FeedPort | None = None
-    library: LibraryPort | None = None
-    folder: Callable[[Path, bool], FolderPort] | None = None
-    # Paces every Noise request; the MCP server gives each tool call a new budget.
-    pacer: Pacer | None = None
 
 
 def require_transport(deps: Deps, capability: Capability) -> None:
@@ -88,6 +60,36 @@ class Result:
 
 
 _NO_TELEMETRY_COMMANDS: frozenset[str] = frozenset({"docs", "telemetry"})
+
+
+def add_chat_option(parser: argparse.ArgumentParser) -> None:
+    """``--chat`` for a command that sends a prompt."""
+    parser.add_argument(
+        "--chat",
+        default=ChatChoice.MAIN.value,
+        metavar="main|new|ID",
+        help="chat to send the prompt to: main (default), new (a new side chat) "
+        "or a conversation id from `musectl chat list`",
+    )
+
+
+def add_repeat_option(parser: argparse.ArgumentParser) -> None:
+    """``--repeat`` for a generation command."""
+    parser.add_argument(
+        "--repeat",
+        action="store_true",
+        help="send the prompt even if a recent run had an uncertain outcome",
+    )
+
+
+def chat_report(
+    target: ChatTarget, chat: ConversationId | None
+) -> tuple[str | None, str]:
+    """The ``chat`` JSON value and the text line for where the prompt went."""
+    if target is ChatChoice.MAIN:
+        return ChatChoice.MAIN.value, ""
+    value = None if chat is None else chat.value
+    return value, f"\nChat: {value or 'unknown; see `musectl chat list`'}"
 
 
 def report_usage_failure(after: int | None) -> None:
@@ -125,6 +127,7 @@ def build_parser() -> argparse.ArgumentParser:
         library,
         mcp,
         search,
+        settings,
         telemetry,
         video,
         voice,
@@ -147,6 +150,7 @@ def build_parser() -> argparse.ArgumentParser:
         conversations,
         search,
         credits,
+        settings,
         voice,
         image,
         video,
@@ -175,6 +179,12 @@ def _add_global_options(parser: argparse.ArgumentParser) -> None:
         choices=TRANSPORTS,
         default=argparse.SUPPRESS,
         help="how to reach Muse: auto (default), noise or browser; env MUSECTL_TRANSPORT",
+    )
+    parser.add_argument(
+        "--profile",
+        metavar="NAME",
+        default=argparse.SUPPRESS,
+        help="the Muse account to use (see `musectl auth list`); env MUSECTL_PROFILE",
     )
     parser.add_argument(
         "--env-file",
@@ -279,7 +289,6 @@ def _record_cli_telemetry(
     ):
         return
     try:
-        from musectl.adapters.telemetry_sqlite import record_telemetry
         from musectl.domain.telemetry import TelemetryEvent, crash_key
 
         event = TelemetryEvent(
@@ -293,19 +302,16 @@ def _record_cli_telemetry(
             fallback=fallback,
             crash=crash_key(exc) if exc is not None else None,
         )
-        record_telemetry(event)
-        from musectl.adapters import telemetry_upload
-
-        telemetry_upload.after_command()
+        configurator.record_telemetry(event, after_command=True)
     except Exception:  # noqa: BLE001 - telemetry is strictly fail-open
         return
 
 
 def _chosen_transport(args: argparse.Namespace) -> str | None:
     """The flag, else ``MUSECTL_TRANSPORT`` (environment or ``.env``); ``None`` if unset."""
-    from musectl.adapters.config_store import resolve
-
-    return getattr(args, "transport", None) or resolve("MUSECTL_TRANSPORT")
+    return getattr(args, "transport", None) or configurator.resolve_setting(
+        "MUSECTL_TRANSPORT"
+    )
 
 
 def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
@@ -329,7 +335,7 @@ def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
         _load_config(args)
         result = _execute(args, deps)
     except MuseProblem as exc:
-        return _fail_run(args, argv, exc.problem, as_json, started)
+        return _fail_run(args, argv, exc.problem, as_json, started, ended=exc)
     except KeyboardInterrupt:
         problem = interrupted("interrupted before the command finished").problem
         return _fail_run(args, argv, problem, as_json, started)
@@ -355,35 +361,63 @@ def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
 def _load_config(args: argparse.Namespace) -> None:
     if args.command == "docs":  # `docs` loads no adapter beyond its own pages
         return
-    from musectl.adapters import dotenv_file
-
-    dotenv_file.use(getattr(args, "env_file", None))
-    if args.command != "config":
-        from musectl.adapters.config_store import check_stored
-
-        check_stored()
+    configurator.load_settings(
+        getattr(args, "env_file", None), check=args.command != "config"
+    )
+    login = args.command == "auth" and getattr(args, "auth_command", None) == "login"
+    configurator.use_profile(getattr(args, "profile", None), create=login)
 
 
 def _execute(args: argparse.Namespace, deps: Deps | Callable[[], Deps]) -> Result:
     offline = getattr(args, "offline", None)
     if offline is not None:
         return offline(args)
-    if not isinstance(deps, Deps):
+    if isinstance(deps, Deps):  # ready-made; the factory resolves the profile itself
+        deps = replace(deps, profile=configurator.profile())
+    else:
         deps = deps()
     chosen = _chosen_transport(args)
     if chosen is not None:
         deps = replace(
             deps, transport=chosen, transport_flag=getattr(args, "transport", None)
         )
-    from musectl.adapters.noise import wire_trace
-
     if getattr(args, "debug_wire", False):
-        wire_trace.use(lambda line: print(line, file=sys.stderr))
+        configurator.trace_wire(lambda line: print(line, file=sys.stderr))
+    # The MCP server keeps the default: its thread that reads stdin would outlive the stop.
+    stoppable = nullcontext() if args.command == "mcp" else _stop_like_ctrl_c()
     try:
-        outcome = args.handler(args, deps)
-        return asyncio.run(outcome) if inspect.iscoroutine(outcome) else outcome
+        with stoppable:
+            outcome = args.handler(args, deps)
+            return asyncio.run(outcome) if inspect.iscoroutine(outcome) else outcome
     finally:
-        wire_trace.use(None)
+        configurator.trace_wire(None)
+
+
+@contextmanager
+def _stop_like_ctrl_c() -> Iterator[None]:
+    """Let SIGTERM, and Ctrl+Break on Windows, end a run the way Ctrl+C does."""
+    # Only the main thread may set a handler. A background job of a script can have
+    # SIGINT ignored: there SIGTERM must keep its own effect.
+    if (
+        threading.current_thread() is not threading.main_thread()
+        or signal.getsignal(signal.SIGINT) is signal.SIG_IGN
+    ):
+        yield
+        return
+    names = ("SIGTERM", "SIGBREAK")
+    stops = [getattr(signal, name) for name in names if hasattr(signal, name)]
+
+    def interrupt(*_: object) -> None:
+        # Not a KeyboardInterrupt from here: asyncio turns SIGINT into a cancellation,
+        # which lets a finished file and a reading after it survive.
+        signal.raise_signal(signal.SIGINT)
+
+    before = [(stop, signal.signal(stop, interrupt)) for stop in stops]
+    try:
+        yield
+    finally:
+        for stop, handler in before:
+            signal.signal(stop, handler)
 
 
 def _fail_run(
@@ -393,8 +427,9 @@ def _fail_run(
     as_json: bool,
     started: float,
     exc: BaseException | None = None,
+    ended: MuseProblem | None = None,
 ) -> int:
-    code = _fail(problem, as_json)
+    code = _fail(problem, as_json, ended)
     _record_cli_telemetry(
         args,
         argv,
@@ -421,41 +456,15 @@ def _usage_failure(
     return _fail(problem, True)
 
 
-def _fail(problem: ProblemDetails, as_json: bool) -> int:
+def _fail(
+    problem: ProblemDetails, as_json: bool, ended: MuseProblem | None = None
+) -> int:
     if as_json:
-        print(json.dumps({"status": "fail", "error": problem.to_dict()}))
+        print(json.dumps(failure_body(problem, ended)))
     else:
         print(json.dumps(problem.to_dict()), file=sys.stderr)
     return problem.exit_code
 
 
-def _default_deps() -> Deps:
-    from musectl.adapters.history_sqlite import SqliteHistory, history_policy
-    from musectl.adapters.lock import FileLock
-    from musectl.adapters.muse_web import PlaywrightGateway
-    from musectl.adapters.session_store import SessionStore, default_home
-
-    store = SessionStore(default_home())
-    from musectl.adapters.noise.gateway import NoiseGateway
-    from musectl.adapters.noise.pacer import Pacer
-    from musectl.adapters.output import FolderOutput
-    from musectl.adapters.sqlite.conversations import CacheStore
-
-    pacer = Pacer()
-    noise = NoiseGateway(store.cookie_header, pacer=pacer)
-    return Deps(
-        PlaywrightGateway(store),
-        lambda: FileLock(store.lock_path),
-        SqliteHistory(store.home / "history.db", history_policy()),
-        conversations=noise,
-        feed=noise,
-        library=noise,
-        folder=lambda path, overwrite: FolderOutput(path, overwrite),
-        session=noise,
-        cache=lambda: CacheStore(store.home / "cache.db", history_policy()),
-        pacer=pacer,
-    )
-
-
 def main() -> int:
-    return run(sys.argv[1:], _default_deps)
+    return run(sys.argv[1:], configurator.default_deps)

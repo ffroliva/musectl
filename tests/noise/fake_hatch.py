@@ -122,7 +122,9 @@ class FakeHatch:
             assert service == 0
             request = frame.event
             assert isinstance(request, AppRequest)
-            self.received.append(request)
+            # An earlier test's request can arrive after reset().
+            if ws is self._latest_ws:
+                self.received.append(request)
             if self.delay_s:
                 await asyncio.sleep(self.delay_s)
             if self.close_after_request == request.path:
@@ -192,6 +194,7 @@ class FakeHatch:
         return True
 
     def reset(self) -> None:
+        self._latest_ws = None
         self.routes.clear()
         self.routes.update(self._initial_routes)
         self.received.clear()
@@ -204,7 +207,6 @@ class FakeHatch:
         self.unsolicited_stream_id = None
         self.reverse_responses = False
         self._deferred = None
-        self._latest_ws = None
 
     def unsolicited(self, stream_id: int) -> None:
         self.unsolicited_stream_id = stream_id

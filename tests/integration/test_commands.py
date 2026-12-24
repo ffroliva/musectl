@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import re
+import time
 from collections.abc import AsyncGenerator, Callable, Iterator
 from contextlib import asynccontextmanager, suppress
+from dataclasses import replace
+from importlib.metadata import version
 from pathlib import Path
 from typing import Any, TypeVar, cast
+from urllib.parse import quote
 
 import pytest
 from playwright.async_api import Browser, Page
@@ -19,6 +24,7 @@ from musectl.adapters.lock import FileLock
 from musectl.adapters.muse_web import _first_page
 from musectl.adapters.session_store import SessionStore
 from musectl.cli import Deps, run
+from musectl.configurator import default_deps
 from musectl.domain.problem import not_logged_in
 from tests.adapters.fake_muse import (
     AUTH_COOKIE_NAME,
@@ -28,6 +34,7 @@ from tests.adapters.fake_muse import (
     BrowserPool,
     FakeMuse,
     Fast,
+    make_usage_body,
     start_fake_muse,
 )
 
@@ -152,6 +159,40 @@ def test_feed_sync_refuses_cache_off_before_port_calls(tmp_path: Path, capsys) -
     assert port.calls == 0
 
 
+@covers("auth list", "auth use")
+def test_auth_use_then_list_against_a_real_home(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path))
+    (tmp_path / "session.json").write_text("{}")  # a home made before profiles
+    assert run(["auth", "list", "--json"], default_deps) == 0
+    assert json.loads(capsys.readouterr().out)["current"] == "default"
+    (tmp_path / "profile_denon82").mkdir()
+    assert run(["auth", "list", "--json"], default_deps) == 0
+    assert json.loads(capsys.readouterr().out)["current"] is None  # two, none chosen
+    assert run(["auth", "use", "denon82", "--json"], default_deps) == 0
+    capsys.readouterr()
+    assert run(["auth", "list", "--json"], default_deps) == 0
+    body = json.loads(capsys.readouterr().out)
+    assert body["current"] == "denon82"
+    assert body["profiles"] == [
+        {
+            "name": "default",
+            "signed_in": True,
+            "current": False,
+            "account": None,
+            "same_as": [],
+        },
+        {
+            "name": "denon82",
+            "signed_in": False,
+            "current": True,
+            "account": None,
+            "same_as": [],
+        },
+    ]
+
+
 @covers("history list")
 def test_history_list_json_shape(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
@@ -181,6 +222,92 @@ def test_history_list_json_shape(
     assert set(body) == {"runs"}
     assert body["runs"][0]["path"] == saved_path
     assert "session_url" not in body["runs"][0]
+
+
+@covers("history show", "image i2i")
+def test_the_printed_record_is_the_one_history_show_returns(
+    muse, _pool, store, tmp_path, capsys, monkeypatch
+) -> None:
+    refs = [tmp_path / "in" / "first.png", tmp_path / "in" / "second.png"]
+    refs[0].parent.mkdir()
+    for index, ref in enumerate(refs):
+        ref.write_bytes(PNG_REF + bytes([index]))
+    argv = ["image", "i2i", "warmer light", "--aspect", "16:9", "--chat", "new"]
+    argv += ["--ref", str(refs[0]), "--ref", str(refs[1])]
+    code, body = _run_json(
+        [*argv, "--out-dir", str(tmp_path / "out"), "--json"],
+        _deps(muse, store, "e2e-image", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 0
+    record = body["record"]
+    saved = Path(body["path"]).read_bytes()
+    assert record["tool"]["version"] == version("musectl")
+    assert record["prompt"] == "warmer light"
+    assert record["options"]["aspect"] == "16:9"
+    assert record["ids"]["conversation"] == "side-1"
+    assert record["result"]["sha256"] == hashlib.sha256(saved).hexdigest()
+    assert [(r["name"], r["sha256"]) for r in record["references"]] == [
+        (ref.name, hashlib.sha256(ref.read_bytes()).hexdigest()) for ref in refs
+    ]
+    assert str(tmp_path) not in json.dumps(record["references"])
+
+    monkeypatch.setenv("MUSECTL_HOME", str(store.home))
+    assert (
+        run(
+            ["history", "show", str(record["ids"]["run"]), "--json"],
+            lambda: pytest.fail("offline command requested deps"),
+        )
+        == 0
+    )
+    assert json.loads(capsys.readouterr().out) == record
+
+
+@covers("history show", "image t2i")
+def test_a_failed_run_prints_and_keeps_its_record(
+    muse, _pool, store, tmp_path, capsys, monkeypatch
+) -> None:
+    monkeypatch.setattr(E2EGateway, "media_quiet_s", 0.3)
+    code, body = _run_json(
+        ["image", "t2i", "a harbour", "--out-dir", str(tmp_path / "out"), "--json"],
+        _deps(muse, store, "textonly&reply=Not+today.", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 43
+    record = body["record"]
+    assert (record["status"], record["prompt"]) == ("failed", "a harbour")
+    assert record["problem"] == {
+        "type": body["error"]["type"],
+        "detail": body["error"]["detail"],
+    }
+    monkeypatch.setenv("MUSECTL_HOME", str(store.home))
+    assert (
+        run(
+            ["history", "show", str(record["ids"]["run"]), "--json"],
+            lambda: pytest.fail("offline command requested deps"),
+        )
+        == 0
+    )
+    assert json.loads(capsys.readouterr().out) == record
+
+
+@covers("history show")
+def test_history_show_refuses_an_unknown_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path / "home"))
+    assert (
+        run(
+            ["history", "show", "99"],
+            lambda: pytest.fail("offline command requested deps"),
+        )
+        == 2
+    )
+    assert "no run 99" in capsys.readouterr().err
 
 
 @covers("history clear")
@@ -399,6 +526,7 @@ def _deps(
         gw,
         lambda: FileLock(session.lock_path),
         SqliteHistory(session.home / "history.db", "store"),
+        remove_profile=session.remove_home,
     )
 
 
@@ -438,6 +566,7 @@ def test_auth_login_status_logout_lifecycle(
     assert code == 0
     assert body == {
         "status": "ok",
+        "profile": "default",
         "logged_in": True,
         "cookie_domains_kept": ["127.0.0.1"],
         "cookie_domains_dropped": [],
@@ -459,20 +588,25 @@ def test_auth_login_status_logout_lifecycle(
         _pool,
     )
     assert code == 0
-    assert body == {"status": "ok", "logged_in": True, "transport": "browser"}
+    assert body == {
+        "status": "ok",
+        "profile": "default",
+        "logged_in": True,
+        "transport": "browser",
+    }
     assert muse.authed_checks == 1
 
     code, body = _run_json(
-        ["auth", "logout", "--json"],
+        ["auth", "logout", "--json", "--yes"],
         _deps(muse, session, "auth_session", _pool),
         capsys,
         monkeypatch,
         _pool,
     )
     assert code == 0
-    assert body == {"status": "ok", "removed": True}
+    assert body == {"status": "ok", "profile": "default", "removed": True}
     assert not session.state_path.exists()
-    assert not session.profile_dir.exists()
+    assert not session.home.exists()
 
     code, body = _run_json(
         ["auth", "status", "--json"],
@@ -485,6 +619,396 @@ def test_auth_login_status_logout_lifecycle(
     assert body["status"] == "fail"
     assert body["error"]["type"].endswith("#not-logged-in")
     assert body["error"]["exit_code"] == 3
+
+
+@covers("voice tts")
+@pytest.mark.parametrize(
+    ("scenario", "slug"),
+    [
+        ("other-shortened", "submit-unconfirmed"),
+        ("e2e-audio&conflict=transient", "ambiguous-result"),
+    ],
+)
+def test_foreign_result_is_not_saved(
+    muse, _pool, store, tmp_path, capsys, monkeypatch, scenario, slug
+):
+    monkeypatch.setattr(E2EGateway, "accept_timeout_s", 0.5)
+    target = tmp_path / "foreign.mp3"
+    argv = [
+        "voice",
+        "tts",
+        "A detailed description. " * (40 if scenario == "other-shortened" else 1),
+        "--voice",
+        "Calming Shawl",
+        "--out-file",
+        str(target),
+        "--json",
+    ]
+    from musectl.adapters.output import FileOutput
+
+    monkeypatch.setattr(
+        FileOutput, "write", lambda *args: pytest.fail("unexpected write")
+    )
+    deps = _deps(muse, store, scenario, _pool)
+    code, body = _run_json(argv, deps, capsys, monkeypatch, _pool)
+    assert code == 44
+    assert deps.history.runs(1, True)[0].problem_type == slug
+    assert body["error"]["type"].endswith("#" + slug)
+    assert body["error"]["retryable"] is False
+    assert not target.exists()
+    assert muse.submissions == 1
+
+
+# A page load Muse refuses, with the full chat page unless the body is empty.
+BLOCKED_LOADS = [
+    ("status=429", "rate-limited", 42),
+    ("status=429&empty=1", "rate-limited", 42),
+    ("status=401", "not-logged-in", 3),
+    ("status=403", "not-logged-in", 3),
+    ("status=503", "network", 42),
+    ("status=503&empty=1", "network", 42),
+]
+
+
+@covers("voice tts", "image t2i", "video t2v")
+@pytest.mark.parametrize(
+    ("argv", "scenario"),
+    [
+        (["voice", "tts", "Hello there.", "--voice", "Helio"], "e2e-audio"),
+        (["image", "t2i", "a quiet harbour"], "e2e-image"),
+        (["video", "t2v", "a lighthouse beam turns"], "e2e-video"),
+    ],
+)
+@pytest.mark.parametrize(("blocked", "slug", "exit_code"), BLOCKED_LOADS)
+def test_blocked_page_load_sends_nothing(
+    muse,
+    _pool,
+    store,
+    tmp_path,
+    capsys,
+    monkeypatch,
+    argv,
+    scenario,
+    blocked,
+    slug,
+    exit_code,
+):
+    out = tmp_path / "out"
+    code, body = _run_json(
+        [*argv, "--out-dir", str(out), "--json"],
+        _deps(muse, store, f"{scenario}&{blocked}", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert muse.submissions == 0
+    assert code == exit_code
+    assert body["error"]["type"].endswith("#" + slug)
+    assert [path for path in out.rglob("*") if path.is_file()] == []
+
+
+@covers("credits", "auth status")
+@pytest.mark.parametrize("argv", [["credits"], ["auth", "status"]])
+@pytest.mark.parametrize(("blocked", "slug", "exit_code"), BLOCKED_LOADS)
+def test_blocked_page_load_ends_a_browser_read(
+    muse, _pool, store, capsys, monkeypatch, argv, blocked, slug, exit_code
+):
+    code, body = _run_json(
+        ["--transport", "browser", *argv, "--json"],
+        _deps(muse, store, f"e2e-audio&{blocked}", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == exit_code
+    assert body["error"]["type"].endswith("#" + slug)
+
+
+@covers("auth status")
+@pytest.mark.parametrize("status", [401, 403])
+def test_auth_status_names_the_refused_page_load_status(
+    muse, _pool, store, capsys, monkeypatch, status
+):
+    code, body = _run_json(
+        ["--transport", "browser", "auth", "status", "--json"],
+        _deps(muse, store, f"e2e-audio&status={status}", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 3
+    assert f"HTTP status {status}" in body["error"]["detail"]
+
+
+@covers("credits", "auth status", "voice tts")
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["credits"],
+        ["auth", "status"],
+        ["voice", "tts", "Hello there.", "--voice", "Helio"],
+    ],
+)
+def test_a_server_error_page_load_is_network(
+    muse, _pool, store, capsys, monkeypatch, argv
+):
+    code, body = _run_json(
+        ["--transport", "browser", *argv, "--json"],
+        _deps(muse, store, "e2e-audio&status=503&empty=1", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert muse.submissions == 0
+    assert code == 42
+    assert body["error"]["type"].endswith("#network")
+    assert "HTTP status 503" in body["error"]["detail"]
+
+
+@covers("auth login")
+@pytest.mark.parametrize("limited", ["page load", "sign-in check"])
+def test_auth_login_stops_at_a_rate_limit(
+    muse, _pool, tmp_path, capsys, monkeypatch, limited
+):
+    scenario = "auth_later"
+    if limited == "page load":
+        scenario += "&status=429"
+    else:
+        muse.check_status = 429
+    session = SessionStore(tmp_path / "fresh-home")
+    code, body = _run_json(
+        ["auth", "login", "--json"],
+        _deps(muse, session, scenario, _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 42
+    assert body["error"]["type"].endswith("#rate-limited")
+    assert not session.state_path.exists()
+
+
+@covers("credits")
+def test_credits_rate_limited_settings_request(muse, _pool, store, capsys, monkeypatch):
+    muse.usage_status = 429
+    monkeypatch.setattr(E2EGateway, "load_timeout_s", 2.0)
+    code, body = _run_json(
+        ["credits", "--json"],
+        _deps(muse, store, "e2e-audio", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 42
+    assert body["error"]["type"].endswith("#rate-limited")
+
+
+@covers("credits")
+def test_credits_ignores_another_limited_action_when_usage_arrives(
+    muse, _pool, store, capsys, monkeypatch
+):
+    code, body = _run_json(
+        ["credits", "--json"],
+        _deps(muse, store, "other429", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 0, body
+
+
+@covers("auth login")
+@pytest.mark.parametrize("status", [401, 403])
+def test_auth_login_waits_past_a_refused_first_load(
+    muse, _pool, tmp_path, capsys, monkeypatch, status
+):
+    session = SessionStore(tmp_path / "fresh-home")
+    code, _ = _run_json(
+        ["auth", "login", "--json"],
+        _deps(muse, session, f"auth_later&status={status}", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 0
+    assert muse.login_checks == [False, True]
+    assert session.state_path.is_file()
+
+
+@covers("mcp run")
+@pytest.mark.parametrize(
+    ("status", "slug", "exit_code"),
+    [(429, "rate-limited", 42), (401, "not-logged-in", 3), (403, "not-logged-in", 3)],
+)
+def test_mcp_generation_refused_at_page_load_is_not_a_sent_prompt(
+    muse, _pool, store, tmp_path, capsys, monkeypatch, status, slug, exit_code
+):
+    from mcp import Client
+
+    from musectl.mcp import server
+
+    errors: list[dict[str, Any]] = []
+
+    async def serve(mcp_server: Any) -> None:  # an in-memory client instead of stdio
+        async with Client(mcp_server) as client:
+            for tool, arguments in (
+                ("musectl_voice_tts", {"text": "Hello there.", "voice": "Helio"}),
+                ("musectl_generate_image", {"prompt": "a quiet harbour"}),
+                ("musectl_generate_video", {"prompt": "a lighthouse"}),
+            ):
+                for _ in range(2):  # a repeat must not be a duplicate prompt
+                    answer = await client.call_tool(tool, arguments)
+                    assert answer.is_error
+                    errors.append(answer.structured_content["error"])
+
+    monkeypatch.setattr(server, "serve_stdio", serve)
+    monkeypatch.setenv("MUSECTL_MCP_SPEND", "true")
+    argv = ["mcp", "run", "--root", str(tmp_path / "out"), "--json"]
+    code, _ = _run_json(
+        [*argv, "--max-generations", "1"],  # used up if a refused call counted
+        _deps(muse, store, f"e2e-audio&status={status}", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 0
+    assert muse.submissions == 0
+    assert [(e["type"].rsplit("#", 1)[1], e["exit_code"]) for e in errors] == [
+        (slug, exit_code)
+    ] * 6
+
+
+@covers("voice tts", "image t2i", "video t2v")
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["voice", "tts", "Hello there.", "--voice", "Helio"],
+        ["image", "t2i", "a quiet harbour"],
+        ["video", "t2v", "a lighthouse beam turns"],
+    ],
+    ids=["audio", "image", "video"],
+)
+@pytest.mark.parametrize(
+    "reply", ["I cannot help with that request.", "You have used up your quota."]
+)
+def test_a_refusal_or_quota_reply_is_no_media_and_is_sent_once(
+    muse, _pool, store, tmp_path, capsys, monkeypatch, argv, reply
+):
+    monkeypatch.setattr(E2EGateway, "media_quiet_s", 0.3)
+    code, body = _run_json(
+        [*argv, "--out-dir", str(tmp_path / "out"), "--json"],
+        _deps(muse, store, f"textonly&reply={quote(reply)}", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    error = body["error"]
+    assert code == 43
+    assert error["type"].endswith("#no-media")
+    assert error["detail"] == f"{reply}; quota status: SUFFICIENT"
+    assert error["retryable"] is False
+    assert muse.submissions == 1
+    assert "refused the prompt" in error["remediation"]
+    assert "quota may be used up" in error["remediation"]
+
+
+@covers("voice tts", "image t2i", "video t2v")
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["voice", "tts", "Hello there.", "--voice", "Helio"],
+        ["image", "t2i", "a quiet harbour"],
+        ["video", "t2v", "a lighthouse beam turns"],
+    ],
+    ids=["audio", "image", "video"],
+)
+def test_a_text_reply_with_the_quota_used_up_is_quota_exhausted(
+    muse, _pool, store, tmp_path, capsys, monkeypatch, argv
+):
+    monkeypatch.setattr(E2EGateway, "media_quiet_s", 0.3)
+    muse.usage_body = make_usage_body(100, "EXHAUSTED")  # an invented status
+    code, body = _run_json(
+        [*argv, "--out-dir", str(tmp_path / "out"), "--json"],
+        _deps(muse, store, "textonly&reply=Not+today.", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    error = body["error"]
+    assert code == 47
+    assert error["type"].endswith("#quota-exhausted")
+    assert error["retryable"] is False
+    assert "resets 2026-06-01T00:00:00+00:00" in error["detail"]
+    assert muse.submissions == 1
+
+
+@covers("mcp run")
+def test_mcp_quota_exhausted_keeps_the_reset_time_without_content_reads(
+    muse, _pool, store, tmp_path, capsys, monkeypatch
+):
+    from mcp import Client
+
+    from musectl.mcp import server
+
+    errors: list[dict[str, Any]] = []
+
+    async def serve(mcp_server: Any) -> None:  # an in-memory client instead of stdio
+        async with Client(mcp_server) as client:
+            for tool, arguments in (
+                ("musectl_voice_tts", {"text": "Hello there.", "voice": "Helio"}),
+                ("musectl_generate_image", {"prompt": "a quiet harbour"}),
+                ("musectl_generate_video", {"prompt": "a lighthouse"}),
+            ):
+                answer = await client.call_tool(tool, arguments)
+                assert answer.structured_content is not None
+                errors.append(answer.structured_content["error"])
+
+    monkeypatch.setattr(server, "serve_stdio", serve)
+    monkeypatch.setattr(E2EGateway, "media_quiet_s", 0.3)
+    monkeypatch.setenv("MUSECTL_MCP_SPEND", "true")
+    muse.usage_body = make_usage_body(100, "EXHAUSTED")  # an invented status
+    argv = ["mcp", "run", "--root", str(tmp_path / "out"), "--no-content-reads"]
+    code, _ = _run_json(
+        [*argv, "--json"],
+        _deps(muse, store, "textonly&reply=PRIVATE-REPLY", _pool),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 0
+    # The first refusal makes the later calls read usage before they send anything.
+    assert muse.submissions == 1
+    assert ["nothing was sent" in e["detail"] for e in errors] == [False, True, True]
+    for error in errors:
+        assert error["type"].endswith("#quota-exhausted")
+        assert "resets 2026-06-01T00:00:00+00:00" in error["detail"]
+        assert "PRIVATE-REPLY" not in json.dumps(error)
+    assert len(errors) == 3
+
+
+@covers("voice tts")
+def test_existing_result_refused_before_submission(
+    muse, _pool, store, tmp_path, capsys, monkeypatch
+):
+    target = tmp_path / "existing.mp3"
+    target.write_bytes(b"original")
+    argv = [
+        "voice",
+        "tts",
+        "Hello",
+        "--voice",
+        "Helio",
+        "--out-file",
+        str(target),
+        "--json",
+    ]
+    code, body = _run_json(
+        argv, _deps(muse, store, "e2e-audio", _pool), capsys, monkeypatch, _pool
+    )
+    assert code == 2
+    assert body["error"]["type"].endswith("#invalid-input")
+    assert target.read_bytes() == b"original"
+    assert muse.submissions == 0
 
 
 @covers("voice tts")
@@ -521,6 +1045,122 @@ def test_voice_tts_single_speaker(
     assert muse.submissions == 1
     assert "Hello there." in muse.prompts[0]
     assert "Calming Shawl" in muse.prompts[0]
+
+
+@covers("voice tts")
+def test_voice_tts_with_a_saved_styled_voice(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from musectl.adapters.voice_store import JsonCustomVoiceStore
+    from musectl.domain.custom_voice import CustomVoice
+
+    voices = JsonCustomVoiceStore(tmp_path / "custom-voices.json")
+    voices.save((CustomVoice("Marcus", "Helio", 70, "deep, calm"),))
+    target = tmp_path / "styled.mp3"
+    argv = ["voice", "tts", "Hello there.\n\nGoodbye.", "--voice", "Marcus"]
+    code, body = _run_json(
+        [*argv, "--out-file", str(target), "--json"],
+        replace(_deps(muse, store, "e2e-audio", _pool), custom_voices=lambda: voices),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert (code, body.get("status"), muse.submissions) == (0, "ok", 1)
+    assert target.read_bytes().startswith(b"ID3")
+    for part in (
+        "--speaker Narrator=Helio",
+        "Narrator=deep, calm",
+        "--speed 70",
+        "Narrator: Hello there.",
+        "Narrator: Goodbye.",
+    ):
+        assert part in muse.prompts[0]
+
+
+@covers("voice timings-model")
+def test_voice_timings_model_uses_configured_home(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    from musectl import configurator
+
+    target = tmp_path / "model"
+    monkeypatch.setattr(configurator, "install_timings_model", lambda: target)
+    assert (
+        run(["voice", "timings-model", "--json"], lambda: pytest.fail("offline")) == 0
+    )
+    assert json.loads(capsys.readouterr().out) == {"status": "ok", "path": str(target)}
+
+
+@covers("voice tts")
+def test_voice_tts_with_timings_writes_the_sidecar(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Aligner:
+        def check(self) -> None:
+            return None
+
+        def align(self, audio: Path) -> tuple[int, str, list[tuple[str, float, float]]]:
+            return 900, "en", [("hello", 0.1, 0.4), ("there", 0.5, 0.8)]
+
+    target = tmp_path / "hello.mp3"
+    argv = ["voice", "tts", "Hello there.", "--voice", "Calming Shawl"]
+    argv += ["--out-file", str(target), "--timings", "--json"]
+    deps = replace(_deps(muse, store, "e2e-audio", _pool), word_aligner=Aligner())
+    code, body = _run_json(argv, deps, capsys, monkeypatch, _pool)
+    assert code == 0
+    assert body["timings_path"] == f"{target}.words.json"
+    sidecar = json.loads(Path(body["timings_path"]).read_text(encoding="utf-8"))
+    assert [word["text"] for word in sidecar["words"]] == ["Hello", "there."]
+    assert muse.submissions == 1
+
+
+@covers("voice tts")
+def test_voice_tts_in_a_new_side_chat_reports_its_id(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    argv = ["voice", "tts", "Hello there.", "--voice", "Calming Shawl"]
+    argv += ["--chat", "new", "--out-dir", str(tmp_path), "--json"]
+    code, body = _run_json(
+        argv, _deps(muse, store, "e2e-audio", _pool), capsys, monkeypatch, _pool
+    )
+    assert code == 0
+    assert body["chat"] == "side-1"
+    assert muse.pages[-1] == "/thread/new"
+    assert muse.submissions == 1
+
+
+@covers("voice tts")
+def test_voice_tts_to_an_unknown_chat_sends_nothing(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    argv = ["voice", "tts", "Hello there.", "--voice", "Calming Shawl"]
+    argv += ["--chat", "missing", "--out-dir", str(tmp_path), "--json"]
+    code, body = _run_json(
+        argv, _deps(muse, store, "e2e-audio", _pool), capsys, monkeypatch, _pool
+    )
+    assert code == 2
+    assert body["error"]["type"].endswith("#not-found")
+    assert muse.submissions == 0
 
 
 @covers("voice tts")
@@ -1276,3 +1916,602 @@ def test_chat_media_lists_recorded_media_without_downloading(
     assert code == 0
     assert body["media"][0]["name"] == "a.png"
     assert library.reads == 0
+
+
+@covers("voice list")
+def test_voice_list_saves_the_catalog_and_refresh_reports_changes(
+    tmp_path: Path, capsys
+) -> None:
+    from contextlib import nullcontext
+
+    from musectl.adapters.voice_store import JsonVoiceStore
+    from musectl.domain.voice import Voice
+    from tests.conftest import FakeGateway
+    from tests.memory_history import MemoryHistory
+
+    aria = Voice("avocado_v2:a", "Aria", "Feminine", "British", "Warm", "bright")
+    helio = Voice("avocado_v2:h", "Helio", "Masculine", "American", "Dramatic", "deep")
+
+    class Port:
+        def __init__(self) -> None:
+            self.calls = 0
+            self.catalog: tuple[Voice, ...] = (aria,)
+
+        async def voices(self):
+            self.calls += 1
+            return self.catalog
+
+    port, store = Port(), JsonVoiceStore(tmp_path / "voices.json")
+    deps = Deps(
+        FakeGateway(),
+        nullcontext,
+        MemoryHistory(),
+        voices=port,
+        voice_store=lambda: store,
+    )
+
+    def listed(*argv: str) -> tuple[int, dict]:
+        code = run(["voice", "list", *argv, "--json"], lambda: deps)
+        out = capsys.readouterr().out
+        return code, json.loads(out) if code == 0 else {}
+
+    code, first = listed()
+    assert (code, port.calls, first["refreshed"], first["changes"]) == (
+        0,
+        1,
+        True,
+        None,
+    )
+    code, again = listed("--gender", "F")
+    assert (code, port.calls, again["refreshed"], again["matched"]) == (0, 1, False, 1)
+
+    port.catalog = (aria, helio)
+    code, refreshed = listed("--refresh")
+    assert (code, port.calls) == (0, 2)
+    assert [v["name"] for v in refreshed["changes"]["added"]] == ["Helio"]
+    assert refreshed["catalog"] == 2
+
+    for refused in (["--gender", "x"], ["--limit", "0"], ["--search", " "]):
+        assert run(["voice", "list", *refused, "--json"], lambda: deps) == 2
+        capsys.readouterr()
+    assert (
+        run(["--transport", "browser", "voice", "list", "--refresh"], lambda: deps) == 2
+    )
+    assert port.calls == 2
+
+
+@covers("voice custom create", "voice custom list", "voice custom delete")
+def test_a_custom_voice_is_created_listed_and_deleted_offline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    from datetime import UTC, datetime
+
+    from musectl.adapters.voice_store import JsonVoiceStore
+    from musectl.domain.voice import Voice, VoiceCatalog
+
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path))
+
+    def custom(*argv: str) -> tuple[int, Any]:
+        code = run(["voice", "custom", *argv, "--json"], lambda: pytest.fail("offline"))
+        return code, json.loads(capsys.readouterr().out)
+
+    marcus = ("create", "Marcus", "--voice", "Helio", "--speed", "70")
+    code, body = custom(*marcus, "--style", "deep, calm")
+    assert code == 2
+    assert "run `musectl voice list` first" in body["error"]["detail"]
+
+    helio = Voice("avocado_v2:h", "Helio", "Masculine", "American", "Dramatic", "deep")
+    catalog = VoiceCatalog(datetime(2026, 12, 23, tzinfo=UTC), (helio,))
+    JsonVoiceStore(tmp_path / "voices.json").save(catalog)
+    assert custom("list") == (0, {"voices": []})
+    entry = {"name": "Marcus", "voice": "Helio", "speed": 70, "style": "deep, calm"}
+    assert custom(*marcus, "--style", "deep, calm") == (0, {"status": "ok", **entry})
+    assert custom("list") == (0, {"voices": [entry]})
+
+    again = ("create", "marcus", "--voice", "Helio")
+    code, body = custom(*again)
+    assert code == 2
+    assert "--replace" in body["error"]["detail"]
+    for refused in (
+        ("create", "HELIO", "--voice", "Helio"),
+        ("create", "Deep", "--voice", "Marcus"),
+        ("create", "Deep", "--voice", "helio"),
+        ("create", "Deep", "--voice", "Helio", "--speed", "0"),
+        ("create", "Deep", "--voice", "Helio", "--style", 'a" --speed 5'),
+        ("delete", "Nobody"),
+    ):
+        assert custom(*refused)[0] == 2
+    assert custom("list") == (0, {"voices": [entry]})
+
+    assert custom(*again, "--replace")[0] == 0
+    assert run(["voice", "custom", "list"], lambda: pytest.fail("offline")) == 0
+    assert capsys.readouterr().out == "marcus  [Helio, speed 100]\n"
+    assert custom("delete", "MARCUS")[0] == 0
+    assert custom("list") == (0, {"voices": []})
+
+    (tmp_path / "custom-voices.json").write_text("{", encoding="utf-8")
+    assert custom(*again)[0] == custom("list")[0] == custom("delete", "marcus")[0] == 2
+    assert (tmp_path / "custom-voices.json").read_text(encoding="utf-8") == "{"
+
+
+@covers("chat send")
+def test_chat_send_end_to_end_json_plain_media_and_lock(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    deps = _deps(muse, store, "textonly&reply=Auto+picks+a+voice.", _pool)
+    code, body = _run_json(
+        ["chat", "send", "What does Auto voice mean?", "--chat", "new", "--json"],
+        deps,
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert code == 0
+    assert body["status"] == "ok"
+    assert body["reply"] == "Auto picks a voice."
+    assert body["chat"] == "side-1"
+    assert body["media"] is False
+    assert isinstance(body["elapsed_seconds"], float)
+    assert muse.submissions == 1
+    assert deps.history.runs(10, False) == []
+
+    monkeypatch.setattr(asyncio, "run", _pool.loop.run_until_complete)
+    monkeypatch.setattr(muse_web, "async_playwright", _pool.driver)
+    assert run(["chat", "send", "Say hi"], _deps(muse, store, "audio", _pool)) == 0
+    captured = capsys.readouterr()
+    assert captured.out == "Here is your audio:\n"
+    assert len(captured.err.strip().splitlines()) == 1
+    assert "media" in captured.err.lower()
+
+    with FileLock(store.lock_path):
+        code, body = _run_json(
+            ["chat", "send", "Blocked", "--json"], deps, capsys, monkeypatch, _pool
+        )
+    assert code == 11
+    assert body["error"]["type"].endswith("#busy")
+    assert muse.submissions == 2
+
+
+@covers("voice tts", "image t2i", "video t2v")
+def test_cli_spend_guards_refuse_before_sending_against_local_page(
+    muse, _pool, store, tmp_path, capsys, monkeypatch
+) -> None:
+    monkeypatch.setattr(E2EGateway, "accept_timeout_s", 0.5)
+    prompt = "Hello there."
+    argv = [
+        "voice",
+        "tts",
+        prompt,
+        "--voice",
+        "Calming Shawl",
+        "--out-dir",
+        str(tmp_path),
+        "--json",
+    ]
+    # 1. No-spend refuses before starting a browser or submitting.
+    monkeypatch.setenv("MUSECTL_NO_SPEND", "YES")
+    code, body = _run_json(
+        argv, _deps(muse, store, "e2e-audio", _pool), capsys, monkeypatch, _pool
+    )
+    assert (code, muse.submissions) == (2, 0)
+    assert body["error"]["type"].endswith("#spend-limit")
+    monkeypatch.delenv("MUSECTL_NO_SPEND")
+
+    # 2. An uncertain failure blocks a resend until --repeat is passed.
+    deps_fail = _deps(muse, store, "e2e-audio&conflict=transient", _pool)
+    code, body = _run_json(argv, deps_fail, capsys, monkeypatch, _pool)
+    assert (code, muse.submissions) == (44, 1)
+
+    deps_ok = _deps(muse, store, "e2e-audio", _pool)
+    code, body = _run_json(argv, deps_ok, capsys, monkeypatch, _pool)
+    assert (code, muse.submissions) == (2, 1)
+    assert body["error"]["type"].endswith("#duplicate-prompt")
+    assert "musectl history show 1" in body["error"]["detail"]
+
+    code, body = _run_json([*argv, "--repeat"], deps_ok, capsys, monkeypatch, _pool)
+    assert (code, muse.submissions) == (0, 2)
+
+    # 3. Spend cap of 2 refuses the third run in 24 hours before sending.
+    monkeypatch.setenv("MUSECTL_MAX_GENERATIONS", "2")
+    code, body = _run_json(
+        [
+            "voice",
+            "tts",
+            "A different prompt.",
+            "--voice",
+            "Calming Shawl",
+            "--out-dir",
+            str(tmp_path),
+            "--json",
+        ],
+        deps_ok,
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert (code, muse.submissions) == (2, 2)
+    assert body["error"]["type"].endswith("#spend-limit")
+
+
+class RecordingGateway(E2EGateway):
+    """Keeps what the page saw clicked and changed, read before the page closes."""
+
+    events: list[list[str]]
+
+    @asynccontextmanager
+    async def _page(self) -> AsyncGenerator[Page]:
+        async with super()._page() as page:
+            try:
+                yield page
+            finally:
+                self.events = await page.evaluate("window.events")
+
+
+def _settings(muse, store, pool, query: str = "") -> tuple[RecordingGateway, Deps]:
+    gateway = RecordingGateway(store, muse.url("settings") + query, pool.browser)
+    return gateway, replace(
+        _deps(muse, store, "settings", pool), gateway=cast(Any, gateway)
+    )
+
+
+SETTINGS_BODY = {
+    "theme": "Blue",
+    "browser": {
+        "other_devices": "Off",
+        "visit_websites": "Custom, Allow",
+        "saved_credentials": "Ask",
+        "download_files": "Allow",
+        "upload_files": "Ask",
+        "background_sync": "On",
+    },
+    "connectors_permission": "always_ask",
+    "web_access_permission": "auto_allow",
+    "improve_models": False,
+    "voice": "Calming Shawl",
+    "live_avatar": True,
+    "unread": [],
+}
+
+
+@covers("settings show")
+def test_settings_show_reads_every_section_and_clicks_only_navigation(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gateway, deps = _settings(muse, store, _pool)
+    deps = replace(deps, lock=lambda: pytest.fail("settings show took the lock"))
+    code, body = _run_json(
+        ["settings", "show", "--json"], deps, capsys, monkeypatch, _pool
+    )
+    assert (code, body) == (0, SETTINGS_BODY)
+    assert gateway.events == [
+        ["click", name]
+        for name in (
+            "S",
+            "Settings",
+            "General",
+            "Browser",
+            "Permissions",
+            "Data controls",
+            "Voice and avatar",
+        )
+    ]
+    assert muse.submissions == 0
+
+
+@covers("settings show")
+@pytest.mark.parametrize(
+    ("query", "unread"),
+    [
+        ("&odd=1", ["theme"]),
+        (
+            "&missing=Permissions",
+            ["connectors_permission", "web_access_permission"],
+        ),
+    ],
+    ids=["unknown-value", "missing-section"],
+)
+def test_settings_show_names_what_it_could_not_read(
+    query: str,
+    unread: list[str],
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, deps = _settings(muse, store, _pool, query)
+    code, body = _run_json(
+        ["settings", "show", "--json"], deps, capsys, monkeypatch, _pool
+    )
+    assert (code, body["unread"]) == (0, unread)
+    assert all(body[name] is None for name in unread)
+
+
+@covers("settings show")
+def test_settings_show_waits_for_a_late_section(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, deps = _settings(muse, store, _pool, "&late=General")
+    result = _run_json(["settings", "show", "--json"], deps, capsys, monkeypatch, _pool)
+    assert result == (0, SETTINGS_BODY)
+
+
+@covers("settings show")
+@pytest.mark.parametrize(
+    "query", ["&signout=General", "&signout=Permissions", "&vanish=Permissions"]
+)
+def test_settings_show_reports_a_session_that_ends_while_it_reads(
+    query: str,
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gateway, deps = _settings(muse, store, _pool, query)
+    started = time.monotonic()
+    code, body = _run_json(
+        ["settings", "show", "--json"], deps, capsys, monkeypatch, _pool
+    )
+    assert (code, body["error"]["type"].partition("#")[2]) == (3, "not-logged-in")
+    # At the first section that fails, not once the limit of all sections is over.
+    assert time.monotonic() - started < gateway.sections_timeout_s / 2
+
+
+@covers("settings set")
+@pytest.mark.parametrize(
+    ("name", "text", "old", "new"),
+    [
+        ("theme", "match my avatar", "Blue", "Match my avatar"),
+        ("live_avatar", "off", True, False),
+        ("connectors_permission", "auto_allow", "always_ask", "auto_allow"),
+        ("web_access_permission", "always_ask", "auto_allow", "always_ask"),
+        ("browser.upload_files", "deny", "Ask", "Deny"),
+        ("voice", "Aria", "Calming Shawl", "Aria"),
+    ],
+)
+def test_settings_set_changes_one_setting_and_reads_it_back(
+    name: str,
+    text: str,
+    old: object,
+    new: object,
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    before = dict(muse.settings)
+    _, deps = _settings(muse, store, _pool)
+    code, body = _run_json(
+        ["settings", "set", name, text, "--json"], deps, capsys, monkeypatch, _pool
+    )
+    assert (code, body) == (
+        0,
+        {"name": name, "old": old, "new": new, "changed": True},
+    )
+    assert muse.setting_changes == [[name, new]]
+    assert muse.settings == {**before, name: new}
+    assert muse.submissions == 0
+
+
+@covers("settings set")
+def test_settings_set_clicks_nothing_when_the_value_is_already_set(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gateway, deps = _settings(muse, store, _pool)
+    code, body = _run_json(
+        ["settings", "set", "live_avatar", "on", "--json"],
+        deps,
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert (code, body["changed"]) == (0, False)
+    assert gateway.events == [
+        ["click", name] for name in ("S", "Settings", "Voice and avatar")
+    ]
+
+
+@covers("settings set")
+def test_settings_set_that_muse_does_not_save_is_unconfirmed_and_not_repeated(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gateway, deps = _settings(muse, store, _pool, "&unsaved=1")
+    code, body = _run_json(
+        ["settings", "set", "live_avatar", "off", "--json"],
+        deps,
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert (code, body["error"]["type"].partition("#")[2]) == (44, "write-unconfirmed")
+    clicks = [name for kind, name in gateway.events if kind == "click"]
+    assert clicks == [
+        "S",
+        "Settings",
+        "Voice and avatar",
+        "o",
+    ]
+
+
+@covers("settings set")
+@pytest.mark.parametrize(
+    "failure",
+    [not_logged_in("the session ended"), PlaywrightError("crashed"), TimeoutError()],
+    ids=["signed-out", "crash", "timeout"],
+)
+def test_settings_set_is_unconfirmed_when_the_value_cannot_be_read_back(
+    failure: Exception,
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gateway, deps = _settings(muse, store, _pool)
+
+    open_chat, opened = gateway._open_chat, 0
+
+    async def ends_after_the_first(page: Any) -> None:
+        nonlocal opened
+        opened += 1
+        if opened > 1:
+            raise failure
+        await open_chat(page)
+
+    monkeypatch.setattr(gateway, "_open_chat", ends_after_the_first)
+    code, body = _run_json(
+        ["settings", "set", "live_avatar", "off", "--json"],
+        deps,
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert (code, body["error"]["type"].partition("#")[2]) == (44, "write-unconfirmed")
+
+
+@covers("settings set")
+def test_settings_set_changes_nothing_when_the_present_value_is_unknown(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    muse.settings["connectors_permission"] = "none"
+    gateway, deps = _settings(muse, store, _pool)
+    code, body = _run_json(
+        ["settings", "set", "connectors_permission", "always_ask", "--json"],
+        deps,
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert (code, body["error"]["type"].partition("#")[2]) == (43, "page-changed")
+    assert "nothing changed" in body["error"]["detail"]
+    assert [kind for kind, _ in gateway.events if kind == "change"] == []
+
+
+@covers("settings set")
+def test_settings_set_does_not_flip_a_switch_that_already_moved(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gateway, deps = _settings(muse, store, _pool)
+    read = gateway._read_setting
+
+    async def moved_after_the_read(page: Any, change: Any) -> Any:
+        old = await read(page, change)
+        await page.evaluate(
+            "document.querySelector('[role=switch]').setAttribute('aria-checked', 'false')"
+        )
+        return old
+
+    monkeypatch.setattr(gateway, "_read_setting", moved_after_the_read)
+    code, _ = _run_json(
+        ["settings", "set", "live_avatar", "off", "--json"],
+        deps,
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert (code, muse.setting_changes) == (43, [])
+
+
+@covers("settings set")
+@pytest.mark.parametrize("query", ["&odd=1", "&twice=1"])
+def test_settings_set_changes_nothing_on_a_page_it_does_not_know(
+    query: str,
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gateway, deps = _settings(muse, store, _pool, query)
+    code, body = _run_json(
+        ["settings", "set", "theme", "Match my avatar", "--json"],
+        deps,
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert (code, body["error"]["type"].partition("#")[2]) == (43, "page-changed")
+    assert [kind for kind, _ in gateway.events if kind == "change"] == []
+    assert muse.setting_changes == []
+
+
+@covers("settings set")
+@pytest.mark.parametrize(
+    ("voice", "query", "code", "problem"),
+    [
+        ("Ari", "", 2, "invalid-input"),
+        ("Aria", "&twice=1", 43, "page-changed"),
+        ("Aria", "&nopicker=1", 43, "page-changed"),
+    ],
+    ids=["part-of-a-name", "two-with-the-name", "no-picker"],
+)
+def test_settings_set_voice_changes_nothing_without_one_exact_match(
+    voice: str,
+    query: str,
+    code: int,
+    problem: str,
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, deps = _settings(muse, store, _pool, query)
+    result, body = _run_json(
+        ["settings", "set", "voice", voice, "--json"], deps, capsys, monkeypatch, _pool
+    )
+    assert (result, body["error"]["type"].partition("#")[2]) == (code, problem)
+    assert "nothing changed" in body["error"]["detail"]
+    assert muse.setting_changes == []
+
+
+@covers("settings show")
+@pytest.mark.parametrize(
+    ("query", "clicked"), [("&es=1", "Ajustes"), ("&bare=1", "General")]
+)
+def test_settings_show_without_one_known_value_is_page_changed(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    query: str,
+    clicked: str,
+) -> None:
+    gateway, deps = _settings(muse, store, _pool, query)
+    code, body = _run_json(
+        ["settings", "show", "--json"], deps, capsys, monkeypatch, _pool
+    )
+    assert body["error"]["type"].endswith("#page-changed")
+    assert code == body["error"]["exit_code"]
+    assert ["click", clicked] in gateway.events

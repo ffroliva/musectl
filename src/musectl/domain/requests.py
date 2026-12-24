@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from musectl.domain.conversation import ChatChoice, ChatTarget
 from musectl.domain.media import MediaKind, Turn
 from musectl.domain.problem import invalid_input
 from musectl.domain.script import has_html_entity
@@ -26,6 +27,11 @@ HEAD_BYTES = 12  # enough to tell the accepted formats apart
 # A markdown link. The chat may show it differently than typed, and the run would
 # then not find its own message after the quota is spent.
 _MARKDOWN_LINK = re.compile(r"\[[^\[\]]*\]\(")
+
+
+def has_chat_altered_text(text: str) -> bool:
+    """Whether ``text`` holds a markdown link or HTML entity the chat may alter."""
+    return bool(_MARKDOWN_LINK.search(text)) or has_html_entity(text)
 
 
 def is_image(head: bytes) -> bool:
@@ -69,7 +75,7 @@ class MediaRequest:
         errors: list[str] = []
         if self.mode != "animate" and not self.prompt.strip():
             errors.append("prompt is empty")
-        if _MARKDOWN_LINK.search(self.prompt) or has_html_entity(self.prompt):
+        if has_chat_altered_text(self.prompt):
             errors.append(
                 "prompt has a markdown link or an HTML entity: write it as plain text"
             )
@@ -84,9 +90,9 @@ class MediaRequest:
             )
         return f"{self.mode} takes at least one image file" if not self.files else None
 
-    def turn(self) -> Turn:
+    def turn(self, chat: ChatTarget = ChatChoice.MAIN) -> Turn:
         paths = tuple(file.path for file in self.files)
-        return Turn(self._wording(), self.kind, _DEADLINE_S[self.kind], paths)
+        return Turn(self._wording(), self.kind, _DEADLINE_S[self.kind], paths, chat)
 
     def _wording(self) -> str:
         aspect = f", aspect ratio {self.aspect}" if self.aspect else ""

@@ -8,8 +8,8 @@ import re
 import shutil
 import tempfile
 import time
-from collections.abc import Iterator
-from contextlib import contextmanager, suppress
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import AbstractContextManager, contextmanager, nullcontext, suppress
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -31,6 +31,32 @@ _OLD_PROFILE = re.compile(r"profile-[a-z0-9_]{8}")
 def _allowed(host: str, domains: tuple[str, ...]) -> bool:
     host = host.lower().lstrip(".")
     return any(host == d or host.endswith("." + d) for d in domains)
+
+
+def cookie_header(cookies: Iterable[object], domain: str) -> str:
+    """Format only valid cookies for the requested domain."""
+    target = (domain.lower().lstrip("."),)
+    pairs: list[str] = []
+    for entry in cookies:
+        if not isinstance(entry, dict):
+            continue
+        cookie_domain = entry.get("domain")
+        name = entry.get("name")
+        value = entry.get("value")
+        if (
+            not isinstance(cookie_domain, str)
+            or not _allowed(cookie_domain, target)
+            or not isinstance(name, str)
+            or not name
+            or not isinstance(value, str)
+            or "\r" in name
+            or "\n" in name
+            or "\r" in value
+            or "\n" in value
+        ):
+            continue
+        pairs.append(f"{name}={value}")
+    return "; ".join(pairs)
 
 
 def keep_session_domains(
@@ -67,8 +93,9 @@ def default_home() -> Path:
 
 
 class SessionStore:
-    def __init__(self, home: Path) -> None:
+    def __init__(self, home: Path, *, root: Path | None = None) -> None:
         self.home = home
+        self.root = root  # the musectl home holding this profile, made private first
         self.state_path = home / "session.json"  # Playwright storage state
         self.profile_dir = home / "profile"  # persistent profile of older releases
         self.lock_path = home / "generate.lock"
@@ -98,33 +125,13 @@ class SessionStore:
         cookies = state.get("cookies", [])
         if not isinstance(cookies, list):
             raise not_logged_in.not_sent(_UNREADABLE)
-        target = (domain.lower().lstrip("."),)
-        pairs: list[str] = []
-        for entry in cookies:
-            if not isinstance(entry, dict):
-                continue
-            cookie_domain = entry.get("domain")
-            name = entry.get("name")
-            value = entry.get("value")
-            if (
-                not isinstance(cookie_domain, str)
-                or not _allowed(cookie_domain, target)
-                or not isinstance(name, str)
-                or not name
-                or not isinstance(value, str)
-                or "\r" in name
-                or "\n" in name
-                or "\r" in value
-                or "\n" in value
-            ):
-                continue
-            pairs.append(f"{name}={value}")
-        return "; ".join(pairs)
+        return cookie_header(cookies, domain)
 
     def _make_home(self) -> None:
         try:
-            self.home.mkdir(mode=0o700, parents=True, exist_ok=True)
-            os.chmod(self.home, 0o700)  # tightens a home made looser earlier
+            for folder in (self.root, self.home) if self.root else (self.home,):
+                folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+                os.chmod(folder, 0o700)  # tightens a folder made looser earlier
         except OSError:
             # For example a home owned by another user; the path stays out of the detail.
             raise invalid_input(
@@ -150,6 +157,19 @@ class SessionStore:
 
         Raises ``busy`` if another login runs or a profile stays on disk.
         """
+        created = not self.home.exists()
+        try:
+            with self._login_profile() as profile:
+                yield profile
+        except BaseException:
+            # An empty folder would count as a profile and stop commands that name none.
+            if created and set(self.home.glob("*")) <= {self.login_lock_path}:
+                with suppress(MuseProblem):
+                    self.remove_home()
+            raise
+
+    @contextmanager
+    def _login_profile(self) -> Iterator[Path]:
         self._make_home()
         # The lock keeps a running login's profile from being taken for a leftover.
         with FileLock(self.login_lock_path, "another sign-in is running"):
@@ -177,6 +197,9 @@ class SessionStore:
                 json.dump(state, stream)
             os.chmod(temporary, 0o600)  # mkstemp's mode is reduced by the umask
             os.replace(temporary, self.state_path)
+            # A new sign-in may be another account; the old name must not outlive it.
+            with suppress(OSError):
+                (self.home / "account").unlink(missing_ok=True)
         except BaseException:
             Path(temporary).unlink(missing_ok=True)
             raise
@@ -194,6 +217,39 @@ class SessionStore:
                 return self._delete()
         except OSError:  # the lock file itself cannot be opened
             raise busy("the saved session could not be removed") from None
+
+    def remove_home(
+        self, guard: Callable[[], AbstractContextManager[object]] = nullcontext
+    ) -> None:
+        """Remove the whole profile folder, the session first; nothing to do if it is gone.
+
+        ``guard`` is the generation lock, held while the contents go. Raises ``busy`` if
+        anything stays on disk or a sign-in or generation is running.
+        """
+        if not os.path.isdir(self.home):
+            return
+        locks = (self.login_lock_path, self.lock_path)
+        try:
+            with guard(), FileLock(self.login_lock_path, "a sign-in is running"):
+                self._delete()
+                for entry in self.home.iterdir():
+                    if entry in locks:
+                        continue
+                    if entry.is_dir() and not entry.is_symlink():
+                        shutil.rmtree(entry, onexc=_ignore_missing)
+                    else:
+                        entry.unlink(missing_ok=True)
+            # Windows cannot delete an open file, so the locks go after their release.
+            # shortcut: on POSIX a process that locks one in between is not excluded;
+            # keep the locks outside the folder if that is ever seen.
+            for lock in locks:
+                lock.unlink(missing_ok=True)
+            self.home.rmdir()
+        except OSError:
+            raise busy(
+                "the profile folder could not be removed; close other musectl "
+                "processes and run `musectl auth logout` again"
+            ) from None
 
     def _delete(self) -> bool:
         # Profiles first: if one is held, the session stays and a retry still finds it.

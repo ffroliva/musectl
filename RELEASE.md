@@ -66,8 +66,15 @@ Every publishing job is skipped when the repository is private.
    - `version` and the `musectl==` pin in `mcpb/pyproject.toml`;
    - `version` in `plugins/musectl/.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`.
 3. Move the `[Unreleased]` entries in [CHANGELOG.md](CHANGELOG.md) to a dated release section.
-   Update [KNOWN_ISSUES.md](KNOWN_ISSUES.md) and any measured figures in [README.md](README.md).
-4. Run the local checks:
+   Update [KNOWN_ISSUES.md](KNOWN_ISSUES.md), marking each "Resolved, unreleased" entry
+   "Resolved in X.Y.Z", and any measured figures in [README.md](README.md).
+4. When a user-visible claim changed (a length, a format, a command, a platform or a limit),
+   refresh the descriptions that PyPI and the registries show. PyPI takes `README.md` and the
+   `description` in `pyproject.toml`; the Official MCP Registry takes `server.json`; the bundle
+   and the plugins take `mcpb/manifest.json`, the two `plugin.json` files and
+   `.claude-plugin/marketplace.json`. A published version keeps its description, so the change
+   goes in before the tag.
+5. Run the local checks:
 
    ```bash
    uv sync
@@ -81,21 +88,22 @@ Every publishing job is skipped when the repository is private.
    uv build
    ```
 
-5. Run the live suite and record its results in `docs/LIVE_VERIFICATION_vX.Y.Z.md`. Only the
+6. Run the live suite and record its results in `docs/LIVE_VERIFICATION_vX.Y.Z.md`. Only the
    account owner runs it, because generations spend quota. A final release requires the
    complete record; a release candidate is exempt from that gate. See
    [docs/TESTING.md](docs/TESTING.md).
-6. Commit the release preparation. Name every changed file, including the new live record; a
+7. Commit the release preparation. Name every changed file, including the new live record; a
    release candidate without a record leaves it out:
 
    ```bash
    git add pyproject.toml uv.lock server.json mcpb/manifest.json mcpb/pyproject.toml \
      plugins/musectl/.claude-plugin/plugin.json .codex-plugin/plugin.json \
+     .claude-plugin/marketplace.json \
      CHANGELOG.md KNOWN_ISSUES.md README.md docs/LIVE_VERIFICATION_vX.Y.Z.md
    git commit -S -m "chore(release): vX.Y.Z"
    ```
 
-7. Push the release branch and run CI on it. A push to a release branch starts no CI run by
+8. Push the release branch and run CI on it. A push to a release branch starts no CI run by
    itself. Do not tag until the run for the release commit is green:
 
    ```bash
@@ -105,7 +113,7 @@ Every publishing job is skipped when the repository is private.
    gh run watch <run-id> --exit-status
    ```
 
-8. Create a signed annotated tag on the release branch head and confirm that it carries a
+9. Create a signed annotated tag on the release branch head and confirm that it carries a
    signature. The signing key must be registered with the GitHub account.
 
    ```bash
@@ -113,18 +121,18 @@ Every publishing job is skipped when the repository is private.
    git cat-file -p vX.Y.Z
    ```
 
-9. Obtain the release owner's explicit go-ahead, then push the tag. The push starts the release
-   workflow and cannot be undone:
+10. Obtain the release owner's explicit go-ahead, then push the tag. The push starts the release
+    workflow and cannot be undone:
 
-   ```bash
-   git push origin vX.Y.Z
-   ```
+    ```bash
+    git push origin vX.Y.Z
+    ```
 
-   Wait for the `Release` run to succeed and confirm the package on
-   <https://pypi.org/project/musectl/> and the release on
-   <https://github.com/ffroliva/musectl/releases>.
+    Wait for the `Release` run to succeed and confirm the package on
+    <https://pypi.org/project/musectl/> and the release on
+    <https://github.com/ffroliva/musectl/releases>.
 
-10. Open a pull request from the release branch into `main`. The main-base guard accepts only
+11. Open a pull request from the release branch into `main`. The main-base guard accepts only
     `chore/release-*` and `hotfix/*` branches. Merge it with a merge commit, never a squash, so
     `main` keeps the integration history:
 
@@ -133,7 +141,7 @@ Every publishing job is skipped when the repository is private.
     gh pr merge <number> --merge --delete-branch
     ```
 
-11. Back-merge `main` into `develop`. `develop` accepts changes only through pull requests, so
+12. Back-merge `main` into `develop`. `develop` accepts changes only through pull requests, so
     the back-merge is a pull request from `main` into `develop`, merged with a merge commit. A
     squash would leave `main` outside the history of `develop`:
 

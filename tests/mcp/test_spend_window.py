@@ -16,7 +16,7 @@ from mcp.types import CallToolResult
 from musectl.adapters.history_sqlite import SqliteHistory
 from musectl.cli import Deps
 from musectl.domain.history import RunOutcome, RunStart
-from musectl.domain.media import MediaKind
+from musectl.domain.media import Generated, MediaKind
 from musectl.domain.problem import busy, generation_timeout
 from musectl.mcp import spend_tools
 from musectl.mcp.server import McpSettings, build_server
@@ -137,7 +137,7 @@ def test_memory_blocks_for_the_window_after_an_attempt_ends(
     monkeypatch.setattr(spend_tools, "datetime", Clock)
     window = spend_tools.DUPLICATE_WINDOW_S
 
-    async def slow(turn: Any) -> bytes:
+    async def slow(turn: Any) -> Generated:
         gateway.turns.append(turn)
         await asyncio.sleep(0)
         now[0] += timedelta(seconds=window + 1)  # outlasts the window
@@ -184,7 +184,7 @@ def test_a_refunded_repeat_keeps_the_earlier_attempt(
     server = _server(tmp_path / "root", deps)
     entered, release = asyncio.Event(), asyncio.Event()
 
-    async def generate(turn: Any) -> bytes:
+    async def generate(turn: Any) -> Generated:
         gateway.turns.append(turn)
         if len(gateway.turns) == 1:  # call A: in flight until released, then late
             entered.set()

@@ -1,3 +1,12 @@
+---
+type: Observation
+title: "OKF-007: Markers of one muse.ai chat turn"
+description: "Observed DOM markers for matching a submitted prompt to its generated reply turn in muse.ai chat during headless Playwright runs."
+tags: [chat, page]
+verified:
+  - { by: "process:live-observation", at: 2026-12-13 }
+---
+
 # OKF-007: Markers of one muse.ai chat turn
 
 **Status:** Verified for text-to-speech
@@ -8,6 +17,11 @@ and `tools/inspect/observe_playwright.py` (headless Playwright, one two-voice tu
 ## History loads after the composer
 
 The composer `textarea[placeholder="Message"]` is usable before the chat history exists.
+
+In `tests/adapters/muse_turn_capture.html`, the composer also carries
+`data-hatch-composer-prehydration-input="true"`. The audio playback button immediately
+precedes the slider within the audio card. On 2026-12-18 a local Chromium test matched
+both controls after removing the placeholder and accessible labels.
 
 | Time after load (headless) | `[role="log"]` | Message rows |
 |---|---|---|
@@ -27,8 +41,18 @@ would then pass as new.
 | Working | `button[aria-label="Stop"]`, then also `button[aria-label="Stop task"]`; `role="status"` reads "Assistant is typing" |
 | Audio result | a row holding `[data-testid="hatch-chat-attachment-presentation-audio"]` |
 | Finished | the audio card is present and no `Stop` button. `Stop task` can stay a few seconds longer |
-| Refused | unknown: not observed |
-| Out of quota | unknown: not observed |
+| Refused | none: an ordinary answer ([OKF-011](011-media-limits-and-refusals.md)) |
+| Weekly video limit reached | a row with a `text_with_button_click` button ([OKF-011](011-media-limits-and-refusals.md)) |
+| Plan quota used up | unknown: not observed |
+
+## Control identifiers
+
+On 2026-12-18 the public JavaScript linked from [Muse](https://muse.ai/) defines
+`chat_send_message`, `chat_stop_response`, `status_activity_stop_click`,
+`chat_remove_attachment_click`, `settings_menu_open_click` and `settings_nav_click`.
+The click handler registration code sets `data-pel-click` from the event name or action
+target. The local page tests use these identifiers with English, Spanish and Japanese
+labels. The public scripts do not establish which signed-in elements carry each identifier.
 
 ## Measured runs
 

@@ -44,6 +44,68 @@ def _cid(value):
     return value.value if value is not None else MAIN_CHAT_KEY
 
 
+# meta key holding the main chat's conversation id for one account, as the list marks it.
+_PRIMARY = "primary:"
+
+
+def _scope(db, account_key, conversation):
+    """The storage key of ``conversation``: the main chat's id is stored as the main chat."""
+    cid = _cid(conversation)
+    if (
+        cid
+        and db.execute(
+            "SELECT 1 FROM meta WHERE key=? AND value=?", (_PRIMARY + account_key, cid)
+        ).fetchone()
+    ):
+        return MAIN_CHAT_KEY
+    return cid
+
+
+def _move(db, account_key, source, target):
+    """Move one conversation's cached rows to another key; rows already at the target win."""
+    where = (target, account_key, source)
+    db.execute(
+        # A copy at the target gives way to a finished one, or to one Muse still returns.
+        "INSERT INTO messages(account_key,conversation_id,message_id,turn_id,role,content,media_json,event_seq,complete,created_at,removed_upstream_at) SELECT account_key,?,message_id,turn_id,role,content,media_json,event_seq,complete,created_at,removed_upstream_at FROM messages WHERE account_key=? AND conversation_id=? AND 1 ON CONFLICT(account_key,conversation_id,message_id) DO UPDATE SET turn_id=excluded.turn_id,role=excluded.role,content=excluded.content,media_json=excluded.media_json,event_seq=excluded.event_seq,complete=excluded.complete,created_at=excluded.created_at,removed_upstream_at=excluded.removed_upstream_at WHERE excluded.complete>messages.complete OR (excluded.complete=messages.complete AND messages.removed_upstream_at IS NOT NULL AND excluded.removed_upstream_at IS NULL)",
+        where,
+    )
+    db.execute(
+        "INSERT INTO chat_cursors(account_key,conversation_id,last_event_seq,last_message_id,updated_at) SELECT account_key,?,last_event_seq,last_message_id,updated_at FROM chat_cursors WHERE account_key=? AND conversation_id=? AND 1 ON CONFLICT(account_key,conversation_id) DO UPDATE SET last_event_seq=MAX(last_event_seq,excluded.last_event_seq),last_message_id=CASE WHEN excluded.last_event_seq>last_event_seq THEN excluded.last_message_id ELSE last_message_id END",
+        where,
+    )
+    db.execute(
+        "INSERT INTO conversations(account_key,conversation_id,title,updated_at) SELECT account_key,?,title,updated_at FROM conversations WHERE account_key=? AND conversation_id=? AND 1 ON CONFLICT(account_key,conversation_id) DO UPDATE SET title=COALESCE(conversations.title,excluded.title),updated_at=COALESCE(conversations.updated_at,excluded.updated_at)",
+        where,
+    )
+    db.execute(
+        "UPDATE run_links SET conversation_id=? WHERE account_key=? AND conversation_id=?",
+        where,
+    )
+    old = (account_key, source)
+    if has_search_index(db):  # the moved copies' text must not stay in the index
+        db.execute(
+            "DELETE FROM messages_fts WHERE rowid IN (SELECT id FROM search_keys WHERE account_key=? AND conversation_id=?)",
+            old,
+        )
+        db.execute(
+            "DELETE FROM search_keys WHERE account_key=? AND conversation_id=?", old
+        )
+    db.execute(
+        "DELETE FROM chat_cursors WHERE account_key=? AND conversation_id=?", old
+    )
+    db.execute(
+        "DELETE FROM conversations WHERE account_key=? AND conversation_id=?", old
+    )
+    deleted = db.execute(
+        "DELETE FROM messages WHERE account_key=? AND conversation_id=?", old
+    ).rowcount
+    if deleted:  # merges the dropped words out of the index pages
+        db.execute(
+            "INSERT OR REPLACE INTO meta(key,value) VALUES(?,'1')",
+            (_COMPACTION_PENDING,),
+        )
+
+
 def _date(value):
     return value.isoformat() if value else None
 
@@ -84,7 +146,7 @@ class CacheStore:
                     "INSERT INTO conversations(account_key,conversation_id,title,updated_at,removed_upstream_at) VALUES(?,?,?,?,NULL) ON CONFLICT(account_key,conversation_id) DO UPDATE SET title=excluded.title,updated_at=excluded.updated_at,removed_upstream_at=NULL",
                     (
                         account_key,
-                        _cid(item.id),
+                        _scope(db, account_key, item.id),
                         item.title if self.policy == "store" else None,
                         _date(item.updated_at),
                     ),
@@ -156,7 +218,7 @@ class CacheStore:
         if not self.path.exists():
             return Cursor()
         with connect(self.path) as db:
-            return _read_cursor(db, account_key, _cid(conversation))
+            return _read_cursor(db, account_key, _scope(db, account_key, conversation))
 
     def apply_transcript(
         self,
@@ -169,12 +231,12 @@ class CacheStore:
         """Upsert ``transcript``. ``full`` marks cached messages it lacks as removed upstream,
         only those at or after ``since`` (an event_seq) when given: older ones lay outside the window."""
         self._check()
-        cid = _cid(transcript.conversation)
         if self.policy == "off":
             return self._cursor(account_key, transcript.conversation)
         now = datetime.now(UTC).isoformat()
         ids = {m.id for m in transcript.messages}
         with connect(self.path) as db:
+            cid = _scope(db, account_key, transcript.conversation)
             if self.policy == "redacted":
                 cleared = db.execute(
                     "UPDATE messages SET content=NULL WHERE account_key=? AND conversation_id=? AND content IS NOT NULL",
@@ -244,7 +306,7 @@ class CacheStore:
         with connect(self.path) as db:
             rows = db.execute(
                 "SELECT * FROM (SELECT message_id,role,content,media_json,created_at,complete,event_seq FROM messages WHERE account_key=? AND conversation_id=? AND removed_upstream_at IS NULL ORDER BY event_seq IS NULL DESC,event_seq DESC,created_at DESC LIMIT ?) ORDER BY event_seq IS NULL,event_seq,created_at",
-                (account_key, _cid(conversation), max(0, limit)),
+                (account_key, _scope(db, account_key, conversation), max(0, limit)),
             ).fetchall()
             messages = tuple(
                 Message(
@@ -292,10 +354,14 @@ class CacheStore:
         self, account_key, query: SearchQuery, limit: int, conversation: ChatScope
     ) -> list[SearchHit]:
         self._check(True)
-        scope = None
-        if conversation is not None:
-            scope = MAIN_CHAT_KEY if conversation == "main" else _cid(conversation)
         with connect(self.path) as db:
+            scope = None
+            if conversation is not None:
+                scope = (
+                    MAIN_CHAT_KEY
+                    if conversation == "main"
+                    else _scope(db, account_key, conversation)
+                )
             if not has_search_index(db):
                 raise unexpected("this Python's SQLite has no FTS5")
             rows = _match(db, query.fts(), (account_key, scope, scope, max(0, limit)))
@@ -321,6 +387,25 @@ class CacheStore:
                 "SELECT COUNT(DISTINCT conversation_id) FROM messages WHERE account_key=?",
                 (account_key,),
             ).fetchone()[0]
+
+    def remember_primary(self, account_key, conversation: ConversationId) -> None:
+        """Record the main chat's id, and move what was cached under that id to the main chat.
+
+        When the main chat changes, what the main chat key held moves back under the old id first.
+        """
+        self._check()
+        if self.policy == "off":
+            return
+        key = _PRIMARY + account_key
+        with connect(self.path) as db:
+            row = db.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+            if row is not None and row[0] != conversation.value:
+                _move(db, account_key, MAIN_CHAT_KEY, row[0])
+            _move(db, account_key, conversation.value, MAIN_CHAT_KEY)
+            db.execute(
+                "INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)",
+                (key, conversation.value),
+            )
 
     def remember_account_key(self, account_key):
         self._check()
@@ -379,7 +464,7 @@ class CacheStore:
                 "DELETE FROM messages WHERE account_key=?",
                 "DELETE FROM chat_cursors WHERE account_key=?",
                 "DELETE FROM run_links WHERE account_key=?",
-                "DELETE FROM meta WHERE value=?",
+                "DELETE FROM meta WHERE value=?1 OR key='primary:'||?1",
                 "DELETE FROM feed_items WHERE account_key=?",
             )
             indexed = has_search_index(db)

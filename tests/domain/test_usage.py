@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 import pytest
 
 from musectl.domain.problem import MuseProblem
-from musectl.domain.usage import parse_usage
+from musectl.domain.usage import Usage, parse_usage
 
 # Synthetic server-action response matching the muse.ai Settings shape.
 CAPTURED = (
@@ -88,3 +88,22 @@ def test_subscription_of_another_shape_is_usage_unavailable(subscription):
         exc.value.problem.detail
         == "the Settings response had a subscription of another shape"
     )
+
+
+@pytest.mark.parametrize(
+    ("percent", "status", "exhausted"),
+    [
+        (100, "EXHAUSTED", True),
+        (140, "EXHAUSTED", True),
+        (100, "SUFFICIENT", False),  # OKF-008: the top-up balance carries on
+        (99, "EXHAUSTED", False),
+        (100, None, False),  # no status says nothing
+    ],
+)
+def test_the_quota_is_exhausted_only_at_100_percent_and_not_sufficient(
+    percent, status, exhausted
+):
+    resets = datetime(2026, 6, 1, tzinfo=UTC)
+    usage = Usage("Muse Free", percent, resets, status, None, None, None)
+
+    assert usage.exhausted is exhausted

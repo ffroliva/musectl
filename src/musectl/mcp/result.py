@@ -11,6 +11,7 @@ from typing import Literal
 from mcp.types import CallToolResult, TextContent
 
 from musectl.cli import Result
+from musectl.domain.generation_record import failure_body
 from musectl.domain.problem import MuseProblem, ProblemDetails, unexpected
 
 
@@ -27,10 +28,10 @@ def _record_mcp(
     if not tool:
         return
     try:
-        from musectl.adapters.telemetry_sqlite import record_telemetry
+        from musectl import configurator
         from musectl.domain.telemetry import TelemetryEvent, crash_key
 
-        record_telemetry(
+        configurator.record_telemetry(
             TelemetryEvent(
                 command=tool,
                 exit_code=exit_code,
@@ -40,7 +41,8 @@ def _record_mcp(
                 transport=transport,
                 fallback=fallback,
                 crash=crash_key(exc) if exc is not None else None,
-            )
+            ),
+            after_command=False,
         )
     except Exception:  # noqa: BLE001 - telemetry is strictly fail-open
         return
@@ -66,7 +68,7 @@ async def answer(
         )
         return response
     except MuseProblem as exc:
-        response = failure(exc.problem)
+        response = failure(exc.problem, exc)
         _record_mcp(
             tool,
             exit_code=exc.problem.exit_code,
@@ -87,8 +89,8 @@ async def answer(
         return response
 
 
-def failure(problem: ProblemDetails) -> CallToolResult:
-    return envelope({"status": "fail", "error": problem.to_dict()}, failed=True)
+def failure(problem: ProblemDetails, exc: MuseProblem | None = None) -> CallToolResult:
+    return envelope(failure_body(problem, exc), failed=True)
 
 
 def envelope(body: dict[str, object], *, failed: bool) -> CallToolResult:

@@ -3,13 +3,21 @@
 from __future__ import annotations
 
 import os
+import time
 from contextlib import nullcontext
 from datetime import UTC, datetime
 
 import pytest
 
 from musectl.cli import Deps
-from musectl.domain.media import Turn
+from musectl.domain.account_settings import (
+    AccountSettings,
+    SettingChange,
+    parse_account_settings,
+)
+from musectl.domain.chat_send import ChatPrompt, ChatReply
+from musectl.domain.conversation import ConversationId
+from musectl.domain.media import Generated, Turn
 from musectl.domain.problem import MuseProblem
 from musectl.domain.usage import Usage
 from tests.memory_history import MemoryHistory
@@ -28,7 +36,40 @@ REPOSITORY_VARIABLES = (
 )
 
 
+BUDGET_SECONDS = 180  # the longest a whole run may take
+_STARTED = pytest.StashKey[float]()
+
+
+def budget_warning(seconds: float) -> str | None:
+    if seconds <= BUDGET_SECONDS:
+        return None
+    return (
+        f"the run took {seconds:.0f} s, over the {BUDGET_SECONDS} s budget: "
+        "optimize the tests before continuing (docs/TESTING.md)"
+    )
+
+
+def pytest_terminal_summary(
+    terminalreporter: pytest.TerminalReporter, config: pytest.Config
+) -> None:
+    if warning := budget_warning(time.monotonic() - config.stash[_STARTED]):
+        terminalreporter.write_line(warning, yellow=True, bold=True)
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """CI runs a slow shard in slices: ``PYTEST_SLICE=1/2`` keeps every other test.
+
+    Only under ``CI``, so that a variable left in a shell never skips tests locally.
+    """
+    # Popped, so that a pytest run started by a test is not sliced again.
+    chosen = os.environ.pop("PYTEST_SLICE", "")
+    if chosen and os.environ.get("CI"):
+        part, parts = map(int, chosen.split("/"))
+        items[:] = items[part - 1 :: parts]
+
+
 def pytest_configure(config: pytest.Config) -> None:
+    config.stash[_STARTED] = time.monotonic()
     for name in REPOSITORY_VARIABLES:
         os.environ.pop(name, None)
 
@@ -49,9 +90,12 @@ class FakeGateway:
 
     def __init__(self) -> None:
         self.turns: list[Turn] = []
+        self.messages: list[ChatPrompt] = []
         self.logins: list[float] = []
         self.logged_in = True
         self.media = b"ID3fake-mp3"
+        self.reply = ChatReply("Reply from Muse.")
+        self.chat: ConversationId | None = None
         self.error: BaseException | MuseProblem | None = None
 
     def _raise(self) -> None:
@@ -77,10 +121,23 @@ class FakeGateway:
         self._raise()
         return USAGE
 
-    async def generate(self, turn: Turn) -> bytes:
+    async def read_account_settings(self) -> AccountSettings:
+        self._raise()
+        return parse_account_settings({"General": {"checked": ["Blue"]}})
+
+    async def change_account_setting(self, change: SettingChange) -> str | bool:
+        self._raise()
+        return "Blue"
+
+    async def generate(self, turn: Turn) -> Generated:
         self.turns.append(turn)
         self._raise()
-        return self.media
+        return Generated(self.media, self.chat)
+
+    async def send_message(self, prompt: ChatPrompt) -> ChatReply:
+        self.messages.append(prompt)
+        self._raise()
+        return self.reply
 
 
 @pytest.fixture(autouse=True)
@@ -88,6 +145,11 @@ def _isolated_home(tmp_path_factory, monkeypatch, request):
     if request.node.get_closest_marker("e2e") is not None:
         return
     monkeypatch.setenv("MUSECTL_HOME", str(tmp_path_factory.mktemp("musectl") / "home"))
+    for name in ("MUSECTL_PROFILE", "MUSECTL_MAX_GENERATIONS", "MUSECTL_NO_SPEND"):
+        monkeypatch.delenv(name, raising=False)
+    from musectl import configurator
+
+    configurator.use_profile(None)
 
 
 @pytest.fixture
@@ -98,14 +160,3 @@ def gateway() -> FakeGateway:
 @pytest.fixture
 def deps(gateway: FakeGateway) -> Deps:
     return Deps(gateway, nullcontext, MemoryHistory())
-
-
-@pytest.fixture
-def known_zones(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Pin the IANA zones the system knows, so consent tests do not depend on tzdata."""
-    from musectl.adapters import telemetry_upload
-
-    zones = frozenset(
-        {"America/New_York", "Asia/Tokyo", "Europe/Berlin", "Europe/Paris"}
-    )
-    monkeypatch.setattr(telemetry_upload, "_known_zones", lambda: zones)

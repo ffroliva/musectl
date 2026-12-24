@@ -45,9 +45,10 @@ def test_handshake_and_one_request(fake_hatch) -> None:
     asyncio.run(run())
 
 
-def test_upgrade_401_is_not_logged_in(fake_hatch) -> None:
+@pytest.mark.parametrize("status", [401, 403])
+def test_a_refused_upgrade_is_not_logged_in(fake_hatch, status) -> None:
     async def run() -> None:
-        fake_hatch.upgrade_status = 401
+        fake_hatch.upgrade_status = status
         flow_arg = Flow()
         with pytest.raises(MuseProblem) as caught:
             await HatchConnection.open(
@@ -342,6 +343,19 @@ def test_one_shot_fault_is_not_consumed_by_an_older_connection(
                 with pytest.raises(MuseProblem) as caught:
                     await newer_handle.next_event(1)
                 assert caught.value.problem.type.endswith("protocol-changed")
+
+    asyncio.run(run())
+
+
+def test_a_late_request_from_an_earlier_connection_is_not_recorded(fake_hatch) -> None:
+    async def run() -> None:
+        async with await HatchConnection.open(
+            {}, flow=Flow(), endpoint=fake_hatch.endpoint
+        ) as earlier:
+            fake_hatch.reset()
+            handle = await earlier.send(AppRequest("GET", "/model"), Effect.READ)
+            assert isinstance(await handle.next_event(1), AppResponse)
+            assert fake_hatch.received == []
 
     asyncio.run(run())
 

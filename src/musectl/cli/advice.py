@@ -16,14 +16,24 @@ TRANSPORTS = ("auto", "noise", "browser")
 EXAMPLES = {
     "auth login": "musectl auth login",
     "auth status": "musectl auth status --json",
-    "auth logout": "musectl auth logout",
+    "auth logout": "musectl auth logout --yes",
+    "auth list": "musectl auth list --json",
+    "auth use": "musectl auth use work",
     "chat list": "musectl chat list --limit 10 --json",
     "chat media": "musectl chat media --list --type image --json",
     "chat show": "musectl chat show --limit 10",
     "chat sync": "musectl chat sync --from-beginning",
+    "chat send": 'musectl chat send "What does Auto voice mean?"',
     "search": 'musectl search "red fox" --chat main --limit 5',
     "credits": "musectl credits --json",
+    "settings show": "musectl settings show --json",
+    "settings set": "musectl settings set theme Blue",
     "voice tts": 'musectl voice tts "Hello there." --voice Helio --out-file hi.mp3',
+    "voice list": "musectl voice list --gender F --accent UK",
+    "voice custom create": 'musectl voice custom create Marcus --voice Helio --speed 70 --style "deep, calm"',
+    "voice custom list": "musectl voice custom list",
+    "voice custom delete": "musectl voice custom delete Marcus",
+    "voice timings-model": "musectl voice timings-model",
     "image t2i": 'musectl image t2i "a red fox in snow" --aspect 16:9 --out art',
     "image i2i": 'musectl image i2i "make it night" --ref photo.png',
     "video t2v": 'musectl video t2v "waves at sunset" --aspect 9:16',
@@ -31,6 +41,7 @@ EXAMPLES = {
     "video r2v": 'musectl video r2v "the fox runs" --ref fox.png',
     "docs": "musectl docs --search aspect",
     "history list": "musectl history list",
+    "history show": "musectl history show 12 --json",
     "history clear": "musectl history clear --yes",
     "feed sync": "musectl feed sync --timezone UTC",
     "feed show": "musectl feed show --limit 20",
@@ -53,7 +64,7 @@ EXAMPLES = {
 
 # Options people expect from other tools, and why there is none.
 _ABSENT = {
-    "--duration": "Muse offers no duration control; every clip is 10 s",
+    "--duration": "Muse has no duration flag; write the length in the prompt",
     "--model": "Muse offers no model control here",
     "--count": "Muse offers no count control here",
 }

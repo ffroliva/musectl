@@ -18,13 +18,13 @@
   },
   {
     "q": "Is there an MCP server for assistants?",
-    "a": "Yes. musectl mcp run starts a Model Context Protocol server over stdin and stdout offering tools for speech, image and video generation with spend guards, plus read-only tools for credits, sign-in status, voices, documentation, run history, conversations and their media, the library and workspace files, search and the Feed. The three generation tools spend quota, stop after ten attempts per server process by default and refuse a prompt that may have been sent in the last 15 minutes; --no-spend removes them. See the MCP server page.",
-    "html": "Yes. <code>musectl mcp run</code> starts a Model Context Protocol server over stdin and stdout offering tools for speech, image and video generation with spend guards, plus read-only tools for credits, sign-in status, voices, documentation, run history, conversations and their media, the library and workspace files, search and the Feed. The three generation tools spend quota, stop after ten attempts per server process by default and refuse a prompt that may have been sent in the last 15 minutes; <code>--no-spend</code> removes them. See the <a href=\"mcp/\">MCP server page</a>."
+    "a": "Yes. musectl mcp run starts a Model Context Protocol server over stdin and stdout offering tools for speech, image and video generation with spend guards, plus read-only tools for credits, sign-in status, voices, documentation, run history, conversations and their media, the library and workspace files, search and the Feed. The three generation tools spend quota, so they are off until MUSECTL_MCP_SPEND is set to true, 1 or yes. Once on, they stop after ten attempts per server process by default and refuse a prompt that may have been sent in the last 15 minutes; --no-spend removes them. See the MCP server page.",
+    "html": "Yes. <code>musectl mcp run</code> starts a Model Context Protocol server over stdin and stdout offering tools for speech, image and video generation with spend guards, plus read-only tools for credits, sign-in status, voices, documentation, run history, conversations and their media, the library and workspace files, search and the Feed. The three generation tools spend quota, so they are off until <code>MUSECTL_MCP_SPEND</code> is set to <code>true</code>, <code>1</code> or <code>yes</code>. Once on, they stop after ten attempts per server process by default and refuse a prompt that may have been sent in the last 15 minutes; <code>--no-spend</code> removes them. See the <a href=\"mcp/\">MCP server page</a>."
   },
   {
     "q": "Can a video clip be longer or shorter than 10 seconds?",
-    "a": "No. Every clip from musectl video t2v, video i2v and video r2v is 10 seconds long, saved as MP4 with H.264 video and AAC audio. There are no --duration, --model or --count options.",
-    "html": "No. Every clip from <code>musectl video t2v</code>, <code>video i2v</code> and <code>video r2v</code> is 10 seconds long, saved as MP4 with H.264 video and AAC audio. There are no <code>--duration</code>, <code>--model</code> or <code>--count</code> options."
+    "a": "Yes, through the prompt. There is no length flag. Without a length in the prompt, clips are usually 10 seconds long. Prompts asking for exactly 4, 20 and 30 seconds gave clips of exactly that length; a 2 second request gave a 4 second clip cut to 2 s. Clips are saved as MP4 with H.264 video and AAC audio.",
+    "html": "Yes, through the prompt. There is no length flag. Without a length in the prompt, clips are usually 10 seconds long. Prompts asking for exactly 4, 20 and 30 seconds gave clips of exactly that length; a 2 second request gave a 4 second clip cut to 2 s. Clips are saved as MP4 with H.264 video and AAC audio."
   },
   {
     "q": "Does musectl retry failed generations automatically?",
@@ -33,8 +33,8 @@
   },
   {
     "q": "Which platforms and release version are available?",
-    "a": "musectl requires Python 3.12 or newer and Playwright Chromium (playwright==1.65.3). It is published on PyPI as musectl, and Windows is the only platform measured against live muse.ai; macOS and Linux are unverified.",
-    "html": "<code>musectl</code> requires Python 3.12 or newer and Playwright Chromium (<code>playwright==1.65.3</code>). It is published on PyPI as <code>musectl</code>, and Windows is the only platform measured against live muse.ai; macOS and Linux are unverified."
+    "a": "musectl requires Python 3.12 or newer and Playwright Chromium (playwright==1.65.3). It is published on PyPI as musectl, and only Windows has been run against live muse.ai; on macOS and Linux only CI's install and offline tests have run.",
+    "html": "<code>musectl</code> requires Python 3.12 or newer and Playwright Chromium (<code>playwright==1.65.3</code>). It is published on PyPI as <code>musectl</code>, and only Windows has been run against live muse.ai; on macOS and Linux only CI's install and offline tests have run."
   }
 ] %}
 
@@ -102,7 +102,7 @@
         "@type": "SoftwareApplication",
         "name": "musectl",
         "alternateName": "mctl",
-        "description": "Independent command-line tool that drives the muse.ai chat (Meta Muse) in headless Chromium to generate speech (MP3), images (WebP) and 10-second video clips (MP4) from a terminal, script or AI agent on your own account. Includes an MCP server for assistants. Not affiliated with Meta.",
+        "description": "Independent command-line tool that drives the muse.ai chat (Meta Muse) in headless Chromium to generate speech (MP3), images (WebP) and video clips (MP4) from a terminal, script or AI agent on your own account. Includes an MCP server for assistants. Not affiliated with Meta.",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "Windows",
         "softwareRequirements": "Python 3.12 or newer, Playwright Chromium (playwright==1.65.3), a Muse account with chat access",
@@ -110,10 +110,10 @@
         "featureList": [
           "Speech to MP3 in one voice or multi-speaker dialogue (musectl voice tts)",
           "Text-to-image and image-to-image WebP generation (musectl image t2i, image i2i)",
-          "10-second text-, image- and reference-to-video MP4 clips with audio (musectl video t2v, video i2v, video r2v)",
+          "Text-, image- and reference-to-video MP4 clips with audio (musectl video t2v, video i2v, video r2v)",
           "Machine-readable --json output, RFC 9457 error envelopes, stable exit codes and offline docs (musectl docs)",
           "Pre-flight script and prompt checks, local single-run lock and no automatic retries",
-          "MCP server (musectl mcp run) with speech, image and video generation tools, read-only tools, spend guards and a --no-spend mode"
+          "MCP server (musectl mcp run) with speech, image and video generation tools, read-only tools, generation off until opted in, spend guards and a --no-spend mode"
         ],
         "url": {{ (config.site_url or "https://ffroliva.github.io/musectl/") | tojson }},
         "downloadUrl": "https://pypi.org/project/musectl/",
@@ -756,7 +756,7 @@
             <div class="nb-card-head">
               <div class="nb-card-title-wrap">
                 <h2 class="nb-card-title">Video to MP4.</h2>
-                <span class="nb-static-tag">10 s clip · sends nothing</span>
+                <span class="nb-static-tag">usually 10 s · sends nothing</span>
               </div>
               <div class="nb-video-head-right">
                 <div class="nb-filmstrip-wrap" aria-hidden="true">
@@ -858,7 +858,7 @@
                 </div>
                 <div class="nb-i2v-note" data-video-i2v-note hidden>
                   <strong>Source picture shape</strong>
-                  <span>video i2v animates the source picture as the first frame and takes no --aspect option. Every clip is 10 s.</span>
+                  <span>video i2v animates the source picture as the first frame and takes no --aspect option. Clips are usually 10 s.</span>
                 </div>
                 <div class="nb-video-clip-box" data-video-clip-box>
                   <div class="nb-video-clip-layout" data-video-clip-layout data-orientation="landscape">
@@ -908,9 +908,9 @@
                 </div>
                 <div class="nb-frame-stage" aria-live="polite" data-video-r2v-stage hidden>
                   <div class="nb-aspect-frame nb-aspect-frame-video nb-ratio-16-9" data-video-frame>
-                    <span class="nb-frame-meta" data-video-frame-meta>16:9 · 1280x720 · 10 s</span>
+                    <span class="nb-frame-meta" data-video-frame-meta>16:9 · 1280x720 · usually 10 s</span>
                   </div>
-                  <p class="nb-r2v-note"><code>video r2v</code> guides a 10 s clip from your <code class="nb-code-nowrap">--ref</code> images. The sample clips on the <code>t2v</code> tab are from <code>video t2v</code>, not <code>r2v</code>.</p>
+                  <p class="nb-r2v-note"><code>video r2v</code> guides a clip from your <code class="nb-code-nowrap">--ref</code> images. The sample clips on the <code>t2v</code> tab are from <code>video t2v</code>, not <code>r2v</code>.</p>
                 </div>
               </div>
             </div>
@@ -921,7 +921,7 @@
                   <button type="button" class="nb-shell-btn is-selected" data-nb-shell="bash" aria-pressed="true">bash</button>
                   <button type="button" class="nb-shell-btn" data-nb-shell="pwsh" aria-pressed="false">PowerShell</button>
                 </div>
-                <span class="nb-dock-note">MP4 H.264 + AAC · always 10 s</span>
+                <span class="nb-dock-note">MP4 H.264 + AAC · usually 10 s</span>
               </div>
               <div class="nb-cmd-tray">
                 <div class="nb-cmd-line">
@@ -1008,11 +1008,11 @@
         <div class="nb-band nb-band-video">
           <div class="nb-band-header">
             <h2>Video</h2>
-            <span class="nb-fmt-chip">MP4 · 10 s with audio</span>
+            <span class="nb-fmt-chip">MP4 · usually 10 s, with audio</span>
           </div>
           <div class="nb-band-grid">
             <div class="nb-band-main">
-              <p>Create 10-second MP4 clips with H.264 video and AAC audio from text, a first-frame picture or reference images. Measured runs take 49 to 58 seconds and use 2 to 3 weekly Free-plan points.</p>
+              <p>Create MP4 clips with H.264 video and AAC audio from text, a first-frame picture or reference images. Measured runs of the usual 10 s clips take 49 to 58 seconds and use 2 to 3 weekly Free-plan points. Longer clips take longer and cost more: a 30 s clip took 311 seconds.</p>
               <div class="nb-cmd-snippet">
                 <code>musectl video t2v "Waves rolling onto a pebble beach at sunset" --aspect 16:9</code>
               </div>
@@ -1028,7 +1028,7 @@
               </div>
               <div>
                 <dt>Output</dt>
-                <dd>MP4 H.264 + AAC, 10 s (<code>--out-file</code> or <code>--out-dir</code>)</dd>
+                <dd>MP4 H.264 + AAC, usually 10 s (<code>--out-file</code> or <code>--out-dir</code>)</dd>
               </div>
               <div>
                 <dt>Accepts</dt>
@@ -1043,7 +1043,7 @@
       <section class="nb-section nb-quickstart" id="quick-start" aria-labelledby="nb-qs-heading">
         <div class="nb-section-head">
           <h2 id="nb-qs-heading">Quick start</h2>
-          <p>Requires Python 3.12 or newer, <code>uv</code>, a Muse account and a display for the one-time sign-in. Windows is the only platform measured.</p>
+          <p>Requires Python 3.12 or newer, <code>uv</code>, a Muse account and a display for the one-time sign-in. Only Windows has been run against muse.ai.</p>
         </div>
 
         <ol class="nb-steps">
@@ -1142,7 +1142,7 @@
           </li>
           <li>
             <strong>No invented controls</strong>
-            <span>There are no <code>--duration</code>, <code>--model</code> or <code>--count</code> flags. Every video clip is 10 seconds long.</span>
+            <span>There are no <code>--duration</code>, <code>--model</code> or <code>--count</code> flags. Clips are usually 10 seconds long; a length is asked for in the prompt.</span>
           </li>
         </ul>
       </section>
@@ -1151,7 +1151,7 @@
       <section class="nb-section nb-history" id="run-history" aria-labelledby="nb-history-heading">
         <div class="nb-section-head">
           <h2 id="nb-history-heading">Every run is recorded</h2>
-          <p>Each generation run adds a row to a local SQLite database, <code>~/.musectl/history.db</code>. <code>musectl history</code> reads it offline: no browser and no quota.</p>
+          <p>Each generation run adds a row to a local SQLite database, <code>~/.musectl/profile_default/history.db</code> for the default profile. <code>musectl history</code> reads it offline: no browser and no quota.</p>
         </div>
 
         <div class="nb-history-grid">
@@ -1236,15 +1236,15 @@
         <ul class="nb-privacy-grid">
           <li>
             <strong>Stored on disk</strong>
-            <span><code>~/.musectl</code> (or <code>MUSECTL_HOME</code>) holds unencrypted <code>session.json</code> (only <code>muse.ai</code> cookies and origin storage; the sign-in profile is deleted after each login), <code>generate.lock</code> and <code>history.db</code> (prompts included by default). Outputs go to the path you choose.</span>
+            <span><code>~/.musectl</code> (or <code>MUSECTL_HOME</code>) holds one folder per profile with an unencrypted <code>session.json</code> (only <code>muse.ai</code> cookies and origin storage; the sign-in profile is deleted after each login), <code>generate.lock</code> and <code>history.db</code> (prompts included by default). Outputs go to the path you choose.</span>
           </li>
           <li>
             <strong>Sent to muse.ai</strong>
-            <span>Apart from a weekly report of usage counters (see the privacy page), <code>musectl</code> opens only <code>https://muse.ai</code> in Chromium with your saved session, prompts and attached images; the <code>muse.ai</code> page may load other hosts.</span>
+            <span>Apart from a weekly report of usage counters, sent only after <code>musectl telemetry on</code> (see the privacy page), <code>musectl</code> opens only <code>https://muse.ai</code> in Chromium with your saved session, prompts and attached images; the <code>muse.ai</code> page may load other hosts.</span>
           </li>
           <li>
             <strong>Logout</strong>
-            <span><code>musectl auth logout</code> removes the local sign-in files. Run history is kept until <code>musectl history clear --yes</code>.</span>
+            <span><code>musectl auth logout</code> deletes the local profile: session, run history and conversation cache.</span>
           </li>
           <li>
             <strong>Static documentation site</strong>

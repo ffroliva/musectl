@@ -21,8 +21,10 @@ from musectl.domain.problem import (
 DOC = Path(__file__).parents[2] / "docs" / "problems.md"
 AFTER_SUBMIT = {
     "submit-unconfirmed",
+    "ambiguous-result",
     "generation-timeout",
     "no-media",
+    "quota-exhausted",
     "capture-failed",
     "output-mismatch",
 }
@@ -168,7 +170,17 @@ def test_problem_kinds_contract_and_frozen_objects():
             504,
             44,
             False,
-            "The prompt may have been sent. Check the muse.ai chat before running again.",
+            (
+                "The prompt may have been sent. Check the muse.ai chat before running again. "
+                "Quota may have been spent."
+            ),
+        ),
+        "ambiguous-result": (
+            "The result could not be attributed to the accepted prompt",
+            409,
+            44,
+            False,
+            "Quota may have been spent. Check the muse.ai chat before submitting again.",
         ),
         "generation-timeout": (
             "Muse did not finish in time",
@@ -182,7 +194,22 @@ def test_problem_kinds_contract_and_frozen_objects():
             502,
             43,
             False,
-            "Read Muse's reply, check `musectl credits`, and check the chat.",
+            (
+                "Muse may have refused the prompt, or the quota may be used up. "
+                "Read Muse's reply, check `musectl credits`, and check the chat."
+            ),
+        ),
+        "quota-exhausted": (
+            "A generation limit of muse.ai is reached",
+            429,
+            47,
+            False,
+            (
+                "Run again after the limit resets; the detail gives the time if Muse shows one. "
+                "If the prompt was sent, check the chat first. "
+                "`musectl credits` shows the plan quota, "
+                "not a media limit."
+            ),
         ),
         "capture-failed": (
             "The result could not be downloaded",
@@ -259,7 +286,35 @@ def test_problem_kinds_contract_and_frozen_objects():
             504,
             44,
             False,
-            "The change may have been applied. Check the muse.ai Library before running again.",
+            "The change may have been applied. Check the muse.ai Library, or `musectl settings show` for an account setting, before running again.",
+        ),
+        "timings-unmatched": (
+            "Audio words did not match the script",
+            502,
+            43,
+            False,
+            "The audio was saved. No command aligns a saved file again, and another run spends quota. Languages written without spaces between words are not supported.",
+        ),
+        "timings-failed": (
+            "The audio was saved without word timings",
+            500,
+            43,
+            False,
+            "The audio was saved. No command aligns a saved file again, and another run spends quota.",
+        ),
+        "timings-model-download": (
+            "The word timing model could not be downloaded",
+            503,
+            42,
+            True,
+            "Check the connection and run `musectl voice timings-model` again.",
+        ),
+        "timings-unavailable": (
+            "Word timing support is unavailable",
+            400,
+            2,
+            False,
+            "Install `musectl[timings]` and run `musectl voice timings-model`.",
         ),
         "rate-limited": (
             "Muse limited the requests",

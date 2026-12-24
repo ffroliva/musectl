@@ -26,6 +26,7 @@ from musectl.adapters.noise.library_json import (
 from musectl.adapters.noise.mapping import Effect, Flow
 from musectl.adapters.noise.pacer import Pacer
 from musectl.adapters.noise.rpc import REPLY_MAX, ROUTES, RpcResult, call
+from musectl.adapters.noise.voice_json import parse_voices
 from musectl.adapters.noise.wire import Header
 from musectl.domain.conversation import (
     ConversationId,
@@ -61,7 +62,7 @@ from musectl.domain.transport import FALLBACK_SLUGS
 _HATCH = Endpoint()
 _SPACES_QUERY = "?include_constructing=true"
 _TOO_MANY = 429
-_RETRIED = (_TOO_MANY, 503)
+_UNAVAILABLE = 503
 BootstrapFactory = Callable[[str], Awaitable[HatchBootstrap]]
 ConnectionFactory = Callable[..., Awaitable[HatchConnection]]
 
@@ -200,10 +201,10 @@ class NoiseGateway:
         *,
         suffix: str = "",
     ) -> RpcResult:
-        """Send, retrying a read Muse throttles; every attempt uses one connection.
+        """Send, retrying a read answered with 503; every attempt uses one connection.
 
         A failure of the request alone, on a connection that still works, is
-        ``RequestFailed``; a refusal that outlasts the retries is not.
+        ``RequestFailed``; a 429, or a 503 that outlasts the retries, is not.
         """
         route = ROUTES[name]
         connection = self._session.get()
@@ -223,13 +224,14 @@ class NoiseGateway:
                         )
                 finally:
                     self._pacer.mark_done()
+                if retriable and result.status == _TOO_MANY:
+                    self._pacer.back_off(self._pacer.backoff_s[0])
+                    raise rate_limited(f"Muse limited the requests at {route.path}")
                 delay = next(delays, None)
-                if not retriable or result.status not in _RETRIED or delay is None:
+                if not retriable or result.status != _UNAVAILABLE or delay is None:
                     break
                 self._pacer.back_off(delay)
-        if retriable and result.status == _TOO_MANY:
-            raise rate_limited(f"Muse kept refusing requests at {route.path}")
-        if retriable and result.status in _RETRIED:
+        if retriable and result.status == _UNAVAILABLE:
             # An outage outlasted the retries: not one request's failure.
             return result.ok(connection._flow, route)
         with _one_request(connection):
@@ -319,6 +321,9 @@ class NoiseGateway:
 
     async def read_feed(self, timezone: str):
         return parse_feed(await self._request("feed", {"timezone": timezone}))
+
+    async def voices(self):
+        return parse_voices(await self._request("voices"))
 
     async def list_library(
         self, view: LibraryView, limit: int, offset: int

@@ -1,3 +1,12 @@
+---
+type: Observation
+title: "OKF-006: Usage and Token Balance"
+description: "Observed muse.ai Settings network calls for weekly plan usage, reset time and additional token balance read by musectl credits."
+tags: [usage, settings]
+verified:
+  - { by: "process:live-observation", at: 2026-12-11 }
+---
+
 # OKF-006: Usage and Token Balance
 
 **Status:** Verified
@@ -38,6 +47,10 @@ The `next-action` id and `x-deployment-id` change with every Muse deployment, so
 the action is not called directly. `musectl credits` opens Settings headlessly
 and takes the first `text/x-component` response whose body contains
 `"subscription"`.
+
+On 2026-12-20 the `next-action` id was in neither `/` nor the scripts that page lists, and a
+replay of the captured request over plain HTTPS, with its action headers, the cookies and
+musectl's own `User-Agent`, answered status 403. The cause was not measured. The decision is in [Read transport](../ARCHITECTURE.md#read-transport).
 
 ## Units
 

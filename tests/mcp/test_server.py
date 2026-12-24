@@ -6,6 +6,7 @@ process shows whether a stray ``print`` can corrupt the stream.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import subprocess
@@ -17,8 +18,9 @@ from typing import Any
 
 import pytest
 
-from musectl.cli import Deps, run
+from musectl.cli import Deps, build_parser, run
 from musectl.mcp.server import McpSettings, build_server
+from musectl.mcp.spend_tools import SPEND_TOOLS
 
 _INITIALIZE = [
     {
@@ -156,12 +158,13 @@ def test_mcp_run_builds_the_server_with_the_options(
     assert "no-spend" in served[0].instructions
 
 
-def test_mcp_run_without_no_spend_does_not_claim_it(
+def test_mcp_run_without_opt_in_disables_generation(
     tmp_path: Path, deps: Deps, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     served = _serve_recorder(monkeypatch)
+    monkeypatch.delenv("MUSECTL_MCP_SPEND", raising=False)
     assert run(["mcp", "run", "--root", str(tmp_path / "out")], deps) == 0
-    assert "no-spend" not in served[0].instructions
+    assert "no-spend" in served[0].instructions
 
 
 def test_server_instructions_name_spend_tools_only_when_registered(
@@ -183,6 +186,44 @@ def test_server_instructions_name_spend_tools_only_when_registered(
         assert term not in no_spend.instructions
 
 
+@pytest.mark.parametrize(
+    ("value", "tools"),
+    [
+        (None, 12),
+        ("true", 15),
+        ("1", 15),
+        ("yes", 15),
+        ("${user_config.acknowledgeSpending}", 12),
+        ("", 12),
+        ("false", 12),
+    ],
+)
+def test_the_spend_variable_decides_which_tools_are_listed(
+    value: str | None,
+    tools: int,
+    tmp_path: Path,
+    deps: Deps,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    served = _serve_recorder(monkeypatch)
+    monkeypatch.delenv("MUSECTL_MCP_SPEND", raising=False)
+    if value is not None:
+        monkeypatch.setenv("MUSECTL_MCP_SPEND", value)
+    assert run(["mcp", "run", "--root", str(tmp_path / "out")], deps) == 0
+    names = {tool.name for tool in asyncio.run(served[0].list_tools())}
+    assert len(names) == tools
+    assert len(names & SPEND_TOOLS) == tools - 12
+
+
+def test_the_no_spend_note_names_both_causes_and_the_opt_in(
+    tmp_path: Path, deps: Deps
+) -> None:
+    server = build_server(McpSettings(tmp_path / "root", True), deps)
+    assert server.instructions is not None
+    for term in ("--no-spend", "MUSECTL_MCP_SPEND", "`true`, `1` or `yes`"):
+        assert term in server.instructions
+
+
 def test_mcp_run_refuses_a_generation_limit_below_one(
     tmp_path: Path,
     deps: Deps,
@@ -195,3 +236,35 @@ def test_mcp_run_refuses_a_generation_limit_below_one(
     assert served == []
     body = json.loads(capsys.readouterr().out)
     assert body["error"]["type"].endswith("#invalid-input")
+
+
+def test_the_generation_cap_is_ten_by_default() -> None:
+    args = build_parser().parse_args(["mcp", "run"])
+    assert args.max_generations == 10
+
+
+def test_mcp_run_keeps_the_profile_it_started_on(tmp_path, monkeypatch, deps) -> None:
+    import argparse
+    from dataclasses import replace
+
+    from musectl import configurator
+    from musectl.cli import mcp as mcp_cli
+    from musectl.mcp import server as mcp_server
+
+    home = tmp_path / "home"
+    for name in ("work", "denon82"):
+        (home / f"profile_{name}").mkdir(parents=True)
+    monkeypatch.setenv("MUSECTL_HOME", str(home))
+    seen: list[str] = []
+
+    async def serve(_server: object) -> None:
+        # `musectl auth use denon82` in a terminal while the server runs
+        monkeypatch.setenv("MUSECTL_PROFILE", "denon82")
+        seen.append(configurator.profile())
+
+    monkeypatch.setattr(mcp_server, "serve_stdio", serve)
+    args = argparse.Namespace(
+        root=tmp_path / "out", no_spend=True, max_generations=1, no_content_reads=False
+    )
+    asyncio.run(mcp_cli._run(args, replace(deps, profile="work")))
+    assert seen == ["work"]

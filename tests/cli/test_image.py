@@ -7,6 +7,7 @@ from typing import Literal, cast
 import pytest
 
 from musectl.cli import run
+from musectl.domain.generation_record import generation_record
 from musectl.domain.media import MediaKind, Turn
 
 PNG_REF = b"\x89PNG\r\n\x1a\n"
@@ -81,6 +82,7 @@ def test_t2i_saves_the_image_and_reports_it(deps, gateway, capsys, tmp_path) -> 
     assert path.parent == tmp_path
     assert re.fullmatch(r"muse-t2i-[0-9a-f]{8}\.webp", path.name)
     assert path.read_bytes() == gateway.media
+    assert data.pop("record") == generation_record(deps.history.get(1))
     assert data.pop("elapsed_seconds") >= 0
     assert data == {
         "status": "ok",
@@ -89,6 +91,7 @@ def test_t2i_saves_the_image_and_reports_it(deps, gateway, capsys, tmp_path) -> 
         "width": 1344,
         "height": 768,
         "duration_seconds": None,
+        "chat": "main",
     }
     prompt = "Generate an image, aspect ratio 16:9: a fox"
     assert gateway.turns == [Turn(prompt, MediaKind.IMAGE, 600.0)]
@@ -197,4 +200,15 @@ def test_i2i_lists_every_file_it_cannot_use(deps, gateway, capsys, tmp_path) -> 
     assert f"not a PNG, JPEG or WebP image: {text}" in detail
     assert f"cannot read image file: {missing}" in detail
     assert f"cannot read image file: {tmp_path}" in detail
+    assert gateway.turns == []
+
+
+def test_a_prompt_that_is_not_valid_text_is_refused_before_sending(
+    deps, gateway, tmp_path, capsys
+) -> None:
+    argv = ["image", "t2i", "hi \udc80", "--out", str(tmp_path), "--json"]
+    assert run(argv, deps) == 2
+    assert json.loads(capsys.readouterr().out)["error"]["type"].endswith(
+        "invalid-input"
+    )
     assert gateway.turns == []

@@ -9,11 +9,20 @@ import pytest
 from musectl.adapters.output import FileOutput
 from musectl.application.generate import Artifact, generate
 from musectl.application.ports import MuseGateway
-from musectl.domain.history import RunStart
+from musectl.domain.conversation import ChatChoice, ConversationId
+from musectl.domain.generation_record import generation_record
+from musectl.domain.history import RunOutcome, RunStart
 from musectl.domain.inspect import Info
-from musectl.domain.media import MediaKind, Turn
-from musectl.domain.problem import MuseProblem, invalid_input
+from musectl.domain.media import Generated, MediaKind, Turn
+from musectl.domain.problem import (
+    MuseProblem,
+    NotSent,
+    capture_failed,
+    invalid_input,
+    usage_unavailable,
+)
 from musectl.domain.usage import Usage
+from tests.memory_history import MemoryHistory
 
 
 def test_generate_saves_audio(tmp_path: Path, gateway) -> None:
@@ -27,6 +36,22 @@ def test_generate_saves_audio(tmp_path: Path, gateway) -> None:
     )
     assert artifact.path.read_bytes() == gateway.media
     assert artifact == Artifact(artifact.path, "mp3", len(gateway.media), None)
+
+
+def test_generate_reports_the_side_chat_the_turn_went_to(
+    tmp_path: Path, gateway
+) -> None:
+    gateway.chat = ConversationId("side-1")
+    artifact = asyncio.run(
+        generate(
+            Turn("hello", MediaKind.AUDIO, 900, chat=ChatChoice.NEW),
+            gateway=gateway,
+            output=FileOutput(None, tmp_path, "clip"),
+            lock=nullcontext,
+        )
+    )
+    assert gateway.turns[0].chat is ChatChoice.NEW
+    assert artifact.chat == ConversationId("side-1")
 
 
 def test_run_recorded_ok_with_path(tmp_path: Path, gateway) -> None:
@@ -67,13 +92,14 @@ def test_failed_run_recorded_with_problem_type(tmp_path: Path, gateway) -> None:
     assert record.problem_type == exc.value.problem.type.rsplit("#", 1)[-1]
 
 
-def test_interrupted_send_still_closes_its_run_as_failed(
-    tmp_path: Path, gateway
+@pytest.mark.parametrize("stop", [KeyboardInterrupt, asyncio.CancelledError])
+def test_interrupted_send_closes_its_run_as_interrupted(
+    tmp_path: Path, gateway, stop: type[BaseException]
 ) -> None:
     from tests.memory_history import MemoryHistory
 
     history = MemoryHistory()
-    gateway.error = KeyboardInterrupt()
+    gateway.error = stop()
     coro = generate(
         Turn("prompt", MediaKind.AUDIO, 900),
         gateway=gateway,
@@ -82,10 +108,10 @@ def test_interrupted_send_still_closes_its_run_as_failed(
         history=history,
         run=RunStart("voice tts", MediaKind.AUDIO, "prompt", "cli"),
     )
-    with pytest.raises(KeyboardInterrupt):
+    with pytest.raises(stop):
         asyncio.run(coro)
     [record] = history.runs(20, True)
-    assert record.status == "fail"
+    assert (record.status, record.problem_type) == ("interrupted", "interrupted")
 
 
 def test_history_write_failure_never_fails_run(tmp_path: Path, gateway, capsys) -> None:
@@ -237,7 +263,7 @@ def test_failed_second_read_keeps_file_and_exit_0(
             return Usage("plan", 20, datetime.now(UTC), "ok", None, None, None)
 
         async def generate(self, turn):
-            return gateway.media
+            return Generated(gateway.media)
 
     reader = Reader()
     from musectl.cli import Deps
@@ -282,7 +308,7 @@ def test_keyboard_interrupt_during_second_read_keeps_saved_path(
             return Usage("plan", 20, datetime.now(UTC), "ok", None, None, None)
 
         async def generate(self, turn):
-            return gateway.media
+            return Generated(gateway.media)
 
     from musectl.cli import Deps, run
 
@@ -323,7 +349,7 @@ def test_an_unread_second_usage_prints_unknown_never_none(
             return Usage("plan", 20, datetime.now(UTC), "ok", None, None, None)
 
         async def generate(self, turn):
-            return b"unrecognised bytes"
+            return Generated(b"unrecognised bytes")
 
     from musectl.cli import Deps, run
 
@@ -346,6 +372,38 @@ def test_generate_mismatch_saves_then_errors(tmp_path: Path, gateway) -> None:
         asyncio.run(coroutine)
     assert exc.value.problem.type.endswith("#output-mismatch")
     assert (tmp_path / "clip.bin").exists()
+
+
+def test_a_mismatch_in_a_side_chat_names_that_chat(tmp_path: Path, gateway) -> None:
+    gateway.media, gateway.chat = b"unknown", ConversationId("side-1")
+    coroutine = generate(
+        Turn("hello", MediaKind.AUDIO, 900, chat=ChatChoice.NEW),
+        gateway=gateway,
+        output=FileOutput(None, tmp_path, "clip"),
+        lock=nullcontext,
+    )
+    with pytest.raises(MuseProblem) as exc:
+        asyncio.run(coroutine)
+    assert exc.value.problem.detail.endswith("; the prompt went to side chat side-1")
+
+
+def test_a_file_that_cannot_be_written_names_the_side_chat(
+    tmp_path: Path, gateway
+) -> None:
+    class Unwritable(FileOutput):
+        def write(self, data: bytes, extension: str) -> Path:
+            raise capture_failed("could not write the file; the result is in the chat")
+
+    gateway.chat = ConversationId("side-1")
+    coroutine = generate(
+        Turn("hello", MediaKind.AUDIO, 900, chat=ChatChoice.NEW),
+        gateway=gateway,
+        output=Unwritable(None, tmp_path, "clip"),
+        lock=nullcontext,
+    )
+    with pytest.raises(MuseProblem) as exc:
+        asyncio.run(coroutine)
+    assert exc.value.problem.detail.endswith("; the prompt went to side chat side-1")
 
 
 def test_mismatch_history_records_written_file(tmp_path: Path, gateway) -> None:
@@ -678,4 +736,161 @@ def test_an_aspect_in_non_ascii_digits_is_refused(tmp_path: Path, gateway) -> No
     with pytest.raises(MuseProblem) as exc:
         asyncio.run(coroutine)
     assert exc.value.problem.type.endswith("#invalid-input")
+    assert gateway.turns == []
+
+
+@pytest.mark.parametrize("stop", [KeyboardInterrupt, RuntimeError])
+def test_a_run_that_stops_unplanned_keeps_a_valid_record_with_its_chat(
+    tmp_path: Path, gateway, stop: type[BaseException]
+) -> None:
+    from tests.domain.test_generation_record import VALIDATOR
+    from tests.memory_history import MemoryHistory
+
+    history = MemoryHistory()
+    gateway.error = stop("https://muse.ai/private")
+    with pytest.raises(stop):
+        asyncio.run(
+            generate(
+                Turn("p", MediaKind.AUDIO, 900, chat=ConversationId("side-7")),
+                gateway=gateway,
+                output=FileOutput(None, tmp_path, "clip"),
+                lock=nullcontext,
+                history=history,
+                run=RunStart("voice tts", MediaKind.AUDIO, "p", "cli"),
+            )
+        )
+    [run] = history.runs(20, True)
+    assert run.conversation == "side-7"
+    assert run.detail in (None, "RuntimeError")  # never the message: it can hold a URL
+    VALIDATOR.validate(generation_record(run))
+
+
+USED_UP = Usage("plan", 100, datetime(2026, 6, 1, tzinfo=UTC), "NONE", None, None, None)
+ROOM = Usage(
+    "plan", 40, datetime(2026, 6, 1, tzinfo=UTC), "SUFFICIENT", None, None, None
+)
+RUN = RunStart("voice tts", MediaKind.AUDIO, "hello", "cli")
+
+
+def _generate_with_usage(tmp_path, gateway, reading, *, cost=False, history=None):
+    """Run once; the number of usage readings, and the problem if there was one."""
+    readings = []
+
+    async def read_usage():
+        readings.append(1)
+        if isinstance(reading, BaseException):
+            raise reading
+        return reading
+
+    gateway.read_usage = read_usage
+    problem = None
+    try:
+        asyncio.run(
+            generate(
+                Turn("hello", MediaKind.AUDIO, 900),
+                gateway=gateway,
+                output=FileOutput(None, tmp_path, "clip"),
+                lock=nullcontext,
+                cost=cost,
+                history=history,
+                run=RUN,
+            )
+        )
+    except MuseProblem as exc:
+        problem = exc
+    return len(readings), problem
+
+
+def _history_ending_with(problem_type: str | None) -> MemoryHistory:
+    history = MemoryHistory()
+    history.finish(
+        history.start(RUN),
+        RunOutcome(
+            "fail" if problem_type else "ok",
+            problem_type,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            1.0,
+            None,
+            None,
+        ),
+    )
+    return history
+
+
+@pytest.mark.parametrize("cost", [True, False])
+def test_a_used_up_quota_refuses_the_run_before_it_is_sent(
+    tmp_path: Path, gateway, cost: bool
+) -> None:
+    history = _history_ending_with(None if cost else "quota-exhausted")
+    count, problem = _generate_with_usage(
+        tmp_path, gateway, USED_UP, cost=cost, history=history
+    )
+    assert problem is not None
+    assert problem.problem.type.endswith("#quota-exhausted")
+    assert not problem.problem.retryable
+    assert "2026-06-01" in problem.problem.detail
+    assert "nothing was sent" in problem.problem.detail
+    assert isinstance(problem, NotSent)
+    assert (count, gateway.turns) == (1, [])
+    assert len(history.runs(10, False)) == 1
+
+
+@pytest.mark.parametrize(
+    "reading", [ROOM, usage_unavailable("no reading"), TimeoutError(), ValueError()]
+)
+def test_after_a_limit_a_run_goes_out_unless_the_quota_is_proven_used_up(
+    tmp_path: Path, gateway, reading
+) -> None:
+    history = _history_ending_with("quota-exhausted")
+    count, problem = _generate_with_usage(tmp_path, gateway, reading, history=history)
+    assert problem is None
+    assert (count, len(gateway.turns)) == (1, 1)
+    assert history.runs(1, False)[0].usage_before is None
+
+
+@pytest.mark.parametrize("last", [None, "no-media"])
+def test_without_a_sign_of_a_limit_no_usage_is_read(
+    tmp_path: Path, gateway, last: str | None
+) -> None:
+    history = _history_ending_with(last)
+    count, problem = _generate_with_usage(tmp_path, gateway, USED_UP, history=history)
+    assert (count, problem, len(gateway.turns)) == (0, None, 1)
+
+
+def test_a_run_cancelled_while_the_usage_is_read_is_never_sent(
+    tmp_path: Path, gateway
+) -> None:
+    async def scenario() -> None:
+        reading = asyncio.Event()
+
+        async def read_usage() -> Usage:
+            reading.set()
+            try:
+                await asyncio.sleep(60)
+            finally:  # the browser's cleanup fails and hides the cancellation
+                raise RuntimeError("the browser is gone")
+
+        gateway.read_usage = read_usage
+        run = asyncio.ensure_future(
+            generate(
+                Turn("hello", MediaKind.AUDIO, 900),
+                gateway=gateway,
+                output=FileOutput(None, tmp_path, "clip"),
+                lock=nullcontext,
+                history=_history_ending_with("quota-exhausted"),
+                run=RUN,
+            )
+        )
+        await reading.wait()
+        run.cancel()
+        await run
+
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(scenario())
     assert gateway.turns == []

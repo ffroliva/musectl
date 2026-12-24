@@ -3,18 +3,44 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import re
 import sys
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 from musectl.application.ports import History, Lock, MuseGateway, Output
-from musectl.domain.history import NOTHING_SENT, OutcomeStatus, RunOutcome, RunStart
+from musectl.domain.conversation import ConversationId, name_chat
+from musectl.domain.guards import (
+    SpendGuard,
+    cap_window,
+    check_duplicate,
+    check_pre_lock,
+    check_spend_cap,
+    duplicate_window,
+)
+from musectl.domain.history import (
+    NOTHING_SENT,
+    OutcomeStatus,
+    RunOutcome,
+    RunRecord,
+    RunStart,
+    completed,
+)
 from musectl.domain.inspect import Info, inspect
 from musectl.domain.media import MediaKind, Turn, audio_format, extension_of
-from musectl.domain.problem import MuseProblem, invalid_input, output_mismatch
+from musectl.domain.problem import (
+    MuseProblem,
+    NotSent,
+    invalid_input,
+    output_mismatch,
+    quota_exhausted,
+    unexpected,
+)
 from musectl.domain.usage import percent
 
 
@@ -28,6 +54,8 @@ class Artifact:
     info: Info | None  # None for audio
     usage_before: int | None = None
     usage_after: int | None = None
+    chat: ConversationId | None = None  # the side chat it went to; None for main
+    run: RunRecord | None = None  # what the history keeps; None without a ``run``
 
 
 async def generate(
@@ -40,42 +68,63 @@ async def generate(
     cost: bool = False,
     history: History | None = None,
     run: RunStart | None = None,
+    guard: SpendGuard | None = None,
 ) -> Artifact:
     # Parsed before the prompt goes out: a bad value must not cost quota.
     ratio = None if aspect is None else _ratio(aspect)
-    log = _RunLog(history if run is not None else None, run)
+    _check_pre_lock(guard, history)
+    log = _RunLog(
+        history if run is not None else None,
+        run,
+        require_record=guard is not None and guard.max_generations is not None,
+    )
     log.check()
     output.check()
     with lock():
+        _check_in_lock(guard, history, run)
+        _stop_if_cancelling()
         record = _Record()
+        if isinstance(turn.chat, ConversationId):
+            record.chat = turn.chat  # known even if the run stops before a reply
         started = time.monotonic()
         has_usage_before = False
+        problem: MuseProblem | None = None
         try:
-            record.usage_before = (
-                (await gateway.read_usage()).percent_used if cost else None
-            )
+            record.usage_before = await _usage_before(gateway, cost, log)
             has_usage_before = True
             log.start()
             artifact = await _save(turn, gateway, output, aspect, ratio, record)
             record.usage_after = await _read_usage(gateway) if cost else None
             record.status = "ok"
-            return Artifact(
-                artifact.path,
-                artifact.format,
-                artifact.size,
-                artifact.info,
-                record.usage_before,
-                record.usage_after,
-            )
         except Exception as exc:
             if isinstance(exc, MuseProblem):
+                problem = exc
                 record.problem_type = exc.problem.type.rsplit("#", 1)[-1]
+                if record.returned:  # the prompt was sent: name its chat
+                    name_chat(exc, turn.chat, record.chat)
+            else:
+                # Only the class name: a browser error message can carry session URLs.
+                record.problem_type, record.detail = unexpected.slug, type(exc).__name__
             if cost and has_usage_before and record.problem_type not in NOTHING_SENT:
                 record.usage_after = await _read_usage(gateway)
                 _add_usage(exc, record.usage_before, record.usage_after)
+            if problem is not None:
+                record.detail = problem.problem.detail
+                record.chat = problem.chat or record.chat
+            raise
+        except (KeyboardInterrupt, asyncio.CancelledError):
+            record.status, record.problem_type = "interrupted", "interrupted"
             raise
         finally:
-            log.finish(record, time.monotonic() - started)
+            done = log.finish(record, time.monotonic() - started)
+            if problem is not None:
+                problem.run = done
+        return replace(
+            artifact,
+            usage_before=record.usage_before,
+            usage_after=record.usage_after,
+            run=done,
+        )
 
 
 async def _save(
@@ -90,7 +139,9 @@ async def _save(
 
     ``record`` learns the saved file before a check can refuse it.
     """
-    data = await gateway.generate(turn)
+    generated = await gateway.generate(turn)
+    record.returned, record.chat = True, generated.chat
+    data = generated.data
     info = None
     if turn.kind is MediaKind.AUDIO:
         detected = audio_format(data)
@@ -100,13 +151,14 @@ async def _save(
     extension = extension_of(detected)
     path = output.write(data, extension)
     record.path, record.format, record.size = path, detected, len(data)
+    record.sha256 = hashlib.sha256(data).hexdigest()
     record.info = info
     wrong_audio = turn.kind is MediaKind.AUDIO and detected != "mp3"
     if detected is None or wrong_audio or output.suffix_mismatch(extension):
         raise output_mismatch(f"saved file: {path}")
     if ratio and info:
         _check_aspect(info, ratio, aspect, path)
-    return Artifact(path, detected, len(data), info)
+    return Artifact(path, detected, len(data), info, chat=generated.chat)
 
 
 def _check_aspect(
@@ -133,13 +185,17 @@ class _Record:
     info: Info | None = None
     usage_before: int | None = None
     usage_after: int | None = None
+    returned: bool = False  # the gateway gave back media
+    chat: ConversationId | None = None
+    detail: str | None = None
+    sha256: str | None = None
 
     def outcome(self, seconds: float) -> RunOutcome:
         info = self.info
         return RunOutcome(
             self.status,
             self.problem_type,
-            None,  # detail: recorded by no command
+            self.detail,
             None if self.path is None else str(self.path),
             self.format,
             self.size,
@@ -149,15 +205,24 @@ class _Record:
             seconds,
             self.usage_before,
             self.usage_after,
+            self.sha256,
+            None if self.chat is None else self.chat.value,
         )
 
 
 class _RunLog:
-    """The run history of one generation; failing to write it only warns."""
+    """The run history of one generation; failing to write warns unless a cap requires it."""
 
-    def __init__(self, history: History | None, run: RunStart | None) -> None:
+    def __init__(
+        self,
+        history: History | None,
+        run: RunStart | None,
+        *,
+        require_record: bool = False,
+    ) -> None:
         self._history = history
         self._run = run
+        self._require_record = require_record
         self._run_id: int | None = None
         self._started = False
         self._warned = False
@@ -166,23 +231,47 @@ class _RunLog:
         if self._history is not None:
             self._history.check()
 
+    def last_hit_a_limit(self) -> bool:
+        try:
+            rows = self._history.runs(1, False) if self._history is not None else []
+        except Exception:  # noqa: BLE001 - history must not fail generation
+            return False
+        return any(row.problem_type == quota_exhausted.slug for row in rows)
+
     def start(self) -> None:
         if self._history is None or self._run is None:
             return
         try:
             self._run_id = self._history.start(self._run)
         except Exception:  # noqa: BLE001 - history must not fail generation
+            if self._require_record:
+                problem = invalid_input(
+                    "could not write run history while MUSECTL_MAX_GENERATIONS is set; "
+                    "nothing was sent"
+                ).problem
+                raise NotSent(
+                    replace(
+                        problem,
+                        remediation=(
+                            "Run the command again when no other musectl runs, "
+                            "or see `musectl history clear`."
+                        ),
+                    )
+                ) from None
             self._warn()
         self._started = True
 
-    def finish(self, record: _Record, seconds: float) -> None:
-        if self._history is None or not self._started:
-            return
+    def finish(self, record: _Record, seconds: float) -> RunRecord | None:
+        """Close the run and return its record, whether or not it could be stored."""
+        if self._history is None or self._run is None or not self._started:
+            return None
+        outcome = record.outcome(seconds)
         try:
-            self._history.finish(self._run_id, record.outcome(seconds))
+            self._history.finish(self._run_id, outcome)
         except Exception:  # noqa: BLE001 - history must not fail generation
             if not self._warned:
                 self._warn()
+        return completed(self._run_id, self._run, outcome)
 
     def _warn(self) -> None:
         print("could not write run history", file=sys.stderr)
@@ -191,6 +280,30 @@ class _RunLog:
 
 # A reading loads the chat and Settings; the gateway allows 20 s for each step.
 USAGE_TIMEOUT_S = 60
+
+
+def _stop_if_cancelling() -> None:
+    task = asyncio.current_task()
+    if task is not None and task.cancelling():
+        raise asyncio.CancelledError
+
+
+async def _usage_before(gateway: MuseGateway, cost: bool, log: _RunLog) -> int | None:
+    """The percentage for ``cost``; a quota proven used up refuses the run here.
+
+    A reading takes about as long as half an image, so without ``cost`` it is made only
+    when the last run ended at a limit. There a failed reading proves nothing.
+    """
+    usage = None
+    if cost:
+        usage = await gateway.read_usage()
+    elif log.last_hit_a_limit():
+        with suppress(Exception):
+            usage = await asyncio.wait_for(gateway.read_usage(), USAGE_TIMEOUT_S)
+        _stop_if_cancelling()  # a cleanup error can replace Ctrl+C
+    if usage is not None and usage.exhausted:
+        raise quota_exhausted.not_sent(f"{usage.used_up_detail}; nothing was sent")
+    return usage.percent_used if usage is not None and cost else None
 
 
 async def _read_usage(gateway: MuseGateway) -> int | None:
@@ -209,6 +322,34 @@ def _add_usage(exc: Exception, before: int | None, after: int | None) -> None:
             detail=f"{exc.problem.detail}; usage before: {percent(before)}, "
             f"after: {percent(after)}",
         )
+
+
+def _check_pre_lock(guard: SpendGuard | None, history: History | None) -> None:
+    if guard is None:
+        return
+    history_off = history is None or history.policy == "off"
+    check_pre_lock(guard, history_off=history_off)
+
+
+def _check_in_lock(
+    guard: SpendGuard | None, history: History | None, run: RunStart | None
+) -> None:
+    if guard is None or run is None or history is None:
+        return
+    if history.policy == "off":
+        return
+    now = datetime.now(UTC)
+    if not guard.repeat:
+        ended_since, open_since = duplicate_window(now)
+        check_duplicate(
+            history.recent(ended_since, open_since),
+            run.command,
+            run.prompt,
+            run.references,
+        )
+    if guard.max_generations is not None:
+        since = cap_window(now)
+        check_spend_cap(history.recent(since, since), guard.max_generations)
 
 
 def _ratio(aspect: str) -> tuple[int, int]:

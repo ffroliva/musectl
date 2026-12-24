@@ -18,12 +18,17 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     """Add ``docs``."""
     leaf = sub.add_parser("docs", help="list, print or search the documentation")
     what = leaf.add_mutually_exclusive_group()
-    what.add_argument("topic", nargs="?", metavar="TOPIC", help="page to print")
+    what.add_argument(
+        "topic", nargs="?", metavar="TOPIC", help="page or problem type to print"
+    )
     what.add_argument(
         "--search", metavar="TERM", help="print the lines holding every word of TERM"
     )
     leaf.add_argument("--json", action="store_true", help="print JSON")
     leaf.set_defaults(offline=_docs)  # needs no gateway
+
+
+PROBLEMS = "problems.md"
 
 
 def _slug(name: str) -> str:
@@ -71,24 +76,18 @@ def _find(wanted: str, names: dict[str, str]) -> str:
 
 
 def _docs(args: argparse.Namespace) -> Result:
-    from musectl.adapters.docs_pages import read_pages
+    from musectl import configurator
 
-    pages = read_pages()
+    pages = configurator.docs_pages()
     if args.search is not None:
         return _search(args.search, pages)
     names = {_slug(name): name for name in pages}
     if args.topic is not None:
+        problem = _problem_section(args.topic, pages.get(PROBLEMS, ""))
+        if problem:
+            return _page(args.topic, PROBLEMS, problem)
         topic = _find(args.topic, names)
-        content = pages[names[topic]]
-        return Result(
-            {
-                "status": "ok",
-                "topic": topic,
-                "file": f"docs/{names[topic]}",
-                "content": content,
-            },
-            content.rstrip("\n"),
-        )
+        return _page(topic, names[topic], pages[names[topic]])
     topics = [
         {"topic": slug, "file": f"docs/{name}", "summary": _summary(pages[name])}
         for slug, name in names.items()
@@ -97,6 +96,23 @@ def _docs(args: argparse.Namespace) -> Result:
     return Result(
         {"status": "ok", "topics": topics},
         "\n".join(f"{t['topic']:<{width}}  {t['summary']}".rstrip() for t in topics),
+    )
+
+
+def _page(topic: str, name: str, content: str) -> Result:
+    return Result(
+        {"status": "ok", "topic": topic, "file": f"docs/{name}", "content": content},
+        content.rstrip("\n"),
+    )
+
+
+def _problem_section(slug: str, page: str) -> str:
+    """The part of the problems page about ``slug``; empty if it is no problem type."""
+    _, heading, rest = page.partition(f"\n## {slug}\n")
+    return (
+        heading.lstrip("\n") + rest.partition("\n## ")[0].rstrip("\n")
+        if heading
+        else ""
     )
 
 

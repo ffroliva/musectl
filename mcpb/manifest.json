@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "musectl",
   "display_name": "musectl",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Speech, images and video from Meta Muse, through the muse.ai chat in a headless browser.",
   "author": {
     "name": "Flavio Oliva",

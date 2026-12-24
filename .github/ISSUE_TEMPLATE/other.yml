@@ -1,0 +1,23 @@
+name: Question, documentation or takedown
+description: Anything that is not a bug or a feature request.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Never attach `session.json`, cookies, HAR captures, screenshots of a signed-in page or anything from the musectl home (`~/.musectl` or `MUSECTL_HOME`).
+
+        Report a security defect [privately](https://github.com/ffroliva/musectl/security/advisories/new), not here.
+  - type: textarea
+    id: message
+    attributes:
+      label: Message
+      description: A question, an error in the documentation, or a takedown request.
+    validations:
+      required: true
+  - type: checkboxes
+    id: redaction
+    attributes:
+      label: Redaction
+      options:
+        - label: I attached no session file, cookie, HAR capture, signed-in screenshot or file from the musectl home, and removed links, account emails, private prompt text, local paths (they carry the OS user name), Muse's reply text and conversation titles.
+          required: true

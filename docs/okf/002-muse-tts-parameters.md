@@ -1,3 +1,13 @@
+---
+type: Observation
+title: "OKF-002: Muse TTS Parameter Reference"
+description: "Observed Meta Muse text to speech parameters and prompt syntax verified empirically against live muse.ai audio generation."
+tags: [speech, prompt]
+verified:
+  - { by: "process:live-observation", at: 2026-12-10 }
+  - { by: "process:live-observation", at: 2026-12-23 }
+---
+
 # OKF-002: Muse TTS Parameter Reference
 
 **Status:** Verified  
@@ -11,7 +21,7 @@ Muse has two routes, exposed as internal MCP tools:
 | Tool | Trigger | Voices | Emotion control |
 |---|---|---|---|
 | `tts speak` | Single `--voice` | 1 | None — brackets read literally |
-| `tts synthesize-script` | `--speaker Name=Voice` | 2+ | `--speaker-description`, `--turn-description` |
+| `tts synthesize-script` | `--speaker Name=Voice` | 1+ (one speaker measured on 2026-12-23) | `--speaker-description`, `--turn-description` |
 
 ## Common parameters
 
@@ -24,6 +34,19 @@ Muse has two routes, exposed as internal MCP tools:
 | `--output` | string | — | Filename for saved file |
 | `--stream` | flag | — | Stream audio instead of file |
 | `--timeout-secs` | int | 120 | HTTP timeout |
+
+### Measured speed
+
+One sentence with the voice Helio, one clip per speed, each in a new chat, on 2026-12-23. The prompt
+was `Generate voice audio: --voice "Helio" --speed N --format mp3 --text "..."`:
+
+| `--speed` | Speech | Median pitch |
+|---|---|---|
+| 100 | 5.70 s | 90 Hz |
+| 70 | 8.18 s (5.70 / 0.7 = 8.14) | 91 Hz |
+
+The length follows the speed; the pitch is nearly the same. Other speeds are not measured. No
+parameter that sets the pitch is known.
 
 ## Single-voice parameters (`tts speak`)
 
@@ -54,9 +77,18 @@ Muse has two routes, exposed as internal MCP tools:
 
 ## Voice catalog
 
-1,044 voices total: 676 male, 367 female, 1 neutral.  
-Voice IDs follow the pattern `avocado_v2:<name>`.  
-The `docs/reference/voice-list.md` page contains a subset of the catalog, not the full list.
+Measured on 2026-12-16 through `GET /api/voice/available-voices`, which the web page uses and
+which answers over the Noise transport without spending quota: 1,249 voices, 783 `Masculine`,
+465 `Feminine` and 1 `Neutral`. Each voice has an `id`, a `name` (the alias), a `gender`, an
+`accent`, a `tone` and a `description`; names are unique. The count recorded on 2026-12-10 by
+asking the agent was 1,044.  
+Voice IDs start with `avocado_v2:`; the rest is an opaque key, not the name (for example
+`avocado_v2:vd2_r8_rep1k_0033_v068_28k_g5k` for Abashed Blossom). Accents are written as a language
+and region, such as `English (UK)` (122 voices); the Southern US accent has 60.  
+`musectl voice list` reads the catalog; the `docs/reference/voice-list.md` page contains a subset.
+
+The catalog carries no audio preview. Asked on 2026-12-16, the agent reported no pre-recorded
+sample per voice: hearing a voice takes one speech generation.
 
 ## Supported languages (25)
 

@@ -12,8 +12,10 @@ from typing import Any
 import pytest
 
 from musectl.adapters.session_store import SESSION_DOMAINS, keep_session_domains
-from musectl.cli import _default_deps, run
+from musectl.cli import run
+from musectl.configurator import default_deps
 from musectl.domain.media import audio_format
+from musectl.domain.settings import SETTINGS
 
 
 def covers(*commands: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
@@ -40,14 +42,28 @@ def isolated_session_home(
     shutil.rmtree(live_home, ignore_errors=True)
 
 
+@pytest.fixture(scope="session")
+def login_state() -> dict[str, bool]:
+    return {"logged_in": False}
+
+
+@pytest.fixture
+def signed_in(login_state: dict[str, bool]) -> None:
+    if not login_state["logged_in"]:
+        pytest.skip("requires successful auth login in this run")
+    assert has_live_session(), "the signed-in session disappeared"
+
+
 def has_live_session() -> bool:
-    return (Path(os.environ["MUSECTL_HOME"]) / "session.json").is_file()
+    from musectl import configurator
+
+    return (configurator.profile_home() / "session.json").is_file()
 
 
 def invoke(
     argv: list[str], capsys: pytest.CaptureFixture[str]
 ) -> tuple[int, dict[str, Any]]:
-    code = run([*argv, "--json"], _default_deps)
+    code = run([*argv, "--json"], default_deps)
     captured = capsys.readouterr()
     assert captured.err == ""
     return code, json.loads(captured.out)
@@ -68,6 +84,7 @@ def test_feed_show_offline(capsys: pytest.CaptureFixture[str]) -> None:
 @pytest.mark.parametrize(
     "view", ["images", "videos", "audio", "documents", "spaces", "podcasts"]
 )
+@pytest.mark.usefixtures("signed_in")
 def test_library_list_live(view: str, capsys: pytest.CaptureFixture[str]) -> None:
     code, body = invoke(["library", "list", "--view", view], capsys)
     if not has_live_session() and view != "podcasts":
@@ -84,6 +101,7 @@ def test_library_list_live(view: str, capsys: pytest.CaptureFixture[str]) -> Non
 @pytest.mark.e2e
 @pytest.mark.e2e_free
 @covers("files ls")
+@pytest.mark.usefixtures("signed_in")
 def test_files_ls_live(capsys: pytest.CaptureFixture[str]) -> None:
     code, body = invoke(["files", "ls"], capsys)
     if not has_live_session():
@@ -96,6 +114,7 @@ def test_files_ls_live(capsys: pytest.CaptureFixture[str]) -> None:
 @pytest.mark.e2e
 @pytest.mark.e2e_free
 @covers("files get")
+@pytest.mark.usefixtures("signed_in")
 def test_files_get_live(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     code, listed = invoke(["files", "ls", "workspace"], capsys)
     if not has_live_session():
@@ -115,6 +134,7 @@ def test_files_get_live(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
 @pytest.mark.e2e
 @pytest.mark.e2e_free
 @covers("library get")
+@pytest.mark.usefixtures("signed_in")
 def test_library_get_live(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     code, listed = invoke(
         ["library", "list", "--view", "images", "--limit", "1"], capsys
@@ -136,11 +156,18 @@ def test_library_get_live(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
 @pytest.mark.e2e
 @pytest.mark.e2e_auth
 @covers("auth login")
-def test_auth_login(capsys: pytest.CaptureFixture[str]) -> None:
-    code, body = invoke(["auth", "login"], capsys)
+def test_auth_login(
+    capsys: pytest.CaptureFixture[str], login_state: dict[str, bool]
+) -> None:
+    code = run(["auth", "login", "--json"], default_deps)
+    # Set first: a finding below must not waste the sign-in of the whole run.
+    login_state["logged_in"] = code == 0 and has_live_session()
+    captured = capsys.readouterr()
     assert code == 0
+    body = json.loads(captured.out)
     assert set(body) == {
         "status",
+        "profile",
         "logged_in",
         "cookie_domains_kept",
         "cookie_domains_dropped",
@@ -159,11 +186,13 @@ def test_auth_login(capsys: pytest.CaptureFixture[str]) -> None:
         body["cookie_domains_dropped"],
     )
     assert has_live_session()
+    assert captured.err == ""
 
 
 @pytest.mark.e2e
 @pytest.mark.e2e_free
 @covers("feed sync")
+@pytest.mark.usefixtures("signed_in")
 def test_feed_sync(capsys: pytest.CaptureFixture[str]) -> None:
     if has_live_session():
         code, body = invoke(["feed", "sync"], capsys)
@@ -185,6 +214,7 @@ def test_auth_status(
     if has_live_session():
         assert code == 0
         assert body.pop("transport") in ("noise", "browser")
+        assert body.pop("profile")
         assert body == {"status": "ok", "logged_in": True}
     else:
         assert code == 3
@@ -200,6 +230,43 @@ def test_history_list_is_offline(capsys: pytest.CaptureFixture[str]) -> None:
     code, body = invoke(["history", "list"], capsys)
     assert code == 0
     assert isinstance(body["runs"], list)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("history show")
+def test_history_show_returns_a_record_or_refuses(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _, listed = invoke(["history", "list", "--limit", "1"], capsys)
+    run_id = listed["runs"][0]["id"] if listed["runs"] else 1
+    code, body = invoke(["history", "show", str(run_id)], capsys)
+    if listed["runs"]:
+        assert (code, body["schema"]) == (0, "generation-record/1")
+    else:
+        assert (code, body["status"]) == (2, "fail")
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("auth list", "auth use")
+def test_auth_use_chooses_a_profile_that_auth_list_shows(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    home = Path(os.environ["MUSECTL_HOME"])
+    (home / "profile_e2e-spare").mkdir(parents=True)
+    try:
+        code, body = invoke(["auth", "list"], capsys)
+        assert code == 0
+        assert "e2e-spare" in [p["name"] for p in body["profiles"]]
+        code, body = invoke(["auth", "use", "e2e-spare"], capsys)
+        assert (code, body["profile"]) == (0, "e2e-spare")
+        code, body = invoke(["auth", "list"], capsys)
+        assert body["current"] == "e2e-spare"
+    finally:
+        run(["config", "unset", "MUSECTL_PROFILE"], default_deps)
+        capsys.readouterr()
+        shutil.rmtree(home / "profile_e2e-spare")
 
 
 @pytest.mark.e2e
@@ -241,13 +308,15 @@ def test_config_is_offline(
     assert body["value"] == "off"
     assert invoke(["config", "get", "MUSECTL_HISTORY"], capsys)[1]["effective"] == "off"
     assert invoke(["config", "path"], capsys)[1]["path"].endswith(".env")
-    assert len(invoke(["config", "list", "--all"], capsys)[1]["settings"]) == 5
+    listed = invoke(["config", "list", "--all"], capsys)[1]["settings"]
+    assert [row["key"] for row in listed] == list(SETTINGS)
     assert invoke(["config", "unset", "MUSECTL_HISTORY"], capsys)[1]["removed"] is True
 
 
 @pytest.mark.e2e
 @pytest.mark.e2e_free
 @covers("credits")
+@pytest.mark.usefixtures("signed_in")
 def test_credits(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -264,6 +333,47 @@ def test_credits(
 
 @pytest.mark.e2e
 @pytest.mark.e2e_free
+@covers("settings show")
+@pytest.mark.usefixtures("signed_in")
+def test_settings_show(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code, body = invoke(["settings", "show"], capsys)
+    if has_live_session():
+        assert code == 0
+        assert body["unread"] == []
+    else:
+        assert code == 3
+        assert body["error"]["exit_code"] == 3
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("settings set")
+@pytest.mark.usefixtures("signed_in")
+@pytest.mark.parametrize(
+    ("name", "first", "second"),
+    [("theme", "Blue", "Green"), ("voice", "Aria", "Helio")],
+)
+def test_settings_set_changes_one_setting_and_sets_it_back(
+    name: str, first: str, second: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    if not has_live_session():
+        code, body = invoke(["settings", "set", name, first], capsys)
+        assert (code, body["error"]["exit_code"]) == (3, 3)
+        return
+    old = invoke(["settings", "show"], capsys)[1][name]
+    assert old is not None
+    new = second if old == first else first
+    try:
+        code, body = invoke(["settings", "set", name, new], capsys)
+        assert (code, body["old"], body["changed"]) == (0, old, True)
+    finally:
+        assert invoke(["settings", "set", name, old], capsys)[0] == 0
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
 def test_voice_tts_rejects_missing_text(capsys: pytest.CaptureFixture[str]) -> None:
     code, body = invoke(["voice", "tts"], capsys)
     assert code == 2
@@ -272,7 +382,43 @@ def test_voice_tts_rejects_missing_text(capsys: pytest.CaptureFixture[str]) -> N
 
 
 @pytest.mark.e2e
+@pytest.mark.e2e_free
+def test_voice_tts_refuses_a_chat_no_id_can_name(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    argv = ["voice", "tts", "Hello.", "--voice", "Calming Shawl", "--chat", "a/b"]
+    code, body = invoke(argv, capsys)
+    assert code == 2
+    assert body["error"]["type"].endswith("#invalid-input")
+
+
+@pytest.mark.e2e
 @pytest.mark.e2e_voice
+@pytest.mark.usefixtures("signed_in")
+@covers("voice tts")
+def test_voice_tts_live_in_a_new_side_chat_then_the_same_one(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    if not has_live_session():
+        pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
+    argv = ["voice", "tts", "A side chat sample.", "--voice", "Calming Shawl"]
+    code, body = invoke([*argv, "--chat", "new", "--out-dir", str(tmp_path)], capsys)
+    assert code == 0, body.get("error")
+    chat = body["chat"]
+    assert isinstance(chat, str)
+    code, listing = invoke(["chat", "list"], capsys)
+    assert code == 0, body.get("error")
+    assert {"id": chat, "primary": False}.items() <= next(
+        row for row in listing["conversations"] if row["id"] == chat
+    ).items()
+    code, body = invoke([*argv, "--chat", chat, "--out-dir", str(tmp_path)], capsys)
+    assert code == 0, body.get("error")
+    assert body["chat"] == chat
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_voice
+@pytest.mark.usefixtures("signed_in")
 @covers("voice tts")
 def test_voice_tts_live_file(
     capsys: pytest.CaptureFixture[str], tmp_path: Path
@@ -292,7 +438,7 @@ def test_voice_tts_live_file(
         ],
         capsys,
     )
-    assert code == 0
+    assert code == 0, body.get("error")
     assert body["status"] == "ok"
     assert body["format"] == "mp3"
     assert body["path"] == str(target)
@@ -302,7 +448,38 @@ def test_voice_tts_live_file(
 
 
 @pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("voice timings-model")
+def test_voice_timings_model_live(capsys: pytest.CaptureFixture[str]) -> None:
+    """Downloads about 148 MB from the model host, unless it is already there."""
+    code = run(["voice", "timings-model", "--json"], default_deps)
+    assert code == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "ok"
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_voice
+@pytest.mark.usefixtures("signed_in")
+@covers("voice tts")
+def test_voice_tts_live_timings(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Needs the extra and the model; without them the run is refused unsent."""
+    if not has_live_session():
+        pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
+    target = tmp_path / "speech.mp3"
+    argv = ["voice", "tts", "A short live verification sample."]
+    argv += ["--voice", "Calming Shawl", "--out-file", str(target), "--timings"]
+    code, body = invoke(argv, capsys)
+    assert code == 0, body.get("error")
+    sidecar = json.loads(Path(body["timings_path"]).read_text(encoding="utf-8"))
+    assert sidecar["schema"] == "words/1"
+    assert len(sidecar["words"]) == 5
+
+
+@pytest.mark.e2e
 @pytest.mark.e2e_image
+@pytest.mark.usefixtures("signed_in")
 @covers("image t2i")
 def test_image_t2i_live_file(
     capsys: pytest.CaptureFixture[str], tmp_path: Path
@@ -320,7 +497,7 @@ def test_image_t2i_live_file(
         ],
         capsys,
     )
-    assert code == 0
+    assert code == 0, body.get("error")
     assert body["status"] == "ok"
     assert body["format"] == "webp"
     assert body["path"] == str(target)
@@ -343,6 +520,7 @@ def test_image_i2i_rejects_missing_reference(
 
 @pytest.mark.e2e
 @pytest.mark.e2e_image
+@pytest.mark.usefixtures("signed_in")
 @covers("image i2i")
 def test_image_i2i_live_file(
     capsys: pytest.CaptureFixture[str], tmp_path: Path, reference_image: Path
@@ -362,7 +540,7 @@ def test_image_i2i_live_file(
         ],
         capsys,
     )
-    assert code == 0
+    assert code == 0, body.get("error")
     assert body["status"] == "ok"
     assert body["format"] == "webp"
     assert body["path"] == str(target)
@@ -374,6 +552,7 @@ def test_image_i2i_live_file(
 
 @pytest.mark.e2e
 @pytest.mark.e2e_video
+@pytest.mark.usefixtures("signed_in")
 @covers("video t2v")
 def test_video_t2v_live_file(
     capsys: pytest.CaptureFixture[str], tmp_path: Path
@@ -391,7 +570,7 @@ def test_video_t2v_live_file(
         ],
         capsys,
     )
-    assert code == 0
+    assert code == 0, body.get("error")
     assert body["status"] == "ok"
     assert body["format"] == "mp4"
     assert body["path"] == str(target)
@@ -411,6 +590,7 @@ def test_video_i2v_rejects_missing_image(capsys: pytest.CaptureFixture[str]) -> 
 
 @pytest.mark.e2e
 @pytest.mark.e2e_video
+@pytest.mark.usefixtures("signed_in")
 @covers("video i2v")
 def test_video_i2v_live_file(
     capsys: pytest.CaptureFixture[str], tmp_path: Path, reference_image: Path
@@ -429,7 +609,7 @@ def test_video_i2v_live_file(
         ],
         capsys,
     )
-    assert code == 0
+    assert code == 0, body.get("error")
     assert body["status"] == "ok"
     assert body["format"] == "mp4"
     assert body["path"] == str(target)
@@ -451,6 +631,7 @@ def test_video_r2v_rejects_missing_reference(
 
 @pytest.mark.e2e
 @pytest.mark.e2e_video
+@pytest.mark.usefixtures("signed_in")
 @covers("video r2v")
 def test_video_r2v_live_file(
     capsys: pytest.CaptureFixture[str], tmp_path: Path, reference_image: Path
@@ -470,7 +651,7 @@ def test_video_r2v_live_file(
         ],
         capsys,
     )
-    assert code == 0
+    assert code == 0, body.get("error")
     assert body["status"] == "ok"
     assert body["format"] == "mp4"
     assert body["path"] == str(target)
@@ -533,6 +714,7 @@ def test_mcp_setup_entry_starts_a_server(tmp_path: Path) -> None:
 @pytest.mark.e2e
 @pytest.mark.e2e_free
 @covers("mcp run")
+@pytest.mark.usefixtures("signed_in")
 def test_mcp_run_live_read_tools(tmp_path: Path) -> None:
     import asyncio
     import sys
@@ -555,7 +737,10 @@ def test_mcp_run_live_read_tools(tmp_path: Path) -> None:
 
     status, credits = asyncio.run(call())
     if has_live_session():
-        assert status.structured_content == {"status": "ok", "logged_in": True}
+        body = dict(status.structured_content or {})
+        assert body.pop("transport") in ("noise", "browser")
+        assert body.pop("profile")
+        assert body == {"status": "ok", "logged_in": True}
         assert isinstance(credits.structured_content["plan"], str)
     else:
         for result in (status, credits):
@@ -569,8 +754,9 @@ def test_mcp_run_live_read_tools(tmp_path: Path) -> None:
 @covers("auth logout")
 def test_auth_logout(capsys: pytest.CaptureFixture[str]) -> None:
     had_session = has_live_session()
-    code, body = invoke(["auth", "logout"], capsys)
+    code, body = invoke(["auth", "logout", "--yes"], capsys)
     assert code == 0
+    assert body.pop("profile")
     assert body == {"status": "ok", "removed": had_session}
     code, body = invoke(["auth", "status"], capsys)
     assert code == 3
@@ -586,8 +772,9 @@ def reference_image() -> Path:
 @pytest.mark.e2e
 @pytest.mark.e2e_free
 @covers("auth status")
+@pytest.mark.usefixtures("signed_in")
 def test_noise_ping_live(capsys: pytest.CaptureFixture[str]) -> None:
-    code = run(["--transport", "noise", "auth", "status", "--json"], _default_deps)
+    code = run(["--transport", "noise", "auth", "status", "--json"], default_deps)
     captured = capsys.readouterr()
     body = json.loads(captured.out)
     if has_live_session():
@@ -600,8 +787,9 @@ def test_noise_ping_live(capsys: pytest.CaptureFixture[str]) -> None:
 @pytest.mark.e2e
 @pytest.mark.e2e_free
 @covers("chat list")
+@pytest.mark.usefixtures("signed_in")
 def test_chat_list_live(capsys: pytest.CaptureFixture[str]) -> None:
-    code = run(["--transport", "noise", "chat", "list", "--json"], _default_deps)
+    code = run(["--transport", "noise", "chat", "list", "--json"], default_deps)
     body = json.loads(capsys.readouterr().out)
     if has_live_session():
         assert code == 0
@@ -621,16 +809,100 @@ def test_chat_list_live(capsys: pytest.CaptureFixture[str]) -> None:
 
 @pytest.mark.e2e
 @pytest.mark.e2e_free
+@covers("chat list", "chat show")
+@pytest.mark.usefixtures("signed_in")
+def test_main_chat_read_by_its_id_is_cached_once_live(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code = run(["--transport", "noise", "chat", "list", "--json"], default_deps)
+    rows = json.loads(capsys.readouterr().out).get("conversations", [])
+    main_ids = [r["id"] for r in rows if r["primary"] and r["id"]]
+    assert code == 0
+    if not main_ids:
+        pytest.skip("the account has no main chat ID")
+    shown = run(
+        ["--transport", "noise", "chat", "show", main_ids[0], "--limit", "5", "--json"],
+        default_deps,
+    )
+    capsys.readouterr()
+    assert shown == 0
+    assert run(["chat", "list", "--cached", "--json"], default_deps) == 0
+    cached = json.loads(capsys.readouterr().out)["conversations"]
+    assert [r["id"] for r in cached].count(main_ids[0]) == 0
+    assert [r["id"] for r in cached].count(None) == 1
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("voice custom create", "voice custom list", "voice custom delete")
+def test_a_voice_is_saved_and_forgotten(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from datetime import UTC, datetime
+
+    from musectl.adapters.voice_store import JsonVoiceStore
+    from musectl.domain.voice import Voice, VoiceCatalog
+
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path))
+    helio = Voice("avocado_v2:h", "Helio", "Masculine", "American", "Dramatic", "deep")
+    catalog = VoiceCatalog(datetime.now(UTC), (helio,))
+    JsonVoiceStore(tmp_path / "voices.json").save(catalog)
+    assert (
+        invoke(["voice", "custom", "create", "Marcus", "--voice", "Helio"], capsys)[0]
+        == 0
+    )
+    code, body = invoke(["voice", "custom", "list"], capsys)
+    assert code == 0
+    assert [v["name"] for v in body["voices"]] == ["Marcus"]
+    assert invoke(["voice", "custom", "delete", "Marcus"], capsys)[0] == 0
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("voice list")
+@pytest.mark.usefixtures("signed_in")
+def test_voice_list_live(capsys: pytest.CaptureFixture[str]) -> None:
+    code = run(["voice", "list", "--refresh", "--limit", "5", "--json"], default_deps)
+    body = json.loads(capsys.readouterr().out)
+    if has_live_session():
+        assert code == 0
+        assert body["catalog"] > 1000
+        assert set(body["voices"][0]) == {
+            "id",
+            "name",
+            "gender",
+            "accent",
+            "tone",
+            "description",
+        }
+        assert all(v["id"].startswith("avocado_v2:") for v in body["voices"])
+    else:
+        assert code in (2, 3)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
 @covers("chat media")
+@pytest.mark.usefixtures("signed_in")
 def test_chat_media_live(capsys: pytest.CaptureFixture[str]) -> None:
     code = run(
         ["--transport", "noise", "chat", "media", "--list", "--json"],
-        _default_deps,
+        default_deps,
     )
     body = json.loads(capsys.readouterr().out)
     if has_live_session():
         assert code == 0
-        assert set(body) == {"media", "saved", "skipped", "conflicts", "unknown"}
+        assert set(body) == {
+            "media",
+            "saved",
+            "skipped",
+            "conflicts",
+            "failed",
+            "unknown",
+            "truncated",
+            "stopped",
+            "remaining",
+        }
         assert isinstance(body["media"], list)
     else:
         assert code in (2, 3)
@@ -639,17 +911,18 @@ def test_chat_media_live(capsys: pytest.CaptureFixture[str]) -> None:
 @pytest.mark.e2e
 @pytest.mark.e2e_free
 @covers("chat show", "chat sync")
+@pytest.mark.usefixtures("signed_in")
 def test_chat_show_live(capsys: pytest.CaptureFixture[str]) -> None:
     code = run(
         ["--transport", "noise", "chat", "show", "--limit", "5", "--json"],
-        _default_deps,
+        default_deps,
     )
     body = json.loads(capsys.readouterr().out)
     if has_live_session():
         assert code == 0
         assert set(body) == {"conversation", "messages", "cursor"}
         assert set(body["cursor"]) == {"chat_event_seq", "last_message_id"}
-        synced = run(["--transport", "noise", "chat", "sync", "--json"], _default_deps)
+        synced = run(["--transport", "noise", "chat", "sync", "--json"], default_deps)
         assert synced == 0
         assert set(json.loads(capsys.readouterr().out)) == {
             "conversation",
@@ -664,8 +937,9 @@ def test_chat_show_live(capsys: pytest.CaptureFixture[str]) -> None:
 @pytest.mark.e2e
 @pytest.mark.e2e_free
 @covers("search")
+@pytest.mark.usefixtures("signed_in")
 def test_search_live(capsys: pytest.CaptureFixture[str]) -> None:
-    code = run(["search", "the", "--limit", "5", "--json"], _default_deps)
+    code = run(["search", "the", "--limit", "5", "--json"], default_deps)
     body = json.loads(capsys.readouterr().out)
     assert code == 0
     assert set(body) == {"hits", "cached_chats"}
@@ -685,10 +959,11 @@ def test_search_live(capsys: pytest.CaptureFixture[str]) -> None:
 @pytest.mark.e2e
 @pytest.mark.e2e_free
 @covers("chat sync")
+@pytest.mark.usefixtures("signed_in")
 def test_chat_sync_all_live(capsys: pytest.CaptureFixture[str]) -> None:
     code = run(
         ["--transport", "noise", "chat", "sync", "--all", "--max-chats", "3", "--json"],
-        _default_deps,
+        default_deps,
     )
     body = json.loads(capsys.readouterr().out)
     if has_live_session():
@@ -706,3 +981,34 @@ def test_chat_sync_all_live(capsys: pytest.CaptureFixture[str]) -> None:
         assert body["unchanged"] >= 0
     else:
         assert code in (2, 3)
+
+
+@pytest.mark.e2e
+@covers("chat send")
+@pytest.mark.usefixtures("signed_in")
+def test_chat_send_live(capsys: pytest.CaptureFixture[str]) -> None:
+    if not has_live_session():
+        pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
+    code, body = invoke(
+        ["chat", "send", "Reply with the single word ok.", "--chat", "new"],
+        capsys,
+    )
+    assert code == 0, body.get("error")
+    assert body["status"] == "ok"
+    assert isinstance(body["reply"], str)
+    assert body["reply"].strip()
+    assert isinstance(body["elapsed_seconds"], (int, float))
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("voice tts")
+def test_no_spend_refuses_generation_with_repeat_flag_without_spending(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("MUSECTL_NO_SPEND", "true")
+    code, body = invoke(
+        ["voice", "tts", "Hello.", "--voice", "Calming Shawl", "--repeat"], capsys
+    )
+    assert code == 2
+    assert body["error"]["type"].endswith("#spend-limit")

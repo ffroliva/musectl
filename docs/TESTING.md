@@ -45,7 +45,10 @@ those marked tests by default, and they never run in CI. They require `MUSECTL_L
 login` also requires `-s`, a terminal and a person. The coverage gate in `tests/e2e/` and the
 guard unit checks in `tests/docs/` are local tests and do not contact muse.ai.
 Live tests use one isolated `MUSECTL_HOME` for the session so auth actions do not change the
-regular session. Error paths marked `e2e_free` do not generate media or spend quota; generation markers identify voice,
+regular session. Collection orders login first and logout last, independent of file order.
+Session-dependent cases require successful login in the same run and skip with a reason
+when login is absent or fails. The free selection therefore does not report these cases
+as signed-in passes. Full live runs use serial execution (no xdist workers). Error paths marked `e2e_free` do not generate media or spend quota; generation markers identify voice,
 image and video tests that can spend quota. The live coverage gate fails if a CLI leaf command
 has no corresponding live test.
 
@@ -64,25 +67,38 @@ uv run pytest --collect-only -m e2e
 
 ## Continuous integration
 
-The pull-request pipeline in `.github/workflows/ci.yml` is bounded at three minutes. Every job has a
-timeout, and the longest chain is a test shard, at two minutes, and the required check, at one
-minute. A job that exceeds its limit is cancelled, and the run fails.
+The pull-request pipeline in `.github/workflows/ci.yml` is bounded at five minutes. Every job has a
+timeout, and the longest chain is a test shard, at two minutes, then the required check or the
+SonarQube Cloud job, at three. A job that exceeds its limit is cancelled, and the run fails.
 
 | Job | What it runs |
 |---|---|
 | Lint and types | `ruff check`, `ruff format --check` and `pyright` |
-| Tests (browser) | `tests/adapters/` and `tests/integration/` |
-| Tests (site) | `tests/docs/` |
-| Tests (core) | Every other test, with no browser installed |
-| Lint, types and tests | The required check: it fails unless every job above succeeds, then combines the data of the three shards, fails under 90 % coverage, warns under 95 %, and sends the report to SonarQube Cloud when a token is available |
+| Tests (browser-1, browser-2) | `tests/adapters/` and `tests/integration/`, half each |
+| Tests (site-1 to site-4) | `tests/docs/test_site_builder.py`, a quarter each |
+| Tests (docs-1 to docs-3) | The other tests in `tests/docs/`, a third each |
+| Tests (cli) | `tests/cli/`, with no browser installed |
+| Tests (mcp) | `tests/mcp/`, with no browser installed |
+| Tests (core-1, core-2) | Every other test, with no browser installed, half each |
+| Tests (system, shard) | The same twelve shards on Windows, joined by macOS outside pull requests, without coverage data |
+| First run (system) | The wheel of this commit in an isolated environment: the README browser install, a headless launch, `--version` and `docs`, on Windows and Ubuntu, joined by macOS outside pull requests |
+| Lint, types and tests | The required check: it fails unless every job above succeeds, then combines the data of the twelve Ubuntu shards, fails under 90 % coverage and warns under 95 % |
+| SonarQube Cloud | Sends the combined coverage to SonarQube Cloud when a token is available. It is not a required check: it does not wait for the quality gate, and a failed upload does not block a merge |
 | Secrets, dependencies and workflows | The secret scan, `pip-audit` and `zizmor` |
 | Dependency review | Pull requests, while the repository is public |
 
-A new test directory runs in the core shard without a change to the workflow. A test that drives a
-browser belongs in one of the two other shards, which install headless Chromium. The documentation
+A new test directory runs in the core shards without a change to the workflow. A test that drives a
+browser belongs in a browser, site or docs shard, which install headless Chromium. The documentation
 tests read one site, built once per test run by the `built_site` fixture in
-`tests/docs/conftest.py`. `tests/test_ci_shards.py` checks that each test file runs in exactly one
-shard, that the required check needs every test job, and that the timeouts fit the budget.
+`tests/docs/conftest.py`. `tests/test_ci_shards.py` checks that each test file runs in one shard
+or once across the slices of one, that two slices split their tests, that the required check needs every test job, and that the timeouts fit the budget.
+
+## Time budget
+
+The whole suite ends within three minutes with `uv run pytest --cov -n 4`. A longer run prints a
+warning. Under `-n`, idle workers take over queued tests (`--dist=worksteal`). Work on other
+changes stops until the slow tests are measured and their cost is removed,
+without skipping a test or weakening an assertion.
 
 ## Why live tests are not in CI
 
@@ -112,6 +128,9 @@ uv run pytest tests/docs -q
 ```
 
 The live run requires `MUSECTL_LIVE=1` and spends quota for generation tests.
+
+The test of the real word-timing recogniser is skipped unless the `timings` extra is installed and
+`MUSECTL_TEST_TIMINGS_MODEL` names a folder that holds the pinned model.
 
 ## See also
 

@@ -25,6 +25,7 @@ class Capability(StrEnum):
     SYNC_CONVERSATION = "sync-conversation"
     LIST_LIBRARY = "list-library"
     READ_FEED = "read-feed"
+    LIST_VOICES = "list-voices"
     FETCH_LIBRARY_ITEM = "fetch-library-item"
     LIST_FOLDER = "list-folder"
     READ_FILE = "read-file"
@@ -32,7 +33,10 @@ class Capability(StrEnum):
     GENERATE_AUDIO = "generate-audio"
     GENERATE_IMAGE = "generate-image"
     GENERATE_VIDEO = "generate-video"
+    SEND_MESSAGE = "send-message"
     READ_USAGE = "read-usage"
+    READ_SETTINGS = "read-settings"
+    CHANGE_SETTINGS = "change-settings"
     SIGN_IN = "sign-in"
 
 
@@ -47,6 +51,7 @@ CAPABILITY_TABLE: Mapping[Capability, tuple[Engine, ...]] = MappingProxyType(
                 Capability.SYNC_CONVERSATION,
                 Capability.LIST_LIBRARY,
                 Capability.READ_FEED,
+                Capability.LIST_VOICES,
                 Capability.FETCH_LIBRARY_ITEM,
                 Capability.LIST_FOLDER,
                 Capability.READ_FILE,
@@ -59,13 +64,17 @@ CAPABILITY_TABLE: Mapping[Capability, tuple[Engine, ...]] = MappingProxyType(
                 Capability.GENERATE_AUDIO,
                 Capability.GENERATE_IMAGE,
                 Capability.GENERATE_VIDEO,
+                Capability.SEND_MESSAGE,
                 Capability.READ_USAGE,
+                Capability.READ_SETTINGS,
+                Capability.CHANGE_SETTINGS,
                 Capability.SIGN_IN,
             )
         },
     }
 )
-FALLBACK_SLUGS = frozenset({"network", "protocol-changed", "rate-limited"})
+# Not ``rate-limited``: a limit ends the command, it is not gone around.
+FALLBACK_SLUGS = frozenset({"network", "protocol-changed"})
 
 
 def engines_for(

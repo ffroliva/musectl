@@ -4,13 +4,13 @@
 
 ## Key facts
 
-- Commands `musectl` and `mctl`: `auth login|status|logout`, `credits`, `voice tts`, `image t2i|i2i`, `video t2v|i2v|r2v`, `history list|clear`, `mcp run`, `docs`.
-- Python 3.12+; Windows is the only platform measured; macOS and Linux are unverified.
-- Video clips are always 10 s. There is no `--duration`, `--model` or `--count`.
+- Commands `musectl` and `mctl`: `auth login|status|logout|list|use`, `credits`, `voice tts|list`, `image t2i|i2i`, `video t2v|i2v|r2v`, `chat list|show|sync|media`, `search`, `library list|get`, `files ls|get`, `feed sync|show`, `history list|clear`, `config list|get|set|unset|path`, `telemetry status|show|on|off`, `mcp run|setup`, `docs`.
+- Python 3.12+. Only Windows has been run against muse.ai; on macOS and Linux only CI's install and offline tests have run.
+- Video clips are usually 10 s; a length in seconds written in the prompt has been followed, from 4 to 30 seconds. There is no `--duration`, `--model` or `--count`.
 - `--aspect`: images take 16:9, 9:16 or 1:1; `video t2v` and `r2v` take 16:9 or 9:16; `video i2v` has none.
 - `--json` prints one object; failures are RFC 9457 problem details with `retryable`, `remediation` and `exit_code`.
-- A prompt is never re-sent automatically, and one generation runs at a time.
-- MCP server: `musectl mcp run` serves tools over stdin and stdout to MCP clients: speech, image and video generation with spend guards, plus read-only tools for credits, sign-in status, voices, documentation, run history, conversations and their media, the library and workspace files, search and the Feed. The three generation tools spend quota, stop after ten attempts per server process by default and refuse a prompt that may have been sent in the last 15 minutes; `--no-spend` removes them, and files are confined to `--root`.
+- A prompt is never re-sent automatically, and one generation runs at a time. On the command line, a recent run of the same command and prompt whose outcome is uncertain is refused before sending unless `--repeat` is passed (a succeeded run is not refused), `MUSECTL_MAX_GENERATIONS` caps runs in a profile over 24 hours, and `MUSECTL_NO_SPEND=true` refuses every generation before a browser starts.
+- MCP server: `musectl mcp run` serves tools over stdin and stdout to MCP clients: speech, image and video generation with spend guards, plus read-only tools for credits, sign-in status, voices, documentation, run history, conversations and their media, the library and workspace files, search and the Feed. The three generation tools spend quota, so they are off until `MUSECTL_MCP_SPEND` is set to `true`, `1` or `yes`. Once on, they stop after ten attempts per server process by default and refuse a prompt that may have been sent in the last 15 minutes; `--no-spend` removes them, and files are confined to `--root`.
 - Every generation spends the account's quota. `--help`, `--version` and `docs` spend nothing.
 - The session in `~/.musectl` (or `MUSECTL_HOME`) holds live cookies.
 

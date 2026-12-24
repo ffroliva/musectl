@@ -17,6 +17,7 @@ EXPECTED_SDIST_ONLY_INCLUDE = [
     "src",
     "tests",
     "docs",
+    "schemas",
     "hatch_build.py",
     "README.md",
     "LICENSE",

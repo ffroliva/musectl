@@ -33,4 +33,8 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           queries: security-extended
+          # Test assertions and fixtures match the rules without handling untrusted input.
+          config: |
+            paths-ignore:
+              - "tests/**"
       - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6

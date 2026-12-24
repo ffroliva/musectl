@@ -126,3 +126,95 @@ def test_a_vacuum_failure_after_the_deletes_does_not_fail_the_purge(
     monkeypatch.setattr(conversations, "checkpoint_vacuum", locked)
     store.purge()
     assert store.transcript(account, None, 10).messages == ()
+
+
+def test_the_main_chat_cached_by_id_merges_into_one_searchable_copy(tmp_path):
+    from musectl.domain.search import SearchQuery
+
+    store = CacheStore(tmp_path / "cache.db", "store")
+    account = account_key("one")
+    main_id = ConversationId.parse("s-main")
+    store.apply_transcript(account, Transcript(main_id, (msg("1", 1), msg("2", 2))))
+    store.apply_transcript(account, Transcript(None, (msg("2", 2), msg("3", 3))))
+
+    store.remember_primary(account, main_id)
+
+    hits = store.search(account, SearchQuery.parse("text"), 50, None)
+    assert sorted(h.message_id for h in hits) == ["1", "2", "3"]
+    assert {h.conversation_id for h in hits} == {None}
+    by_id = store.search(account, SearchQuery.parse("text"), 50, main_id)
+    assert len(by_id) == 3
+
+
+def test_purging_an_account_forgets_its_main_chat_id(tmp_path):
+    store = CacheStore(tmp_path / "cache.db", "store")
+    account = account_key("one")
+    main_id = ConversationId.parse("s-main")
+    store.remember_primary(account, main_id)
+
+    store.purge(account)
+    store.apply_transcript(account, Transcript(main_id, (msg("1", 1),)))
+
+    assert store.transcript(account, None, 10).messages == ()
+    assert len(store.transcript(account, main_id, 10).messages) == 1
+
+
+def test_a_new_main_chat_moves_the_previous_one_back_under_its_id(tmp_path):
+    store = CacheStore(tmp_path / "cache.db", "store")
+    account = account_key("one")
+    first, second = ConversationId.parse("s-first"), ConversationId.parse("s-second")
+    store.remember_primary(account, first)
+    store.apply_transcript(account, Transcript(None, (msg("a", 1),)))
+    store.apply_transcript(account, Transcript(second, (msg("b", 1),)))
+
+    store.remember_primary(account, second)
+
+    assert [m.id for m in store.transcript(account, None, 10).messages] == ["b"]
+    assert [m.id for m in store.transcript(account, first, 10).messages] == ["a"]
+    assert store.cursor(account, first).event_seq == 1
+
+
+def _merged_store(tmp_path):
+    store = CacheStore(tmp_path / "cache.db", "store")
+    return store, account_key("one"), ConversationId.parse("s-main")
+
+
+def test_merging_the_main_chat_leaves_no_index_copy_under_its_id(tmp_path):
+    import sqlite3
+
+    store, account, main_id = _merged_store(tmp_path)
+    store.apply_transcript(account, Transcript(main_id, (msg("1", 1),)))
+
+    store.remember_primary(account, main_id)
+
+    with sqlite3.connect(store.path) as db:
+        left = db.execute(
+            "SELECT count(*) FROM messages_fts WHERE conversation_id='s-main'"
+        ).fetchone()[0]
+        keys = db.execute(
+            "SELECT count(*) FROM search_keys WHERE conversation_id='s-main'"
+        ).fetchone()[0]
+    assert (left, keys) == (0, 0)
+
+
+def test_merging_keeps_the_finished_copy_of_a_message(tmp_path):
+    store, account, main_id = _merged_store(tmp_path)
+    store.apply_transcript(account, Transcript(None, (msg("5", 5, complete=False),)))
+    store.apply_transcript(account, Transcript(main_id, (msg("5", 5),)))
+
+    store.remember_primary(account, main_id)
+
+    assert [m.complete for m in store.transcript(account, None, 10).messages] == [True]
+
+
+def test_merging_keeps_the_main_chat_title_and_time(tmp_path):
+    store, account, main_id = _merged_store(tmp_path)
+    stamp = datetime(2026, 12, 15, tzinfo=UTC)
+    store.apply_transcript(account, Transcript(None, (msg("1", 1),)))
+    store.save_conversations(account, (ConversationSummary(main_id, "Main", stamp),))
+
+    store.remember_primary(account, main_id)
+
+    assert store.conversations(account, 10) == [
+        ConversationSummary(None, "Main", stamp)
+    ]

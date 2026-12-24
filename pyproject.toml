@@ -1,6 +1,6 @@
 [project]
 name = "musectl"
-version = "0.3.0"
+version = "0.4.0"
 description = "Command line and MCP server for Meta Muse speech, image and video generation through a headless browser"
 keywords = [
     "muse", "meta-muse", "muse-ai", "mcp", "mcp-server", "model-context-protocol",
@@ -30,6 +30,10 @@ dependencies = [
     "websockets>=17,<18",
 ]
 
+[project.optional-dependencies]
+# faster-whisper 1.2.1 calls av.open() with an argument that av 19.1 rejects; 17.1 accepts it.
+timings = ["faster-whisper>=1.2.1,<2", "av<18"]
+
 [project.urls]
 Documentation = "https://ffroliva.github.io/musectl/"
 Repository = "https://github.com/ffroliva/musectl"
@@ -49,7 +53,7 @@ path = "hatch_build.py"
 
 # An allow list: an untracked folder of private notes must never reach PyPI.
 [tool.hatch.build.targets.sdist]
-only-include = ["src", "tests", "docs", "hatch_build.py", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "uv.lock"]
+only-include = ["src", "tests", "docs", "schemas", "hatch_build.py", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "uv.lock"]
 exclude = ["/docs/okf", "/docs/assets/clips", "/tests/docs", "/tools/inspect"]
 
 [build-system]
@@ -58,7 +62,8 @@ build-backend = "hatchling.build"
 
 [tool.pytest.ini_options]
 # tools/inspect drives the live muse.ai site; run it by hand, never in the gate.
-addopts = "--ignore=tools/inspect -m 'not e2e'"
+# worksteal: with -n, an idle worker takes queued tests from a busy one.
+addopts = "--ignore=tools/inspect -m 'not e2e' --dist=worksteal"
 markers = [
     "e2e: live tests against muse.ai (opt in with MUSECTL_LIVE=1)",
     "e2e_auth: live authentication test; requires a person",
@@ -104,4 +109,6 @@ dev = [
     "pip-audit>=2.10.1",
     "zizmor>=1.33.1",
     "pytest-xdist>=3.9.0",
+    "jsonschema>=4.26",
+    "pyyaml>=6.0.3",
 ]

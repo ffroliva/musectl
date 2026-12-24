@@ -33,3 +33,11 @@ updates:
     groups:
       website:
         patterns: ["*"]
+
+  # The container image pins its base images by digest.
+  - package-ecosystem: docker
+    directory: /docker
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
