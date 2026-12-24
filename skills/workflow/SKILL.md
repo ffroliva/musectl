@@ -46,7 +46,7 @@ branch and one column per gate in `.local/plans/<date>-<slug>/TRACKER.md`.
 
 Evidence that comes from a command is written `measured: <command> -> <result>`, or `not measured`
 with what would settle it. A gate whose evidence is `not measured` is not passed.
-The command and result carry no local path, account detail or Muse reply.
+Before posting it, apply the redaction rule in `CONTRIBUTING.md#reporting-a-problem`.
 
 A security defect is never described in a pull request or an issue, also not as the reason a
 finding is left open. Report it privately (`docs/SECURITY.md`); it does not merge until fixed or

@@ -108,4 +108,11 @@ def test_the_workflow_states_how_command_evidence_is_written() -> None:
     text = _workflow()
     assert "`measured: <command> -> <result>`" in text
     assert "`not measured`" in text
-    assert "no local path, account detail or Muse reply" in text
+
+
+def test_posted_evidence_follows_the_one_redaction_rule() -> None:
+    assert "`CONTRIBUTING.md#reporting-a-problem`" in _workflow()
+    rule = (ROOT / "CONTRIBUTING.md").read_text("utf-8")
+    rule = rule.split("## Reporting a problem", 1)[1].split("\n## ", 1)[0]
+    for private in ("local paths", "private prompts", "reply", "titles", "links"):
+        assert private in rule, private
