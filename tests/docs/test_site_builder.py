@@ -373,6 +373,7 @@ def test_mkdocs_nav_grouped_into_start_use_reference() -> None:
         "      - Privacy: PRIVACY.md",
         "      - Engine rules: ENGINE_RULES.md",
         "      - First run: FIRST_RUN.md",
+        "      - Live verification v0.4.0: LIVE_VERIFICATION_v0.4.0.md",
         "      - Live verification v0.3.0: LIVE_VERIFICATION_v0.3.0.md",
         "      - Live verification v0.2.0: LIVE_VERIFICATION_v0.2.0.md",
     ]
@@ -1155,7 +1156,11 @@ def test_layout_is_final_before_the_home_script_arrives(
         page.goto(f"{site_origin}/", wait_until="commit")
         # Deferred scripts wait for home.js, so "interactive" means all is parsed.
         page.wait_for_function("() => document.readyState === 'interactive'")
-        page.evaluate("() => document.fonts.ready")
+        # fonts.ready can resolve before the first layout has asked for the font.
+        page.wait_for_function(
+            "() => document.fonts.load('16px \"Bricolage Grotesque\"')"
+            ".then(faces => faces.length > 0)"
+        )
         assert page.locator(".nb-js-ready").count() == 0
         before = page.evaluate(_LAYOUT)
         held[0].continue_()

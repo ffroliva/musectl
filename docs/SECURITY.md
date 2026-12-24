@@ -6,7 +6,7 @@ musectl runs on one user's machine and acts with that user's muse.ai session.
 
 | Asset | Risk | What limits it |
 |---|---|---|
-| Saved session (`session.json`, temporary `musectl-profile-*/` during sign-in) | Whoever copies it can use the account | Only muse.ai cookies and origin storage are saved; the sign-in profile is deleted after each login, or by the next login or logout if it could not be; a login that keeps no muse.ai data saves nothing; owner-only modes on macOS and Linux; folder permissions on Windows |
+| Saved session (`profile_<name>/session.json`, temporary `profile_<name>/musectl-profile-*/` during sign-in) | Whoever copies it can use the account | Only muse.ai cookies and origin storage are saved; the sign-in profile is deleted after each login, or by the next login or logout if it could not be; a login that keeps no muse.ai data saves nothing; owner-only modes on macOS and Linux; folder permissions on Windows |
 | Quota and tokens | Spent by an unintended or repeated prompt | Checks before sending; one generation at a time; no automatic resend |
 | MCP account quota and local files | An agent spends quota or reaches files outside its output area | Generation off until `MUSECTL_MCP_SPEND` is set; `--no-spend`; per-process generation limit; duplicate-prompt window; resolved paths stay under `--root` and outside the musectl home |
 | Local files | Overwritten by a result | Existing files are never overwritten |
@@ -34,9 +34,9 @@ folder, and the security of muse.ai itself.
 
 | Secret | Location |
 |---|---|
-| Session cookies and storage of muse.ai | `~/.musectl/session.json` (or `$MUSECTL_HOME`) |
-| Sign-in browser profile, while `auth login` runs or until the next login or logout after a killed or failed sign-in | `~/.musectl/musectl-profile-*/` |
-| Generation history | `~/.musectl/history.db` (or `$MUSECTL_HOME`) |
+| Session cookies and storage of muse.ai | `~/.musectl/profile_<name>/session.json` (or `$MUSECTL_HOME`) |
+| Sign-in browser profile, while `auth login` runs or until the next login or logout after a killed or failed sign-in | `~/.musectl/profile_<name>/musectl-profile-*/` |
+| Generation history | `~/.musectl/profile_<name>/history.db` (or `$MUSECTL_HOME`) |
 
 Keep the home folder out of repositories, shared drives, backups that others can read and bug
 reports.
@@ -75,7 +75,7 @@ its own access control list: musectl does not change it.
 
 ## If a session is exposed
 
-1. Run `musectl auth logout` to delete the local copy.
+1. Run `musectl auth logout --profile NAME` for each exposed profile to delete its local copy.
 2. musectl cannot revoke the session at Muse: deleting the local copy does not invalidate
    a copy taken elsewhere.
 

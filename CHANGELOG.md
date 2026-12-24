@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-24
+
 ### Added
 
 - `voice custom create NAME --voice BASE [--speed N] [--style TEXT]` names a Muse voice
@@ -137,6 +139,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shows its notice. It used to wait three more minutes and end as `no-media`. A refused prompt
   stays `no-media`, because Muse words each refusal itself. Both replies are recorded in OKF-011
   ([#51](https://github.com/ffroliva/musectl/issues/51), part of #38).
+- `image t2i` and `image i2i` read the picture in the viewer's slide. The full-size preview that
+  muse.ai shows for a moment before it no longer ends a run as `ambiguous-result`.
 - `auth login --profile Work` no longer replaces the session of the profile `work` on Windows and
   macOS; a name that differs only in case is refused.
 - A cancelled `auth login` for a new profile leaves no folder behind, which made other commands
@@ -178,8 +182,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   record the main chat's conversation id; `chat show ID` and `chat sync ID` with that id then
   store under `main`, and messages already cached under the id join the main chat. `chat list
   --cached` lists the main chat once, and `search` returns each of its messages once (#16).
-
-## [0.4.0rc1] - 2026-12-16
 
 ## [0.3.0] - 2026-12-15
 
@@ -376,6 +378,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`docs/okf/`).
 - A manual PyPI publish workflow that uploads the wheel through Trusted Publishing.
 
-[Unreleased]: https://github.com/ffroliva/musectl/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/ffroliva/musectl/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/ffroliva/musectl/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ffroliva/musectl/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ffroliva/musectl/releases/tag/v0.2.0

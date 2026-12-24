@@ -256,7 +256,8 @@ _CAPTURE_JS = f"""async (card, opener, kind, current, tries, limit) => {{
       (a === chosen || !before.has(srcOf(a)) || !a.paused));
     // The image gallery also shows thumbnails of earlier results.
     if (kind === 'video') return document.querySelectorAll('{VIEWER} video');
-    const images = [...document.querySelectorAll('{VIEWER} img')];
+    // The first opening shows a full-size preview outside the slide, then drops it.
+    const images = [...document.querySelectorAll('{VIEWER} [role="group"] img')];
     // Existing lazy thumbnails can stay unloaded. A new unmeasured source
     // during the read could be another full image.
     if (!chosen) gallery = new Map(images.map(image => [image, image.src]));

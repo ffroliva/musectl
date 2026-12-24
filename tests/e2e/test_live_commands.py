@@ -15,6 +15,7 @@ from musectl.adapters.session_store import SESSION_DOMAINS, keep_session_domains
 from musectl.cli import run
 from musectl.configurator import default_deps
 from musectl.domain.media import audio_format
+from musectl.domain.settings import SETTINGS
 
 
 def covers(*commands: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
@@ -158,8 +159,12 @@ def test_library_get_live(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
 def test_auth_login(
     capsys: pytest.CaptureFixture[str], login_state: dict[str, bool]
 ) -> None:
-    code, body = invoke(["auth", "login"], capsys)
+    code = run(["auth", "login", "--json"], default_deps)
+    # Set first: a finding below must not waste the sign-in of the whole run.
+    login_state["logged_in"] = code == 0 and has_live_session()
+    captured = capsys.readouterr()
     assert code == 0
+    body = json.loads(captured.out)
     assert set(body) == {
         "status",
         "profile",
@@ -181,7 +186,7 @@ def test_auth_login(
         body["cookie_domains_dropped"],
     )
     assert has_live_session()
-    login_state["logged_in"] = True
+    assert captured.err == ""
 
 
 @pytest.mark.e2e
@@ -303,7 +308,8 @@ def test_config_is_offline(
     assert body["value"] == "off"
     assert invoke(["config", "get", "MUSECTL_HISTORY"], capsys)[1]["effective"] == "off"
     assert invoke(["config", "path"], capsys)[1]["path"].endswith(".env")
-    assert len(invoke(["config", "list", "--all"], capsys)[1]["settings"]) == 5
+    listed = invoke(["config", "list", "--all"], capsys)[1]["settings"]
+    assert [row["key"] for row in listed] == list(SETTINGS)
     assert invoke(["config", "unset", "MUSECTL_HISTORY"], capsys)[1]["removed"] is True
 
 
@@ -397,16 +403,16 @@ def test_voice_tts_live_in_a_new_side_chat_then_the_same_one(
         pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
     argv = ["voice", "tts", "A side chat sample.", "--voice", "Calming Shawl"]
     code, body = invoke([*argv, "--chat", "new", "--out-dir", str(tmp_path)], capsys)
-    assert code == 0
+    assert code == 0, body.get("error")
     chat = body["chat"]
     assert isinstance(chat, str)
     code, listing = invoke(["chat", "list"], capsys)
-    assert code == 0
+    assert code == 0, body.get("error")
     assert {"id": chat, "primary": False}.items() <= next(
         row for row in listing["conversations"] if row["id"] == chat
     ).items()
     code, body = invoke([*argv, "--chat", chat, "--out-dir", str(tmp_path)], capsys)
-    assert code == 0
+    assert code == 0, body.get("error")
     assert body["chat"] == chat
 
 
@@ -432,7 +438,7 @@ def test_voice_tts_live_file(
         ],
         capsys,
     )
-    assert code == 0
+    assert code == 0, body.get("error")
     assert body["status"] == "ok"
     assert body["format"] == "mp3"
     assert body["path"] == str(target)
@@ -465,7 +471,7 @@ def test_voice_tts_live_timings(
     argv = ["voice", "tts", "A short live verification sample."]
     argv += ["--voice", "Calming Shawl", "--out-file", str(target), "--timings"]
     code, body = invoke(argv, capsys)
-    assert code == 0
+    assert code == 0, body.get("error")
     sidecar = json.loads(Path(body["timings_path"]).read_text(encoding="utf-8"))
     assert sidecar["schema"] == "words/1"
     assert len(sidecar["words"]) == 5
@@ -491,7 +497,7 @@ def test_image_t2i_live_file(
         ],
         capsys,
     )
-    assert code == 0
+    assert code == 0, body.get("error")
     assert body["status"] == "ok"
     assert body["format"] == "webp"
     assert body["path"] == str(target)
@@ -534,7 +540,7 @@ def test_image_i2i_live_file(
         ],
         capsys,
     )
-    assert code == 0
+    assert code == 0, body.get("error")
     assert body["status"] == "ok"
     assert body["format"] == "webp"
     assert body["path"] == str(target)
@@ -564,7 +570,7 @@ def test_video_t2v_live_file(
         ],
         capsys,
     )
-    assert code == 0
+    assert code == 0, body.get("error")
     assert body["status"] == "ok"
     assert body["format"] == "mp4"
     assert body["path"] == str(target)
@@ -603,7 +609,7 @@ def test_video_i2v_live_file(
         ],
         capsys,
     )
-    assert code == 0
+    assert code == 0, body.get("error")
     assert body["status"] == "ok"
     assert body["format"] == "mp4"
     assert body["path"] == str(target)
@@ -645,7 +651,7 @@ def test_video_r2v_live_file(
         ],
         capsys,
     )
-    assert code == 0
+    assert code == 0, body.get("error")
     assert body["status"] == "ok"
     assert body["format"] == "mp4"
     assert body["path"] == str(target)
@@ -886,7 +892,17 @@ def test_chat_media_live(capsys: pytest.CaptureFixture[str]) -> None:
     body = json.loads(capsys.readouterr().out)
     if has_live_session():
         assert code == 0
-        assert set(body) == {"media", "saved", "skipped", "conflicts", "unknown"}
+        assert set(body) == {
+            "media",
+            "saved",
+            "skipped",
+            "conflicts",
+            "failed",
+            "unknown",
+            "truncated",
+            "stopped",
+            "remaining",
+        }
         assert isinstance(body["media"], list)
     else:
         assert code in (2, 3)
@@ -977,7 +993,7 @@ def test_chat_send_live(capsys: pytest.CaptureFixture[str]) -> None:
         ["chat", "send", "Reply with the single word ok.", "--chat", "new"],
         capsys,
     )
-    assert code == 0
+    assert code == 0, body.get("error")
     assert body["status"] == "ok"
     assert isinstance(body["reply"], str)
     assert body["reply"].strip()

@@ -129,11 +129,11 @@ None.
 
 ### The main chat read by its id is cached a second time
 
-- **Status:** Resolved, unreleased · **Affected:** `chat show ID`, `chat sync ID`, `chat list --cached`, `search`
+- **Status:** Resolved in 0.4.0 · **Affected:** `chat show ID`, `chat sync ID`, `chat list --cached`, `search`
 - **Issue:** #16
 - **Cause:** the cache stored the main chat under `main`, and `chat show` or `chat sync` with its conversation id stored the same messages again under the id.
 - **Resolution:** `chat list` and `chat sync --all` record the main chat's conversation id. `chat show ID` and `chat sync ID` with that id then store under `main`, and messages already cached under the id join the main chat.
-- **Workaround:** until a release carries the fix, read the main chat without an id, or as `main` (`musectl chat show`, `musectl chat sync`); `chat sync --all` already stores it under `main`.
+- **Workaround:** before 0.4.0, read the main chat without an id, or as `main` (`musectl chat show`, `musectl chat sync`); `chat sync --all` already stores it under `main`.
 
 ### A speaker turn of punctuation only is accepted
 

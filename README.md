@@ -37,10 +37,10 @@ The tool works on a signed-in Muse session, so Meta's terms apply to the account
 Add `--json` to get one JSON object. A successful generation reports the saved file:
 
 ```json
-{"status": "ok", "path": "...", "bytes": 0, "format": "...", "elapsed_seconds": 0.0}
+{"status": "ok", "path": "...", "bytes": 0, "format": "...", "elapsed_seconds": 0.0, "chat": "main"}
 ```
 
-Images and video also report `width`, `height` and `duration_seconds`. `musectl credits --json` prints the usage fields without a `status` member. A failure is a problem object with a `retryable` flag, a `remediation` and an `exit_code`:
+`chat` is `main` or the id of the side chat the prompt went to. Images and video also report `width`, `height` and `duration_seconds`. `musectl credits --json` prints the usage fields without a `status` member. A failure is a problem object with a `retryable` flag, a `remediation` and an `exit_code`:
 
 ```json
 {"status": "fail", "error": {"type": "...", "title": "...", "status": 0, "detail": "...", "retryable": false, "remediation": "...", "exit_code": 0}}
@@ -86,7 +86,7 @@ musectl video t2v "Waves rolling onto a pebble beach" --aspect 16:9
 
 An MCP client is added with `musectl mcp setup --target claude-desktop` or `--target codex`. The server offers no generation tool until the client's entry sets `MUSECTL_MCP_SPEND` to `true`; see [how to opt in](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md#opt-in-to-generation).
 
-To install from a checkout instead, run `uv tool install .`, or run it apart from the host in a [container](https://github.com/ffroliva/musectl/blob/main/docker/README.md). The [live verification record](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.3.0.md) states what has been run against the live site. `auth login` needs a person at a terminal; the same record reports that it passed in the live suite run after that release.
+To install from a checkout instead, run `uv tool install .`, or run it apart from the host in a [container](https://github.com/ffroliva/musectl/blob/main/docker/README.md). The [live verification record](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.4.0.md) states what has been run against the live site. `auth login` needs a person at a terminal.
 
 ## Examples
 
@@ -144,18 +144,18 @@ No. It uses the signed-in muse.ai session of the user's own account.
 Yes, through the prompt. There is no length flag. Without a length in the prompt, clips are
 usually 10 s. Prompts asking for exactly 4, 20 and 30 seconds gave clips of exactly that
 length; a 2 second request gave a 4 second clip cut to 2 s. See
-[OKF-008](docs/okf/008-image-and-video-results.md).
+[OKF-008](https://github.com/ffroliva/musectl/blob/main/docs/okf/008-image-and-video-results.md).
 
 ### Can one install use several Muse accounts?
 
 Yes. Each account is a profile in the same home: `musectl auth login --profile work` signs one in,
 `musectl auth list` shows them and `musectl auth use work` chooses the one commands use;
-`--profile NAME` chooses for a single command. See [Profiles](docs/USAGE.md#profiles).
+`--profile NAME` chooses for a single command. See [Profiles](https://github.com/ffroliva/musectl/blob/main/docs/USAGE.md#profiles).
 
 A profile is a separate Muse account only if it signs in to a separate Meta account. Muse
 accounts belong to Meta accounts, so two email addresses of one Meta account open the same Muse
 account, with the same usage and top-up. See
-[Several accounts](docs/AUTHENTICATION.md#several-accounts).
+[Several accounts](https://github.com/ffroliva/musectl/blob/main/docs/AUTHENTICATION.md#several-accounts).
 
 ### Does `auth logout` revoke the Muse session?
 
@@ -178,7 +178,7 @@ Muse words each refusal itself, so a refused prompt ends as `no-media` (exit 43)
 | **Getting started** | [Usage](https://github.com/ffroliva/musectl/blob/main/docs/USAGE.md) · [Authentication](https://github.com/ffroliva/musectl/blob/main/docs/AUTHENTICATION.md) · [Configuration](https://github.com/ffroliva/musectl/blob/main/docs/CONFIGURATION.md) |
 | **Assistants** | [MCP server](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md) |
 | **Errors** | [Problem types](https://github.com/ffroliva/musectl/blob/main/docs/problems.md) · [Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md) |
-| **Internals** | [Architecture](https://github.com/ffroliva/musectl/blob/main/docs/ARCHITECTURE.md) · [Security](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md) · [Live verification of 0.3.0](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.3.0.md) |
+| **Internals** | [Architecture](https://github.com/ffroliva/musectl/blob/main/docs/ARCHITECTURE.md) · [Security](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md) · [Live verification of 0.4.0](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.4.0.md) |
 | **Releases** | [Changelog](https://github.com/ffroliva/musectl/blob/main/CHANGELOG.md) · [Roadmap](https://github.com/ffroliva/musectl/blob/main/ROADMAP.md) · [Release protocol](https://github.com/ffroliva/musectl/blob/main/RELEASE.md) |
 | **Contributing** | [Contributing](https://github.com/ffroliva/musectl/blob/main/CONTRIBUTING.md) · [Development](https://github.com/ffroliva/musectl/blob/main/docs/DEVELOPMENT.md) |
 

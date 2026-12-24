@@ -691,9 +691,9 @@ How a custom voice is used:
   speakers whose voices have different speeds are refused; a Muse voice counts as 100.
 
 Muse follows the speed: the same sentence took 5.70 s at speed 100 and 8.18 s at speed 70 (one clip
-each, 2026-12-23). A style changed the delivery in the one clip measured; what a given text does is
-unknown, as are other speeds, a speed below or above 100 together with a style, and styles in a
-dialogue. See [OKF-003](okf/003-emotion-and-delivery-control.md).
+each, 2026-12-23). A style changed the delivery in the clips measured, and a speed of 80 together
+with a style followed both (one clip, 2026-12-24). What a given style text does is unknown, as are
+other speeds and styles in a dialogue. See [OKF-003](okf/003-emotion-and-delivery-control.md).
 
 **Output:** the custom voice. `--json` fields: `status`, `name`, `voice`, `speed`, `style`.
 
