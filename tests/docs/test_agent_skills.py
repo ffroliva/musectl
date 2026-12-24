@@ -108,3 +108,4 @@ def test_the_workflow_states_how_command_evidence_is_written() -> None:
     text = _workflow()
     assert "`measured: <command> -> <result>`" in text
     assert "`not measured`" in text
+    assert "no local path, account detail or Muse reply" in text
