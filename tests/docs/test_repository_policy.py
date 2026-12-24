@@ -81,6 +81,7 @@ def test_the_bug_form_says_what_to_remove(field: str, term: str) -> None:
     [
         "CONTRIBUTING.md",
         "SECURITY.md",
+        "docs/SECURITY.md",
         ".github/ISSUE_TEMPLATE/feature_request.yml",
         ".github/ISSUE_TEMPLATE/other.yml",
     ],
@@ -89,14 +90,14 @@ def test_the_reporting_pages_say_what_to_remove(path: str, term: str) -> None:
     assert term in _text(path)
 
 
-def test_the_feature_form_says_what_to_remove_before_its_first_field() -> None:
-    intro = _text(".github/ISSUE_TEMPLATE/feature_request.yml").split("textarea")[0]
+@pytest.mark.parametrize("form", ["feature_request.yml", "other.yml"])
+def test_the_form_says_what_to_remove_before_its_first_field(form: str) -> None:
+    intro = _text(f".github/ISSUE_TEMPLATE/{form}").split("textarea")[0]
     assert all(term in intro for term in ALSO_REMOVE)
 
 
-@pytest.mark.parametrize("path", ["DISCLAIMER.md", "docs/SECURITY.md"])
-def test_the_other_reporting_pages_link_to_what_to_remove(path: str) -> None:
-    assert "CONTRIBUTING.md#reporting-a-problem)" in _text(path)
+def test_the_disclaimer_links_to_what_to_remove() -> None:
+    assert "CONTRIBUTING.md#reporting-a-problem)" in _text("DISCLAIMER.md")
 
 
 @pytest.mark.parametrize(
