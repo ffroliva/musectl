@@ -60,6 +60,7 @@ the pointer.
 | `src/musectl/adapters/` | muse.ai page driver, session store, lock, file output |
 | `src/musectl/configurator.py` | `Deps` and the adapter factories; the only importer of `adapters` outside it |
 | `src/musectl/cli/` | One module per command group |
+| `src/musectl/mcp/` | The MCP server and its tools |
 | `tests/` | Mirrors the package; `tests/adapters/` holds the local copy of the page |
 | `tests/integration/` | CLI tests against the local page and the leaf-command gate |
 | `tests/e2e/test_live_commands.py` | Opt-in live tests against muse.ai; excluded by default and never run in CI |
