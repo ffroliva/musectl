@@ -56,7 +56,7 @@ interrupted or killed:
   still holds a file of it, until the next `musectl auth login`, `musectl auth logout` or manual
   deletion removes it. A `profile/` folder written by an earlier release is deleted the same
   way when it holds Chromium's `Default/` folder, as is such a `profile-` folder of the 0.2.0 release candidate (see [What `auth logout` removes](#what-auth-logout-removes)). Only folders are removed.
-- `session-*.tmp` in the home folder while `session.json` is written atomically before
+- `session-*.tmp` in the profile folder while `session.json` is written atomically before
   replacing `session.json`. If a save is killed mid-write, a `session-*.tmp` file (holding
   session cookies) can persist until `musectl auth logout` or manual deletion removes it.
 - `history.db-journal` created by SQLite as its rollback journal alongside `history.db` during

@@ -6,6 +6,7 @@ tags: [speech, prompt]
 verified:
   - { by: "process:live-observation", at: 2026-12-10 }
   - { by: "process:live-observation", at: 2026-12-23 }
+  - { by: "process:live-observation", at: 2026-12-24 }
 ---
 
 # OKF-003: Emotion and Delivery Control
@@ -59,8 +60,13 @@ Measured on 2026-12-23: the route also accepts a single speaker. The sentence of
 measurement in [OKF-002](002-muse-tts-parameters.md), sent as `Generate conversation:` with
 `--speaker Marcus=Helio`, `--speaker-description "Marcus=deep, calm, unhurried"` and `--speed 100`,
 gave 7.82 s of speech with a median pitch of 84 Hz; the same voice without a description gave
-5.70 s and 90 Hz. This is one clip each. Descriptions for several speakers sent by musectl, and a
-description together with a speed other than 100, are not measured.
+5.70 s and 90 Hz. This is one clip each. Descriptions for several speakers sent by musectl are not
+measured.
+
+Measured on 2026-12-24: a description and a speed apply together. The same sentence, split into two
+paragraphs and sent by `musectl voice tts` with a custom voice (Helio, speed 80, "deep, calm,
+unhurried"), gave 10.50 s of speech with a median pitch of 83 Hz. A local transcript of the clip
+holds the whole sentence and not the label `Narrator`. This is one clip.
 
 ### 2. `--turn-description "N=text"` (per-turn, 1-based)
 
