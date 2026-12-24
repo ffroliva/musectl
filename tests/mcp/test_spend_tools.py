@@ -620,3 +620,22 @@ def test_mcp_spend_limit_keeps_original_title_and_remediation(
         "exit_code": 2,
         "docs": "musectl docs spend-limit",
     }
+
+
+def test_the_speech_tool_uses_a_custom_voice(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway
+) -> None:
+    from musectl.adapters.voice_store import JsonCustomVoiceStore
+    from musectl.domain.custom_voice import CustomVoice
+
+    store = JsonCustomVoiceStore(tmp_path / "custom-voices.json")
+    store.save((CustomVoice("Marcus", "Helio", 70),))
+    server = _server(tmp_path, replace(deps, custom_voices=lambda: store))
+    sent = _call(server, "musectl_voice_tts", {"text": "Hello.", "voice": "marcus"})
+    assert not sent.is_error
+    assert '--voice "Helio" --speed 70 ' in gateway.turns[0].prompt
+
+    store.path.write_text("{", encoding="utf-8")
+    refused = _call(server, "musectl_voice_tts", {"text": "Bye.", "voice": "Helio"})
+    assert "custom-voices.json" in _error(refused)["detail"]
+    assert len(gateway.turns) == 1

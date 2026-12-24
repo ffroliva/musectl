@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 from musectl.application.ports import (
     CachePort,
     ConversationPort,
+    CustomVoiceStorePort,
     FeedPort,
     FolderPort,
     History,
@@ -59,6 +60,7 @@ class Deps:
     pacer: Pacer | None = None
     voices: VoicePort | None = None
     voice_store: Callable[[], VoiceStorePort] | None = None
+    custom_voices: Callable[[], CustomVoiceStorePort] | None = None
     profile: str = "default"  # the profile these adapters were built for
     remove_profile: Callable[[], None] | None = None  # deletes the profile folder
     # The generation lock without the signed-in check, for `auth logout`.
@@ -103,6 +105,7 @@ def default_deps() -> Deps:
         pacer=pacer,
         voices=noise,
         voice_store=voice_store,  # one catalog for every profile
+        custom_voices=custom_voice_store,  # shared by every profile too
         profile=name,
         remove_profile=lambda: store.remove_home(removal_lock),
         removal_lock=removal_lock,
@@ -223,6 +226,12 @@ def voice_store(root: Path | None = None) -> VoiceStorePort:
     from musectl.adapters.voice_store import JsonVoiceStore
 
     return JsonVoiceStore((root or home()) / "voices.json")
+
+
+def custom_voice_store() -> CustomVoiceStorePort:
+    from musectl.adapters.voice_store import JsonCustomVoiceStore
+
+    return JsonCustomVoiceStore(home() / "custom-voices.json")
 
 
 def file_output(

@@ -290,3 +290,63 @@ def test_speech_boundaries_and_frozen_objects() -> None:
     for obj, field in ((req, "text"), (req.speakers[0], "name")):
         with pytest.raises(FrozenInstanceError):
             setattr(obj, field, "other")
+
+
+def test_a_speed_changes_only_the_speed_of_the_prompt() -> None:
+    assert (
+        SpeechRequest("Hello there.", voice="Helio", speed=70).prompt()
+        == 'Generate voice audio: --voice "Helio" --speed 70 --format mp3 --text "Hello there."'
+    )
+
+
+def test_a_styled_voice_is_one_labelled_speaker() -> None:
+    request = SpeechRequest(
+        'The harbour was "quiet".\n\n  The lights came on.',
+        voice="Helio",
+        speed=80,
+        style="deep, calm, unhurried",
+    )
+    assert request.prompt() == (
+        "Generate conversation:\n--speaker Narrator=Helio\n"
+        '--speaker-description "Narrator=deep, calm, unhurried"\n'
+        "--speed 80\n--format mp3\n"
+        '--text "Narrator: The harbour was “quiet”.\n\nNarrator: The lights came on."'
+    )
+    assert request.spoken_lines() == [(None, request.text)]
+
+
+def test_each_styled_speaker_gets_a_description() -> None:
+    speakers = (Speaker("A", "Helio"), Speaker("B", "Aria", "bright"))
+    assert SpeechRequest("A: Hi.\nB: Hello.", speakers=speakers).prompt() == (
+        "Generate conversation:\n--speaker A=Helio\n--speaker B=Aria\n"
+        '--speaker-description "B=bright"\n'
+        '--speed 100\n--format mp3\n--text "A: Hi.\nB: Hello."'
+    )
+
+
+def test_a_styled_voice_keeps_the_script_checks_of_one_voice() -> None:
+    styled: dict[str, Any] = {"voice": "Helio", "style": "calm"}
+    assert "speaker labels" in _detail("Lan: hello.", **styled)
+    assert "no spoken words" in _detail("Hello.\n...\nBye.", **styled)
+    fits = "a" * (4000 - len("Narrator: "))
+    assert SpeechRequest(fits, **styled)
+    assert "longer than 4000" in _detail(fits + "a", **styled)
+
+
+@pytest.mark.parametrize("speed", [0, 201, True, "70"])
+def test_a_speed_outside_the_range_is_refused(speed: Any) -> None:
+    assert "speed must be" in _detail("Hello.", voice="Helio", speed=speed)
+
+
+@pytest.mark.parametrize(
+    "style", ["", " ", 'a"b', "a\nb", "-a", "a --speed 5", "a=b", "a_b", "a" * 201]
+)
+def test_a_style_that_could_leave_its_quotes_is_refused(style: str) -> None:
+    assert "style must be" in _detail("Hello.", voice="Helio", style=style)
+    speakers = (Speaker("A", "Helio", style), Speaker("B", "Aria"))
+    assert "style must be" in _detail("A: Hi.\nB: Hello.", speakers=speakers)
+
+
+def test_a_style_for_the_whole_script_needs_one_voice() -> None:
+    detail = _detail("A: Hi.\nB: Hello.", speakers=_speakers("A", "B"), style="calm")
+    assert detail == "a style for the whole text needs one voice"

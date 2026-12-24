@@ -1047,6 +1047,41 @@ def test_voice_tts_single_speaker(
     assert "Calming Shawl" in muse.prompts[0]
 
 
+@covers("voice tts")
+def test_voice_tts_with_a_saved_styled_voice(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from musectl.adapters.voice_store import JsonCustomVoiceStore
+    from musectl.domain.custom_voice import CustomVoice
+
+    voices = JsonCustomVoiceStore(tmp_path / "custom-voices.json")
+    voices.save((CustomVoice("Marcus", "Helio", 70, "deep, calm"),))
+    target = tmp_path / "styled.mp3"
+    argv = ["voice", "tts", "Hello there.\n\nGoodbye.", "--voice", "Marcus"]
+    code, body = _run_json(
+        [*argv, "--out-file", str(target), "--json"],
+        replace(_deps(muse, store, "e2e-audio", _pool), custom_voices=lambda: voices),
+        capsys,
+        monkeypatch,
+        _pool,
+    )
+    assert (code, body.get("status"), muse.submissions) == (0, "ok", 1)
+    assert target.read_bytes().startswith(b"ID3")
+    for part in (
+        "--speaker Narrator=Helio",
+        "Narrator=deep, calm",
+        "--speed 70",
+        "Narrator: Hello there.",
+        "Narrator: Goodbye.",
+    ):
+        assert part in muse.prompts[0]
+
+
 @covers("voice timings-model")
 def test_voice_timings_model_uses_configured_home(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
@@ -1943,6 +1978,60 @@ def test_voice_list_saves_the_catalog_and_refresh_reports_changes(
         run(["--transport", "browser", "voice", "list", "--refresh"], lambda: deps) == 2
     )
     assert port.calls == 2
+
+
+@covers("voice custom create", "voice custom list", "voice custom delete")
+def test_a_custom_voice_is_created_listed_and_deleted_offline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    from datetime import UTC, datetime
+
+    from musectl.adapters.voice_store import JsonVoiceStore
+    from musectl.domain.voice import Voice, VoiceCatalog
+
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path))
+
+    def custom(*argv: str) -> tuple[int, Any]:
+        code = run(["voice", "custom", *argv, "--json"], lambda: pytest.fail("offline"))
+        return code, json.loads(capsys.readouterr().out)
+
+    marcus = ("create", "Marcus", "--voice", "Helio", "--speed", "70")
+    code, body = custom(*marcus, "--style", "deep, calm")
+    assert code == 2
+    assert "run `musectl voice list` first" in body["error"]["detail"]
+
+    helio = Voice("avocado_v2:h", "Helio", "Masculine", "American", "Dramatic", "deep")
+    catalog = VoiceCatalog(datetime(2026, 12, 23, tzinfo=UTC), (helio,))
+    JsonVoiceStore(tmp_path / "voices.json").save(catalog)
+    assert custom("list") == (0, {"voices": []})
+    entry = {"name": "Marcus", "voice": "Helio", "speed": 70, "style": "deep, calm"}
+    assert custom(*marcus, "--style", "deep, calm") == (0, {"status": "ok", **entry})
+    assert custom("list") == (0, {"voices": [entry]})
+
+    again = ("create", "marcus", "--voice", "Helio")
+    code, body = custom(*again)
+    assert code == 2
+    assert "--replace" in body["error"]["detail"]
+    for refused in (
+        ("create", "HELIO", "--voice", "Helio"),
+        ("create", "Deep", "--voice", "Marcus"),
+        ("create", "Deep", "--voice", "helio"),
+        ("create", "Deep", "--voice", "Helio", "--speed", "0"),
+        ("create", "Deep", "--voice", "Helio", "--style", 'a" --speed 5'),
+        ("delete", "Nobody"),
+    ):
+        assert custom(*refused)[0] == 2
+    assert custom("list") == (0, {"voices": [entry]})
+
+    assert custom(*again, "--replace")[0] == 0
+    assert run(["voice", "custom", "list"], lambda: pytest.fail("offline")) == 0
+    assert capsys.readouterr().out == "marcus  [Helio, speed 100]\n"
+    assert custom("delete", "MARCUS")[0] == 0
+    assert custom("list") == (0, {"voices": []})
+
+    (tmp_path / "custom-voices.json").write_text("{", encoding="utf-8")
+    assert custom(*again)[0] == custom("list")[0] == custom("delete", "marcus")[0] == 2
+    assert (tmp_path / "custom-voices.json").read_text(encoding="utf-8") == "{"
 
 
 @covers("chat send")

@@ -18,6 +18,7 @@ from musectl.domain.conversation import (
     SyncMark,
     Transcript,
 )
+from musectl.domain.custom_voice import CustomVoice
 from musectl.domain.feed import FeedItem
 from musectl.domain.history import RunOutcome, RunRecord, RunStart
 from musectl.domain.library import (
@@ -180,6 +181,16 @@ class VoiceStorePort(Protocol):
 
     def save(self, catalog: VoiceCatalog) -> bool:
         """Whether it was saved; a failure keeps the previous copy."""
+        ...
+
+
+class CustomVoiceStorePort(Protocol):
+    def load(self) -> tuple[CustomVoice, ...]:
+        """The user's custom voices; a file that cannot be read is a problem."""
+        ...
+
+    def save(self, voices: tuple[CustomVoice, ...]) -> None:
+        """Replace them all; a failure is a problem and keeps the previous file."""
         ...
 
 

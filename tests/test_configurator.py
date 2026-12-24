@@ -9,7 +9,7 @@ import musectl
 from musectl import configurator
 from musectl.adapters.history_sqlite import SqliteHistory
 from musectl.adapters.sqlite.conversations import CacheStore
-from musectl.adapters.voice_store import JsonVoiceStore
+from musectl.adapters.voice_store import JsonCustomVoiceStore, JsonVoiceStore
 
 PACKAGE = Path(musectl.__file__).parent
 
@@ -152,3 +152,15 @@ def test_a_new_home_is_private_before_its_first_profile_is_made(tmp_path, monkey
     home = tmp_path / "home"
     SessionStore(home / "profile_work", root=home).save({"cookies": [], "origins": []})
     assert tightened[:2] == [(home, 0o700), (home / "profile_work", 0o700)]
+
+
+def test_custom_voices_are_shared_by_every_profile(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path))
+    (tmp_path / "profile_denon82").mkdir()
+    configurator.use_profile("denon82")
+    deps = configurator.default_deps()
+    assert deps.custom_voices is not None
+    store = deps.custom_voices()
+    assert isinstance(store, JsonCustomVoiceStore)
+    assert store.path == tmp_path / "custom-voices.json"

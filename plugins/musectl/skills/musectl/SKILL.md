@@ -42,7 +42,8 @@ started with `musectl mcp run --no-content-reads` offers none of the seven tools
 chats, Feed, library and files; `musectl_history` and `musectl_list_voices` remain.
 
 - `musectl_docs` with a `topic` or a `search` term answers questions about musectl.
-- `musectl_list_voices` lists the voices for speech.
+- `musectl_list_voices` lists the voices for speech. `musectl_voice_tts` also takes a name the
+  person gave a custom voice with `musectl voice custom create`, with its speed and style.
 - `musectl_history` lists recent runs, with `failed_only` for failures.
 - `musectl_list_conversations` (`limit`, `cached`) lists conversations; the one marked
   `primary` is the main chat. `musectl_show_transcript` (`conversation`, `limit`, `cached`)
@@ -71,6 +72,8 @@ never sent again after a timeout or an unconfirmed submit.
   `uvx --from playwright==1.65.3 playwright install chromium`.
 - `musectl auth status` checks the sign-in; `musectl auth login` signs in through a browser
   window and needs the person.
+- `musectl voice custom create NAME --voice BASE --speed N --style TEXT` names a voice for `voice tts`;
+  `musectl voice custom list` lists these and `musectl voice custom delete NAME` removes one. None spends quota.
 - Generation commands: `musectl voice tts`, `musectl image t2i`, `musectl image i2i`,
   `musectl video t2v`, `musectl video i2v` and `musectl video r2v`. `musectl <command> --help`
   shows each one's options. A recent run of the same command and prompt whose outcome is

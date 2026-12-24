@@ -1,4 +1,4 @@
-"""``musectl voice tts`` and ``musectl voice list``."""
+"""The ``musectl voice`` group and ``musectl voice tts``."""
 
 from __future__ import annotations
 
@@ -20,18 +20,22 @@ from musectl.cli import (
     require_transport,
 )
 from musectl.cli.generation import cli_guard, run_start, saved
+from musectl.cli.voice_custom import add_custom
 from musectl.cli.voice_list import add_list
 from musectl.domain.conversation import parse_chat_target
+from musectl.domain.custom_voice import find, speech_request
 from musectl.domain.media import MediaKind
 from musectl.domain.problem import MuseProblem, invalid_input
-from musectl.domain.speech import Speaker, SpeechRequest, parse_speaker
+from musectl.domain.speech import Speaker, parse_speaker
 from musectl.domain.transport import Capability
 from musectl.domain.word_timings import script_words
 
 
 def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     """Add the ``voice`` group."""
-    voice = sub.add_parser("voice", help="generate speech and list voices")
+    voice = sub.add_parser(
+        "voice", help="generate speech, list voices, name custom voices"
+    )
     commands = voice.add_subparsers(dest="voice_command", required=True)
     tts = commands.add_parser("tts", help="text to speech (MP3)")
     tts.add_argument("text", nargs="?", help="what to say")
@@ -39,7 +43,9 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         "--text-file", type=Path, help="UTF-8 file to read instead of TEXT"
     )
     mode = tts.add_mutually_exclusive_group()
-    mode.add_argument("--voice", help="one voice for the whole text")
+    mode.add_argument(
+        "--voice", help="one voice for the whole text: a Muse voice or a saved one"
+    )
     mode.add_argument(
         "--speaker",
         action="append",
@@ -65,6 +71,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     model.add_argument("--json", action="store_true", help="print JSON")
     model.set_defaults(offline=_timings_model)
     add_list(commands)
+    add_custom(commands)
 
 
 async def _tts(args: argparse.Namespace, deps: Deps) -> Result:
@@ -111,7 +118,8 @@ async def speak(
     target = parse_chat_target(chat)
     if out_file is not None and out_dir is not None:
         raise invalid_input("--out-file and --out-dir cannot be used together")
-    request = SpeechRequest(text, voice=voice, speakers=speakers)
+    names = deps.custom_voices().load() if deps.custom_voices else ()
+    request = speech_request(text, voice, speakers, names)
     aligner = None
     if timings:
         aligner = deps.word_aligner or configurator.word_aligner()
@@ -121,9 +129,25 @@ async def speak(
             configurator.timings_store().check(sidecar_path(audio))
     stem = f"muse-tts-{uuid.uuid4().hex[:8]}"
     output = configurator.file_output(out_file, out_dir, stem, ".mp3")
+
+    def custom_name(given: str | None) -> str | None:
+        used = find(names, given) if given is not None else None
+        return used.name if used else None
+
     options = {
-        "voice": voice,
-        "speakers": [{"name": s.name, "voice": s.voice} for s in speakers],
+        "voice": request.voice,
+        "speed": request.speed,
+        "style": request.style,
+        "custom_voice": custom_name(voice),
+        "speakers": [
+            {
+                "name": s.name,
+                "voice": s.voice,
+                "style": s.style,
+                "custom_voice": custom_name(asked.voice),
+            }
+            for asked, s in zip(speakers, request.speakers, strict=True)
+        ],
     }
     start = time.monotonic()
     artifact = await generate(

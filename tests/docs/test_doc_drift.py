@@ -528,15 +528,13 @@ def test_the_pages_on_refusals_and_quota_agree() -> None:
 def test_the_command_tree_of_the_usage_page_matches_the_parser() -> None:
     tree = _read(DOCS / "USAGE.md").split("\nmusectl [--help]", 1)[1].split("```", 1)[0]
     shown: dict[str, str] = {}
-    group = path = ""
+    path = ""
     for line in tree.splitlines()[1:]:
-        if entry := re.match(r"[|`]-- (\S+)(.*)", line):
-            path = group = entry[1]
-            shown[path] = entry[2]
-        elif entry := re.match(r"[| ]   [|`]-- (\S+)(.*)", line):
+        if entry := re.match(r"((?:[| ]   )*)[|`]-- (\S+)(.*)", line):
+            group = " ".join(path.split()[: len(entry[1]) // 4])
             shown.pop(group, None)  # a group, not a command
-            path = f"{group} {entry[1]}"
-            shown[path] = entry[2]
+            path = f"{group} {entry[2]}".strip()
+            shown[path] = entry[3]
         else:
             shown[path] += line
     leaves = {

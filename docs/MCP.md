@@ -258,6 +258,10 @@ remain in memory for the life of the server, so duplicate checks still apply wit
 
 `musectl_docs`, `musectl_history`, `musectl_search` and `musectl_show_feed` work offline, as do
 `musectl_list_conversations` and `musectl_show_transcript` with `cached: true`.
+A voice in `musectl_voice_tts` can be a custom voice made with `musectl voice custom create`, which brings its speed
+and style. No tool lists, creates or deletes custom voices: `musectl voice custom list`, `voice custom create` and
+`voice custom delete` run only in a terminal.
+
 `musectl_list_voices` works offline once a voice list is saved; its first call and every call
 with `refresh: true` contact muse.ai with the saved session. `musectl_get_credits`, `musectl_auth_status`, `musectl_list_chat_media`, `musectl_list_library`,
 `musectl_list_files` and the two conversation tools without `cached` contact muse.ai with the

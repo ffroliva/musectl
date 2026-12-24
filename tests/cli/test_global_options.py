@@ -26,6 +26,8 @@ _REQUIRED: dict[tuple[str, ...], list[str]] = {
     ("config", "unset"): ["K"],
     ("settings", "set"): ["theme", "Blue"],
     ("voice", "tts"): ["text", "--voice", "Helio"],
+    ("voice", "custom", "create"): ["Marcus", "--voice", "Helio"],
+    ("voice", "custom", "delete"): ["Marcus"],
     ("voice", "timings-model"): [],
     ("image", "t2i"): ["p"],
     ("image", "i2i"): ["p", "--ref", "r.png"],
