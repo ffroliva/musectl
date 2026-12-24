@@ -19,7 +19,7 @@ NEVER_ATTACH = (
 )
 CHOOSER = "https://github.com/ffroliva/musectl/issues/new/choose"
 ALSO_REMOVE = (
-    "muse.ai links",
+    "conversation and media links",
     "account emails and balances",
     "private prompt text",
     "local paths",
@@ -87,6 +87,16 @@ def test_the_bug_form_says_what_to_remove(field: str, term: str) -> None:
 )
 def test_the_reporting_pages_say_what_to_remove(path: str, term: str) -> None:
     assert term in _text(path)
+
+
+def test_the_feature_form_says_what_to_remove_before_its_first_field() -> None:
+    intro = _text(".github/ISSUE_TEMPLATE/feature_request.yml").split("textarea")[0]
+    assert all(term in intro for term in ALSO_REMOVE)
+
+
+@pytest.mark.parametrize("path", ["DISCLAIMER.md", "docs/SECURITY.md"])
+def test_the_other_reporting_pages_link_to_what_to_remove(path: str) -> None:
+    assert "CONTRIBUTING.md#reporting-a-problem)" in _text(path)
 
 
 @pytest.mark.parametrize(

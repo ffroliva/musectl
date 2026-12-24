@@ -116,3 +116,5 @@ public issue. Report other problems at
 
 Never attach `session.json`, cookies, HAR captures, screenshots of a signed-in page or anything
 from the musectl home (`~/.musectl` or `MUSECTL_HOME`).
+Before posting a command or its output, remove what
+[Reporting a problem](https://github.com/ffroliva/musectl/blob/main/CONTRIBUTING.md#reporting-a-problem) lists.

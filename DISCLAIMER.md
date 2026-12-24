@@ -72,6 +72,8 @@ The software is provided as is, without warranty. The maintainer and contributor
 
 Never attach `session.json`, cookies, HAR captures, screenshots of a signed-in page or anything
 from the musectl home (`~/.musectl` or `MUSECTL_HOME`).
+Before posting a command or its output, remove what
+[Reporting a problem](CONTRIBUTING.md#reporting-a-problem) lists.
 
 ## Third-party code
 

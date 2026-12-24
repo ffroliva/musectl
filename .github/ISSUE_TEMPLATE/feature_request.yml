@@ -6,6 +6,7 @@ body:
     attributes:
       value: |
         Never attach `session.json`, cookies, HAR captures, screenshots of a signed-in page or anything from the musectl home (`~/.musectl` or `MUSECTL_HOME`).
+        Before posting a command or its output, remove conversation and media links, account emails and balances, private prompt text, local paths (they carry the OS user name), Muse's reply text, and conversation titles and IDs.
   - type: textarea
     id: problem
     attributes:
@@ -17,7 +18,7 @@ body:
     id: proposal
     attributes:
       label: Proposal
-      description: The behaviour you would like. Example commands are welcome; remove muse.ai links, account emails and balances, private prompt text, local paths (they carry the OS user name), Muse's reply text, and conversation titles and IDs from them.
+      description: The behaviour you would like. Example commands are welcome.
     validations:
       required: true
   - type: textarea
