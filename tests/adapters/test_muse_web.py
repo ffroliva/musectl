@@ -610,6 +610,12 @@ def test_conflict_precedes_capture_timeout(muse, store, scenario, kind):
     assert slug(problem_of(lambda: generate(gw, 1, kind=kind))) == "ambiguous-result"
 
 
+def test_viewer_preview_is_not_the_result(muse, store):
+    gw = gateway(muse, store, "image&preview")
+    assert b"ours" in generate(gw, kind=MediaKind.IMAGE)
+    assert muse.submissions == 1
+
+
 def test_provisional_foreign_row_is_a_turn_boundary(muse, store):
     gw = gateway(muse, store, "missing-id")
     assert slug(problem_of(lambda: generate(gw, 0.6))) == "generation-timeout"

@@ -5,6 +5,7 @@ description: "Observed DOM structure, attachments and media viewers for Muse ima
 tags: [image, video, page]
 verified:
   - { by: "process:live-observation", at: 2026-12-13 }
+  - { by: "process:live-observation", at: 2026-12-24 }
 ---
 
 # OKF-008: Image and video results in muse.ai chat
@@ -98,8 +99,14 @@ Cards are lazy: an image card has no `img` or button until it is scrolled into v
 
 | Result | Card | Full file |
 |---|---|---|
-| Image | `[data-testid="hatch-chat-attachment-presentation-image"]`, a 498-wide thumbnail and `button[aria-label^="Open generated image "]` | the one `img` in `[data-hatch-media-lightbox]` that is not a thumbnail. The viewer is a gallery of every chat image |
+| Image | `[data-testid="hatch-chat-attachment-presentation-image"]`, a 498-wide thumbnail and `button[aria-label^="Open generated image "]` | the `img` wider than a thumbnail in the slide, `[data-hatch-media-lightbox] [role="group"]`. The viewer is a gallery of every chat image |
 | Video | `[data-testid="hatch-chat-attachment-presentation-video"]`; `[data-testid="chat-video-placeholder"]` while it is prepared | the `video` in `[data-hatch-media-lightbox]`, a `blob:` URL |
+
+**The first opening shows a full-size preview before the slide.** On 2026-12-24, in four fresh
+pages with two existing images, a full-size `img` outside the slide appeared 0.18 to 0.21 s after
+the click and was gone at 0.34 s. The slide's `img` followed at 0.46 to 0.48 s, as another element
+with another `blob:` URL. Both held the same bytes. A second opening in the same page showed no
+preview. A reader takes the slide's picture only.
 
 The viewer is a `[role="dialog"]`, but it is told apart by `data-hatch-media-lightbox`: another
 dialog can come first in the page.

@@ -139,6 +139,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shows its notice. It used to wait three more minutes and end as `no-media`. A refused prompt
   stays `no-media`, because Muse words each refusal itself. Both replies are recorded in OKF-011
   ([#51](https://github.com/ffroliva/musectl/issues/51), part of #38).
+- `image t2i` and `image i2i` read the picture in the viewer's slide. The full-size preview that
+  muse.ai shows for a moment before it no longer ends a run as `ambiguous-result`.
 - `auth login --profile Work` no longer replaces the session of the profile `work` on Windows and
   macOS; a name that differs only in case is refused.
 - A cancelled `auth login` for a new profile leaves no folder behind, which made other commands
