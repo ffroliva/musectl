@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-24
+
 ### Added
 
 - `voice custom create NAME --voice BASE [--speed N] [--style TEXT]` names a Muse voice
@@ -178,8 +180,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   record the main chat's conversation id; `chat show ID` and `chat sync ID` with that id then
   store under `main`, and messages already cached under the id join the main chat. `chat list
   --cached` lists the main chat once, and `search` returns each of its messages once (#16).
-
-## [0.4.0rc1] - 2026-12-16
 
 ## [0.3.0] - 2026-12-15
 
@@ -376,6 +376,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`docs/okf/`).
 - A manual PyPI publish workflow that uploads the wheel through Trusted Publishing.
 
-[Unreleased]: https://github.com/ffroliva/musectl/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/ffroliva/musectl/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/ffroliva/musectl/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ffroliva/musectl/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ffroliva/musectl/releases/tag/v0.2.0

@@ -19,6 +19,7 @@ Meta, and a change to the muse.ai page can break it.
 | [Engine rules](ENGINE_RULES.md) | The operating rules, their tests and their gaps | Checking a change against them |
 | [Development](DEVELOPMENT.md) | Tests, checks, documentation build | Contributing |
 | [Testing](TESTING.md) | Test tiers, end-to-end and live release gates | Verifying changes or releases |
+| [Live verification v0.4.0](LIVE_VERIFICATION_v0.4.0.md) | What was measured against muse.ai for 0.4.0 | Judging what is proven |
 | [Live verification v0.3.0](LIVE_VERIFICATION_v0.3.0.md) | What was measured against muse.ai for 0.3.0 | Judging what is proven |
 | [Live verification v0.2.0](LIVE_VERIFICATION_v0.2.0.md) | What was measured against muse.ai | Judging what is proven |
 | [First run](FIRST_RUN.md) | What has been run on macOS and Linux | Installing on a platform other than Windows |

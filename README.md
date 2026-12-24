@@ -86,7 +86,7 @@ musectl video t2v "Waves rolling onto a pebble beach" --aspect 16:9
 
 An MCP client is added with `musectl mcp setup --target claude-desktop` or `--target codex`. The server offers no generation tool until the client's entry sets `MUSECTL_MCP_SPEND` to `true`; see [how to opt in](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md#opt-in-to-generation).
 
-To install from a checkout instead, run `uv tool install .`, or run it apart from the host in a [container](https://github.com/ffroliva/musectl/blob/main/docker/README.md). The [live verification record](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.3.0.md) states what has been run against the live site. `auth login` needs a person at a terminal; the same record reports that it passed in the live suite run after that release.
+To install from a checkout instead, run `uv tool install .`, or run it apart from the host in a [container](https://github.com/ffroliva/musectl/blob/main/docker/README.md). The [live verification record](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.4.0.md) states what has been run against the live site. `auth login` needs a person at a terminal.
 
 ## Examples
 
@@ -178,7 +178,7 @@ Muse words each refusal itself, so a refused prompt ends as `no-media` (exit 43)
 | **Getting started** | [Usage](https://github.com/ffroliva/musectl/blob/main/docs/USAGE.md) · [Authentication](https://github.com/ffroliva/musectl/blob/main/docs/AUTHENTICATION.md) · [Configuration](https://github.com/ffroliva/musectl/blob/main/docs/CONFIGURATION.md) |
 | **Assistants** | [MCP server](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md) |
 | **Errors** | [Problem types](https://github.com/ffroliva/musectl/blob/main/docs/problems.md) · [Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md) |
-| **Internals** | [Architecture](https://github.com/ffroliva/musectl/blob/main/docs/ARCHITECTURE.md) · [Security](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md) · [Live verification of 0.3.0](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.3.0.md) |
+| **Internals** | [Architecture](https://github.com/ffroliva/musectl/blob/main/docs/ARCHITECTURE.md) · [Security](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md) · [Live verification of 0.4.0](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.4.0.md) |
 | **Releases** | [Changelog](https://github.com/ffroliva/musectl/blob/main/CHANGELOG.md) · [Roadmap](https://github.com/ffroliva/musectl/blob/main/ROADMAP.md) · [Release protocol](https://github.com/ffroliva/musectl/blob/main/RELEASE.md) |
 | **Contributing** | [Contributing](https://github.com/ffroliva/musectl/blob/main/CONTRIBUTING.md) · [Development](https://github.com/ffroliva/musectl/blob/main/docs/DEVELOPMENT.md) |
 
