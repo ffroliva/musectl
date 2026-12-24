@@ -102,7 +102,7 @@ a saved picture or clip more than 2 % away from `--aspect` is a problem that nam
 - `tests/domain/test_speech.py::test_speaker_parse_and_single_prompt`
 - `tests/domain/test_speech.py::test_multi_speaker_prompt`
 - `tests/domain/test_speech.py::test_a_styled_voice_is_one_labelled_speaker`
-- `tests/domain/test_saved_voice.py::test_different_speeds_in_one_script_are_refused`
+- `tests/domain/test_custom_voice.py::test_different_speeds_in_one_script_are_refused`
 - `tests/domain/test_requests.py::test_prompt_wording`
 - `tests/domain/test_requests.py::test_unsupported_aspect_is_refused`
 - `tests/domain/test_requests.py::test_a_prompt_the_chat_may_show_differently_is_refused_before_it_is_sent`
@@ -113,7 +113,7 @@ a saved picture or clip more than 2 % away from `--aspect` is a problem that nam
 The `record` of a `--json` result holds the requested options beside the measured values.
 
 **Not enforced:** the voice of an audio file is not checked. The length of a clip is not
-compared with a length written in the prompt. The speed and style of a saved voice are sent as
+compared with a length written in the prompt. The speed and style of a custom voice are sent as
 given, but the audio is not checked against them ([#45](https://github.com/ffroliva/musectl/issues/45)).
 
 ## Rule 5: Typed failure, honest limits

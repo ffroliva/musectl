@@ -9,11 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `voice save NAME --voice BASE [--speed N] [--style TEXT]` names a Muse voice with a speed and a
-  style, `voice saved` lists these voices and `voice forget NAME` removes one. `voice tts --voice`,
-  `--speaker` and the MCP speech tool take a saved name. The voices are kept in `saved-voices.json`
-  in the home folder; a file that cannot be read is refused and never overwritten. The generation
-  record also holds `speed`, `style` and `saved_voice` (part of #45).
+- `voice custom create NAME --voice BASE [--speed N] [--style TEXT]` names a Muse voice
+  with a speed and a style, `voice custom list` lists these voices and `voice custom delete NAME`
+  deletes one. `voice tts --voice`, `--speaker` and the MCP speech tool take the name of a custom
+  voice. The voices are kept in `custom-voices.json` in the home folder; a file that cannot be read is refused and never overwritten. The generation
+  record also holds `speed`, `style` and `custom_voice` (part of #45).
 - `settings show` prints the settings of the Muse account: theme colour, cloud browser and
   approval permissions, the model improvement switch, the voice of calls and the live avatar. It
   changes nothing, sends no prompt and needs the browser transport. Only the English page has

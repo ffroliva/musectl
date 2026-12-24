@@ -18,6 +18,7 @@ from musectl.domain.conversation import (
     SyncMark,
     Transcript,
 )
+from musectl.domain.custom_voice import CustomVoice
 from musectl.domain.feed import FeedItem
 from musectl.domain.history import RunOutcome, RunRecord, RunStart
 from musectl.domain.library import (
@@ -29,7 +30,6 @@ from musectl.domain.library import (
 )
 from musectl.domain.media import Generated, Turn
 from musectl.domain.problem import MuseProblem
-from musectl.domain.saved_voice import SavedVoice
 from musectl.domain.search import ChatScope, SearchHit, SearchQuery
 from musectl.domain.usage import Usage
 from musectl.domain.voice import Voice, VoiceCatalog
@@ -184,12 +184,12 @@ class VoiceStorePort(Protocol):
         ...
 
 
-class SavedVoiceStorePort(Protocol):
-    def load(self) -> tuple[SavedVoice, ...]:
-        """The user's saved voices; a file that cannot be read is a problem."""
+class CustomVoiceStorePort(Protocol):
+    def load(self) -> tuple[CustomVoice, ...]:
+        """The user's custom voices; a file that cannot be read is a problem."""
         ...
 
-    def save(self, voices: tuple[SavedVoice, ...]) -> None:
+    def save(self, voices: tuple[CustomVoice, ...]) -> None:
         """Replace them all; a failure is a problem and keeps the previous file."""
         ...
 

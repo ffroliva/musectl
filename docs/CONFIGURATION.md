@@ -83,7 +83,7 @@ be fixed with `musectl config set KEY VALUE` or `musectl config unset KEY` (add 
 | `history.db` | profile folder | generations and `history clear` |
 | `cache.db` | profile folder | `chat list`, `chat show`, `chat sync`, read by `search`; removed content by `auth logout` |
 | `voices.json` | home folder | `voice list` |
-| `saved-voices.json` | home folder | `voice save`, `voice forget` |
+| `custom-voices.json` | home folder | `voice custom create`, `voice custom delete` |
 | `telemetry.db` | home folder | local weekly usage counters, sent weekly only after `telemetry on` ([Privacy](PRIVACY.md#weekly-upload)) |
 | `telemetry.consent` | home folder | `telemetry on` (consent to the weekly upload) |
 | `telemetry.off` | home folder | `telemetry off` (keeps local telemetry disabled) |

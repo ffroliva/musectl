@@ -1,4 +1,4 @@
-"""The voice catalog and the user's saved voices, one JSON file each in musectl's home."""
+"""The voice catalog and the user's custom voices, one JSON file each in musectl's home."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ from dataclasses import asdict, astuple
 from datetime import datetime
 from pathlib import Path
 
+from musectl.domain.custom_voice import CustomVoice
 from musectl.domain.problem import MuseProblem, invalid_input
-from musectl.domain.saved_voice import SavedVoice
 from musectl.domain.voice import Voice, VoiceCatalog
 
 _VERSION = 1
@@ -64,18 +64,18 @@ class JsonVoiceStore:
             return False
 
 
-class JsonSavedVoiceStore:
+class JsonCustomVoiceStore:
     """The user's own data: a file that cannot be read is refused, never replaced."""
 
     def __init__(self, path: Path) -> None:
         self.path = path
 
-    def load(self) -> tuple[SavedVoice, ...]:
+    def load(self) -> tuple[CustomVoice, ...]:
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
             if data["version"] != _VERSION:
                 raise ValueError
-            return tuple(SavedVoice(**entry) for entry in data["voices"])
+            return tuple(CustomVoice(**entry) for entry in data["voices"])
         except FileNotFoundError:
             return ()
         except (OSError, ValueError, KeyError, TypeError, MuseProblem):
@@ -84,7 +84,7 @@ class JsonSavedVoiceStore:
                 "repair it or move it aside"
             ) from None
 
-    def save(self, voices: tuple[SavedVoice, ...]) -> None:
+    def save(self, voices: tuple[CustomVoice, ...]) -> None:
         # shortcut: no lock, so of two saves at the same moment the last one wins;
         # take a FileLock if voices are ever saved by a program.
         self.load()

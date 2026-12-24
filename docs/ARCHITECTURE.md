@@ -97,7 +97,7 @@ virtual machine or open a WebSocket. The browser adapter saves the confirmed sta
 | `video i2v` | `Animate the attached image into a video, using it as the first frame[: <prompt>]` |
 | `video r2v` | `Generate a video[, aspect ratio W:H], using the attached images as references (not as the first frame): <prompt>` |
 
-The speed is 100 and there is no style unless a [saved voice](USAGE.md#musectl-voice-save) sets them.
+The speed is 100 and there is no style unless a [custom voice](USAGE.md#musectl-voice-custom-create) sets them.
 
 ## Matching the result to the turn
 

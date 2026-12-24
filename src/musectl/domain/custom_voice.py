@@ -19,7 +19,7 @@ NAME_MAX = 50
 
 
 @dataclass(frozen=True)
-class SavedVoice:
+class CustomVoice:
     name: str
     voice: str  # the Muse voice it is made from
     speed: int = DEFAULT_SPEED
@@ -46,24 +46,24 @@ def _key(name: str) -> str:
     return name.strip().casefold()
 
 
-def find(voices: Iterable[SavedVoice], name: str) -> SavedVoice | None:
-    """The saved voice called ``name``, compared without case."""
+def find(voices: Iterable[CustomVoice], name: str) -> CustomVoice | None:
+    """The custom voice called ``name``, compared without case."""
     return next((v for v in voices if _key(v.name) == _key(name)), None)
 
 
 def add(
-    voices: tuple[SavedVoice, ...],
-    new: SavedVoice,
+    voices: tuple[CustomVoice, ...],
+    new: CustomVoice,
     catalog: Iterable[str],
     *,
     replace: bool,
-) -> tuple[SavedVoice, ...]:
+) -> tuple[CustomVoice, ...]:
     """``voices`` with ``new``, in name order; ``catalog`` holds the names of Muse's voices."""
     muse = set(catalog)
     if _key(new.name) in map(_key, muse):
         raise invalid_input(f"{new.name} is the name of a Muse voice; choose another")
     if find(voices, new.voice):
-        raise invalid_input(f"{new.voice} is a saved voice; give a Muse voice")
+        raise invalid_input(f"{new.voice} is a custom voice; give a Muse voice")
     if new.voice not in muse:
         raise invalid_input(
             f"{new.voice} is not in the saved voice list; "
@@ -75,11 +75,11 @@ def add(
     return tuple(sorted((*kept, new), key=lambda v: _key(v.name)))
 
 
-def remove(voices: tuple[SavedVoice, ...], name: str) -> tuple[SavedVoice, ...]:
+def remove(voices: tuple[CustomVoice, ...], name: str) -> tuple[CustomVoice, ...]:
     old = find(voices, name)
     if old is None:
         raise invalid_input(
-            f"there is no saved voice {name}; see `musectl voice saved`"
+            f"there is no custom voice {name}; see `musectl voice custom list`"
         )
     return tuple(v for v in voices if v is not old)
 
@@ -88,9 +88,9 @@ def speech_request(
     text: str,
     voice: str | None,
     speakers: tuple[Speaker, ...],
-    saved: tuple[SavedVoice, ...],
+    saved: tuple[CustomVoice, ...],
 ) -> SpeechRequest:
-    """The request with each saved name replaced by its voice, speed and style."""
+    """The request with each custom name replaced by its voice, speed and style."""
     one = find(saved, voice) if voice is not None else None
     if one is not None:
         return SpeechRequest(text, one.voice, speakers, one.speed, one.style)

@@ -8,7 +8,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from musectl.cli import run
-from musectl.domain.saved_voice import SavedVoice
+from musectl.domain.custom_voice import CustomVoice
 
 
 def test_speak_returns_handler_result(deps, tmp_path) -> None:
@@ -392,17 +392,17 @@ def test_an_out_file_without_a_name_is_invalid_input(deps, gateway, capsys) -> N
 
 
 def _with_saved(deps, tmp_path, *voices):
-    from musectl.adapters.voice_store import JsonSavedVoiceStore
+    from musectl.adapters.voice_store import JsonCustomVoiceStore
 
-    store = JsonSavedVoiceStore(tmp_path / "home" / "saved-voices.json")
+    store = JsonCustomVoiceStore(tmp_path / "home" / "custom-voices.json")
     store.save(voices)
-    return replace(deps, saved_voices=lambda: store)
+    return replace(deps, custom_voices=lambda: store)
 
 
-MARCUS = SavedVoice("Marcus", "Helio", 70, "deep, calm")
+MARCUS = CustomVoice("Marcus", "Helio", 70, "deep, calm")
 
 
-def test_a_saved_voice_is_sent_with_its_speed_and_style(
+def test_a_custom_voice_is_sent_with_its_speed_and_style(
     deps, gateway, tmp_path, capsys
 ) -> None:
     argv = ["voice", "tts", "Hello.", "--voice", "marcus", "--out-dir", str(tmp_path)]
@@ -414,17 +414,17 @@ def test_a_saved_voice_is_sent_with_its_speed_and_style(
     )
     body = json.loads(capsys.readouterr().out)
     options = body["record"]["options"]
-    asked = {k: options[k] for k in ("voice", "speed", "style", "saved_voice")}
+    asked = {k: options[k] for k in ("voice", "speed", "style", "custom_voice")}
     assert asked == {
         "voice": "Helio",
         "speed": 70,
         "style": "deep, calm",
-        "saved_voice": "Marcus",
+        "custom_voice": "Marcus",
     }
 
 
-def test_speakers_use_saved_voices(deps, gateway, tmp_path, capsys) -> None:
-    slow = SavedVoice("Slow", "Aria", 70)
+def test_speakers_use_custom_voices(deps, gateway, tmp_path, capsys) -> None:
+    slow = CustomVoice("Slow", "Aria", 70)
     argv = ["voice", "tts", "A: hi\nB: hello", "--out-dir", str(tmp_path), "--json"]
     argv += ["--speaker", "A=Marcus", "--speaker", "B=slow"]
     assert run(argv, _with_saved(deps, tmp_path, MARCUS, slow)) == 0
@@ -440,9 +440,9 @@ def test_speakers_use_saved_voices(deps, gateway, tmp_path, capsys) -> None:
             "name": "A",
             "voice": "Helio",
             "style": "deep, calm",
-            "saved_voice": "Marcus",
+            "custom_voice": "Marcus",
         },
-        {"name": "B", "voice": "Aria", "style": None, "saved_voice": "Slow"},
+        {"name": "B", "voice": "Aria", "style": None, "custom_voice": "Slow"},
     ]
 
 
@@ -456,7 +456,7 @@ def test_another_voice_is_sent_as_given_beside_saved_ones(
     )
 
 
-def test_saved_voices_that_cannot_be_used_send_nothing(
+def test_custom_voices_that_cannot_be_used_send_nothing(
     deps, gateway, tmp_path, capsys
 ) -> None:
     saved = _with_saved(deps, tmp_path, MARCUS)
@@ -464,10 +464,10 @@ def test_saved_voices_that_cannot_be_used_send_nothing(
     argv += ["--speaker", "A=Marcus", "--speaker", "B=Aria"]
     assert run(argv, saved) == 2
     assert "one speed" in capsys.readouterr().err
-    (tmp_path / "home" / "saved-voices.json").write_text("{", encoding="utf-8")
+    (tmp_path / "home" / "custom-voices.json").write_text("{", encoding="utf-8")
     argv = ["voice", "tts", "Hello.", "--voice", "Helio", "--out-dir", str(tmp_path)]
     assert run(argv, saved) == 2
-    assert "saved-voices.json" in capsys.readouterr().err
+    assert "custom-voices.json" in capsys.readouterr().err
     assert gateway.turns == []
 
 

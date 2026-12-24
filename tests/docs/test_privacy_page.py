@@ -565,7 +565,7 @@ def test_privacy_permission_modes_and_output_options_match_code(
     assert "`0600`" in rows["`history.db`"]
     assert "`0600`" in rows["`telemetry.db`"]
     assert "`0600`" in rows["`voices.json`"]
-    assert "`0600`" in rows["`saved-voices.json`"]
+    assert "`0600`" in rows["`custom-voices.json`"]
 
     # Pin actual directory and file creation modes in code.
     mkdir_modes: dict[Path, int] = {}
@@ -630,14 +630,14 @@ def test_privacy_permission_modes_and_output_options_match_code(
 
     from datetime import UTC, datetime
 
-    from musectl.adapters.voice_store import JsonSavedVoiceStore, JsonVoiceStore
+    from musectl.adapters.voice_store import JsonCustomVoiceStore, JsonVoiceStore
     from musectl.domain.voice import VoiceCatalog
 
     voices_home = tmp_path / "perm-voices"
     assert JsonVoiceStore(voices_home / "voices.json").save(
         VoiceCatalog(datetime.now(UTC), ())
     )
-    JsonSavedVoiceStore(voices_home / "saved-voices.json").save(())
+    JsonCustomVoiceStore(voices_home / "custom-voices.json").save(())
     assert mkdir_modes[voices_home] == 0o700
     assert {m for p, m in open_modes.items() if p.parent == voices_home} == {0o600}
 

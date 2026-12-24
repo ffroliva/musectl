@@ -37,9 +37,9 @@ TOOL_FOR_LEAF = {
     "files ls": "musectl_list_files",
 }
 EXEMPT = {
-    "voice save": "local names a person sets; the speech tool takes a saved name",
-    "voice saved": "local names a person sets; the speech tool takes a saved name",
-    "voice forget": "local names a person sets; the speech tool takes a saved name",
+    "voice custom create": "local names a person sets; the speech tool takes a custom name",
+    "voice custom list": "local names a person sets; the speech tool takes a custom name",
+    "voice custom delete": "local names a person sets; the speech tool takes a custom name",
     "voice timings-model": "downloads an optional local model; no Muse capability",
     "settings show": "account settings stay out of an agent's reach unless decided separately",
     "settings set": "account settings stay out of an agent's reach unless decided separately",

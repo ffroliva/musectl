@@ -26,7 +26,7 @@ chosen for each command.
 | `telemetry.consent` | home folder | Time and notice version of the consent to the weekly upload | `musectl telemetry on`; deleted by `musectl telemetry off` |
 | `telemetry.off` | home folder | Empty opt-out sentinel file that keeps local telemetry disabled even if `telemetry.db` is deleted | `musectl telemetry off` |
 | `voices.json` | home folder | Muse's voice catalog (ids, names, genders, accents, tones, descriptions) and the time it was read; no account data | `musectl voice list` |
-| `saved-voices.json` | home folder | The voices the user named: name, Muse voice, speed and style text; no account data | `musectl voice save`, `musectl voice forget` |
+| `custom-voices.json` | home folder | The voices the user named: name, Muse voice, speed and style text; no account data | `musectl voice custom create`, `musectl voice custom delete` |
 | `generate.lock` | profile folder | OS handle lock that allows one generation at a time per profile | Generation commands, `musectl chat send`, `musectl auth logout` |
 | `login.lock` | profile folder | OS handle lock that allows one sign-in at a time; holds no account data | `musectl auth login`, `musectl auth logout` |
 | `muse-<subcommand>-<8 hex>.<ext>` or a safe title-based name | current directory or chosen output path | Generated media or downloaded library/workspace files | Generation, `musectl library get` and `musectl files get` |
@@ -88,7 +88,7 @@ generation runs only):
   `width`, `height`, `duration_seconds`, and `usage_before` and `usage_after` when `--cost` is
   passed.
 - Request metadata: `tool_version`, `options` (aspect ratio, voice, speed, style
-  text, saved voice name, and speaker names with their voices and styles), `input_files` (file name without folder, SHA-256 and size of each reference),
+  text, custom voice name, and speaker names with their voices and styles), `input_files` (file name without folder, SHA-256 and size of each reference),
   `sha256` of the saved file, and `conversation` (the id of the side chat a prompt went to).
 
 No row is written for runs refused before generation starts:
@@ -115,7 +115,7 @@ chat, network or page errors, timeouts, capture failures or output mismatches) a
 | `history.db` | Created with mode `0600` before SQLite opens it, and set to `0600` on each connection | Inherits NTFS permissions from the home folder |
 | `telemetry.db` | Created with mode `0600` before SQLite opens it, and set to `0600` on each write | Inherits NTFS permissions from the home folder |
 | `voices.json` | Written to a temporary file created with mode `0600`, then moved into place | Inherits NTFS permissions from the home folder |
-| `saved-voices.json` | Written to a temporary file created with mode `0600`, then moved into place | Inherits NTFS permissions from the home folder |
+| `custom-voices.json` | Written to a temporary file created with mode `0600`, then moved into place | Inherits NTFS permissions from the home folder |
 | `generate.lock`, `login.lock`, `locks/*.lock`, `account` | Created with default file permissions (subject to the process umask) | Inherits NTFS permissions from the home folder |
 | Generated output files | Created with default file permissions (subject to the process umask) | Follow inherited NTFS permissions of the chosen output folder |
 
@@ -139,7 +139,7 @@ These commands open no browser and make no network requests:
 - `musectl --help` and `musectl --version`
 - `musectl docs` (and `musectl documentation`)
 - `musectl history list` and `musectl history clear --yes`
-- `musectl voice save`, `musectl voice saved` and `musectl voice forget`
+- `musectl voice custom create`, `musectl voice custom list` and `musectl voice custom delete`
 - `musectl telemetry status`, `musectl telemetry show`, `musectl telemetry on` and
   `musectl telemetry off`
 - `musectl auth logout`
@@ -471,7 +471,7 @@ window or another `musectl` process holds it open), the command fails with exit 
 and can be run again. A stored `MUSECTL_PROFILE` in `<home>/.env` that names the deleted profile
 is removed.
 
-It keeps the other profiles, `.env`, `voices.json`, `saved-voices.json`, `telemetry.db`, `telemetry.off`, `locks/` and
+It keeps the other profiles, `.env`, `voices.json`, `custom-voices.json`, `telemetry.db`, `telemetry.off`, `locks/` and
 generated output files. It does not revoke the session on `muse.ai`: any copy of `session.json`
 made earlier may keep working until `muse.ai` ends the session.
 
