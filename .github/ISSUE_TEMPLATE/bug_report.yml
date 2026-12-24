@@ -57,7 +57,7 @@ body:
     id: problem
     attributes:
       label: Problem object
-      description: The JSON that `--json` printed, or the failed MCP result. Do not re-run a generation to collect it, because that spends quota; without one, paste the error text you have. Remove local paths (they carry the OS user name), Muse's reply text and conversation titles. If the command succeeded and there is no failure, enter "none".
+      description: The JSON that `--json` printed, or the failed MCP result. Do not re-run a generation to collect it, because that spends quota; without one, paste the error text you have. Remove links, account emails and balances, private prompt text, local paths (they carry the OS user name), Muse's reply text, and conversation titles and IDs. If the command succeeded and there is no failure, enter "none".
       render: json
     validations:
       required: true
@@ -72,5 +72,5 @@ body:
     attributes:
       label: Redaction
       options:
-        - label: I attached no session file, cookie, HAR capture, signed-in screenshot or file from the musectl home, and removed links, account emails, private prompt text, local paths (they carry the OS user name), Muse's reply text and conversation titles.
+        - label: I attached no session file, cookie, HAR capture, signed-in screenshot or file from the musectl home, and removed links, account emails and balances, private prompt text, local paths (they carry the OS user name), Muse's reply text, and conversation titles and IDs.
           required: true

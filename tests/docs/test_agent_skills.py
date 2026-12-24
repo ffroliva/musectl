@@ -110,9 +110,7 @@ def test_the_workflow_states_how_command_evidence_is_written() -> None:
     assert "`not measured`" in text
 
 
-def test_posted_evidence_follows_the_one_redaction_rule() -> None:
-    assert "`CONTRIBUTING.md#reporting-a-problem`" in _workflow()
-    rule = (ROOT / "CONTRIBUTING.md").read_text("utf-8")
-    rule = rule.split("## Reporting a problem", 1)[1].split("\n## ", 1)[0]
-    for private in ("local paths", "private prompts", "reply", "titles", "links"):
-        assert private in rule, private
+def test_posted_evidence_follows_the_redaction_rule() -> None:
+    for page in ("skills/workflow/SKILL.md", ".github/pull_request_template.md"):
+        text = (ROOT / page).read_text("utf-8")
+        assert "`CONTRIBUTING.md#reporting-a-problem`" in text, page

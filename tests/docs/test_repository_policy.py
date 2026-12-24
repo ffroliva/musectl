@@ -18,7 +18,15 @@ NEVER_ATTACH = (
     "page or anything from the musectl home (`~/.musectl` or `MUSECTL_HOME`)."
 )
 CHOOSER = "https://github.com/ffroliva/musectl/issues/new/choose"
-ALSO_REMOVE = ("local paths", "OS user name", "reply text", "conversation titles")
+ALSO_REMOVE = (
+    "links",
+    "account emails and balances",
+    "private prompt text",
+    "local paths",
+    "OS user name",
+    "reply text",
+    "conversation titles and IDs",
+)
 
 
 def _text(path: str) -> str:

@@ -71,8 +71,9 @@ A bug report asks for the install method, the command, the exit code, the proble
 
 Never attach `session.json`, cookies, HAR captures, screenshots of a signed-in page or anything
 from the musectl home (`~/.musectl` or `MUSECTL_HOME`).
-Before posting a command or its output in an issue or a pull request, remove local paths (they
-carry the OS user name), private prompts, Muse's reply text, and conversation titles, IDs and links.
+Before posting a command or its output in an issue or a pull request, remove links, account emails
+and balances, private prompt text, local paths (they carry the OS user name), Muse's reply text,
+and conversation titles and IDs.
 
 ## Third-party code
 
