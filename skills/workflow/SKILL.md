@@ -8,6 +8,12 @@ description: Use when handed an issue, a pull request or a feature request to ca
 One entry point. Each phase is owned by another skill: read `skills/<name>/SKILL.md` when the
 phase starts. This page only fixes the order, the evidence and the stops.
 
+## Context
+
+Before picking a lane, read `docs/INDEX.md`, `KNOWN_ISSUES.md`, the code the task touches and any
+earlier decision or plan about it. State what was found. The skill of each later phase still names
+its own inputs.
+
 ## Route
 
 | Input | Lane |
@@ -21,7 +27,8 @@ An issue already fixed on `develop` or in a release ends the run: report where i
 
 ## Phases after the lane
 
-1. Work in a worktree, on a `feat/`, `fix/` or `docs/` branch from `origin/develop`.
+1. Work in a worktree, on a `feat/`, `fix/` or `docs/` branch from `origin/develop`,
+   fetched now.
 2. Failing test first, then the smallest change that passes it.
 3. `check`.
 4. `branch-review`; fix the findings. A commit made after a review is reviewed again.
@@ -36,6 +43,9 @@ it proves and allows the merge. A later commit reopens `check`, CI, both reviews
 proof. A gate is `n/a` only where its row says so, with the reason. The pull request records each
 gate (`.github/pull_request_template.md`); work with several branches also keeps one row per
 branch and one column per gate in `.local/plans/<date>-<slug>/TRACKER.md`.
+
+Evidence that comes from a command is written `measured: <command> -> <result>`, or `not measured`
+with what would settle it. A gate whose evidence is `not measured` is not passed.
 
 A security defect is never described in a pull request or an issue, also not as the reason a
 finding is left open. Report it privately (`docs/SECURITY.md`); it does not merge until fixed or
