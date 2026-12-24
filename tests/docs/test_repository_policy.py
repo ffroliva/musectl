@@ -18,7 +18,15 @@ NEVER_ATTACH = (
     "page or anything from the musectl home (`~/.musectl` or `MUSECTL_HOME`)."
 )
 CHOOSER = "https://github.com/ffroliva/musectl/issues/new/choose"
-ALSO_REMOVE = ("local paths", "OS user name", "reply text", "conversation titles")
+ALSO_REMOVE = (
+    "conversation and media links",
+    "account emails and balances",
+    "private prompt text",
+    "local paths",
+    "OS user name",
+    "reply text",
+    "conversation titles and IDs",
+)
 
 
 def _text(path: str) -> str:
@@ -62,15 +70,34 @@ def _field(field: str) -> str:
 
 
 @pytest.mark.parametrize("term", ALSO_REMOVE)
-@pytest.mark.parametrize("field", ["problem", "redaction"])
+@pytest.mark.parametrize("field", ["command", "problem", "redaction"])
 def test_the_bug_form_says_what_to_remove(field: str, term: str) -> None:
     assert term in _field(field)
 
 
 @pytest.mark.parametrize("term", ALSO_REMOVE)
-@pytest.mark.parametrize("path", ["CONTRIBUTING.md", "SECURITY.md"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "CONTRIBUTING.md",
+        "SECURITY.md",
+        "docs/SECURITY.md",
+        ".github/ISSUE_TEMPLATE/feature_request.yml",
+        ".github/ISSUE_TEMPLATE/other.yml",
+    ],
+)
 def test_the_reporting_pages_say_what_to_remove(path: str, term: str) -> None:
     assert term in _text(path)
+
+
+@pytest.mark.parametrize("form", ["feature_request.yml", "other.yml"])
+def test_the_form_says_what_to_remove_before_its_first_field(form: str) -> None:
+    intro = _text(f".github/ISSUE_TEMPLATE/{form}").split("textarea")[0]
+    assert all(term in intro for term in ALSO_REMOVE)
+
+
+def test_the_disclaimer_links_to_what_to_remove() -> None:
+    assert "CONTRIBUTING.md#reporting-a-problem)" in _text("DISCLAIMER.md")
 
 
 @pytest.mark.parametrize(
