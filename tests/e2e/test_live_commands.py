@@ -403,16 +403,16 @@ def test_voice_tts_live_in_a_new_side_chat_then_the_same_one(
         pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
     argv = ["voice", "tts", "A side chat sample.", "--voice", "Calming Shawl"]
     code, body = invoke([*argv, "--chat", "new", "--out-dir", str(tmp_path)], capsys)
-    assert code == 0
+    assert code == 0, body.get("error")
     chat = body["chat"]
     assert isinstance(chat, str)
     code, listing = invoke(["chat", "list"], capsys)
-    assert code == 0
+    assert code == 0, body.get("error")
     assert {"id": chat, "primary": False}.items() <= next(
         row for row in listing["conversations"] if row["id"] == chat
     ).items()
     code, body = invoke([*argv, "--chat", chat, "--out-dir", str(tmp_path)], capsys)
-    assert code == 0
+    assert code == 0, body.get("error")
     assert body["chat"] == chat
 
 
@@ -438,7 +438,7 @@ def test_voice_tts_live_file(
         ],
         capsys,
     )
-    assert code == 0
+    assert code == 0, body.get("error")
     assert body["status"] == "ok"
     assert body["format"] == "mp3"
     assert body["path"] == str(target)
@@ -471,7 +471,7 @@ def test_voice_tts_live_timings(
     argv = ["voice", "tts", "A short live verification sample."]
     argv += ["--voice", "Calming Shawl", "--out-file", str(target), "--timings"]
     code, body = invoke(argv, capsys)
-    assert code == 0
+    assert code == 0, body.get("error")
     sidecar = json.loads(Path(body["timings_path"]).read_text(encoding="utf-8"))
     assert sidecar["schema"] == "words/1"
     assert len(sidecar["words"]) == 5
@@ -497,7 +497,7 @@ def test_image_t2i_live_file(
         ],
         capsys,
     )
-    assert code == 0
+    assert code == 0, body.get("error")
     assert body["status"] == "ok"
     assert body["format"] == "webp"
     assert body["path"] == str(target)
@@ -540,7 +540,7 @@ def test_image_i2i_live_file(
         ],
         capsys,
     )
-    assert code == 0
+    assert code == 0, body.get("error")
     assert body["status"] == "ok"
     assert body["format"] == "webp"
     assert body["path"] == str(target)
@@ -570,7 +570,7 @@ def test_video_t2v_live_file(
         ],
         capsys,
     )
-    assert code == 0
+    assert code == 0, body.get("error")
     assert body["status"] == "ok"
     assert body["format"] == "mp4"
     assert body["path"] == str(target)
@@ -609,7 +609,7 @@ def test_video_i2v_live_file(
         ],
         capsys,
     )
-    assert code == 0
+    assert code == 0, body.get("error")
     assert body["status"] == "ok"
     assert body["format"] == "mp4"
     assert body["path"] == str(target)
@@ -651,7 +651,7 @@ def test_video_r2v_live_file(
         ],
         capsys,
     )
-    assert code == 0
+    assert code == 0, body.get("error")
     assert body["status"] == "ok"
     assert body["format"] == "mp4"
     assert body["path"] == str(target)
@@ -993,7 +993,7 @@ def test_chat_send_live(capsys: pytest.CaptureFixture[str]) -> None:
         ["chat", "send", "Reply with the single word ok.", "--chat", "new"],
         capsys,
     )
-    assert code == 0
+    assert code == 0, body.get("error")
     assert body["status"] == "ok"
     assert isinstance(body["reply"], str)
     assert body["reply"].strip()
