@@ -98,11 +98,11 @@ PAGE_METADATA: dict[str, tuple[str, str]] = {
         ),
     ),
     "MCP.md": (
-        "MCP server: Muse tools for assistants and agents - musectl",
+        "Meta Muse MCP server: image, video and speech - musectl",
         (
-            "MCP server (musectl mcp run): Muse speech, image and video with spend "
-            "guards, plus read-only tools for credits, voices, docs, history, chats, "
-            "search and Feed."
+            "Unofficial Meta Muse MCP server (musectl mcp run): image, video and speech "
+            "tools on your own account, with spending off until you opt in, plus "
+            "read-only tools."
         ),
     ),
     "PRIVACY.md": (
@@ -117,6 +117,13 @@ PAGE_METADATA: dict[str, tuple[str, str]] = {
         (
             "Measured muse.ai timings, MP3/WebP/MP4 outputs, Free-plan quota points "
             "and unverified items from v0.2.0 live runs on Windows 11."
+        ),
+    ),
+    "LIVE_VERIFICATION_v0.3.0.md": (
+        "Live verification v0.3.0: results and limits - musectl",
+        (
+            "What was run against muse.ai for musectl 0.3.0 on Windows 11, what was "
+            "measured, and which items stay unverified."
         ),
     ),
     "LIVE_VERIFICATION_v0.4.0.md": (
