@@ -1,5 +1,13 @@
 # Security
 
+## Is musectl safe to use?
+
+musectl is open source under the MIT License and runs on the user's own computer. It does not ask
+for or store a password. It saves the muse.ai session locally and unencrypted, so that folder needs
+the same protection as a password. It automates the muse.ai website instead of using an official
+API, so Meta's terms apply to the account. Generation uses the account's own quota, and the MCP
+generation tools are off until they are turned on.
+
 ## Threat model
 
 musectl runs on one user's machine and acts with that user's muse.ai session.

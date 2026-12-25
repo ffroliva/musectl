@@ -7,6 +7,11 @@
     "html": "No. <code>musectl</code> is an independent project, not affiliated with, endorsed by or sponsored by Meta Platforms, Inc. It drives the muse.ai web chat in headless Chromium using your own signed-in Muse account."
   },
   {
+    "q": "Is musectl safe to use?",
+    "a": "musectl is open source under the MIT License and runs on your own computer. It does not ask for or store your password. It saves the muse.ai session locally and unencrypted, so protect that folder like a password. It automates the muse.ai website instead of using an official API, so Meta's terms apply to the account. Generation uses your own quota, a prompt is never re-sent automatically, and the MCP generation tools are off until you turn them on. See the Security page.",
+    "html": "<code>musectl</code> is open source under the MIT License and runs on your own computer. It does not ask for or store your password. It saves the muse.ai session locally and unencrypted, so protect that folder like a password. It automates the muse.ai website instead of using an official API, so Meta's terms apply to the account. Generation uses your own quota, a prompt is never re-sent automatically, and the MCP generation tools are off until you turn them on. See the <a href=\"security/\">Security page</a>."
+  },
+  {
     "q": "Do I need a Meta Muse API key?",
     "a": "No. Run musectl auth login once to sign in to muse.ai in a browser window; the session is saved locally in ~/.musectl (or MUSECTL_HOME), and later generations run headlessly against your own account quota.",
     "html": "No. Run <code>musectl auth login</code> once to sign in to muse.ai in a browser window; the session is saved locally in <code>~/.musectl</code> (or <code>MUSECTL_HOME</code>), and later generations run headlessly against your own account quota."
@@ -25,11 +30,6 @@
     "q": "Can a video clip be longer or shorter than 10 seconds?",
     "a": "Yes, through the prompt. There is no length flag. Without a length in the prompt, clips are usually 10 seconds long. Prompts asking for exactly 4, 20 and 30 seconds gave clips of exactly that length; a 2 second request gave a 4 second clip cut to 2 s. Clips are saved as MP4 with H.264 video and AAC audio.",
     "html": "Yes, through the prompt. There is no length flag. Without a length in the prompt, clips are usually 10 seconds long. Prompts asking for exactly 4, 20 and 30 seconds gave clips of exactly that length; a 2 second request gave a 4 second clip cut to 2 s. Clips are saved as MP4 with H.264 video and AAC audio."
-  },
-  {
-    "q": "Does musectl retry failed generations automatically?",
-    "a": "No. A prompt is never re-sent automatically, and a local lock allows one generation at a time (a second concurrent run stops with exit code 11). If a failure may follow sending, inspect the muse.ai chat before trying again.",
-    "html": "No. A prompt is never re-sent automatically, and a local lock allows one generation at a time (a second concurrent run stops with exit code 11). If a failure may follow sending, inspect the muse.ai chat before trying again."
   },
   {
     "q": "Which platforms and release version are available?",
@@ -118,6 +118,7 @@
         "url": {{ (config.site_url or "https://ffroliva.github.io/musectl/") | tojson }},
         "downloadUrl": "https://pypi.org/project/musectl/",
         "installUrl": "https://pypi.org/project/musectl/",
+        "license": "https://opensource.org/license/mit",
         "sameAs": [
           "https://github.com/ffroliva/musectl",
           "https://pypi.org/project/musectl/"
