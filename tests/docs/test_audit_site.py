@@ -67,7 +67,7 @@ def test_a_problem_is_a_failing_exit(
 
 
 class _Quiet(SimpleHTTPRequestHandler):
-    def log_message(self, *_args: object) -> None:
+    def log_message(self, format: str, *args: object) -> None:
         pass
 
 
