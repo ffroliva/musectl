@@ -53,7 +53,7 @@ _RESOURCE_ATTRS: dict[str, tuple[str, ...]] = {
     "script": ("src",),
     "source": ("src", "srcset"),
     "track": ("src",),
-    "video": ("src", "poster"),
+    "video": ("src", "poster", "data-poster"),
 }
 # The one third-party tag the site carries: Cloudflare Web Analytics.
 _BEACON_SRC = "https://static.cloudflareinsights.com/beacon.min.js"

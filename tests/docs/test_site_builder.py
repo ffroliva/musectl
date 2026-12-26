@@ -1391,6 +1391,8 @@ def test_every_card_is_readable_without_the_home_script(
         for name in ("overview", "speech", "image", "video"):
             assert page.locator(f"#nb-panel-{name}").is_visible(), name
         assert not page.locator(".nb-deck-nav").is_visible()
+        if script:
+            assert page.locator("video[data-poster]:not([poster])").count() == 0
     finally:
         context.close()
 

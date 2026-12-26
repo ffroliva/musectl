@@ -91,7 +91,9 @@
     /* Lay the page out as home.js will before the first paint; undo it if home.js never runs. */
     document.documentElement.classList.add("nb-js");
     addEventListener("load", function () {
-      if (!document.querySelector(".nb-js-ready")) document.documentElement.classList.remove("nb-js");
+      if (document.querySelector(".nb-js-ready")) return;
+      document.documentElement.classList.remove("nb-js");
+      document.querySelectorAll("video[data-poster]").forEach(function (v) { v.poster = v.dataset.poster; });
     });
   </script>
   <script type="application/ld+json">
