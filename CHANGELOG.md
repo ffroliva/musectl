@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The package, MCP Registry and MCP page descriptions name Meta Muse, images, video and speech
   first, and the home page and Security page answer whether musectl is safe to use.
 
+### Fixed
+
+- The website passes automated WCAG 2.2 A to AAA checks in both colour schemes: code on the home
+  page is readable in the dark scheme and wide tables scroll by keyboard. A page that fails these
+  checks is no longer published.
+
 ## [0.4.0] - 2026-12-24
 
 ### Added

@@ -2199,6 +2199,11 @@ html:not(.nb-js) .nb-home:not(.nb-js-ready) .nb-stack-stage {
   hyphens: none;
 }
 
+/* the light text needs a darker chip here: 3.9:1 on the full lime tint */
+[data-md-color-scheme="slate"] :is(.nb-spec-list, .nb-section-head, .nb-step-note, .nb-faq, .nb-refusals, .nb-privacy, .nb-disclaimer-box) code {
+  background: rgba(183, 243, 75, 0.12);
+}
+
 /* Quick Start */
 .nb-quickstart {
   padding: 28px;
