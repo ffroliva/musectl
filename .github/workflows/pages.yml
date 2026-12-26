@@ -5,6 +5,7 @@ on:
     branches: [develop]
     paths:
       - "docs/**"
+      - "scripts/site/**"
       - "website/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
@@ -32,6 +33,16 @@ jobs:
       - run: pip install --require-hashes -r website/requirements.txt
       - run: mkdocs build --strict
         working-directory: website
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Audit every page (WCAG 2.2 A to AAA, SEO basics)
+        run: |
+          uv run --locked playwright install --with-deps --only-shell chromium
+          curl -fsSL --retry 3 -o axe.min.js https://cdn.jsdelivr.net/npm/axe-core@4.14.1/axe.min.js
+          echo "29348999450cdf2849a8e70b7912fc2da85a849da39c0d0d5394f51d4a9ed95c  axe.min.js" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/www" && ln -s "$PWD/website/site" "$RUNNER_TEMP/www/musectl"
+          python -m http.server 8000 --bind 127.0.0.1 --directory "$RUNNER_TEMP/www" >/dev/null 2>&1 &
+          sleep 2
+          uv run --locked python scripts/site/audit_site.py http://127.0.0.1:8000/musectl/ --axe axe.min.js
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: website/site
