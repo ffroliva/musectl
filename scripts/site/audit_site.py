@@ -18,6 +18,8 @@ from urllib.parse import urljoin, urlsplit
 from urllib.request import urlopen
 
 SITEMAPS = ("sitemap.xml",)
+# Published, but in no sitemap.
+UNLISTED = ("404.html",)
 DESCRIPTION = range(50, 171)
 # axe leaves these off unless asked
 _OPT_IN = (
@@ -33,10 +35,19 @@ _FACTS = """() => ({
   image: document.querySelector('meta[property="og:image"]')?.content ?? '',
   h1: document.querySelectorAll('h1').length,
 })"""
-# The documentation theme names its scheme on the body; other pages follow the browser.
+# The documentation theme names its scheme on an element; other pages follow the browser.
 _SCHEMES = {"light": "default", "dark": "slate"}
+# Some text is transparent until it is scrolled into view, and axe skips transparent text.
+_REVEAL = """async () => {
+  for (let y = 0; y < document.body.scrollHeight; y += innerHeight / 2) {
+    scrollTo({ top: y, behavior: 'instant' });
+    await new Promise(done => setTimeout(done, 60));
+  }
+  await new Promise(done => setTimeout(done, 700));
+}"""
 _AXE = """async ([scheme, optIn]) => {
-  if (document.body.dataset.mdColorScheme) document.body.dataset.mdColorScheme = scheme;
+  const themed = document.querySelector('[data-md-color-scheme]');
+  if (themed) themed.dataset.mdColorScheme = scheme;
   await new Promise(done => setTimeout(done, 150));
   const rules = Object.fromEntries(optIn.map(id => [id, { enabled: true }]));
   const { violations } = await axe.run(document, { rules });
@@ -72,7 +83,7 @@ def _pages(base: str) -> list[str]:
         if not found:
             raise SystemExit(f"{name} lists no page")
         paths.update(found)
-    return [urljoin(base, path) for path in sorted(paths)]
+    return [urljoin(base, path) for path in (*sorted(paths), *UNLISTED)]
 
 
 def _audit(urls: list[str], axe: Path) -> Iterator[tuple[str, str]]:
@@ -87,9 +98,10 @@ def _audit(urls: list[str], axe: Path) -> Iterator[tuple[str, str]]:
                 yield url, "does not open"
                 continue
             page.wait_for_timeout(300)  # the theme finishes the page after load
-            yield from (
-                (url, problem) for problem in seo_problems(page.evaluate(_FACTS))
-            )
+            if not url.endswith("/404.html"):  # no search result shows an error page
+                for problem in seo_problems(page.evaluate(_FACTS)):
+                    yield url, problem
+            page.evaluate(_REVEAL)
             page.add_script_tag(path=axe)
             for browser_scheme, theme_scheme in _SCHEMES.items():
                 page.emulate_media(color_scheme=browser_scheme, reduced_motion="reduce")
