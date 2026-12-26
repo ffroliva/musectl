@@ -6,6 +6,8 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from playwright.sync_api import Browser, Route
+
 ROOT = Path(__file__).resolve().parents[2]
 
 AUDITED_PAGES = (
@@ -285,3 +287,35 @@ def test_every_referenced_stylesheet_and_script_is_built(built_site: Path) -> No
             else:
                 target = (built_site / rel).parent / url.path
             assert target.is_file(), f"{rel}: {ref} is not in the built site"
+
+
+_POSTERS = "[...document.querySelectorAll('.nb-home video')].map(v => v.poster.split('/').pop())"
+
+
+def test_video_previews_wait_for_the_page(built_site: Path, browser: Browser) -> None:
+    """Pin mobile LCP: a preview must not compete with the home page's main picture."""
+    base = "https://ffroliva.github.io/musectl/"  # Material swaps pages only at this address
+
+    def serve(route: Route) -> None:
+        path = built_site / urlsplit(route.request.url).path.removeprefix("/musectl/")
+        path = path / "index.html" if path.is_dir() else path
+        route.fulfill(path=path) if path.is_file() else route.abort()
+
+    page = browser.new_page()
+    page.route(f"{base}**", serve)
+    order: list[str] = []
+    page.on("request", lambda r: order.append(r.url.rsplit("/", 1)[-1]))
+    page.expose_function("loaded", lambda: order.append("LOAD"))
+    page.add_init_script("addEventListener('load', () => loaded())")
+    page.goto(base)
+    page.wait_for_function(f"{_POSTERS}.length === 4 && {_POSTERS}.every(Boolean)")
+    assert "beach-sunset.webp" not in order[: order.index("LOAD")]
+
+    # A swap has no load event.
+    page.evaluate("window.kept = true")
+    page.locator("a[href$='usage/']").first.evaluate("a => a.click()")
+    page.wait_for_function("!document.querySelector('.nb-home')")
+    page.locator("a.nb-brand").first.evaluate("a => a.click()")
+    page.wait_for_function(f"{_POSTERS}.length === 4 && {_POSTERS}.every(Boolean)")
+    assert page.evaluate("window.kept") is True
+    page.close()

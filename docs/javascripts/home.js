@@ -315,6 +315,8 @@ function reducedMotion() {
 
     const ac = new AbortController();
     const { signal } = ac;
+    if (document.readyState === "complete") showPosters();
+    else window.addEventListener("load", showPosters, { once: true, signal });
     const observers = [];
     const animations = [];
     const timers = new Set();
@@ -2191,6 +2193,13 @@ function reducedMotion() {
       }
       timers.clear();
     };
+  }
+
+  // The previews wait for the page: on a phone they would delay its main picture.
+  function showPosters() {
+    for (const video of document.querySelectorAll("video[data-poster]")) {
+      video.poster = video.dataset.poster;
+    }
   }
 
   // On a direct load this file runs before Material's bundle, which defines document$.
