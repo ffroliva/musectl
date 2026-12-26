@@ -18,6 +18,8 @@ from urllib.parse import urljoin, urlsplit
 from urllib.request import urlopen
 
 SITEMAPS = ("sitemap.xml",)
+# Published, but in no sitemap.
+UNLISTED = ("404.html",)
 DESCRIPTION = range(50, 171)
 # axe leaves these off unless asked
 _OPT_IN = (
@@ -33,10 +35,12 @@ _FACTS = """() => ({
   image: document.querySelector('meta[property="og:image"]')?.content ?? '',
   h1: document.querySelectorAll('h1').length,
 })"""
-# The documentation theme names its scheme on the body; other pages follow the browser.
+# The documentation theme names its scheme on an element; other pages follow the browser.
 _SCHEMES = {"light": "default", "dark": "slate"}
+_PLAIN = "*, *::before, *::after { background-image: none !important; }"
 _AXE = """async ([scheme, optIn]) => {
-  if (document.body.dataset.mdColorScheme) document.body.dataset.mdColorScheme = scheme;
+  const themed = document.querySelector('[data-md-color-scheme]');
+  if (themed) themed.dataset.mdColorScheme = scheme;
   await new Promise(done => setTimeout(done, 150));
   const rules = Object.fromEntries(optIn.map(id => [id, { enabled: true }]));
   const { violations } = await axe.run(document, { rules });
@@ -72,7 +76,7 @@ def _pages(base: str) -> list[str]:
         if not found:
             raise SystemExit(f"{name} lists no page")
         paths.update(found)
-    return [urljoin(base, path) for path in sorted(paths)]
+    return [urljoin(base, path) for path in (*sorted(paths), *UNLISTED)]
 
 
 def _audit(urls: list[str], axe: Path) -> Iterator[tuple[str, str]]:
@@ -80,21 +84,27 @@ def _audit(urls: list[str], axe: Path) -> Iterator[tuple[str, str]]:
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        page = browser.new_page(reduced_motion="reduce")
-        for url in urls:
-            answer = page.goto(url)
-            if answer is None or not answer.ok:
-                yield url, "does not open"
-                continue
-            page.wait_for_timeout(300)  # the theme finishes the page after load
-            yield from (
-                (url, problem) for problem in seo_problems(page.evaluate(_FACTS))
+        for browser_scheme, theme_scheme in _SCHEMES.items():
+            # A new page per scheme: the theme answers a later change by restoring its own.
+            page = browser.new_page(
+                color_scheme=browser_scheme, reduced_motion="reduce"
             )
-            page.add_script_tag(path=axe)
-            for browser_scheme, theme_scheme in _SCHEMES.items():
-                page.emulate_media(color_scheme=browser_scheme, reduced_motion="reduce")
+            for url in urls:
+                answer = page.goto(url)
+                if answer is None or not answer.ok:
+                    yield url, "does not open"
+                    continue
+                page.wait_for_timeout(300)  # the theme finishes the page after load
+                # No search result shows an error page.
+                if browser_scheme == "light" and not url.endswith("/404.html"):
+                    for problem in seo_problems(page.evaluate(_FACTS)):
+                        yield url, problem
+                # axe cannot decide the contrast of text over a gradient or an image.
+                page.add_style_tag(content=_PLAIN)
+                page.add_script_tag(path=axe)
                 for problem in page.evaluate(_AXE, [theme_scheme, _OPT_IN]):
                     yield url, f"{browser_scheme}: {problem}"
+            page.close()
         browser.close()
 
 

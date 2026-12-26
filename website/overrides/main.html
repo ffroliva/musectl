@@ -246,7 +246,7 @@
             </button>
           </div>
 
-          <div class="nb-deck-nav" aria-label="Card deck step controls">
+          <div class="nb-deck-nav" role="group" aria-label="Card deck step controls">
             <button type="button" class="nb-deck-step" data-nb-step="-1" aria-label="Previous card">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                 <path d="M10.5 3L5.5 8L10.5 13" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/>
@@ -1175,7 +1175,7 @@
                 <div class="nb-cmd-line"><code class="nb-cmd-code">musectl history list</code></div>
                 <button type="button" class="nb-copy-trigger" data-nb-copy-static="musectl history list">Copy</button>
               </div>
-              <pre class="nb-history-out" tabindex="0" aria-label="Sample output of musectl history list">3 ok voice tts lights.mp3
+              <pre class="nb-history-out" tabindex="0" role="group" aria-label="Sample output of musectl history list">3 ok voice tts lights.mp3
 2 ok image t2i boat.webp
 1 fail video t2v</pre>
             </div>
@@ -1184,14 +1184,14 @@
                 <div class="nb-cmd-line"><code class="nb-cmd-code">musectl history list --failed</code></div>
                 <button type="button" class="nb-copy-trigger" data-nb-copy-static="musectl history list --failed">Copy</button>
               </div>
-              <pre class="nb-history-out" tabindex="0" aria-label="Sample output of musectl history list --failed">1 fail video t2v</pre>
+              <pre class="nb-history-out" tabindex="0" role="group" aria-label="Sample output of musectl history list --failed">1 fail video t2v</pre>
             </div>
             <div class="nb-history-panel" data-nb-history-panel="json">
               <div class="nb-cmd-tray">
                 <div class="nb-cmd-line"><code class="nb-cmd-code">musectl history list --limit 1 --json</code></div>
                 <button type="button" class="nb-copy-trigger" data-nb-copy-static="musectl history list --limit 1 --json">Copy</button>
               </div>
-              <pre class="nb-history-out" tabindex="0" aria-label="Sample output of musectl history list --limit 1 --json">{
+              <pre class="nb-history-out" tabindex="0" role="group" aria-label="Sample output of musectl history list --limit 1 --json">{
   "runs": [
     {
       "id": 3,
