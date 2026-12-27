@@ -36,7 +36,7 @@ A pull request states which of them it touches.
 5. **Verified beats claimed.** No documentation claims a behaviour that no test or live record
    covers. A statement about muse.ai needs a measurement; without one, say that it is unknown.
 6. **Keep the layers.** `domain` has no I/O; `application` defines the ports; `adapters`
-   implement them; `cli` wires them together.
+   implement them; `configurator` wires them together.
 7. **Update the documents** the change touches, and add a line under `[Unreleased]` in
    [CHANGELOG.md](CHANGELOG.md).
 

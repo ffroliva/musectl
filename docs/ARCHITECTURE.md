@@ -9,10 +9,10 @@ dependencies are `cryptography`, `mcp`, Playwright and `websockets`.
 |---|---|---|
 | `domain` | Requests, validation, problem types, file inspection, usage parsing, run records | standard library |
 | `application` | The `generate` use case and the ports it needs, and the word timings use case with its aligner and sidecar ports | `domain` |
-| `adapters` | The muse.ai browser gateway, session store, lock, file output, run history | `domain`, `application` ports, Playwright, SQLite |
+| `adapters` | The muse.ai browser and Noise gateways, session store, lock, file output, run history, cache, telemetry | `domain`, `application` ports, Playwright, `cryptography`, `websockets`, SQLite, and `faster-whisper` when installed |
 | `configurator` | `Deps` and the functions that build every adapter | all of the above |
-| `cli` | Argument parsing, output, exit codes | `domain`, `application`, `configurator` |
-| `mcp` | The MCP server and its tools | `cli`, `domain`, `configurator`, `mcp` |
+| `cli` | Argument parsing, output, exit codes | `domain`, `application`, `configurator`, `mcp` |
+| `mcp` | The MCP server and its tools | `cli`, `domain`, `application` ports, `configurator`, the `mcp` package |
 
 `configurator.py` is the composition root and the only module outside `adapters` that imports
 an adapter; `tests/test_configurator.py` enforces this. `default_deps()` builds the real
@@ -70,8 +70,10 @@ src/musectl/
 |-- configurator.py       Deps and the adapter factories, the composition root
 |-- cli/                  one module per command group
 `-- mcp/
-    |-- server.py         settings, result envelope, stdio transport
-    `-- read_tools.py     the tools that spend no quota
+    |-- server.py         settings and stdio transport
+    |-- result.py         the result envelope
+    |-- read_tools.py     the tools that spend no quota
+    `-- spend_tools.py    the tools that spend quota
 ```
 
 ## Sign-in

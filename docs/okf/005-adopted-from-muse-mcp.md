@@ -63,7 +63,7 @@ Muse serves one generation per logged-in session at a time. A server in front of
 Muse must queue requests per account and must not run concurrent browser
 sessions on one profile.
 
-**Implementation:** not yet built; a requirement for the proxy server.
+**Implementation:** `src/musectl/adapters/lock.py`, held for one generation at a time.
 
 ## Not adopted
 
