@@ -448,9 +448,10 @@ function interfere(phase, card) {
       [...document.querySelectorAll('audio')].at(-1);
     const extra = source.cloneNode();
     extra.src = source.tagName === 'IMG' ? svg(1152, 'other') : blob('other', 'audio/mpeg');
-    // At the click the second image is loaded; during the read it is still loading.
+    // At the click both images are loaded; during the read the second is still loading.
     if (source.tagName === 'IMG') {
       Object.defineProperty(extra, 'naturalWidth', {value: phase === 'read' ? 0 : 1152});
+      if (phase === 'click') Object.defineProperty(source, 'naturalWidth', {value: 1152});
     }
     source.after(extra);
   } else if (phase === 'read' && ['transient', 'failed-read', 'stalled-read'].includes(conflict)) {
