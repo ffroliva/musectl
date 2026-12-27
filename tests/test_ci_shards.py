@@ -108,8 +108,19 @@ def _run_blocks(text: str) -> list[str]:
     return blocks
 
 
-def test_the_ubuntu_shards_report_the_time_of_each_test() -> None:
-    job = _jobs()["tests"]
+def test_a_push_does_not_cancel_the_scheduled_run() -> None:
+    # The scheduled run is the only automatic macOS check of develop.
+    assert "\n  group: ci-${{ github.event_name }}-${{ github.ref }}\n" in WORKFLOW
+
+
+def test_the_windows_shards_report_the_time_of_each_test() -> None:
+    # Windows is the slowest system: its slices are the ones to balance.
+    assert "junit" not in _jobs()["tests"]
+    job = _jobs()["tests-os"]
+    assert (
+        "- if: matrix.os == 'windows-latest'\n        uses: actions/upload-artifact@"
+        in job
+    )
     assert "JUNIT_XML: junit-${{ matrix.shard }}.xml\n" in job
     # The call only: the site build is a shared fixture that lands on any one test.
     assert '--junitxml="$JUNIT_XML" -o junit_duration_report=call\n' in job

@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # The pipeline ends within five minutes: the longest chain is a two-minute job and
@@ -138,24 +138,16 @@ jobs:
       - name: pytest (${{ matrix.shard }})
         env:
           COVERAGE_FILE: .coverage.${{ matrix.shard }}
-          JUNIT_XML: junit-${{ matrix.shard }}.xml
           PATHS: ${{ matrix.paths }}
           PYTEST_SLICE: ${{ matrix.slice }}
         # One shard covers part of the code; the required check enforces the floor.
-        run: uv run --frozen pytest $PATHS -q -n auto --cov --cov-fail-under=0 --cov-report= --junitxml="$JUNIT_XML" -o junit_duration_report=call
+        run: uv run --frozen pytest $PATHS -q -n auto --cov --cov-fail-under=0 --cov-report=
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-${{ matrix.shard }}
           path: .coverage.${{ matrix.shard }}
           include-hidden-files: true
           if-no-files-found: error
-      # Read by shard-times.yml.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: junit-${{ matrix.shard }}
-          path: junit-${{ matrix.shard }}.xml
-          if-no-files-found: error
-          retention-days: 7
 
   # The same shards on Windows and macOS. The Ubuntu run feeds the coverage report, so
   # these keep no data. A pull request and a push to develop do not wait for the macOS queue.
@@ -183,9 +175,18 @@ jobs:
       - name: pytest (${{ matrix.shard }})
         shell: bash
         env:
+          JUNIT_XML: junit-${{ matrix.shard }}.xml
           PATHS: ${{ matrix.paths }}
           PYTEST_SLICE: ${{ matrix.slice }}
-        run: uv run --frozen pytest $PATHS -q -n auto --no-cov -rs
+        run: uv run --frozen pytest $PATHS -q -n auto --no-cov -rs --junitxml="$JUNIT_XML" -o junit_duration_report=call
+      # Read by shard-times.yml. Windows is the slowest system, so its slices set the split.
+      - if: matrix.os == 'windows-latest'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-${{ matrix.shard }}
+          path: junit-${{ matrix.shard }}.xml
+          if-no-files-found: error
+          retention-days: 7
 
   # The README's install, with the wheel this commit builds and a clean cache.
   # Nothing contacts muse.ai.
