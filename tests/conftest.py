@@ -57,15 +57,23 @@ def pytest_terminal_summary(
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """CI runs a slow shard in slices: ``PYTEST_SLICE=1/2`` keeps every other test.
+    """CI runs a slow shard in slices: ``PYTEST_SLICE=1/2`` keeps the first of two.
 
+    The slices split the tests by measured time (``scripts/ci/shard_times.py``).
     Only under ``CI``, so that a variable left in a shell never skips tests locally.
     """
     # Popped, so that a pytest run started by a test is not sliced again.
     chosen = os.environ.pop("PYTEST_SLICE", "")
     if chosen and os.environ.get("CI"):
+        # Imported here: the source distribution ships tests/ without scripts/.
+        from scripts.ci.shard_times import load_durations, slice_owners
+
         part, parts = map(int, chosen.split("/"))
-        items[:] = items[part - 1 :: parts]
+        tests = [item.nodeid for item in items]
+        owners = slice_owners(tests, parts, load_durations())
+        items[:] = [
+            item for item, owner in zip(items, owners, strict=True) if owner == part - 1
+        ]
 
 
 def pytest_configure(config: pytest.Config) -> None:

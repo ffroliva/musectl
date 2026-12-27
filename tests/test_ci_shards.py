@@ -16,6 +16,8 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
+from scripts.ci.shard_times import load_durations, slice_owners
+
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests"
 WORKFLOW = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
@@ -119,6 +121,12 @@ def test_the_slices_of_a_shard_split_its_tests_between_them() -> None:
     assert second
     assert not set(first) & set(second)
     assert sorted(first + second) == sorted(everything)
+    # By measured time, each slice in collection order.
+    owners = slice_owners(everything, 2, load_durations())
+    assert [first, second] == [
+        [test for test, owner in zip(everything, owners, strict=True) if owner == part]
+        for part in (0, 1)
+    ]
 
 
 def test_a_slice_left_in_a_local_shell_skips_nothing() -> None:
