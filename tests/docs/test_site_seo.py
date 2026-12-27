@@ -35,6 +35,7 @@ EXPECTED_PAGE_PATHS = (
     "privacy/index.html",
     "live-verification-v0.2.0/index.html",
     "okf/index.html",
+    "okf/013-ci-shard-timing/index.html",
     "reference/voice-list/index.html",
 )
 

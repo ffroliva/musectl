@@ -9,7 +9,8 @@ license: MIT
 
 How muse.ai behaves, as seen on the live site and not taken from its documentation. The folder is an
 [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format) bundle: the
-front matter of each page states what it describes and on which days it was checked.
+front matter of each page states what it describes and on which days it was checked. One page
+records a measurement of the project's own CI instead.
 
 * [OKF-002: Muse TTS Parameter Reference](002-muse-tts-parameters.md) - Observed Meta Muse text to speech parameters and prompt syntax verified empirically against live muse.ai audio generation.
 * [OKF-003: Emotion and Delivery Control](003-emotion-and-delivery-control.md) - Observed A/B findings on plain text versus bracketed tags and delivery descriptions in Meta Muse text to speech turns.
@@ -21,3 +22,4 @@ front matter of each page states what it describes and on which days it was chec
 * [OKF-010: Accounts](010-accounts.md) - Observed muse.ai accounts: one Muse account per Meta account, so every email address of that Meta account signs in to the same usage and chats.
 * [OKF-011: Media Limits and Refusals](011-media-limits-and-refusals.md) - Observed muse.ai replies when the weekly video generation limit is reached or a prompt is refused, and how musectl tells them apart.
 * [OKF-012: Settings](012-settings.md) - Observed sections of the muse.ai Settings dialog, and what Muse says it can read or change from a chat, as background for account commands in musectl.
+* [OKF-013: CI shard timing](013-ci-shard-timing.md) - Measured time of each runner system in one musectl CI run: queueing for macOS runners, not the tests, set the length of the run.
