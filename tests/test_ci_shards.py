@@ -114,7 +114,7 @@ def test_a_push_does_not_cancel_the_scheduled_run() -> None:
 
 
 def test_the_windows_shards_report_the_time_of_each_test() -> None:
-    # Windows is the slowest system: its slices are the ones to balance.
+    # A push to develop runs on Ubuntu and Windows, and Windows is slower.
     assert "junit" not in _jobs()["tests"]
     job = _jobs()["tests-os"]
     assert (
