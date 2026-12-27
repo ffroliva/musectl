@@ -22,6 +22,17 @@ tests can pass replacements. Offline commands, such as `config`, `docs`, `histor
 adapter only when it is called, so parsing a command loads no browser or session adapter. `mcp`
 receives the same `Deps` and calls the functions the commands call.
 
+A use case names the narrowest port it calls. `AuthPort`, `UsagePort`, `AccountSettingsPort`,
+`MediaGeneratorPort` and `ChatSendPort` each hold one capability of the browser session, and
+`MuseGateway` joins them for `Deps` and for `generate`, which also reads usage. One capability
+can then move to another transport without a change to the others. `CachePort` and `FeedCachePort` are joined by `LocalCache` in
+the same way.
+
+`adapters/browser` imports in one direction: `gateway`, then `turn` and `settings`, then
+`navigation`, then `selectors`. `turn` and `settings` do not import each other; the gateway
+passes `turn` the function that reads the quota. `tests/adapters/test_browser_layers.py`
+enforces the order.
+
 ## Folder layout
 
 ```text
@@ -40,8 +51,10 @@ src/musectl/
 |   |-- usage.py          plan usage parsing
 |   `-- account_settings.py  values of the Settings dialog
 |-- application/
-|   |-- ports.py          MuseGateway, Output, Lock, History, LibraryPort, FolderPort
+|   |-- ports.py          what the use cases need: one port per capability
 |   |-- generate.py       one validated generation
+|   |-- conversations.py  listing, showing and syncing chats
+|   |-- chat_media.py     downloading the media of one chat
 |   `-- library.py        listing, resolving and saving library items
 |-- adapters/
 |   |-- browser/          the page driver; each module imports only those below it
