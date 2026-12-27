@@ -1,4 +1,4 @@
-"""A browser error can quote the page's address; no problem repeats it."""
+"""A browser error can quote the page's address; the problems raised for it do not."""
 
 from __future__ import annotations
 
