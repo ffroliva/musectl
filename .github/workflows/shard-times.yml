@@ -24,7 +24,6 @@ jobs:
         with:
           ref: develop
           persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Find the newest complete successful CI run
         id: drift
         env:
@@ -46,7 +45,7 @@ jobs:
             exit 0
           fi
           commit=$(gh run view "$selected" --repo "$GITHUB_REPOSITORY" --json headSha --jq .headSha)
-          uv run --frozen python scripts/ci/shard_times.py refresh .junit --source ci --commit "$commit" | tee refresh.txt
+          python3 scripts/ci/shard_times.py refresh .junit --source ci --commit "$commit" | tee refresh.txt
           cat refresh.txt >> "$GITHUB_OUTPUT"
       # A commit made through the API is signed by GitHub.
       - name: Commit the measured times and open a pull request
