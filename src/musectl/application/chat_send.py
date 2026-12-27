@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from musectl.application.ports import Lock, MuseGateway
+from musectl.application.ports import ChatSendPort, Lock
 from musectl.domain.chat_send import ChatPrompt, ChatReply
 
 
 async def send_message(
     prompt: ChatPrompt,
     *,
-    gateway: MuseGateway,
+    gateway: ChatSendPort,
     lock: Callable[[], Lock],
 ) -> ChatReply:
     """Send ``prompt`` once under ``lock`` and return Muse's text reply."""

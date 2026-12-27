@@ -35,7 +35,15 @@ from musectl.domain.usage import Usage
 from musectl.domain.voice import Voice, VoiceCatalog
 
 
-class MuseGateway(Protocol):
+class SessionPort(Protocol):
+    """Whether the saved Muse session is still accepted."""
+
+    async def check_session(self) -> bool:
+        """True if the saved session opens the chat; False if the chat box is absent."""
+        ...
+
+
+class AuthPort(SessionPort, Protocol):
     """The logged-in muse.ai session. Every failure is raised as a MuseProblem."""
 
     async def login(self, timeout_s: float) -> tuple[list[str], list[str]]:
@@ -49,12 +57,12 @@ class MuseGateway(Protocol):
         """Delete the local session. False if there was none."""
         ...
 
-    async def check_session(self) -> bool:
-        """True if the saved session opens the chat; False if the chat box is absent."""
-        ...
 
+class UsagePort(Protocol):
     async def read_usage(self) -> Usage: ...
 
+
+class AccountSettingsPort(Protocol):
     async def read_account_settings(self) -> AccountSettings:
         """Read the Settings dialog; changes nothing and sends nothing."""
         ...
@@ -66,13 +74,28 @@ class MuseGateway(Protocol):
         """
         ...
 
+
+class MediaGeneratorPort(Protocol):
     async def generate(self, turn: Turn) -> Generated:
         """Send ``turn`` once and return the media Muse made for it. Never resends."""
         ...
 
+
+class ChatSendPort(Protocol):
     async def send_message(self, prompt: ChatPrompt) -> ChatReply:
         """Send ``prompt`` once and return Muse's text reply. Never resends."""
         ...
+
+
+class MuseGateway(
+    AuthPort,
+    UsagePort,
+    AccountSettingsPort,
+    MediaGeneratorPort,
+    ChatSendPort,
+    Protocol,
+):
+    """The composite gateway used by the composition root."""
 
 
 class Output(Protocol):
