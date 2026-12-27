@@ -44,7 +44,12 @@ src/musectl/
 |   |-- generate.py       one validated generation
 |   `-- library.py        listing, resolving and saving library items
 |-- adapters/
-|   |-- muse_web.py       PlaywrightGateway
+|   |-- browser/          the page driver; each module imports only those below it
+|   |   |-- gateway.py    PlaywrightGateway and its time limits
+|   |   |-- turn.py       sends one prompt and reads the result
+|   |   |-- settings.py   usage and the Settings dialog
+|   |   |-- navigation.py browser, chat pages, sign-in and session check
+|   |   `-- selectors.py  selectors, in-page scripts and reply patterns
 |   |-- session_store.py  the home folder
 |   |-- lock.py           FileLock
 |   |-- output.py         FileOutput, and FolderOutput for downloads into a folder

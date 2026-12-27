@@ -19,9 +19,9 @@ import pytest
 from playwright.async_api import Browser, Page
 from playwright.async_api import Error as PlaywrightError
 
-from musectl.adapters import muse_web
+from musectl.adapters.browser import navigation
+from musectl.adapters.browser.navigation import _first_page
 from musectl.adapters.lock import FileLock
-from musectl.adapters.muse_web import _first_page
 from musectl.adapters.session_store import SessionStore
 from musectl.cli import Deps, run
 from musectl.configurator import default_deps
@@ -538,7 +538,7 @@ def _run_json(
     pool: BrowserPool,
 ) -> tuple[int, dict[str, Any]]:
     monkeypatch.setattr(asyncio, "run", pool.loop.run_until_complete)
-    monkeypatch.setattr(muse_web, "async_playwright", pool.driver)
+    monkeypatch.setattr(navigation, "async_playwright", pool.driver)
     code = run(argv, deps)
     captured = capsys.readouterr()
     assert captured.err == ""
@@ -2060,7 +2060,7 @@ def test_chat_send_end_to_end_json_plain_media_and_lock(
     assert deps.history.runs(10, False) == []
 
     monkeypatch.setattr(asyncio, "run", _pool.loop.run_until_complete)
-    monkeypatch.setattr(muse_web, "async_playwright", _pool.driver)
+    monkeypatch.setattr(navigation, "async_playwright", _pool.driver)
     assert run(["chat", "send", "Say hi"], _deps(muse, store, "audio", _pool)) == 0
     captured = capsys.readouterr()
     assert captured.out == "Here is your audio:\n"

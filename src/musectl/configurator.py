@@ -69,7 +69,7 @@ class Deps:
 
 
 def default_deps() -> Deps:
-    from musectl.adapters.muse_web import PlaywrightGateway
+    from musectl.adapters.browser.gateway import PlaywrightGateway
     from musectl.adapters.noise.gateway import NoiseGateway
     from musectl.adapters.noise.pacer import Pacer
     from musectl.adapters.output import FolderOutput
