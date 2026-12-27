@@ -11,6 +11,7 @@ from typing import Literal
 
 from musectl import configurator
 from musectl.application import conversations as use_cases
+from musectl.application.chat_media import save_chat_media
 from musectl.application.chat_send import send_message
 from musectl.application.library import SaveReport
 from musectl.application.ports import CachePort, ConversationPort
@@ -313,7 +314,7 @@ async def _media(args: argparse.Namespace, deps: Deps) -> Result:
         raise invalid_input(
             "chat media needs the Noise library adapter and a download folder"
         )
-    report = await use_cases.save_chat_media(
+    report = await save_chat_media(
         conversation,
         library,
         cache,
