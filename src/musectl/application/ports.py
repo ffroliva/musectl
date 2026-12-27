@@ -165,12 +165,6 @@ class History(Protocol):
     def clear(self) -> int: ...
 
 
-class SessionPort(Protocol):
-    """Whether the saved Muse session is still accepted."""
-
-    async def check_session(self) -> bool: ...
-
-
 class ConversationPort(Protocol):
     """Reads of the logged-in account's conversations. Every failure is a MuseProblem."""
 
@@ -221,18 +215,6 @@ class FeedPort(Protocol):
     async def account_key(self) -> str: ...
 
     async def read_feed(self, timezone: str) -> list[FeedItem]: ...
-
-
-class FeedCachePort(Protocol):
-    def last_account_key(self) -> str | None: ...
-
-    def save_feed(self, account_key: str, items: list[FeedItem]) -> tuple[int, int]: ...
-
-    def remember_account_key(self, account_key: str) -> None: ...
-
-    def feed(
-        self, account_key: str, since: datetime | None, limit: int
-    ) -> list[FeedItem]: ...
 
 
 class CachePort(Protocol):
@@ -291,12 +273,6 @@ class CachePort(Protocol):
     def remember_primary(self, account_key: str, conversation: ConversationId) -> None:
         """Record the main chat's id; what is cached under it joins the main chat."""
 
-    def save_feed(self, account_key: str, items: list[FeedItem]) -> tuple[int, int]: ...
-
-    def feed(
-        self, account_key: str, since: datetime | None, limit: int
-    ) -> list[FeedItem]: ...
-
     def purge(self, account_key: str | None = None) -> None:
         """Delete everything cached, or only ``account_key``'s."""
         ...
@@ -310,6 +286,24 @@ class CachePort(Protocol):
     def cached_chats(self, account_key: str) -> int:
         """How many conversations have messages cached for ``account_key``."""
         ...
+
+
+class FeedCachePort(Protocol):
+    """The local copy of the feed, keyed by account."""
+
+    def last_account_key(self) -> str | None: ...
+
+    def save_feed(self, account_key: str, items: list[FeedItem]) -> tuple[int, int]: ...
+
+    def remember_account_key(self, account_key: str) -> None: ...
+
+    def feed(
+        self, account_key: str, since: datetime | None, limit: int
+    ) -> list[FeedItem]: ...
+
+
+class LocalCache(CachePort, FeedCachePort, Protocol):
+    """The whole local cache, for the composition root."""
 
 
 class LibraryPort(Protocol):

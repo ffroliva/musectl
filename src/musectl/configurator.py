@@ -15,13 +15,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from musectl.application.ports import (
-    CachePort,
     ConversationPort,
     CustomVoiceStorePort,
     FeedPort,
     FolderPort,
     History,
     LibraryPort,
+    LocalCache,
     Lock,
     MuseGateway,
     Output,
@@ -48,7 +48,7 @@ class Deps:
     # The Noise-transport ports; ``None`` where that transport is not wired in.
     conversations: ConversationPort | None = None
     session: SessionPort | None = None
-    cache: Callable[[], CachePort] | None = None
+    cache: Callable[[], LocalCache] | None = None
     transport: str = "auto"
     transport_flag: str | None = (
         None  # only what --transport carried on the command line
