@@ -32,7 +32,7 @@ NOT_TESTS = {"security", "dependency-review", "sonar"}
 NEVER_IN_CI = ("tools/inspect/", "tests/e2e/test_live_commands.py")
 # An import that drives a browser, so its test file needs a shard that installs one.
 BROWSER_DRIVERS = re.compile(
-    r"^\s*from (playwright\.\w+_api|musectl\.adapters\.(muse_web|browser(\.\w+)*)) import",
+    r"^\s*from (playwright\.\w+_api|musectl\.adapters\.browser(\.\w+)*) import",
     flags=re.MULTILINE,
 )
 
@@ -229,7 +229,6 @@ def test_a_shard_without_a_browser_runs_no_browser_test() -> None:
     ("line", "drives"),
     [
         ("from playwright.async_api import Page", True),
-        ("from musectl.adapters.muse_web import MuseWeb", True),
         ("from musectl.adapters.browser import launch", True),
         ("    from musectl.adapters.browser.navigation import open_page", True),
         ("from musectl.adapters.browserless import x", False),
