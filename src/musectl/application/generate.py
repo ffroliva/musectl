@@ -14,10 +14,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from musectl.application.ports import (
+    GenerationPort,
     History,
     Lock,
     MediaGeneratorPort,
-    MuseGateway,
     Output,
     UsagePort,
 )
@@ -68,7 +68,7 @@ class Artifact:
 async def generate(
     turn: Turn,
     *,
-    gateway: MuseGateway,
+    gateway: GenerationPort,
     output: Output,
     lock: Callable[[], Lock],
     aspect: str | None = None,

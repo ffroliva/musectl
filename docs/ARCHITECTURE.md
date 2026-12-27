@@ -22,11 +22,10 @@ tests can pass replacements. Offline commands, such as `config`, `docs`, `histor
 adapter only when it is called, so parsing a command loads no browser or session adapter. `mcp`
 receives the same `Deps` and calls the functions the commands call.
 
-A use case names the narrowest port it calls. `AuthPort`, `UsagePort`, `AccountSettingsPort`,
-`MediaGeneratorPort` and `ChatSendPort` each hold one capability of the browser session, and
-`MuseGateway` joins them for `Deps` and for `generate`, which also reads usage. One capability
-can then move to another transport without a change to the others. `CachePort` and `FeedCachePort` are joined by `LocalCache` in
-the same way.
+A use case names a port for the capability it needs. `AuthPort`, `UsagePort`,
+`AccountSettingsPort`, `MediaGeneratorPort` and `ChatSendPort` each hold one capability of the
+browser session, and `GenerationPort` joins the two that `generate` calls. `MuseGateway` joins
+them all, and `LocalCache` joins `CachePort` and `FeedCachePort`, for `Deps`.
 
 `adapters/browser` imports in one direction: `gateway`, then `turn` and `settings`, then
 `navigation`, then `selectors`. `turn` and `settings` do not import each other; the gateway

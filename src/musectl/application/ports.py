@@ -87,13 +87,12 @@ class ChatSendPort(Protocol):
         ...
 
 
+class GenerationPort(MediaGeneratorPort, UsagePort, Protocol):
+    """Generating media, and the usage read before and after it."""
+
+
 class MuseGateway(
-    AuthPort,
-    UsagePort,
-    AccountSettingsPort,
-    MediaGeneratorPort,
-    ChatSendPort,
-    Protocol,
+    AuthPort, AccountSettingsPort, GenerationPort, ChatSendPort, Protocol
 ):
     """The composite gateway used by the composition root."""
 
