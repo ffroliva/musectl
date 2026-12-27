@@ -35,7 +35,15 @@ from musectl.domain.usage import Usage
 from musectl.domain.voice import Voice, VoiceCatalog
 
 
-class MuseGateway(Protocol):
+class SessionPort(Protocol):
+    """Whether the saved Muse session is still accepted."""
+
+    async def check_session(self) -> bool:
+        """True if the saved session opens the chat; False if the chat box is absent."""
+        ...
+
+
+class AuthPort(SessionPort, Protocol):
     """The logged-in muse.ai session. Every failure is raised as a MuseProblem."""
 
     async def login(self, timeout_s: float) -> tuple[list[str], list[str]]:
@@ -49,12 +57,12 @@ class MuseGateway(Protocol):
         """Delete the local session. False if there was none."""
         ...
 
-    async def check_session(self) -> bool:
-        """True if the saved session opens the chat; False if the chat box is absent."""
-        ...
 
+class UsagePort(Protocol):
     async def read_usage(self) -> Usage: ...
 
+
+class AccountSettingsPort(Protocol):
     async def read_account_settings(self) -> AccountSettings:
         """Read the Settings dialog; changes nothing and sends nothing."""
         ...
@@ -66,13 +74,27 @@ class MuseGateway(Protocol):
         """
         ...
 
+
+class MediaGeneratorPort(Protocol):
     async def generate(self, turn: Turn) -> Generated:
         """Send ``turn`` once and return the media Muse made for it. Never resends."""
         ...
 
+
+class ChatSendPort(Protocol):
     async def send_message(self, prompt: ChatPrompt) -> ChatReply:
         """Send ``prompt`` once and return Muse's text reply. Never resends."""
         ...
+
+
+class GenerationPort(MediaGeneratorPort, UsagePort, Protocol):
+    """Generating media, and the usage read before and after it."""
+
+
+class MuseGateway(
+    AuthPort, AccountSettingsPort, GenerationPort, ChatSendPort, Protocol
+):
+    """The composite gateway used by the composition root."""
 
 
 class Output(Protocol):
@@ -142,12 +164,6 @@ class History(Protocol):
     def clear(self) -> int: ...
 
 
-class SessionPort(Protocol):
-    """Whether the saved Muse session is still accepted."""
-
-    async def check_session(self) -> bool: ...
-
-
 class ConversationPort(Protocol):
     """Reads of the logged-in account's conversations. Every failure is a MuseProblem."""
 
@@ -198,18 +214,6 @@ class FeedPort(Protocol):
     async def account_key(self) -> str: ...
 
     async def read_feed(self, timezone: str) -> list[FeedItem]: ...
-
-
-class FeedCachePort(Protocol):
-    def last_account_key(self) -> str | None: ...
-
-    def save_feed(self, account_key: str, items: list[FeedItem]) -> tuple[int, int]: ...
-
-    def remember_account_key(self, account_key: str) -> None: ...
-
-    def feed(
-        self, account_key: str, since: datetime | None, limit: int
-    ) -> list[FeedItem]: ...
 
 
 class CachePort(Protocol):
@@ -268,12 +272,6 @@ class CachePort(Protocol):
     def remember_primary(self, account_key: str, conversation: ConversationId) -> None:
         """Record the main chat's id; what is cached under it joins the main chat."""
 
-    def save_feed(self, account_key: str, items: list[FeedItem]) -> tuple[int, int]: ...
-
-    def feed(
-        self, account_key: str, since: datetime | None, limit: int
-    ) -> list[FeedItem]: ...
-
     def purge(self, account_key: str | None = None) -> None:
         """Delete everything cached, or only ``account_key``'s."""
         ...
@@ -287,6 +285,24 @@ class CachePort(Protocol):
     def cached_chats(self, account_key: str) -> int:
         """How many conversations have messages cached for ``account_key``."""
         ...
+
+
+class FeedCachePort(Protocol):
+    """The local copy of the feed, keyed by account."""
+
+    def last_account_key(self) -> str | None: ...
+
+    def save_feed(self, account_key: str, items: list[FeedItem]) -> tuple[int, int]: ...
+
+    def remember_account_key(self, account_key: str) -> None: ...
+
+    def feed(
+        self, account_key: str, since: datetime | None, limit: int
+    ) -> list[FeedItem]: ...
+
+
+class LocalCache(CachePort, FeedCachePort, Protocol):
+    """The whole local cache, for the composition root."""
 
 
 class LibraryPort(Protocol):

@@ -21,7 +21,7 @@ Files that adapt it:
 | File | Adapted from |
 |---|---|
 | `src/musectl/domain/script.py` | `internal/prompt/voice.go`: checks of a speech script |
-| `src/musectl/adapters/muse_web.py` | `internal/musepage/page.go`: audio capture by pressing Play |
+| `src/musectl/adapters/browser/selectors.py` | `internal/musepage/page.go`: audio capture by pressing Play |
 | `tools/inspect/headless_tts_test.py` | `internal/musepage/page.go`: audio capture by pressing Play |
 
 Licence text:

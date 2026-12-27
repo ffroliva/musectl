@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The package, MCP Registry and MCP page descriptions name Meta Muse, images, video and speech
   first, and the home page and Security page answer whether musectl is safe to use.
+- `llms.txt` names every command, among them `settings`, `voice custom`, `voice timings-model`,
+  `chat send` and `history show`.
 - The home page shows its main picture sooner on phones: the video previews load after the page.
 
 ### Fixed

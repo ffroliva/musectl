@@ -62,7 +62,7 @@ reported to users; the raw numbers are kept in `--json` output.
 
 - Parser: `src/musectl/domain/usage.py` (`parse_usage`), tested against a
   sample payload in `tests/domain/test_usage.py`.
-- Reader: `src/musectl/adapters/muse_web.py` (`read_usage`), tested against the
+- Reader: `src/musectl/adapters/browser/settings.py` (`read_usage`), tested against the
   local fake page.
 - Command: `musectl credits [--json]`. Failures are RFC 9457 problem details with the
   exit codes in [problems.md](../problems.md).

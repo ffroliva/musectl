@@ -9,6 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 from musectl.application import feed as use_cases
+from musectl.application.ports import FeedCachePort
 from musectl.cli import Deps, Result, transport_source
 from musectl.domain.feed import render_markdown
 from musectl.domain.problem import invalid_input
@@ -35,7 +36,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     show.set_defaults(offline=_show)
 
 
-def _cache(deps: Deps):
+def _cache(deps: Deps) -> FeedCachePort:
     if deps.cache is None:
         raise invalid_input("the local cache is not available")
     return deps.cache()

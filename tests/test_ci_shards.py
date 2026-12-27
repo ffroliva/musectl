@@ -16,9 +16,12 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
+from scripts.ci.shard_times import SLICE_REPORT, load_durations, slice_owners
+
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests"
 WORKFLOW = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+SHARD_TIMES = ROOT / ".github" / "workflows" / "shard-times.yml"
 
 AGGREGATE = "Lint, types and tests"
 BUDGET_MINUTES = 5
@@ -27,6 +30,11 @@ BUDGET_MINUTES = 5
 NOT_TESTS = {"security", "dependency-review", "sonar"}
 # Excluded from the default run by pyproject.toml.
 NEVER_IN_CI = ("tools/inspect/", "tests/e2e/test_live_commands.py")
+# An import that drives a browser, so its test file needs a shard that installs one.
+BROWSER_DRIVERS = re.compile(
+    r"^\s*from (playwright\.\w+_api|musectl\.adapters\.browser(\.\w+)*) import",
+    flags=re.MULTILINE,
+)
 
 
 def _jobs() -> dict[str, str]:
@@ -83,6 +91,106 @@ def _slices() -> dict[str, str]:
     )
 
 
+def _run_blocks(text: str) -> list[str]:
+    """Every ``run:`` value of a workflow, with the lines of a block."""
+    blocks = []
+    lines = text.splitlines()
+    for number, line in enumerate(lines):
+        found = re.match(r"^( *)(?:- )?run: (.*)$", line)
+        if not found:
+            continue
+        depth, block = len(found.group(1)), [found.group(2)]
+        for rest in lines[number + 1 :]:
+            if rest.strip() and len(rest) - len(rest.lstrip()) <= depth:
+                break
+            block.append(rest)
+        blocks.append("\n".join(block))
+    return blocks
+
+
+def test_a_push_does_not_cancel_the_scheduled_run() -> None:
+    # The scheduled run is the only automatic macOS check of develop.
+    assert "\n  group: ci-${{ github.event_name }}-${{ github.ref }}\n" in WORKFLOW
+
+
+def test_the_windows_shards_report_the_time_of_each_test() -> None:
+    # Only the develop push feeds the weekly refresh; Windows is slower.
+    assert "junit" not in _jobs()["tests"]
+    job = _jobs()["tests-os"]
+    assert (
+        "- if: matrix.os == 'windows-latest' && github.event_name == 'push' && "
+        "github.ref == 'refs/heads/develop'\n        uses: actions/upload-artifact@"
+        in job
+    )
+    assert "JUNIT_XML: junit-${{ matrix.shard }}.xml\n" in job
+    # The call only: the site build is a shared fixture that lands on any one test.
+    assert '--junitxml="$JUNIT_XML" -o junit_duration_report=call\n' in job
+    upload = job.split("name: junit-${{ matrix.shard }}\n", 1)[1].split("\n      - ")[0]
+    assert "path: junit-${{ matrix.shard }}.xml\n" in upload
+    assert "if-no-files-found: error" in upload
+    days = re.search(r"retention-days: (\d+)\n", upload)
+    assert days
+    assert int(days.group(1)) <= 7
+    # The refresh reads a sliced shard's reports by their names.
+    sliced = _slices()
+    for name, _, _ in _shards():
+        assert bool(SLICE_REPORT.fullmatch(f"junit-{name}.xml")) is (name in sliced)
+
+
+def test_no_workflow_expression_reaches_a_shell_script() -> None:
+    for text in (WORKFLOW, SHARD_TIMES.read_text(encoding="utf-8")):
+        blocks = _run_blocks(text)
+        assert blocks
+        assert [block for block in blocks if "${{" in block] == []
+    assert _run_blocks("      - run: |\n          a ${{ x }}\n      - b\n") == [
+        "|\n          a ${{ x }}"
+    ]
+
+
+def test_the_shard_times_refresh_weekly_with_the_least_rights() -> None:
+    text = SHARD_TIMES.read_text(encoding="utf-8")
+    assert re.search(r"^  schedule:\n    - cron: ", text, flags=re.MULTILINE)
+    assert "\n  workflow_dispatch:\n" in text
+    assert "\npermissions: {}\n" in text
+    rights = re.findall(r"^      ([\w-]+): (read|write)\b", text, flags=re.MULTILINE)
+    assert sorted(rights) == [
+        ("actions", "read"),
+        ("contents", "write"),
+        ("pull-requests", "write"),
+    ]
+    assert "secrets." not in text
+    assert "GH_TOKEN: ${{ github.token }}" in text
+    # The newest successful push to develop with a report for every shard. A pull request
+    # from a fork's own "develop" branch is not one.
+    assert "--branch develop --event push --status success" in text
+    # A failed listing stops the job; "for run in $(gh ...)" would hide it.
+    assert "runs=$(gh run list " in text
+    assert "in $(" not in text
+    assert "grep -c -- '- shard: ' .github/workflows/ci.yml" in text
+    assert "scripts/ci/shard_times.py refresh .junit --source ci" in text
+    assert "if: steps.drift.outputs.refresh == 'true'" in text
+    # GitHub signs a commit made through the API.
+    assert "shard_times.py commit-request" in text
+    assert "git push" not in text
+    assert "--base develop" in text
+    # The actions ci.yml already pins.
+    uses = re.findall(r"uses: (\S+@[0-9a-f]{40}) #", text)
+    assert uses
+    assert all(pin in WORKFLOW for pin in uses)
+    assert "persist-credentials: false" in text
+
+
+def test_failed_shard_times_refresh_removes_its_branch() -> None:
+    text = SHARD_TIMES.read_text(encoding="utf-8")
+    create = 'gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$branch"'
+    assert create in text
+    assert "trap 'status=$?; gh api --method DELETE" in text
+    assert text.index("trap 'status=$?; gh api --method DELETE") > text.index(create)
+    assert "trap - EXIT\n" in text
+    assert text.index("trap - EXIT") > text.index("gh pr create")
+    assert "The commit is on $branch" not in text
+
+
 def test_every_test_file_runs_once_in_one_shard_or_across_all_its_slices() -> None:
     assert len(_shards()) >= 2
     sliced = _slices()
@@ -114,6 +222,12 @@ def test_the_slices_of_a_shard_split_its_tests_between_them() -> None:
     assert second
     assert not set(first) & set(second)
     assert sorted(first + second) == sorted(everything)
+    # By measured time, each slice in collection order.
+    owners = slice_owners(everything, 2, load_durations())
+    assert [first, second] == [
+        [test for test, owner in zip(everything, owners, strict=True) if owner == part]
+        for part in (0, 1)
+    ]
 
 
 def test_a_slice_left_in_a_local_shell_skips_nothing() -> None:
@@ -133,13 +247,26 @@ def test_a_shard_without_a_browser_runs_no_browser_test() -> None:
     assert "if: matrix.browser" in install
     without = [paths for _, paths, browser in _shards() if not browser]
     assert without
-    drivers = re.compile(
-        r"^\s*from (playwright\.\w+_api|musectl\.adapters\.muse_web) import",
-        flags=re.MULTILINE,
-    )
     for test_file in _test_files():
-        if drivers.search((ROOT / test_file).read_text(encoding="utf-8")):
+        if BROWSER_DRIVERS.search((ROOT / test_file).read_text(encoding="utf-8")):
             assert not any(_runs(paths, test_file) for paths in without), test_file
+
+
+@pytest.mark.parametrize(
+    ("line", "drives"),
+    [
+        ("from playwright.async_api import Page", True),
+        ("from musectl.adapters.browser import launch", True),
+        ("    from musectl.adapters.browser.navigation import open_page", True),
+        ("from musectl.adapters.browserless import x", False),
+        ("from musectl.adapters.session_store import SessionStore", False),
+        ("import playwright", False),
+    ],
+)
+def test_the_browser_driver_pattern_matches_every_driver_import(
+    line: str, drives: bool
+) -> None:
+    assert bool(BROWSER_DRIVERS.search(f"x = 1\n{line}\n")) is drives
 
 
 def test_shards_leave_the_coverage_floor_to_the_combined_report() -> None:
@@ -207,18 +334,20 @@ def test_the_verdict_passes_only_when_every_result_is_success(
 
 
 def _runners(job: str) -> tuple[set[str], set[str]]:
-    """The runners of a pull request and of every other event."""
+    """The runners of a pull request or a push to develop, and of every other event."""
     found = re.search(
-        r"os: \$\{\{ github\.event_name == 'pull_request' && "
+        r"os: \$\{\{ \(github\.event_name == 'pull_request' \|\| "
+        r"github\.event_name == 'push' && github\.ref != 'refs/heads/main'\) && "
         r"fromJSON\('(.+?)'\) \|\| fromJSON\('(.+?)'\) \}\}\n",
         _jobs().get(job, ""),
     )
     assert found, f"{job} has no per-event runner matrix"
-    pull_request, other = (set(json.loads(group)) for group in found.groups())
-    return pull_request, other
+    fast, full = (set(json.loads(group)) for group in found.groups())
+    return fast, full
 
 
-def test_windows_runs_on_pull_requests_and_macos_joins_on_pushes() -> None:
+def test_macos_joins_only_on_main_the_schedule_and_manual_runs() -> None:
+    assert "    branches: [develop, main]\n" in WORKFLOW
     windows = {"windows-latest"}
     assert _runners("tests-os") == (windows, windows | {"macos-latest"})
     linux = windows | {"ubuntu-latest"}
@@ -241,8 +370,8 @@ def test_the_other_systems_run_the_same_shards_without_coverage() -> None:
         assert "PYTEST_SLICE: ${{ matrix.slice }}\n" in shards_job
     # pwsh, the Windows default, neither expands nor splits $PATHS.
     assert "shell: bash" in job
-    assert "run: uv run --frozen pytest $PATHS -q -n auto --no-cov -rs\n" in job
-    assert "upload-artifact" not in job
+    assert "run: uv run --frozen pytest $PATHS -q -n auto --no-cov -rs " in job
+    assert "coverage" not in job.lower()
     # The oldest supported Python, not whatever the runner image ships.
     assert 'python-version: "3.12"\n' in job
 

@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, urlsplit
 from playwright.async_api import Browser, Playwright, async_playwright
 from playwright.async_api import Error as PlaywrightError
 
-from musectl.adapters.muse_web import PlaywrightGateway
+from musectl.adapters.browser.gateway import PlaywrightGateway
 
 PAGE = (Path(__file__).parent / "fake_muse.html").read_bytes()
 

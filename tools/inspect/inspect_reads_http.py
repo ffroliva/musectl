@@ -35,7 +35,7 @@ from inspect_traffic import body_shape, template
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Response, async_playwright
 
-from musectl.adapters.muse_web import MUSE_URL
+from musectl.adapters.browser.navigation import MUSE_URL
 from musectl.adapters.noise.bootstrap import _USER_AGENT, _SameOriginRedirectHandler
 from musectl.adapters.session_store import SessionStore
 from musectl.configurator import profile_home

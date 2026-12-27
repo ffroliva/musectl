@@ -9,10 +9,10 @@ dependencies are `cryptography`, `mcp`, Playwright and `websockets`.
 |---|---|---|
 | `domain` | Requests, validation, problem types, file inspection, usage parsing, run records | standard library |
 | `application` | The `generate` use case and the ports it needs, and the word timings use case with its aligner and sidecar ports | `domain` |
-| `adapters` | The muse.ai browser gateway, session store, lock, file output, run history | `domain`, `application` ports, Playwright, SQLite |
+| `adapters` | The muse.ai browser and Noise gateways, session store, lock, file output, run history, cache, telemetry | `domain`, `application` ports, Playwright, `cryptography`, `websockets`, SQLite, and `faster-whisper` when installed |
 | `configurator` | `Deps` and the functions that build every adapter | all of the above |
-| `cli` | Argument parsing, output, exit codes | `domain`, `application`, `configurator` |
-| `mcp` | The MCP server and its tools | `cli`, `domain`, `configurator`, `mcp` |
+| `cli` | Argument parsing, output, exit codes | `domain`, `application`, `configurator`, `mcp` |
+| `mcp` | The MCP server and its tools | `cli`, `domain`, `application` ports, `configurator`, the `mcp` package |
 
 `configurator.py` is the composition root and the only module outside `adapters` that imports
 an adapter; `tests/test_configurator.py` enforces this. `default_deps()` builds the real
@@ -21,6 +21,16 @@ tests can pass replacements. Offline commands, such as `config`, `docs`, `histor
 `telemetry`, take their adapters from the configurator's functions. Each function imports its
 adapter only when it is called, so parsing a command loads no browser or session adapter. `mcp`
 receives the same `Deps` and calls the functions the commands call.
+
+A use case names a port for the capability it needs. `AuthPort`, `UsagePort`,
+`AccountSettingsPort`, `MediaGeneratorPort` and `ChatSendPort` each hold one capability of the
+browser session, and `GenerationPort` joins the two that `generate` calls. `MuseGateway` joins
+them all, and `LocalCache` joins `CachePort` and `FeedCachePort`, for `Deps`.
+
+`adapters/browser` imports in one direction: `gateway`, then `turn` and `settings`, then
+`navigation`, then `selectors`. `turn` and `settings` do not import each other; the gateway
+passes `turn` the function that reads the quota. `tests/adapters/test_browser_layers.py`
+enforces the order.
 
 ## Folder layout
 
@@ -40,11 +50,18 @@ src/musectl/
 |   |-- usage.py          plan usage parsing
 |   `-- account_settings.py  values of the Settings dialog
 |-- application/
-|   |-- ports.py          MuseGateway, Output, Lock, History, LibraryPort, FolderPort
+|   |-- ports.py          what the use cases need: one port per capability
 |   |-- generate.py       one validated generation
+|   |-- conversations.py  listing, showing and syncing chats
+|   |-- chat_media.py     downloading the media of one chat
 |   `-- library.py        listing, resolving and saving library items
 |-- adapters/
-|   |-- muse_web.py       PlaywrightGateway
+|   |-- browser/          the page driver; each module imports only those below it
+|   |   |-- gateway.py    PlaywrightGateway and its time limits
+|   |   |-- turn.py       sends one prompt and reads the result
+|   |   |-- settings.py   usage and the Settings dialog
+|   |   |-- navigation.py browser, chat pages, sign-in and session check
+|   |   `-- selectors.py  selectors, in-page scripts and reply patterns
 |   |-- session_store.py  the home folder
 |   |-- lock.py           FileLock
 |   |-- output.py         FileOutput, and FolderOutput for downloads into a folder
@@ -53,8 +70,10 @@ src/musectl/
 |-- configurator.py       Deps and the adapter factories, the composition root
 |-- cli/                  one module per command group
 `-- mcp/
-    |-- server.py         settings, result envelope, stdio transport
-    `-- read_tools.py     the tools that spend no quota
+    |-- server.py         settings and stdio transport
+    |-- result.py         the result envelope
+    |-- read_tools.py     the tools that spend no quota
+    `-- spend_tools.py    the tools that spend quota
 ```
 
 ## Sign-in

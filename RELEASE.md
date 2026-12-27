@@ -103,8 +103,9 @@ Every publishing job is skipped when the repository is private.
    git commit -S -m "chore(release): vX.Y.Z"
    ```
 
-8. Push the release branch and run CI on it. A push to a release branch starts no CI run by
-   itself. Do not tag until the run for the release commit is green:
+8. Push the release branch and start CI on it by hand. A push to a release branch starts no CI
+   run by itself; the manual run checks macOS before the merge. Do not tag until the run for the
+   release commit is green:
 
    ```bash
    git push -u origin chore/release-vX.Y.Z

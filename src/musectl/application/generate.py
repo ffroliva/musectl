@@ -13,7 +13,14 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
-from musectl.application.ports import History, Lock, MuseGateway, Output
+from musectl.application.ports import (
+    GenerationPort,
+    History,
+    Lock,
+    MediaGeneratorPort,
+    Output,
+    UsagePort,
+)
 from musectl.domain.conversation import ConversationId, name_chat
 from musectl.domain.guards import (
     SpendGuard,
@@ -61,7 +68,7 @@ class Artifact:
 async def generate(
     turn: Turn,
     *,
-    gateway: MuseGateway,
+    gateway: GenerationPort,
     output: Output,
     lock: Callable[[], Lock],
     aspect: str | None = None,
@@ -129,7 +136,7 @@ async def generate(
 
 async def _save(
     turn: Turn,
-    gateway: MuseGateway,
+    gateway: MediaGeneratorPort,
     output: Output,
     aspect: str | None,
     ratio: tuple[int, int] | None,
@@ -288,7 +295,7 @@ def _stop_if_cancelling() -> None:
         raise asyncio.CancelledError
 
 
-async def _usage_before(gateway: MuseGateway, cost: bool, log: _RunLog) -> int | None:
+async def _usage_before(gateway: UsagePort, cost: bool, log: _RunLog) -> int | None:
     """The percentage for ``cost``; a quota proven used up refuses the run here.
 
     A reading takes about as long as half an image, so without ``cost`` it is made only
@@ -306,7 +313,7 @@ async def _usage_before(gateway: MuseGateway, cost: bool, log: _RunLog) -> int |
     return usage.percent_used if usage is not None and cost else None
 
 
-async def _read_usage(gateway: MuseGateway) -> int | None:
+async def _read_usage(gateway: UsagePort) -> int | None:
     try:
         return (
             await asyncio.wait_for(gateway.read_usage(), timeout=USAGE_TIMEOUT_S)

@@ -1,0 +1,86 @@
+name: Refresh shard times
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: shard-times-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: develop
+          persist-credentials: false
+      - name: Find the newest complete successful CI run
+        id: drift
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          expected=$(grep -c -- '- shard: ' .github/workflows/ci.yml)
+          runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch develop --event push --status success --limit 20 --json databaseId --jq '.[].databaseId')
+          selected=
+          failed=0
+          for run in $runs; do
+            rm -rf .junit
+            if ! gh run download "$run" --repo "$GITHUB_REPOSITORY" --pattern 'junit-*' --dir .junit; then
+              failed=$((failed + 1))
+            elif [ "$(find .junit -name '*.xml' | wc -l)" = "$expected" ]; then
+              selected=$run
+              break
+            fi
+          done
+          if [ -z "$selected" ]; then
+            echo "::warning::No recent develop CI run has a report for every shard; $failed downloads failed (reports expire after 7 days)."
+            exit 0
+          fi
+          commit=$(gh run view "$selected" --repo "$GITHUB_REPOSITORY" --json headSha --jq .headSha)
+          python3 scripts/ci/shard_times.py refresh .junit --source ci --commit "$commit" | tee refresh.txt
+          cat refresh.txt >> "$GITHUB_OUTPUT"
+      # A commit made through the API is signed by GitHub.
+      - name: Commit the measured times and open a pull request
+        if: steps.drift.outputs.refresh == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ steps.drift.outputs.before }}
+          AFTER: ${{ steps.drift.outputs.after }}
+        run: |
+          set -euo pipefail
+          open=$(gh pr list --repo "$GITHUB_REPOSITORY" --base develop --state open --json headRefName --jq '[.[] | select(.headRefName | startswith("ci/refresh-shard-times-"))] | length')
+          if [ "$open" != 0 ]; then
+            echo "::notice::A shard-times pull request is already open."
+            exit 0
+          fi
+          branch="ci/refresh-shard-times-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          head=$(git rev-parse HEAD)
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$branch" -f sha="$head" --silent
+          trap 'status=$?; gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$branch" --silent || true; exit "$status"' EXIT
+          python3 scripts/ci/shard_times.py commit-request "$GITHUB_REPOSITORY" "$branch" "$head" | gh api graphql --input - --silent
+          cat > body.md <<'EOF'
+          The times of the newest complete CI run on `develop` narrow the spread between the slices
+          of a shard, (slowest - fastest) / mean, by more than 0.15. Only the times change.
+
+          GitHub starts no CI for a pull request opened with the workflow token: close and reopen
+          this one to run it.
+          EOF
+          echo "Spread with the committed times: $BEFORE. With these: $AFTER." >> body.md
+          if gh pr create --repo "$GITHUB_REPOSITORY" --base develop --head "$branch" --title "ci: refresh the measured test times" --body-file body.md; then
+            trap - EXIT
+          else
+            status=$?
+            echo "::error::Could not open the shard-times pull request. Settings > Actions > General must allow GitHub Actions to create pull requests."
+            exit "$status"
+          fi
