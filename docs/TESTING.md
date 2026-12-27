@@ -100,7 +100,7 @@ or once across the slices of one, that the slices split their tests by measured 
 
 ## Time budget
 
-The whole suite ends within three minutes with `uv run pytest --cov -n 4`. A longer run prints a
+The whole suite has a budget of three minutes with `uv run pytest --cov -n 4`. A longer run prints a
 warning. Under `-n`, idle workers take over queued tests (`--dist=worksteal`). Work on other
 changes stops until the slow tests are measured and their cost is removed,
 without skipping a test or weakening an assertion.

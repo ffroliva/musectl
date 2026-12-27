@@ -63,7 +63,8 @@ Muse serves one generation per logged-in session at a time. A server in front of
 Muse must queue requests per account and must not run concurrent browser
 sessions on one profile.
 
-**Implementation:** `src/musectl/adapters/lock.py`, held for one generation at a time.
+**Implementation:** `src/musectl/adapters/lock.py`. A second generation or `chat send` is refused
+with `busy`; nothing queues, and commands that only read take no lock.
 
 ## Not adopted
 
