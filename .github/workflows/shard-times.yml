@@ -31,8 +31,9 @@ jobs:
         run: |
           set -euo pipefail
           expected=$(grep -c -- '- shard: ' .github/workflows/ci.yml)
+          runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch develop --event push --status success --limit 20 --json databaseId --jq '.[].databaseId')
           selected=
-          for run in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch develop --event push --status success --limit 20 --json databaseId --jq '.[].databaseId'); do
+          for run in $runs; do
             rm -rf .junit
             if gh run download "$run" --repo "$GITHUB_REPOSITORY" --pattern 'junit-*' --dir .junit &&
               [ "$(find .junit -name '*.xml' | wc -l)" = "$expected" ]; then

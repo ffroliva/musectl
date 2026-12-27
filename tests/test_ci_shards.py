@@ -151,6 +151,9 @@ def test_the_shard_times_refresh_weekly_with_the_least_rights() -> None:
     # The newest successful push to develop with a report for every shard. A pull request
     # from a fork's own "develop" branch is not one.
     assert "--branch develop --event push --status success" in text
+    # A failed listing stops the job; "for run in $(gh ...)" would hide it.
+    assert "runs=$(gh run list " in text
+    assert "in $(" not in text
     assert "grep -c -- '- shard: ' .github/workflows/ci.yml" in text
     assert "scripts/ci/shard_times.py refresh .junit --source ci" in text
     assert "if: steps.drift.outputs.refresh == 'true'" in text

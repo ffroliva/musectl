@@ -32,5 +32,5 @@ Windows jobs all ended within three minutes of the start.
 - A push to `develop` and a pull request use no macOS runner. macOS is checked on a push to
   `main`, on the weekly schedule and by hand.
 - The slices of a shard are balanced by measured test time (`scripts/ci/shard_times.py`), and a
-  weekly workflow refreshes the times.
+  weekly workflow opens a pull request when new times narrow the gap between slices.
 - The length of a run with these changes is unknown until one is measured on GitHub.
