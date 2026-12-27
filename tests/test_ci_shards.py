@@ -27,6 +27,11 @@ BUDGET_MINUTES = 5
 NOT_TESTS = {"security", "dependency-review", "sonar"}
 # Excluded from the default run by pyproject.toml.
 NEVER_IN_CI = ("tools/inspect/", "tests/e2e/test_live_commands.py")
+# An import that drives a browser, so its test file needs a shard that installs one.
+BROWSER_DRIVERS = re.compile(
+    r"^\s*from (playwright\.\w+_api|musectl\.adapters\.(muse_web|browser(\.\w+)*)) import",
+    flags=re.MULTILINE,
+)
 
 
 def _jobs() -> dict[str, str]:
@@ -133,13 +138,27 @@ def test_a_shard_without_a_browser_runs_no_browser_test() -> None:
     assert "if: matrix.browser" in install
     without = [paths for _, paths, browser in _shards() if not browser]
     assert without
-    drivers = re.compile(
-        r"^\s*from (playwright\.\w+_api|musectl\.adapters\.muse_web) import",
-        flags=re.MULTILINE,
-    )
     for test_file in _test_files():
-        if drivers.search((ROOT / test_file).read_text(encoding="utf-8")):
+        if BROWSER_DRIVERS.search((ROOT / test_file).read_text(encoding="utf-8")):
             assert not any(_runs(paths, test_file) for paths in without), test_file
+
+
+@pytest.mark.parametrize(
+    ("line", "drives"),
+    [
+        ("from playwright.async_api import Page", True),
+        ("from musectl.adapters.muse_web import MuseWeb", True),
+        ("from musectl.adapters.browser import launch", True),
+        ("    from musectl.adapters.browser.navigation import open_page", True),
+        ("from musectl.adapters.browserless import x", False),
+        ("from musectl.adapters.session_store import SessionStore", False),
+        ("import playwright", False),
+    ],
+)
+def test_the_browser_driver_pattern_matches_every_driver_import(
+    line: str, drives: bool
+) -> None:
+    assert bool(BROWSER_DRIVERS.search(f"x = 1\n{line}\n")) is drives
 
 
 def test_shards_leave_the_coverage_floor_to_the_combined_report() -> None:
