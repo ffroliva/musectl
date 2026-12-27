@@ -369,7 +369,8 @@ def test_queue_overflow_closes_connection(fake_hatch) -> None:
         ) as conn:
             handle = await conn.send(AppRequest("GET", "/many"), Effect.READ)
             cast(Any, conn._streams[handle.stream_id].queue)._maxsize = 1
-            await asyncio.wait_for(conn._receiver, 0.2)
+            # A bound on a hang, not on speed: a busy runner can take over 200 ms.
+            await asyncio.wait_for(conn._receiver, 5)
             with pytest.raises(MuseProblem) as caught:
                 await handle.next_event(0.01)
             assert caught.value.problem.type.endswith("protocol-changed")
