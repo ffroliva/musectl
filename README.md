@@ -1,11 +1,16 @@
-# musectl: speech, images and video from Meta Muse on the command line
-
 <!-- mcp-name: io.github.ffroliva/musectl -->
 
-> **`musectl` (short alias `mctl`) is a command-line tool that drives the [muse.ai](https://muse.ai) chat in a headless Chromium.** It produces speech (MP3), images (WebP) and video (MP4) with the user's own Muse account, from a terminal, a script or a coding agent, and serves the same over an MCP server. Install it with `uv tool install musectl`. It is an independent project, not affiliated with Meta.
+<p align="center">
+  <a href="https://ffroliva.github.io/musectl/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ffroliva/musectl/develop/docs/assets/logo-dark.png"><img src="https://raw.githubusercontent.com/ffroliva/musectl/develop/docs/assets/logo-light.png" alt="musectl (mctl)" width="320"></picture></a>
+</p>
+
+# musectl: Meta Muse CLI and MCP server for speech, images and video
+
+> **`musectl` (short alias `mctl`) is an open-source command-line tool and MCP server for Meta Muse that drives the [muse.ai](https://muse.ai) chat in a headless Chromium.** It produces speech (MP3), images (WebP) and video (MP4) with the user's own Muse account, from a terminal, a script or a coding agent, or through an MCP client. Install it with `uv tool install musectl`. It is an independent project, not affiliated with Meta.
 
 [![PyPI version](https://img.shields.io/pypi/v/musectl.svg)](https://pypi.org/project/musectl/)
 [![Python versions](https://img.shields.io/pypi/pyversions/musectl.svg)](https://pypi.org/project/musectl/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/ffroliva/musectl/blob/main/LICENSE)
 [![Status: beta](https://img.shields.io/badge/status-beta-blue.svg)](https://github.com/ffroliva/musectl/blob/main/ROADMAP.md)
 
 The tool works on a signed-in Muse session, so Meta's terms apply to the account. Read the [DISCLAIMER](https://github.com/ffroliva/musectl/blob/main/DISCLAIMER.md) first.
@@ -131,6 +136,10 @@ Measured on the Free plan: speech and images moved the weekly usage percentage b
 
 ## Frequently asked questions
 
+### Is musectl safe to use?
+
+`musectl` is open source under the MIT License and runs on the user's own computer. It does not ask for or store a password. It saves the muse.ai session locally and unencrypted, so that folder needs the same protection as a password. It uses no official API: it generates through the muse.ai website in a headless browser and reads chats, the library and the Feed over a direct connection to Muse, so Meta's terms apply to the account. The [Security page](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md) has the threat model.
+
 ### Is musectl an official Meta tool?
 
 No. It is independent, and not affiliated with or endorsed by Meta.
@@ -189,6 +198,7 @@ Muse words each refusal itself, so a refused prompt ends as `no-media` (exit 43)
 | [**AGENTS.md**](https://github.com/ffroliva/musectl/blob/main/AGENTS.md) | Coding agents working on this repository |
 | [**CLAUDE.md**](https://github.com/ffroliva/musectl/blob/main/CLAUDE.md) | The same rules, for tools that load this file name |
 | [**llms.txt**](https://github.com/ffroliva/musectl/blob/main/llms.txt) | LLM-readable summary (llmstxt.org format) |
+| [**llms-full.txt**](https://ffroliva.github.io/musectl/llms-full.txt) | The complete documentation in one Markdown file |
 
 An agent that only uses the tool can read `musectl --help` and `musectl docs`, which spend nothing.
 
