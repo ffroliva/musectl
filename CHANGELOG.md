@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   first, and the home page and Security page answer whether musectl is safe to use.
 - `llms.txt` names every command, among them `settings`, `voice custom`, `voice timings-model`,
   `chat send` and `history show`.
+- The README shows the logo, names musectl as a Meta Muse CLI and MCP server, says whether it is
+  safe to use and links the complete documentation in one file.
 - The home page shows its main picture sooner on phones: the video previews load after the page.
 
 ### Fixed

@@ -32,6 +32,7 @@
 
 ## Optional
 
+- [Full documentation](https://ffroliva.github.io/musectl/llms-full.txt): every page in one file
 - [Changelog](https://raw.githubusercontent.com/ffroliva/musectl/main/CHANGELOG.md)
 - [Security](https://raw.githubusercontent.com/ffroliva/musectl/main/docs/SECURITY.md)
 - [Disclaimer](https://raw.githubusercontent.com/ffroliva/musectl/main/DISCLAIMER.md)
