@@ -179,8 +179,8 @@ jobs:
           PATHS: ${{ matrix.paths }}
           PYTEST_SLICE: ${{ matrix.slice }}
         run: uv run --frozen pytest $PATHS -q -n auto --no-cov -rs --junitxml="$JUNIT_XML" -o junit_duration_report=call
-      # Read by shard-times.yml. A push to develop runs on Ubuntu and Windows, and Windows is slower.
-      - if: matrix.os == 'windows-latest'
+      # Read by shard-times.yml on develop pushes; Windows is slower.
+      - if: matrix.os == 'windows-latest' && github.event_name == 'push' && github.ref == 'refs/heads/develop'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: junit-${{ matrix.shard }}

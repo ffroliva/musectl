@@ -87,8 +87,8 @@ SonarQube Cloud job, at three. A job that exceeds its limit is cancelled, and th
 | Secrets, dependencies and workflows | The secret scan, `pip-audit` and `zizmor` |
 | Dependency review | Pull requests, while the repository is public |
 
-The slices of a shard are balanced by the test times in `tests/test_durations.json`. The Windows
-shards report each test's time, and `.github/workflows/shard-times.yml` checks them weekly: when new
+The slices of a shard are balanced by the test times in `tests/test_durations.json`. Windows shards
+on pushes to `develop` report each test's time, and `.github/workflows/shard-times.yml` checks them weekly: when new
 times narrow the gap between the slices of a shard by more than 15 % of their mean, it opens a pull
 request with them. That needs the repository setting that allows GitHub Actions to create pull requests.
 

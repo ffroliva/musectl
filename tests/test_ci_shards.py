@@ -114,11 +114,12 @@ def test_a_push_does_not_cancel_the_scheduled_run() -> None:
 
 
 def test_the_windows_shards_report_the_time_of_each_test() -> None:
-    # A push to develop runs on Ubuntu and Windows, and Windows is slower.
+    # Only the develop push feeds the weekly refresh; Windows is slower.
     assert "junit" not in _jobs()["tests"]
     job = _jobs()["tests-os"]
     assert (
-        "- if: matrix.os == 'windows-latest'\n        uses: actions/upload-artifact@"
+        "- if: matrix.os == 'windows-latest' && github.event_name == 'push' && "
+        "github.ref == 'refs/heads/develop'\n        uses: actions/upload-artifact@"
         in job
     )
     assert "JUNIT_XML: junit-${{ matrix.shard }}.xml\n" in job
