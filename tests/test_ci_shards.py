@@ -234,18 +234,20 @@ def test_the_verdict_passes_only_when_every_result_is_success(
 
 
 def _runners(job: str) -> tuple[set[str], set[str]]:
-    """The runners of a pull request and of every other event."""
+    """The runners of a pull request or a push to develop, and of every other event."""
     found = re.search(
-        r"os: \$\{\{ github\.event_name == 'pull_request' && "
+        r"os: \$\{\{ \(github\.event_name == 'pull_request' \|\| "
+        r"github\.event_name == 'push' && github\.ref != 'refs/heads/main'\) && "
         r"fromJSON\('(.+?)'\) \|\| fromJSON\('(.+?)'\) \}\}\n",
         _jobs().get(job, ""),
     )
     assert found, f"{job} has no per-event runner matrix"
-    pull_request, other = (set(json.loads(group)) for group in found.groups())
-    return pull_request, other
+    fast, full = (set(json.loads(group)) for group in found.groups())
+    return fast, full
 
 
-def test_windows_runs_on_pull_requests_and_macos_joins_on_pushes() -> None:
+def test_macos_joins_only_on_main_the_schedule_and_manual_runs() -> None:
+    assert "    branches: [develop, main]\n" in WORKFLOW
     windows = {"windows-latest"}
     assert _runners("tests-os") == (windows, windows | {"macos-latest"})
     linux = windows | {"ubuntu-latest"}
