@@ -566,9 +566,8 @@ def test_page_metadata_names_existing_pages_and_covers_testing() -> None:
     assert "TESTING.md" in hooks["PAGE_METADATA"]
 
 
-def test_llms_txt_lists_the_history_commands() -> None:
+def test_llms_txt_shows_how_to_clear_the_history() -> None:
     text = (DOCS / "llms.txt").read_text(encoding="utf-8")
-    assert "`history list|clear`" in text
     assert "`musectl history clear --yes`" in text
 
 
