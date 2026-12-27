@@ -82,16 +82,21 @@ SonarQube Cloud job, at three. A job that exceeds its limit is cancelled, and th
 | Tests (core-1, core-2) | Every other test, with no browser installed, half each |
 | Tests (system, shard) | The same thirteen shards on Windows, joined by macOS on pushes to `main`, scheduled runs and manual runs, without coverage data |
 | First run (system) | The wheel of this commit in an isolated environment: the README browser install, a headless launch, `--version` and `docs`, on Windows and Ubuntu, joined by macOS on pushes to `main`, scheduled runs and manual runs |
-| Lint, types and tests | The required check: it fails unless every job above succeeds, then combines the data of the twelve Ubuntu shards, fails under 90 % coverage and warns under 95 % |
+| Lint, types and tests | The required check: it fails unless every job above succeeds, then combines the data of the thirteen Ubuntu shards, fails under 90 % coverage and warns under 95 % |
 | SonarQube Cloud | Sends the combined coverage to SonarQube Cloud when a token is available. It is not a required check: it does not wait for the quality gate, and a failed upload does not block a merge |
 | Secrets, dependencies and workflows | The secret scan, `pip-audit` and `zizmor` |
 | Dependency review | Pull requests, while the repository is public |
+
+The slices of a shard are balanced by the test times in `tests/test_durations.json`. The Ubuntu
+shards report each test's time, and `.github/workflows/shard-times.yml` checks them weekly: when the
+slices of a shard drift apart by more than 15 % of their mean, it opens a pull request with the new
+times. That needs the repository setting that allows GitHub Actions to create pull requests.
 
 A new test directory runs in the core shards without a change to the workflow. A test that drives a
 browser belongs in a browser, site or docs shard, which install headless Chromium. The documentation
 tests read one site, built once per test run by the `built_site` fixture in
 `tests/docs/conftest.py`. `tests/test_ci_shards.py` checks that each test file runs in one shard
-or once across the slices of one, that two slices split their tests, that the required check needs every test job, and that the timeouts fit the budget.
+or once across the slices of one, that the slices split their tests by measured time, that the required check needs every test job, and that the timeouts fit the budget.
 
 ## Time budget
 

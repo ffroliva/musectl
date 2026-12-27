@@ -1,0 +1,93 @@
+name: Refresh shard times
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: shard-times-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: develop
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Find the newest complete successful CI run
+        id: drift
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          expected=$(grep -c -- '- shard: ' .github/workflows/ci.yml)
+          mapfile -t shards < <(sed -n 's/^          - shard: //p' .github/workflows/ci.yml)
+          runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch develop --status success --limit 100 --json databaseId --jq '.[].databaseId')
+          selected=
+          for run in $runs; do
+            names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" --jq '[.artifacts[].name] | .[]')
+            complete=true
+            for shard in "${shards[@]}"; do
+              if ! grep -Fxq "junit-$shard" <<< "$names"; then
+                complete=false
+                break
+              fi
+            done
+            count=$(grep -c '^junit-' <<< "$names" || true)
+            if [ "$complete" = true ] && [ "$count" = "$expected" ]; then
+              selected=$run
+              break
+            fi
+          done
+          if [ -z "$selected" ]; then
+            echo "::notice::No successful develop CI run has a report for every shard."
+            exit 0
+          fi
+          mkdir -p .junit
+          for shard in "${shards[@]}"; do
+            gh run download "$selected" --repo "$GITHUB_REPOSITORY" --name "junit-$shard" --dir ".junit/junit-$shard"
+          done
+          commit=$(gh run view "$selected" --repo "$GITHUB_REPOSITORY" --json headSha --jq .headSha)
+          uv run --frozen python scripts/ci/shard_times.py refresh .junit --source ci --commit "$commit" | tee refresh.txt
+          cat refresh.txt >> "$GITHUB_OUTPUT"
+      # A commit made through the API is signed by GitHub.
+      - name: Commit the measured times and open a pull request
+        if: steps.drift.outputs.refresh == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ steps.drift.outputs.before }}
+          AFTER: ${{ steps.drift.outputs.after }}
+        run: |
+          set -euo pipefail
+          open=$(gh pr list --repo "$GITHUB_REPOSITORY" --base develop --state open --json headRefName --jq '[.[] | select(.headRefName | startswith("ci/refresh-shard-times-"))] | length')
+          if [ "$open" != 0 ]; then
+            echo "::notice::A shard-times pull request is already open."
+            exit 0
+          fi
+          branch="ci/refresh-shard-times-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          head=$(git rev-parse HEAD)
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$branch" -f sha="$head" --silent
+          python3 scripts/ci/shard_times.py commit-request "$GITHUB_REPOSITORY" "$branch" "$head" | gh api graphql --input - --silent
+          cat > body.md <<'EOF'
+          The spread of the slowest sliced shard, (slowest - fastest) / mean, is over 0.15 with the
+          times of the newest complete CI run on `develop`. Only the measured times change.
+
+          GitHub starts no CI for a pull request opened with the workflow token: close and reopen
+          this one to run it.
+          EOF
+          echo "Spread with the committed times: $BEFORE. With these: $AFTER." >> body.md
+          if ! gh pr create --repo "$GITHUB_REPOSITORY" --base develop --head "$branch" --title "ci: refresh the measured test times" --body-file body.md; then
+            echo "::error::The commit is on $branch, but no pull request was opened. Settings > Actions > General must allow GitHub Actions to create pull requests."
+            exit 1
+          fi

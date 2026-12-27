@@ -16,11 +16,12 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
-from scripts.ci.shard_times import load_durations, slice_owners
+from scripts.ci.shard_times import SLICE_REPORT, load_durations, slice_owners
 
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests"
 WORKFLOW = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+SHARD_TIMES = ROOT / ".github" / "workflows" / "shard-times.yml"
 
 AGGREGATE = "Lint, types and tests"
 BUDGET_MINUTES = 5
@@ -88,6 +89,79 @@ def _slices() -> dict[str, str]:
             _jobs()["tests"],
         )
     )
+
+
+def _run_blocks(text: str) -> list[str]:
+    """Every ``run:`` value of a workflow, with the lines of a block."""
+    blocks = []
+    lines = text.splitlines()
+    for number, line in enumerate(lines):
+        found = re.match(r"^( *)(?:- )?run: (.*)$", line)
+        if not found:
+            continue
+        depth, block = len(found.group(1)), [found.group(2)]
+        for rest in lines[number + 1 :]:
+            if rest.strip() and len(rest) - len(rest.lstrip()) <= depth:
+                break
+            block.append(rest)
+        blocks.append("\n".join(block))
+    return blocks
+
+
+def test_the_ubuntu_shards_report_the_time_of_each_test() -> None:
+    job = _jobs()["tests"]
+    assert "JUNIT_XML: junit-${{ matrix.shard }}.xml\n" in job
+    # The call only: the site build is a shared fixture that lands on any one test.
+    assert '--junitxml="$JUNIT_XML" -o junit_duration_report=call\n' in job
+    upload = job.split("name: junit-${{ matrix.shard }}\n", 1)[1].split("\n      - ")[0]
+    assert "path: junit-${{ matrix.shard }}.xml\n" in upload
+    assert "if-no-files-found: error" in upload
+    days = re.search(r"retention-days: (\d+)\n", upload)
+    assert days
+    assert int(days.group(1)) <= 7
+    # The refresh reads a sliced shard's reports by their names.
+    sliced = _slices()
+    for name, _, _ in _shards():
+        assert bool(SLICE_REPORT.fullmatch(f"junit-{name}.xml")) is (name in sliced)
+
+
+def test_no_workflow_expression_reaches_a_shell_script() -> None:
+    for text in (WORKFLOW, SHARD_TIMES.read_text(encoding="utf-8")):
+        blocks = _run_blocks(text)
+        assert blocks
+        assert [block for block in blocks if "${{" in block] == []
+    assert _run_blocks("      - run: |\n          a ${{ x }}\n      - b\n") == [
+        "|\n          a ${{ x }}"
+    ]
+
+
+def test_the_shard_times_refresh_weekly_with_the_least_rights() -> None:
+    text = SHARD_TIMES.read_text(encoding="utf-8")
+    assert re.search(r"^  schedule:\n    - cron: ", text, flags=re.MULTILINE)
+    assert "\n  workflow_dispatch:\n" in text
+    assert "\npermissions: {}\n" in text
+    rights = re.findall(r"^      ([\w-]+): (read|write)\b", text, flags=re.MULTILINE)
+    assert sorted(rights) == [
+        ("actions", "read"),
+        ("contents", "write"),
+        ("pull-requests", "write"),
+    ]
+    assert "secrets." not in text
+    assert "GH_TOKEN: ${{ github.token }}" in text
+    # The newest successful develop run with a report for every shard.
+    assert "--branch develop --status success" in text
+    assert "grep -c -- '- shard: ' .github/workflows/ci.yml" in text
+    assert "scripts/ci/shard_times.py refresh .junit --source ci" in text
+    assert "if: steps.drift.outputs.refresh == 'true'" in text
+    # GitHub signs a commit made through the API.
+    assert "shard_times.py commit-request" in text
+    assert "git push" not in text
+    assert "--base develop" in text
+    # The actions ci.yml already pins.
+    uses = re.findall(r"uses: (\S+@[0-9a-f]{40}) #", text)
+    assert uses
+    assert all(pin in WORKFLOW for pin in uses)
+    assert "persist-credentials: false" in text
 
 
 def test_every_test_file_runs_once_in_one_shard_or_across_all_its_slices() -> None:

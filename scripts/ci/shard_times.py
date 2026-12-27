@@ -21,6 +21,7 @@ split of the new ones. A report named ``junit-<shard>-<n>.xml`` is slice ``n`` o
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import re
 import sys
@@ -146,6 +147,29 @@ def refresh(
     }
 
 
+def commit_request(repository: str, branch: str, head: str) -> dict[str, object]:
+    """The GraphQL request that commits both files to an existing ``branch`` at ``head``."""
+    additions = [
+        {
+            "path": path.relative_to(ROOT).as_posix(),
+            "contents": base64.b64encode(path.read_bytes()).decode("ascii"),
+        }
+        for path in (DURATIONS, META)
+    ]
+    return {
+        "query": "mutation($input: CreateCommitOnBranchInput!) "
+        "{ createCommitOnBranch(input: $input) { commit { oid } } }",
+        "variables": {
+            "input": {
+                "branch": {"repositoryNameWithOwner": repository, "branchName": branch},
+                "expectedHeadOid": head,
+                "message": {"headline": "ci: refresh the measured test times"},
+                "fileChanges": {"additions": additions},
+            }
+        },
+    }
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -156,7 +180,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     rebuild.add_argument("--source", required=True, help="where the reports come from")
     rebuild.add_argument("--commit", required=True, help="the commit that was measured")
     rebuild.add_argument("--date", default=datetime.now(UTC).date().isoformat())
+    request = commands.add_parser(
+        "commit-request", help="print the request that commits both files"
+    )
+    for name in ("repository", "branch", "head"):
+        request.add_argument(name)
     args = parser.parse_args(argv)
+    if args.command == "commit-request":
+        print(json.dumps(commit_request(args.repository, args.branch, args.head)))
+        return 0
     result = refresh(
         args.reports, source=args.source, commit=args.commit, date=args.date
     )

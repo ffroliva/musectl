@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -202,3 +203,20 @@ def test_the_committed_times_list_only_slow_tests_in_order() -> None:
     assert shard_times.load_durations() == times
     meta = json.loads((ROOT / "tests" / "test_durations.meta.json").read_text("utf-8"))
     assert set(meta) == {"source", "commit", "date"}
+
+
+def test_the_commit_request_has_the_shape_github_accepts(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # CreateCommitOnBranchInput: a message object, and base64 contents.
+    assert shard_times.main(["commit-request", "o/r", "b", "abc"]) == 0
+    sent = json.loads(capsys.readouterr().out)
+    assert "createCommitOnBranch(input: $input)" in sent["query"]
+    sent = sent["variables"]["input"]
+    assert sent["branch"] == {"repositoryNameWithOwner": "o/r", "branchName": "b"}
+    assert sent["expectedHeadOid"] == "abc"
+    assert sent["message"]["headline"].startswith("ci: ")
+    files = {a["path"]: a["contents"] for a in sent["fileChanges"]["additions"]}
+    assert set(files) == {"tests/test_durations.json", "tests/test_durations.meta.json"}
+    for path, contents in files.items():
+        assert base64.b64decode(contents) == (ROOT / path).read_bytes()
