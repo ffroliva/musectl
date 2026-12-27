@@ -358,8 +358,8 @@ def test_the_other_systems_run_the_same_shards_without_coverage() -> None:
         assert "PYTEST_SLICE: ${{ matrix.slice }}\n" in shards_job
     # pwsh, the Windows default, neither expands nor splits $PATHS.
     assert "shell: bash" in job
-    assert "run: uv run --frozen pytest $PATHS -q -n auto --no-cov -rs\n" in job
-    assert "upload-artifact" not in job
+    assert "run: uv run --frozen pytest $PATHS -q -n auto --no-cov -rs " in job
+    assert "coverage" not in job.lower()
     # The oldest supported Python, not whatever the runner image ships.
     assert 'python-version: "3.12"\n' in job
 
