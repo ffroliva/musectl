@@ -88,9 +88,9 @@ SonarQube Cloud job, at three. A job that exceeds its limit is cancelled, and th
 | Dependency review | Pull requests, while the repository is public |
 
 The slices of a shard are balanced by the test times in `tests/test_durations.json`. The Ubuntu
-shards report each test's time, and `.github/workflows/shard-times.yml` checks them weekly: when the
-slices of a shard drift apart by more than 15 % of their mean, it opens a pull request with the new
-times. That needs the repository setting that allows GitHub Actions to create pull requests.
+shards report each test's time, and `.github/workflows/shard-times.yml` checks them weekly: when new
+times narrow the gap between the slices of a shard by more than 15 % of their mean, it opens a pull
+request with them. That needs the repository setting that allows GitHub Actions to create pull requests.
 
 A new test directory runs in the core shards without a change to the workflow. A test that drives a
 browser belongs in a browser, site or docs shard, which install headless Chromium. The documentation

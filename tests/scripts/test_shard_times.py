@@ -194,6 +194,30 @@ def test_the_refresh_rebuilds_both_files_and_measures_the_current_split(
     assert run()["refresh"] == "false"
 
 
+def test_a_shard_that_new_times_cannot_balance_asks_for_no_refresh(
+    tmp_path: Path,
+) -> None:
+    # One test is longer than all the others together: every split is uneven.
+    reports = tmp_path / "reports"
+    _report(reports / "junit-site-1.xml", {f"{SITE}long": 9.0})
+    _report(reports / "junit-site-2.xml", {f"{SITE}a": 1.0, f"{SITE}b": 1.0})
+
+    def run() -> dict[str, str]:
+        return shard_times.refresh(
+            reports,
+            source="ci",
+            commit="abc",
+            date="2026-01-01",
+            durations=tmp_path / "times.json",
+            meta=tmp_path / "meta.json",
+        )
+
+    run()
+    result = run()  # The best times are already committed.
+    assert float(result["after"]) > shard_times.THRESHOLD
+    assert result["refresh"] == "false"
+
+
 def test_the_committed_times_list_only_slow_tests_in_order() -> None:
     assert shard_times.DURATIONS.is_file()
     times = json.loads(shard_times.DURATIONS.read_text("utf-8"))

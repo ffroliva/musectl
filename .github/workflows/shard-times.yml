@@ -32,20 +32,11 @@ jobs:
         run: |
           set -euo pipefail
           expected=$(grep -c -- '- shard: ' .github/workflows/ci.yml)
-          mapfile -t shards < <(sed -n 's/^          - shard: //p' .github/workflows/ci.yml)
-          runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch develop --status success --limit 100 --json databaseId --jq '.[].databaseId')
           selected=
-          for run in $runs; do
-            names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" --jq '[.artifacts[].name] | .[]')
-            complete=true
-            for shard in "${shards[@]}"; do
-              if ! grep -Fxq "junit-$shard" <<< "$names"; then
-                complete=false
-                break
-              fi
-            done
-            count=$(grep -c '^junit-' <<< "$names" || true)
-            if [ "$complete" = true ] && [ "$count" = "$expected" ]; then
+          for run in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch develop --event push --status success --limit 20 --json databaseId --jq '.[].databaseId'); do
+            rm -rf .junit
+            if gh run download "$run" --repo "$GITHUB_REPOSITORY" --pattern 'junit-*' --dir .junit &&
+              [ "$(find .junit -name '*.xml' | wc -l)" = "$expected" ]; then
               selected=$run
               break
             fi
@@ -54,10 +45,6 @@ jobs:
             echo "::notice::No successful develop CI run has a report for every shard."
             exit 0
           fi
-          mkdir -p .junit
-          for shard in "${shards[@]}"; do
-            gh run download "$selected" --repo "$GITHUB_REPOSITORY" --name "junit-$shard" --dir ".junit/junit-$shard"
-          done
           commit=$(gh run view "$selected" --repo "$GITHUB_REPOSITORY" --json headSha --jq .headSha)
           uv run --frozen python scripts/ci/shard_times.py refresh .junit --source ci --commit "$commit" | tee refresh.txt
           cat refresh.txt >> "$GITHUB_OUTPUT"
@@ -80,8 +67,8 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$branch" -f sha="$head" --silent
           python3 scripts/ci/shard_times.py commit-request "$GITHUB_REPOSITORY" "$branch" "$head" | gh api graphql --input - --silent
           cat > body.md <<'EOF'
-          The spread of the slowest sliced shard, (slowest - fastest) / mean, is over 0.15 with the
-          times of the newest complete CI run on `develop`. Only the measured times change.
+          The times of the newest complete CI run on `develop` narrow the largest spread between the
+          slices of a shard, (slowest - fastest) / mean, by more than 0.15. Only the times change.
 
           GitHub starts no CI for a pull request opened with the workflow token: close and reopen
           this one to run it.

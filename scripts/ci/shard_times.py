@@ -36,7 +36,7 @@ META = ROOT / "tests" / "test_durations.meta.json"
 # The mean of the tests under the listing floor, in a full local run.
 DEFAULT_SECONDS = 0.05
 LISTED_FROM_SECONDS = 0.5
-# A spread over this opens a pull request with the new times.
+# New times that narrow the spread by more than this open a pull request.
 THRESHOLD = 0.15
 SLICE_REPORT = re.compile(r"junit-(?P<shard>.+)-\d+\.xml")
 
@@ -143,7 +143,7 @@ def refresh(
     return {
         "before": f"{before:.2f}",
         "after": f"{after:.2f}",
-        "refresh": "true" if before > THRESHOLD else "false",
+        "refresh": "true" if before - after > THRESHOLD else "false",
     }
 
 
