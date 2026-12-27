@@ -75,11 +75,15 @@ jobs:
           - shard: browser-1
             paths: tests/adapters tests/integration
             browser: true
-            slice: 1/2
+            slice: 1/3
           - shard: browser-2
             paths: tests/adapters tests/integration
             browser: true
-            slice: 2/2
+            slice: 2/3
+          - shard: browser-3
+            paths: tests/adapters tests/integration
+            browser: true
+            slice: 3/3
           # The site builder apart from the other page tests.
           - shard: site-1
             paths: tests/docs/test_site_builder.py
@@ -159,7 +163,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ (github.event_name == 'pull_request' || github.event_name == 'push' && github.ref != 'refs/heads/main') && fromJSON('["windows-latest"]') || fromJSON('["windows-latest", "macos-latest"]') }}
-        shard: [browser-1, browser-2, site-1, site-2, site-3, site-4, docs-1, docs-2, docs-3, cli, mcp, core-1, core-2]
+        shard: [browser-1, browser-2, browser-3, site-1, site-2, site-3, site-4, docs-1, docs-2, docs-3, cli, mcp, core-1, core-2]
         include: *shards
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

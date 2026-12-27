@@ -42,11 +42,16 @@ The required check ended after 181 s, and the SonarQube Cloud job after 194 s. T
 shard, which failed in the first run, succeeded in 82 s. The longest job, the Windows browser-2
 shard at 116 s, is 4 s under the two-minute limit of a job.
 
+In the next run, [52187696998](https://github.com/ffroliva/musectl/actions/runs/52187696998), the
+Windows browser-1 shard was cancelled at that limit after its 377 tests had passed in 61 s: the
+step that installs Chromium took 47 s, against 28 s in the first run. The browser tests therefore
+run in three slices instead of two.
+
 ## Consequences
 
 - A push to `develop` and a pull request use no macOS runner. macOS is checked on a push to
   `main`, on the weekly schedule and by hand.
 - The slices of a shard are balanced by measured test time (`scripts/ci/shard_times.py`), and a
   weekly workflow opens a pull request when new times narrow the gap between slices.
-- A pull request run ends in about three minutes. This is one run; a push to `develop` with these
+- The pull request run that succeeded ended in about three minutes with two browser slices. A push to `develop` with these
   changes is not measured yet.
