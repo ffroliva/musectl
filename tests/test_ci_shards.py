@@ -180,6 +180,17 @@ def test_the_shard_times_refresh_weekly_with_the_least_rights() -> None:
     assert "persist-credentials: false" in text
 
 
+def test_failed_shard_times_refresh_removes_its_branch() -> None:
+    text = SHARD_TIMES.read_text(encoding="utf-8")
+    create = 'gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$branch"'
+    assert create in text
+    assert "trap 'status=$?; gh api --method DELETE" in text
+    assert text.index("trap 'status=$?; gh api --method DELETE") > text.index(create)
+    assert "trap - EXIT\n" in text
+    assert text.index("trap - EXIT") > text.index("gh pr create")
+    assert "The commit is on $branch" not in text
+
+
 def test_every_test_file_runs_once_in_one_shard_or_across_all_its_slices() -> None:
     assert len(_shards()) >= 2
     sliced = _slices()
