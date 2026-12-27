@@ -15,7 +15,7 @@ rebuilt from a folder of JUnit reports:
 The command prints the spread of the slices, (slowest - fastest) / mean, measured with
 the new times: ``before`` for the split of the committed times, ``after`` for the
 split of the new ones. A report named ``junit-<shard>-<n>.xml`` is slice ``n`` of
-``<shard>``; the spread is the largest over the sliced shards.
+``<shard>``; the spreads are those of the shard that gains the most.
 """
 
 from __future__ import annotations
@@ -97,16 +97,14 @@ def load_durations(path: Path = DURATIONS) -> dict[str, float]:
     return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
 
 
-def _largest_spread(
-    sliced: Mapping[str, list[dict[str, float]]], durations: Mapping[str, float]
+def _spread_with(
+    reports: Sequence[Mapping[str, float]], durations: Mapping[str, float]
 ) -> float:
-    spreads = [0.0]
-    for reports in sliced.values():
-        measured = {test: time for report in reports for test, time in report.items()}
-        tests = sorted(measured)
-        owners = slice_owners(tests, len(reports), durations)
-        spreads.append(spread(owners, [measured[t] for t in tests], len(reports)))
-    return max(spreads)
+    """The spread of one shard's measured times when ``durations`` splits it."""
+    measured = {test: time for report in reports for test, time in report.items()}
+    tests = sorted(measured)
+    owners = slice_owners(tests, len(reports), durations)
+    return spread(owners, [measured[t] for t in tests], len(reports))
 
 
 def _write_json(path: Path, data: Mapping[str, object]) -> None:
@@ -136,8 +134,12 @@ def refresh(
         for test in sorted(measured)
         if measured[test] >= LISTED_FROM_SECONDS
     }
-    before = _largest_spread(sliced, load_durations(durations))
-    after = _largest_spread(sliced, times)
+    committed = load_durations(durations)
+    spreads = [
+        (_spread_with(shard, committed), _spread_with(shard, times))
+        for shard in sliced.values()
+    ]
+    before, after = max(spreads, key=lambda pair: pair[0] - pair[1], default=(0.0, 0.0))
     _write_json(durations, times)
     _write_json(meta, {"source": source, "commit": commit, "date": date})
     return {

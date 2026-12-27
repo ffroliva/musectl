@@ -218,6 +218,27 @@ def test_a_shard_that_new_times_cannot_balance_asks_for_no_refresh(
     assert result["refresh"] == "false"
 
 
+def test_a_shard_that_stays_uneven_does_not_hide_the_drift_of_another(
+    tmp_path: Path,
+) -> None:
+    reports = tmp_path / "reports"
+    _report(reports / "junit-site-1.xml", {f"{SITE}long": 9.0})
+    _report(reports / "junit-site-2.xml", {f"{SITE}a": 1.0, f"{SITE}b": 1.0})
+    _report(reports / "junit-docs-1.xml", {f"{SITE}c": 2.0, f"{SITE}d": 4.0})
+    _report(reports / "junit-docs-2.xml", {f"{SITE}e": 2.0})
+    times = tmp_path / "times.json"
+    old = {"long": 9.0, "a": 1.0, "b": 1.0, "c": 4.0, "d": 2.0, "e": 2.0}
+    times.write_text(json.dumps({f"{SITE}{name}": t for name, t in old.items()}))
+    assert shard_times.refresh(
+        reports,
+        source="ci",
+        commit="abc",
+        date="2026-01-01",
+        durations=times,
+        meta=tmp_path / "meta.json",
+    ) == {"before": "1.00", "after": "0.00", "refresh": "true"}
+
+
 def test_the_committed_times_list_only_slow_tests_in_order() -> None:
     assert shard_times.DURATIONS.is_file()
     times = json.loads(shard_times.DURATIONS.read_text("utf-8"))

@@ -33,16 +33,18 @@ jobs:
           expected=$(grep -c -- '- shard: ' .github/workflows/ci.yml)
           runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch develop --event push --status success --limit 20 --json databaseId --jq '.[].databaseId')
           selected=
+          failed=0
           for run in $runs; do
             rm -rf .junit
-            if gh run download "$run" --repo "$GITHUB_REPOSITORY" --pattern 'junit-*' --dir .junit &&
-              [ "$(find .junit -name '*.xml' | wc -l)" = "$expected" ]; then
+            if ! gh run download "$run" --repo "$GITHUB_REPOSITORY" --pattern 'junit-*' --dir .junit; then
+              failed=$((failed + 1))
+            elif [ "$(find .junit -name '*.xml' | wc -l)" = "$expected" ]; then
               selected=$run
               break
             fi
           done
           if [ -z "$selected" ]; then
-            echo "::notice::No successful develop CI run has a report for every shard."
+            echo "::warning::No recent develop CI run has a report for every shard; $failed downloads failed (reports expire after 7 days)."
             exit 0
           fi
           commit=$(gh run view "$selected" --repo "$GITHUB_REPOSITORY" --json headSha --jq .headSha)
@@ -67,8 +69,8 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$branch" -f sha="$head" --silent
           python3 scripts/ci/shard_times.py commit-request "$GITHUB_REPOSITORY" "$branch" "$head" | gh api graphql --input - --silent
           cat > body.md <<'EOF'
-          The times of the newest complete CI run on `develop` narrow the largest spread between the
-          slices of a shard, (slowest - fastest) / mean, by more than 0.15. Only the times change.
+          The times of the newest complete CI run on `develop` narrow the spread between the slices
+          of a shard, (slowest - fastest) / mean, by more than 0.15. Only the times change.
 
           GitHub starts no CI for a pull request opened with the workflow token: close and reopen
           this one to run it.
