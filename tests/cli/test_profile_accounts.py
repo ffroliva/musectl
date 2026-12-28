@@ -108,6 +108,7 @@ def test_the_warning_names_the_kind_of_failure_and_not_its_detail(gateway, capsy
     assert run(["auth", "login"], _deps(gateway, "work", _unreachable())) == 0
     err = capsys.readouterr().err
     assert "the account could not be read (network)" in err
+    assert "the spend limits count the runs of every profile" in err
     assert len(err.splitlines()) == 1
 
 

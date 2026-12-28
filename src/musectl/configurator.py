@@ -213,12 +213,14 @@ def history(root: Path | None = None) -> History:
     lock_path = SessionStore(folder, root=home()).lock_path
 
     def others() -> dict[str, Path]:
+        # An account that is not known may be this one: count it rather than miss it.
         account = read_account(folder)
         folders = {name: profile_dir(home(), name) for name in list_profiles(home())}
         return {
             name: path / "history.db"
             for name, path in folders.items()
-            if account and path != folder and read_account(path) == account
+            if path != folder
+            and (account is None or read_account(path) in (None, account))
         }
 
     return AccountHistory(

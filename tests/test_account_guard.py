@@ -108,14 +108,17 @@ def _call(gateway: FakeGateway, root: Path) -> str | None:
     return asyncio.run(go())
 
 
-def test_recent_runs_come_from_every_profile_of_the_account_and_no_other() -> None:
+def test_recent_runs_leave_out_only_a_profile_known_to_hold_another_account() -> None:
     _profile("home")
     _sent(_profile("work"))
     _sent(_profile("friend", OTHER_ACCOUNT))
     _sent(_profile("unknown", None))
     history = _home_history()
 
-    assert _recent(history) == [("work", "voice tts")]
+    assert sorted(_recent(history)) == [
+        ("unknown", "voice tts"),
+        ("work", "voice tts"),
+    ]
     assert history.runs(10, False) == []
 
 
@@ -127,10 +130,15 @@ def test_a_profile_signed_in_while_the_process_runs_counts() -> None:
     assert _recent(history) == [("work", "voice tts")]
 
 
-def test_a_profile_without_a_known_account_counts_only_its_own_runs() -> None:
+def test_a_profile_without_a_known_account_counts_the_runs_of_every_profile() -> None:
+    """A sign-in whose account could not be read must not lift the limits."""
     _profile("home", None)
-    _sent(_profile("work", None))
-    assert _recent(_home_history()) == []
+    _sent(_profile("work"))
+    _sent(_profile("other", None))
+    assert sorted(_recent(_home_history())) == [
+        ("other", "voice tts"),
+        ("work", "voice tts"),
+    ]
 
 
 def test_an_uncertain_run_of_another_profile_is_refused_and_named(

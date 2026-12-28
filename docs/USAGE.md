@@ -148,7 +148,8 @@ a warning on standard error.
 
 **One at a time and spend guards.** One generation runs at a time, and a prompt is never sent
 twice automatically. While holding the generation lock, a command checks the run history of
-every profile that holds the same account before sending:
+every profile that holds the same account before sending. A profile whose account is not known
+(`account` is `null` in `musectl auth list`) may hold it, so its runs count as well:
 
 - **Duplicate guard:** if a run for the same media (speech, image or video) and prompt in the last
   15 minutes (or an open

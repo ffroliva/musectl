@@ -225,7 +225,7 @@ that no session URL is printed.
 
 ## duplicate-prompt
 **Exit:** 2. A recent run for the same media (speech, image or video) with the same prompt may have
-reached the muse.ai chat, from this profile or another profile of the same account. On the command line, this triggers for runs within 15 minutes whose outcome is uncertain
+reached the muse.ai chat, from this profile or another profile that holds, or may hold, the same account. On the command line, this triggers for runs within 15 minutes whose outcome is uncertain
 (still running, interrupted, or a failure not marked as nothing sent where no file was saved), and
 `detail` names the run id and the matching `musectl history show` command (for example
 `musectl history show 12`, with `--profile NAME` for a run of another profile); a run that succeeded is not refused on the command line. Check the
