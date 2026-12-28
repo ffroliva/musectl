@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import shutil
 import sqlite3
 from contextlib import AbstractContextManager, closing, nullcontext
 from datetime import UTC, datetime, timedelta
@@ -171,6 +172,24 @@ def test_two_profiles_generate_together_only_with_accounts_known_to_differ(
             assert exc.value.problem.exit_code == 11
     with _lock("two"):  # every lock is free again
         pass
+
+
+def test_a_profile_signed_out_before_its_lock_is_taken_does_not_come_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _profile("home", None)
+    folder = _profile("work", None)
+    found = configurator._may_share_account
+
+    def signed_out_meanwhile(asking: Path) -> dict[str, Path]:
+        others = found(asking)
+        shutil.rmtree(folder)
+        return others
+
+    monkeypatch.setattr(configurator, "_may_share_account", signed_out_meanwhile)
+    with _lock("home"):
+        pass
+    assert not folder.exists()
 
 
 def test_an_uncertain_run_of_another_profile_is_refused_and_named(

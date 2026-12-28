@@ -9,7 +9,7 @@ browser or session adapter.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
-from contextlib import AbstractContextManager, ExitStack, contextmanager
+from contextlib import AbstractContextManager, ExitStack, contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -127,7 +127,11 @@ def _generate_lock(folder: Path, profile_lock: Path) -> Iterator[None]:
         if account is None:
             with ExitStack() as held:
                 for path in _may_share_account(folder).values():
-                    held.enter_context(FileLock(path / profile_lock.name))
+                    # A profile signed out meanwhile has no folder and must not get one.
+                    with suppress(FileNotFoundError):
+                        held.enter_context(
+                            FileLock(path / profile_lock.name, make_folder=False)
+                        )
                 yield
             return
         with FileLock(home() / "locks" / f"{account}.lock"):
