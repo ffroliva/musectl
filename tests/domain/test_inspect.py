@@ -1,11 +1,13 @@
 from dataclasses import FrozenInstanceError
+from pathlib import Path
 
 import pytest
 
-from musectl.domain.inspect import Info, inspect
+from musectl.domain.inspect import Info, inspect, is_complete_mp3
 from musectl.domain.media import MediaKind, extension_of
 
 IMAGE, VIDEO = MediaKind.IMAGE, MediaKind.VIDEO
+ASSETS = Path(__file__).resolve().parents[2] / "docs" / "assets"
 
 
 @pytest.mark.parametrize(
@@ -24,7 +26,9 @@ def be(value: int, size: int = 4) -> bytes:
 
 
 def png(width: int, height: int) -> bytes:
-    return b"\x89PNG\r\n\x1a\n" + be(13) + b"IHDR" + be(width) + be(height)
+    ihdr = be(13) + b"IHDR" + be(width) + be(height) + bytes(5) + bytes(4)
+    iend = be(0) + b"IEND" + b"\xae\x42\x60\x82"
+    return b"\x89PNG\r\n\x1a\n" + ihdr + iend
 
 
 def jpeg(width: int, height: int) -> bytes:
@@ -32,13 +36,14 @@ def jpeg(width: int, height: int) -> bytes:
         b"\xff\xd8\xff\xc0\x00\x11\x08"
         + be(height, 2)
         + be(width, 2)
-        + bytes(9)
+        + bytes(10)
         + b"\xff\xd9"
     )
 
 
 def webp(chunk: bytes, body: bytes) -> bytes:
-    payload = b"WEBP" + chunk + le(len(body), 4) + body
+    pad = b"\x00" if len(body) % 2 else b""
+    payload = b"WEBP" + chunk + le(len(body), 4) + body + pad
     return b"RIFF" + le(len(payload), 4) + payload
 
 
@@ -118,13 +123,14 @@ def test_an_unreadable_duration_is_unknown(header):
     ("kind", "data"),
     [
         (IMAGE, png(640, 360)),
+        (IMAGE, jpeg(640, 360)),
         (IMAGE, vp8(640, 360)),
         (IMAGE, vp8l(640, 360)),
         (IMAGE, vp8x(640, 360)),
         (VIDEO, movie()),
         (VIDEO, movie(version=1)),
     ],
-    ids=["png", "vp8", "vp8l", "vp8x", "mp4", "mp4-v1"],
+    ids=["png", "jpeg", "vp8", "vp8l", "vp8x", "mp4", "mp4-v1"],
 )
 def test_every_truncation_is_refused(kind, data):
     assert [n for n in range(len(data)) if inspect(kind, data[:n]) is not None] == []
@@ -180,34 +186,42 @@ def test_mp4_keeps_first_sized_track_and_skips_non_tkhd_boxes():
 )
 def test_all_jpeg_sof_markers_are_recognised(marker):
     sof = bytes([0xFF, marker]) + be(7, 2) + bytes([8]) + be(360, 2) + be(640, 2)
-    assert inspect(IMAGE, b"\xff\xd8" + sof) == Info("jpeg", 640, 360, None)
+    assert inspect(IMAGE, b"\xff\xd8" + sof + b"\xff\xd9") == Info(
+        "jpeg", 640, 360, None
+    )
 
 
 @pytest.mark.parametrize("marker", [0xC4, 0xC8, 0xCC])
 def test_non_sof_jpeg_markers_in_c0_range_are_skipped(marker):
     other = bytes([0xFF, marker]) + be(7, 2) + bytes([8]) + be(111, 2) + be(222, 2)
-    assert inspect(IMAGE, b"\xff\xd8" + other) is None
+    assert inspect(IMAGE, b"\xff\xd8" + other + b"\xff\xd9") is None
 
 
-@pytest.mark.parametrize("marker", [0xD0, 0xD7, 0xD8, 0xD9])
+@pytest.mark.parametrize("marker", [0x01, 0xD0, 0xD7, 0xD8])
 def test_standalone_jpeg_markers_do_not_consume_a_length(marker):
     data = b"\xff\xd8\xff" + bytes([marker]) + jpeg(640, 360)[2:]
     assert inspect(IMAGE, data) == Info("jpeg", 640, 360, None)
 
 
+def test_jpeg_eoi_before_sof_ends_the_image():
+    assert inspect(IMAGE, b"\xff\xd8\xff\xd9" + jpeg(640, 360)[2:]) is None
+
+
 def test_jpeg_edge_cases_and_exact_lengths():
     # Exact 2-byte empty segment before exact 7-byte SOF segment.
-    exact = b"\xff\xd8\xff\xe0\x00\x02\xff\xc0\x00\x07\x08\x01\x68\x02\x80"
+    exact = b"\xff\xd8\xff\xe0\x00\x02\xff\xc0\x00\x07\x08\x01\x68\x02\x80\xff\xd9"
     assert inspect(IMAGE, exact) == Info("jpeg", 640, 360, None)
     # Non-standalone marker 0xDA (just above 0xD9) consumes its length.
     with_da = b"\xff\xd8\xff\xda\x00\x04\x00\x00" + jpeg(640, 360)[2:]
     assert inspect(IMAGE, with_da) == Info("jpeg", 640, 360, None)
     # Missing 0xFF prefix before SOF bytes must fail, not read the SOF.
-    assert inspect(IMAGE, b"\xff\xd8\xc0\x00\x07\x08\x01\x68\x02\x80") is None
+    assert inspect(IMAGE, b"\xff\xd8\xc0\x00\x07\x08\x01\x68\x02\x80\xff\xd9") is None
     # Segment length < 2 must fail even if valid SOF follows immediately.
     assert inspect(IMAGE, b"\xff\xd8\xff\xe0\x00\x01" + jpeg(640, 360)[2:]) is None
     # SOF with length 6 must fail even when trailing bytes look like dimensions.
-    assert inspect(IMAGE, b"\xff\xd8\xff\xc0\x00\x06\x08\x01\x68\x02\x80") is None
+    assert (
+        inspect(IMAGE, b"\xff\xd8\xff\xc0\x00\x06\x08\x01\x68\x02\x80\xff\xd9") is None
+    )
     # SOF declaring length 9 when only 7 bytes remain must fail (past end of buffer).
     assert inspect(IMAGE, b"\xff\xd8\xff\xc0\x00\x09\x08\x01\x68\x02\x80") is None
     # Missing SOI header must fail even when valid SOF starts at byte 2.
@@ -314,3 +328,190 @@ def test_mp4_exact_box_and_header_boundaries():
 )
 def test_other_or_odd_bytes_are_not_that_kind(kind, data):
     assert inspect(kind, data) is None
+
+
+@pytest.mark.parametrize(
+    ("name", "expected_format"),
+    [
+        ("social.png", "png"),
+        ("examples/bridge.webp", "webp"),
+        ("examples/lighthouse.webp", "webp"),
+    ],
+)
+def test_real_image_samples_pass_whole_and_with_trailing_bytes_and_fail_cut(
+    name: str, expected_format: str
+) -> None:
+    data = (ASSETS / name).read_bytes()
+    whole = inspect(IMAGE, data)
+    assert whole is not None
+    assert whole.format == expected_format
+    assert inspect(IMAGE, data + b"trailing-bytes") == whole
+    assert inspect(IMAGE, data[:-1]) is None
+    assert inspect(IMAGE, data[: len(data) // 2]) is None
+
+
+def test_cut_png_without_iend_is_refused() -> None:
+    header_only = b"\x89PNG\r\n\x1a\n" + be(13) + b"IHDR" + be(640) + be(360) + bytes(9)
+    assert inspect(IMAGE, header_only) is None
+
+
+def test_cut_webp_shorter_than_riff_size_or_unpadded_odd_chunk_is_refused() -> None:
+    # RIFF declares 30 bytes of payload (38 total), but data is truncated.
+    body = b"\0\0\0\x9d\x01\x2a" + le(640, 2) + le(360, 2)
+    cut = b"RIFF" + le(30, 4) + b"WEBP" + b"VP8 " + le(18, 4) + body
+    assert inspect(IMAGE, cut) is None
+
+    # Odd chunk (3 bytes) followed by another chunk needs a 1-byte pad to align.
+    vp8x_body = bytes(4) + le(639, 3) + le(359, 3)
+    odd_chunk = b"ICCP" + le(3, 4) + b"abc" + b"\x00"
+    tail_chunk = b"VP8 " + le(10, 4) + body
+    payload = (
+        b"WEBP" + b"VP8X" + le(len(vp8x_body), 4) + vp8x_body + odd_chunk + tail_chunk
+    )
+    padded = b"RIFF" + le(len(payload), 4) + payload
+    assert inspect(IMAGE, padded) == Info("webp", 640, 360, None)
+    assert inspect(IMAGE, padded[:-1]) is None
+
+    # Odd chunk missing its pad byte inside RIFF size is refused.
+    bad_payload = b"WEBP" + b"VP8L" + le(5, 4) + b"\x2f" + le(639 | (359 << 14), 4)
+    unpadded = b"RIFF" + le(len(bad_payload), 4) + bad_payload
+    assert inspect(IMAGE, unpadded) is None
+
+
+def test_jpeg_walks_exif_thumbnails_stuffed_scans_progressive_scans_and_tem() -> None:
+    thumb = (
+        b"\xff\xd8\xff\xc0\x00\x0b\x08"
+        + be(16, 2)
+        + be(16, 2)
+        + b"\x01\x01\x11\x00\xff\xd9"
+    )
+    exif = b"\xff\xe1" + be(len(thumb) + 2, 2) + thumb
+    sof = b"\xff\xc2\x00\x0b\x08" + be(360, 2) + be(640, 2) + b"\x01\x01\x11\x00"
+    tem = b"\xff\x01"
+    scan1 = b"\xff\xda\x00\x04\x00\x00\x12\xff\x00\x34\xff\xd0\x56"
+    dht = b"\xff\xc4\x00\x04\x00\x00"
+    scan2 = b"\xff\xda\x00\x04\x00\x00\x78\xff\xff\x00\x9a"
+    whole = b"\xff\xd8" + exif + tem + sof + scan1 + dht + scan2 + b"\xff\xd9"
+
+    assert inspect(IMAGE, whole) == Info("jpeg", 640, 360, None)
+    assert inspect(IMAGE, whole + b"trailing-bytes") == Info("jpeg", 640, 360, None)
+    # Cut after EXIF thumbnail's EOI (before main EOI) or mid-scan is refused.
+    assert inspect(IMAGE, whole[:-2]) is None
+    assert inspect(IMAGE, whole[:-1]) is None
+    assert inspect(IMAGE, b"\xff\xd8" + exif + sof + scan1) is None
+    # Cut inside scan with trailing 0xFF is refused.
+    assert inspect(IMAGE, b"\xff\xd8" + sof + b"\xff\xda\x00\x04\x00\x00\xff") is None
+
+
+def _mp3_frame_bytes(
+    *,
+    version: int = 0,
+    bitrate_idx: int = 1,
+    rate_idx: int = 1,
+    padding: int = 0,
+    mono: bool = True,
+    crc: bool = False,
+) -> bytes:
+    bitrates = {
+        3: (0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0),
+        2: (0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0),
+        0: (0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0),
+    }
+    rates = {
+        3: (44100, 48000, 32000),
+        2: (22050, 24000, 16000),
+        0: (11025, 12000, 8000),
+    }
+    coef = 144 if version == 3 else 72
+    length = (coef * bitrates[version][bitrate_idx] * 1000) // rates[version][
+        rate_idx
+    ] + padding
+    h1 = 0xE0 | (version << 3) | (1 << 1) | (0 if crc else 1)
+    h2 = (bitrate_idx << 4) | (rate_idx << 2) | (padding << 1)
+    h3 = (3 << 6) if mono else 0
+    return bytes([0xFF, h1, h2, h3]) + bytes(length - 4)
+
+
+def _xing_frame(
+    tag: bytes, flags: int, count: int, *, version: int = 2, crc: bool = False
+) -> bytes:
+    frame = bytearray(
+        _mp3_frame_bytes(
+            version=version, bitrate_idx=12, rate_idx=1, mono=True, crc=crc
+        )
+    )
+    pos = 4 + (2 if crc else 0) + (17 if version == 3 else 9)
+    frame[pos : pos + 12] = tag + be(flags, 4) + be(count, 4)
+    return bytes(frame)
+
+
+@pytest.mark.parametrize("name", ["voices/boat.mp3", "voices/harbour-lights.mp3"])
+def test_real_mp3_samples_pass_whole_and_fail_cut(
+    name: str,
+) -> None:
+    data = (ASSETS / name).read_bytes()
+    assert is_complete_mp3(data) is True
+    assert is_complete_mp3(data[:-1]) is False
+    assert is_complete_mp3(data[:-768]) is False
+    assert is_complete_mp3(data[:100]) is False
+
+
+@pytest.mark.parametrize(
+    ("version", "bitrate_idx", "rate_idx", "padding"),
+    [(3, 9, 0, 0), (3, 9, 0, 1), (2, 12, 1, 0), (0, 1, 1, 0)],
+    ids=["mpeg1", "mpeg1-pad", "mpeg2", "mpeg2.5"],
+)
+def test_mp3_versions_pass_whole_and_fail_every_truncation(
+    version: int, bitrate_idx: int, rate_idx: int, padding: int
+) -> None:
+    frame = _mp3_frame_bytes(
+        version=version, bitrate_idx=bitrate_idx, rate_idx=rate_idx, padding=padding
+    )
+    assert is_complete_mp3(frame) is True
+    assert [n for n in range(len(frame)) if is_complete_mp3(frame[:n])] == []
+
+
+def test_mp3_id3v24_footer_and_xing_info_frame_counts() -> None:
+    frame = _mp3_frame_bytes(version=2, bitrate_idx=12, rate_idx=1)
+    id3v24_footer = (
+        b"ID3\x04\x00\x10\x00\x00\x00\x04body" + b"3DI\x04\x00\x10\x00\x00\x00\x04"
+    )
+    assert is_complete_mp3(id3v24_footer + frame) is True
+    assert is_complete_mp3(id3v24_footer[:-1] + frame) is False
+
+    # Xing/Info with FRAMES_FLAG: stated == present (inclusive) and stated+1 == present (LAME).
+    xing = _xing_frame(b"Xing", 0x01, 2)
+    assert is_complete_mp3(xing + frame) is True
+    assert is_complete_mp3(xing + frame + frame) is True
+    assert is_complete_mp3(xing) is False
+
+    # Missing frame-count flag (bytes flag 0x02 only): next 4 bytes are not a frame count.
+    info_no_count = _xing_frame(b"Info", 0x02, 9999)
+    assert is_complete_mp3(info_no_count) is True
+
+    # CRC shifts Xing offset by 2 bytes.
+    xing_crc = _xing_frame(b"Info", 0x01, 2, crc=True)
+    assert is_complete_mp3(xing_crc) is False
+    assert is_complete_mp3(xing_crc + frame) is True
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        b"TAG" + bytes(125),
+        b"APETAGEX" + bytes(24),
+        b"LYRICSBEGIN" + b"000010LYRICS200",
+        bytes(32),
+    ],
+    ids=["id3v1", "ape", "lyrics3", "padding"],
+)
+def test_mp3_bytes_after_the_last_whole_frame_do_not_refuse_it(tail: bytes) -> None:
+    frame = _mp3_frame_bytes()
+    assert is_complete_mp3(frame + tail) is True
+    assert is_complete_mp3(frame + frame[:-1]) is False
+    assert is_complete_mp3(frame + frame[:1]) is False
+
+
+def test_an_id3_tag_without_audio_is_not_a_complete_mp3() -> None:
+    assert is_complete_mp3(b"ID3\x03\x00\x00\x00\x00\x00\x00") is False
+    assert is_complete_mp3(b"ID3fake-mp3") is False

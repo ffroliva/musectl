@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -249,3 +250,88 @@ def test_a_name_without_a_suffix_is_refused_if_the_file_it_becomes_exists(
 
     with pytest.raises(MuseProblem, match="already exists"):
         output.check()
+
+
+def test_write_refuses_when_saved_file_differs_from_bytes_and_keeps_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from musectl.adapters import output as output_module
+
+    real_create = output_module._create
+    calls = 0
+
+    def corrupt_create(path: Path, data: bytes) -> Path:
+        nonlocal calls
+        calls += 1
+        return real_create(path, b"corrupted")
+
+    monkeypatch.setattr(output_module, "_create", corrupt_create)
+    target = tmp_path / "clip.mp3"
+    output = FileOutput(target, None, "clip")
+
+    with pytest.raises(MuseProblem) as exc:
+        output.write(b"expected", "mp3")
+
+    assert exc.value.problem.type.endswith("#capture-failed")
+    assert "muse.ai chat" in exc.value.problem.detail
+    assert str(target) in exc.value.problem.detail
+    assert calls == 1
+    assert target.read_bytes() == b"corrupted"
+
+
+def test_write_warns_and_keeps_file_when_saved_file_cannot_be_read_back(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from musectl.adapters import output as output_module
+
+    real_open = Path.open
+    real_create = output_module._create
+    calls = 0
+
+    def count_create(path: Path, data: bytes) -> Path:
+        nonlocal calls
+        calls += 1
+        return real_create(path, data)
+
+    def unreadable(self: Path, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
+        if mode == "rb":
+            raise PermissionError(13, "cannot read back")
+        return real_open(self, mode, *args, **kwargs)
+
+    monkeypatch.setattr(output_module, "_create", count_create)
+    monkeypatch.setattr(Path, "open", unreadable)
+    target = tmp_path / "clip.mp3"
+    written = FileOutput(target, None, "clip").write(b"expected", "mp3")
+
+    assert written == target
+    assert calls == 1
+    assert str(target) in capsys.readouterr().err
+    monkeypatch.undo()
+    assert target.read_bytes() == b"expected"
+
+
+def test_write_hashes_saved_file_in_pieces(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import hashlib
+
+    real_digest = hashlib.file_digest
+    digests = 0
+
+    def spy_digest(fileobj, digest, /, **kwargs):
+        nonlocal digests
+        digests += 1
+        return real_digest(fileobj, digest, **kwargs)
+
+    monkeypatch.setattr(hashlib, "file_digest", spy_digest)
+    monkeypatch.setattr(
+        Path,
+        "read_bytes",
+        lambda self: pytest.fail("read_bytes loaded the whole file into memory"),
+    )
+    target = tmp_path / "clip.mp3"
+    written = FileOutput(target, None, "clip").write(b"x" * 300_000, "mp3")
+    assert written == target
+    assert digests == 1
