@@ -6,7 +6,7 @@
 
 # musectl: Meta Muse CLI and MCP server for speech, images and video
 
-> **`musectl` (short alias `mctl`) is an open-source command-line tool and MCP server for Meta Muse that drives the [muse.ai](https://muse.ai) chat in a headless Chromium.** It produces speech (MP3), images (WebP) and video (MP4) with the user's own Muse account, from a terminal, a script or a coding agent, or through an MCP client. Install it with `uv tool install musectl`. It is an independent project, not affiliated with Meta.
+> **`musectl` (short alias `mctl`) is an open-source command-line tool and MCP server for Meta Muse.** It uses two unofficial transports: the browser transport (Chromium on [muse.ai](https://muse.ai)) for generation, `chat send`, `credits`, `settings` and sign-in, and the Noise transport (HTTPS bootstrap to `https://muse.ai` and encrypted WebSocket `wss://hatch.metaaivm.com/v1/noise`) for chat, Feed, voice catalog, library and workspace reads (only `auth status` runs on either). It produces speech (MP3), images (WebP) and video (MP4) with the user's own Muse account, from a terminal, a script or a coding agent, or through an MCP client. Install it with `uv tool install musectl`. It is an independent project, not affiliated with Meta.
 
 [![PyPI version](https://img.shields.io/pypi/v/musectl.svg)](https://pypi.org/project/musectl/)
 [![Python versions](https://img.shields.io/pypi/pyversions/musectl.svg)](https://pypi.org/project/musectl/)
@@ -140,7 +140,7 @@ Measured on the Free plan: speech and images moved the weekly usage percentage b
 
 ### Is musectl safe to use?
 
-`musectl` is open source under the MIT License and runs on the user's own computer. It does not ask for or store a password. It saves the muse.ai session locally and unencrypted, so that folder needs the same protection as a password. It uses no official API: it generates through the muse.ai website in a headless browser and reads chats, the library and the Feed over a direct connection to Muse, so Meta's terms apply to the account. The [Security page](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md) has the threat model.
+`musectl` is open source under the MIT License and runs on the user's own computer. It does not ask for or store a password. It saves the muse.ai session locally and unencrypted, so that folder needs the same protection as a password. It uses no official API: it reaches Muse over two unofficial transports -- the browser transport (Chromium on `muse.ai`) for generation, `chat send`, `credits`, `settings` and sign-in, and the Noise transport (HTTPS bootstrap to `https://muse.ai` and encrypted WebSocket `wss://hatch.metaaivm.com/v1/noise`) for chat, Feed, voice catalog, library and workspace reads (only `auth status` runs on either) -- so Meta's terms apply to the account. The [Security page](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md) has the threat model.
 
 ### Is musectl an official Meta tool?
 
@@ -209,7 +209,8 @@ An agent that only uses the tool can read `musectl --help` and `musectl docs`, w
 ```text
 musectl / mctl
    cli ─→ application ─→ domain (request and result checks)
-              └─→ adapters ─→ headless Chromium ─→ muse.ai chat
+              └─→ adapters ─→ browser transport (Chromium) ─→ muse.ai
+                          ├─→ Noise transport (WebSocket) ─→ hatch.metaaivm.com
                           └─→ session, lock and output files
 ```
 

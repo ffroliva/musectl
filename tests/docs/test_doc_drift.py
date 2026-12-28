@@ -564,6 +564,38 @@ def test_macos_and_linux_verification_boundary_agrees_across_docs() -> None:
     assert "non-live" in first_run
 
 
+def test_the_pages_on_transports_agree() -> None:
+    pages = {
+        "README.md": " ".join(_read(ROOT / "README.md").split()),
+        "DISCLAIMER.md": " ".join(
+            _section(ROOT / "DISCLAIMER.md", "## Unofficial surfaces").split()
+        ),
+        "KNOWN_ISSUES.md": " ".join(
+            _section(
+                ROOT / "KNOWN_ISSUES.md", "### Each command runs on one transport"
+            ).split()
+        ),
+    }
+    facts = (
+        "browser transport",
+        "noise transport",
+        "wss://hatch.metaaivm.com/v1/noise",
+        "chat send",
+        "only `auth status` runs on either",
+    )
+    missing = [
+        (name, fact)
+        for name, text in pages.items()
+        for fact in facts
+        if fact not in text.lower()
+    ]
+    assert not missing
+    assert (
+        "with `browser`, only the page is used." not in pages["DISCLAIMER.md"].lower()
+    )
+    assert "direct connection to muse" not in pages["README.md"].lower()
+
+
 def test_the_command_tree_of_the_usage_page_matches_the_parser() -> None:
     tree = _read(DOCS / "USAGE.md").split("\nmusectl [--help]", 1)[1].split("```", 1)[0]
     shown: dict[str, str] = {}

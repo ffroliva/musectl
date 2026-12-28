@@ -101,13 +101,11 @@ Living list of behaviour that is broken, surprising or limited by design, with w
 
 - **Status:** Open · **Affected:** `--transport` and `MUSECTL_TRANSPORT`
 - **Issue:** none
-- **Cause:** the Noise transport implements the reads, and the browser implements generation.
-  - `chat list`, `chat show`, `chat sync`, `chat media`, `library list`, `library get`, `files ls`, `files get` and `feed sync` run only over Noise. With `--transport browser` they exit 2 with nothing sent.
-  - `voice list` prints the saved catalog. Its first run and `--refresh` read Muse over Noise, and with `--transport browser` those two exit 2 with nothing sent.
-  - `voice tts`, `image`, `video`, `credits`, `settings show`, `settings set` and `auth login` require the browser. Sign-in also verifies cookies over HTTPS. With `--transport noise` these commands exit 2 with nothing sent.
-  - `auth status` runs on either.
-  - `search`, `chat list --cached`, `chat show --cached` and `chat media --list --cached` read only the local cache. They refuse an explicit `--transport noise` or `--transport browser` with exit 2.
-  - `feed show`, `history`, `config`, `telemetry` and `docs` read only local files and ignore `--transport`.
+- **Cause:** `musectl` uses two transports: the **browser transport** (Chromium on `muse.ai`) and the **Noise transport** (HTTPS bootstrap to `https://muse.ai` and encrypted WebSocket `wss://hatch.metaaivm.com/v1/noise`). Only `auth status` runs on either.
+  - **Noise transport only:** `chat list`, `chat show`, `chat sync`, `chat media`, `library list`, `library get`, `files ls`, `files get` and `feed sync` run only over the Noise transport; `voice list` prints the saved catalog, and its first run and `--refresh` read Muse over the Noise transport. With `--transport browser`, these commands exit 2 with nothing sent.
+  - **Browser transport only:** `voice tts`, `image`, `video`, `chat send`, `credits`, `settings show`, `settings set` and `auth login` run only over the browser transport (visible Chromium for `auth login`, which also checks cookies over HTTPS; headless Chromium for the rest). With `--transport noise`, these commands exit 2 with nothing sent.
+  - **Both transports:** only `auth status` runs on either. With `--transport auto` (the default), it tries the Noise transport first and falls back to the browser only when Noise fails before anything is sent (`network` or `protocol-changed`). An explicit `--transport` never falls back.
+  - **Local-only commands:** `search`, `chat list --cached`, `chat show --cached` and `chat media --list --cached` read only the local cache and refuse an explicit `--transport noise` or `--transport browser` with exit 2. `feed show`, `history`, `config`, `telemetry` and `docs` read only local files and ignore `--transport`.
   - When Muse's service replies in an unexpected form, a Noise command exits 43 with `protocol-changed`.
 - **Workaround:** use `--transport auto` (the default).
 
