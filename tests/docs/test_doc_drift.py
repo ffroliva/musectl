@@ -557,3 +557,29 @@ def test_the_command_tree_of_the_usage_page_matches_the_parser() -> None:
         )
     ]
     assert missing == []
+
+
+def test_release_md_covers_develop_check_attestation_sbom_and_withdrawal() -> None:
+    release = ROOT / "RELEASE.md"
+    setup = " ".join(
+        _section(release, "## One-time setup for a new public repository").split()
+    )
+    assert "on `develop`" in setup
+    assert "Lint, types and tests" in setup
+
+    workflow = " ".join(_section(release, "## What the workflow does").split())
+    assert "musectl.cdx.json" in workflow
+    assert "CycloneDX" in workflow
+    assert "uv.lock" in workflow
+    assert "attest" in workflow.lower()
+    assert "musectl.mcpb" in workflow
+
+    assert "\n## Withdrawing a release\n" in _read(release)
+    withdraw = " ".join(_section(release, "## Withdrawing a release").split())
+    lower = withdraw.lower()
+    assert "yank" in lower
+    assert "pinned" in lower
+    assert "next version" in lower
+    assert "history.db" in withdraw
+    assert "schema version" in lower
+    assert "refuses" in lower
