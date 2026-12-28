@@ -52,6 +52,7 @@ opt in.
 | Install path | Generation tools at start | Live record |
 |---|---|---|
 | `musectl mcp setup` | Off | Not verified |
+| `claude mcp add` | Off | Registration and server connection verified with generation off (2026-12-28); generation not verified |
 | Codex plugin | Off | Not verified |
 | Claude Code plugin | Off until the box is ticked | Not verified |
 | `.mcpb` bundle | Off until the box is ticked | Not verified |
@@ -84,6 +85,9 @@ env = { MUSECTL_MCP_SPEND = "true" }
 
 - **`musectl mcp setup`:** the command writes no variable, so it is added to the entry by hand.
   Running the command again leaves an existing entry unchanged.
+- **`claude mcp add`:** `claude mcp add musectl -- uvx musectl mcp run` writes an empty `env`
+  object, so generation tools stay off until `MUSECTL_MCP_SPEND` is added to the server's `env`
+  entry. Opting in has no live record.
 - **Codex plugin:** its `codex.mcp.json` declares no variable. The `config.toml` opt-in is not
   verified for the Codex plugin: no test or live record shows that the entry above reaches the
   server that the plugin starts.
@@ -96,6 +100,20 @@ env = { MUSECTL_MCP_SPEND = "true" }
   hosted server. Whether `mcp-proxy` passes it on is not verified.
 
 No opt-in above has a live record: each path is unverified.
+
+### Claude Code: `claude mcp add`
+
+```sh
+claude mcp add musectl -- uvx musectl mcp run
+```
+
+This adds a local-scope stdio entry to Claude Code's configuration (`.claude.json`) with an
+empty `env` object, so the generation tools start off. `claude mcp list` and
+`claude mcp get musectl` report the server as connected, and `claude mcp remove musectl -s local`
+removes the entry. Verified on 2026-12-28 with Claude Code 2.1.358 in a temporary
+`CLAUDE_CONFIG_DIR` with generation left off. Generation tools stay off until `MUSECTL_MCP_SPEND`
+is set to `true`, `1` or `yes` (see [Opt in to generation](#opt-in-to-generation)); opting in
+with Claude Code has no live record.
 
 ### Claude Desktop or Codex: `musectl mcp setup`
 
