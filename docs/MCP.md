@@ -188,11 +188,12 @@ verified.
 ### Claude Code and Codex plugins
 
 The repository carries a Claude Code plugin marketplace (`.claude-plugin/marketplace.json`)
-with one plugin, `plugins/musectl`: the `uvx musectl mcp run` entry in `.mcp.json` and a skill
-on how to use the tools. The plugin is off by default and asks for an acknowledgement that its tools
+with one plugin, `plugins/musectl`: an entry in `.mcp.json` that runs
+`uvx --from "musectl>=0.6.0" musectl mcp run`, and a skill on how to use the tools. The plugin is off by default and asks for an acknowledgement that its tools
 can spend Muse quota; until the box is ticked, the server starts without the generation tools.
-`.codex-plugin/plugin.json` points Codex at the same skill and at `codex.mcp.json`, the same
-entry without the variable, so the generation tools start off.
+`.codex-plugin/plugin.json` points Codex at the same skill and at `codex.mcp.json`. That
+entry is `uvx musectl mcp run` without the variables, so the generation tools start off and it has
+no box for private content.
 Installing either plugin has no live record yet: this path is not verified.
 
 ### First run
