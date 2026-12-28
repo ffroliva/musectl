@@ -53,7 +53,6 @@ class Demo:
     size: int
     format: str
     info: Info | None  # None for audio
-    command: str
 
 
 def demo(sample: Sample, output: Output) -> Demo:
@@ -66,4 +65,4 @@ def demo(sample: Sample, output: Output) -> Demo:
         # Its advice is for a generation: the result is still in the chat.
         raise invalid_input("could not write the sample") from None
     info = None if sample.kind is MediaKind.AUDIO else inspect(sample.kind, data)
-    return Demo(path, len(data), format, info, sample.command)
+    return Demo(path, len(data), format, info)

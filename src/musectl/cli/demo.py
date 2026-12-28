@@ -38,16 +38,14 @@ def _demo(args: argparse.Namespace) -> Result:
         "path": str(done.path),
         "bytes": done.size,
         "format": done.format,
-        "command": done.command,
+        "command": sample.command,
         "reduced": sample.reduced,
     }
     if done.info is not None:
         data["width"] = done.info.width
         data["height"] = done.info.height
         data["duration_seconds"] = done.info.duration_seconds
-    text = (
-        f"{done.path}\nBundled sample, nothing was generated. Made with: {done.command}"
-    )
+    text = f"{done.path}\nBundled sample, nothing was generated. Made with: {sample.command}"
     if sample.reduced:
         text += "\nThis is a smaller copy; Muse returns a larger file."
     return Result(data, text)
