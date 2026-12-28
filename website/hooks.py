@@ -112,6 +112,13 @@ PAGE_METADATA: dict[str, tuple[str, str]] = {
             "what is sent to muse.ai, MUSECTL_HISTORY and auth logout, plus docs site privacy."
         ),
     ),
+    "LIVE_VERIFICATION.md": (
+        "Live verification: all release runs - musectl",
+        (
+            "Summary of every live muse.ai verification run across musectl releases: "
+            "dates, platforms, plans, passed tests, initial failures and unverified areas."
+        ),
+    ),
     "LIVE_VERIFICATION_v0.2.0.md": (
         "Live verification v0.2.0: timings and limits - musectl",
         (
@@ -138,6 +145,13 @@ PAGE_METADATA: dict[str, tuple[str, str]] = {
         (
             "What CI has run for musectl on macOS and Linux: wheel install, Chromium "
             "download, headless launch and offline tests, and what stays unverified."
+        ),
+    ),
+    "ALTERNATIVES.md": (
+        "Alternatives: musectl and other Meta Muse tools - musectl",
+        (
+            "Neutral comparison of musectl, muse-cli, muse2api, muse4ai and the "
+            "official Meta Model API with published pricing and when each tool fits better."
         ),
     ),
     "reference/voice-list.md": (

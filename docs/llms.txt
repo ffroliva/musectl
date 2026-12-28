@@ -33,7 +33,9 @@ The complete Markdown of every navigation page is available at https://ffroliva.
 - [Security](https://ffroliva.github.io/musectl/security/): Threat model, local cookies, pre-flight checks and no-retry guarantees.
 - [Privacy](https://ffroliva.github.io/musectl/privacy/): Local storage, file permissions, network traffic, history controls and website privacy.
 - [Engine rules](https://ffroliva.github.io/musectl/engine-rules/): The operating rules, the tests that prove them and the parts not yet enforced.
+- [Alternatives](https://ffroliva.github.io/musectl/alternatives/): Neutral comparison of musectl, muse-cli, muse2api, muse4ai and Meta Model API.
 - [Development](https://ffroliva.github.io/musectl/development/): Local setup, pytest, ruff, pyright, pip-audit and zizmor.
+- [Live verification summary](https://ffroliva.github.io/musectl/live-verification/): Every live muse.ai run, initial failure and unverified area across releases.
 - [Live verification v0.2.0](https://ffroliva.github.io/musectl/live-verification-v0.2.0/): Measured timings, file formats and unverified items.
 - [Voice list](https://ffroliva.github.io/musectl/reference/voice-list/): Voice aliases and styles for `musectl voice tts`.
 - [Voices](https://ffroliva.github.io/musectl/voices/): Voice examples, dialogue pairings and text choices for delivery.

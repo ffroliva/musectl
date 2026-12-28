@@ -636,3 +636,9 @@ def test_release_md_covers_develop_check_attestation_sbom_and_withdrawal() -> No
     assert "history.db" in withdraw
     assert "schema version" in lower
     assert "refuses" in lower
+
+
+def test_readme_links_gflow_cli_as_related_project() -> None:
+    readme = _read(ROOT / "README.md")
+    assert "https://github.com/ffroliva/gflow-cli" in readme
+    assert "gflow-cli" in readme
