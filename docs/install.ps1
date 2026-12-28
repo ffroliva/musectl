@@ -45,10 +45,10 @@
     Reset-ExitCode
     & (Join-Path $bin 'musectl.exe') --version
     Assert-Step 'musectl does not start'
-    if (($callerPath -split ';') -notcontains $bin) {
-        Write-Host "$bin is not on PATH: run 'uv tool update-shell'"
-    }
     Write-Host 'Installed. musectl is not affiliated with Meta; read this first:'
     Write-Host '  https://github.com/ffroliva/musectl/blob/main/DISCLAIMER.md'
     Write-Host 'Open a new terminal, then sign in with: musectl auth login'
+    if (($callerPath -split ';') -notcontains $bin) {
+        Write-Host 'If the new terminal does not find musectl, run: uv tool update-shell'
+    }
 }

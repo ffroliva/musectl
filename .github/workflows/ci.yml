@@ -213,6 +213,7 @@ jobs:
       # The first run has no uv on PATH. The second repairs an install that lost a file.
       - name: Install the wheel with install.sh
         if: runner.os != 'Windows'
+        shell: bash # pipefail: tee must not hide a failed install
         run: |
           export MUSECTL_INSTALL_SPEC="$(echo dist/*.whl)"
           uv_dir=$(dirname "$(command -v uv)")

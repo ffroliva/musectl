@@ -35,10 +35,6 @@ main() {
 
     bin=$(uv tool dir --bin)
     "$bin/musectl" --version || fail "musectl does not start"
-    case ":$caller_path:" in
-        *":$bin:"*) ;;
-        *) echo "$bin is not on PATH: run 'uv tool update-shell'" ;;
-    esac
     if [ "$(uname -s)" = Linux ]; then
         echo "If Chromium does not start, install its system libraries:"
         echo "  $(uv tool dir)/musectl/bin/python -m playwright install-deps chromium"
@@ -46,6 +42,10 @@ main() {
     echo "Installed. musectl is not affiliated with Meta; read this first:"
     echo "  https://github.com/ffroliva/musectl/blob/main/DISCLAIMER.md"
     echo "Open a new terminal, then sign in with: musectl auth login"
+    case ":$caller_path:" in
+        *":$bin:"*) ;;
+        *) echo "If the new terminal does not find musectl, run: uv tool update-shell" ;;
+    esac
 }
 
 main

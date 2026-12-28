@@ -72,7 +72,7 @@ The MCP server is listed on [Glama](https://glama.ai/mcp/servers/ffroliva/musect
 
 ## 60-second quick start
 
-One command installs `musectl` and its Chromium, and [`uv`](https://docs.astral.sh/uv/) when it is missing. Run it again to repair or upgrade.
+One command installs `musectl` and its Chromium, and [`uv`](https://docs.astral.sh/uv/) when it is missing. Run it again to repair or upgrade; close every running `musectl` first, MCP servers included.
 
 ```bash
 # macOS and Linux

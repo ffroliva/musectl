@@ -3175,8 +3175,6 @@ html:not(.nb-js) .nb-home:not(.nb-js-ready) .nb-stack-stage {
   .nb-step-cmd code {
     font-size: 0.82rem;
     white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    word-break: normal;
   }
 
   .nb-step-copy {

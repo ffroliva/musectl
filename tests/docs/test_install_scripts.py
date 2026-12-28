@@ -151,7 +151,7 @@ def test_a_command_folder_missing_from_the_path_is_named(tmp_path: Path) -> None
 
     done, _ = _install(tmp_path, STUB_BIN=str(default), PATH=path)
 
-    assert "is not on PATH: run 'uv tool update-shell'" in done.stdout
+    assert "does not find musectl, run: uv tool update-shell" in done.stdout
 
 
 def test_a_command_folder_on_the_path_is_not_mentioned(tmp_path: Path) -> None:
