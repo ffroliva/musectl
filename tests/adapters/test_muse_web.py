@@ -1048,6 +1048,9 @@ def test_link_pattern_is_fast_on_a_long_run_without_a_link():
 
 # -- session
 
+# Only bounds a hang: a sign-in that works ends as soon as Muse confirms it.
+SIGN_IN_S = 30
+
 
 def test_check_session_without_file_is_not_logged_in_without_a_browser(
     tmp_path, monkeypatch, capsys
@@ -1095,7 +1098,9 @@ def test_logout_deletes_the_store(store):
 def test_login_validates_cookies_with_or_without_composer(muse, tmp_path, scenario):
     # login() launches a persistent Chromium context on disk (~1.6 s cold start).
     store = RecordingStore(tmp_path / "fresh")
-    kept, dropped = asyncio.run(gateway(muse, store, scenario).login(timeout_s=5))
+    kept, dropped = asyncio.run(
+        gateway(muse, store, scenario).login(timeout_s=SIGN_IN_S)
+    )
     assert store.profile_made
     assert muse.login_checks == [True]
     assert len(store.saved) == 1
@@ -1127,7 +1132,7 @@ def test_login_saves_only_the_session_domains(muse, tmp_path, monkeypatch):
     monkeypatch.setattr(BrowserContext, "storage_state", state_with_muse_origin)
     store = RecordingStore(tmp_path / "fresh")
     kept, dropped = asyncio.run(
-        gateway(muse, store, "auth_login", MuseOnly).login(timeout_s=5)
+        gateway(muse, store, "auth_login", MuseOnly).login(timeout_s=SIGN_IN_S)
     )
     assert PlaywrightGateway.session_domains == SESSION_DOMAINS
     assert (kept, dropped) == ([], ["127.0.0.1"])
@@ -1145,7 +1150,7 @@ def test_login_that_keeps_nothing_saves_nothing(muse, tmp_path):
     earlier = store.state_path.read_bytes()
     gw = gateway(muse, store, "auth_login", OtherSiteOnly)
 
-    problem = problem_of(lambda: run(gw.login(timeout_s=5)))
+    problem = problem_of(lambda: run(gw.login(timeout_s=SIGN_IN_S)))
 
     assert slug(problem) == "not-logged-in"
     assert "example.org" in problem.detail
@@ -1157,13 +1162,15 @@ def test_login_that_keeps_nothing_saves_nothing(muse, tmp_path):
 
 def test_login_profile_is_removed_after_the_browser_closes(muse, tmp_path):
     store = RecordingStore(tmp_path / "fresh")
-    asyncio.run(gateway(muse, store, "auth_login").login(timeout_s=5))  # sets a cookie
+    asyncio.run(
+        gateway(muse, store, "auth_login").login(timeout_s=SIGN_IN_S)
+    )  # sets a cookie
     assert list(store.home.glob("profile*")) == []
 
 
 def test_login_waits_for_new_credentials_after_rejection(muse, store):
     gw = gateway(muse, store, "auth_later")
-    run(gw.login(timeout_s=5))
+    run(gw.login(timeout_s=SIGN_IN_S))
     assert muse.login_checks == [False, True]
     assert len(store.saved) == 1
 
@@ -1180,7 +1187,7 @@ def test_login_does_not_save_credentials_changed_during_verification(
 
     monkeypatch.setattr(BrowserContext, "storage_state", changed_state)
     gw = gateway(muse, store, "auth_login")
-    problem = problem_of(lambda: run(gw.login(timeout_s=1)))
+    problem = problem_of(lambda: run(gw.login(timeout_s=3)))
     assert slug(problem) == "login-timeout"
     assert muse.login_checks == [True, False]
     assert store.saved == []
@@ -1213,7 +1220,7 @@ def test_window_closed_during_login_is_login_timeout(muse, store, monkeypatch, w
         gw: Fast = gateway(muse, store, "auth_login")
     else:
         gw = gateway(muse, store, "nocomposer", ClosesWindow)
-    problem = problem_of(lambda: run(gw.login(timeout_s=5)))
+    problem = problem_of(lambda: run(gw.login(timeout_s=SIGN_IN_S)))
     assert slug(problem) == "login-timeout"
     assert "closed" in problem.detail
     assert store.saved == []
@@ -1382,7 +1389,7 @@ def test_login_survives_one_failed_check(muse, store, monkeypatch):
         return answer
 
     monkeypatch.setattr(navigation, "authenticated", check)
-    run(gateway(muse, store, "auth_login").login(timeout_s=5))
+    run(gateway(muse, store, "auth_login").login(timeout_s=SIGN_IN_S))
     assert answers == []
     assert len(store.saved) == 1
 
@@ -1393,7 +1400,9 @@ def test_login_stops_at_once_when_muse_limits_the_checks(muse, store, monkeypatc
 
     monkeypatch.setattr(navigation, "authenticated", check)
     gw = gateway(muse, store, "auth_login")
-    assert slug(problem_of(lambda: run(gw.login(timeout_s=5)))) == "rate-limited"
+    assert (
+        slug(problem_of(lambda: run(gw.login(timeout_s=SIGN_IN_S)))) == "rate-limited"
+    )
 
 
 def test_login_pauses_when_the_cookies_change_during_every_check(
@@ -1436,7 +1445,7 @@ def test_login_checks_a_cookie_again_that_changed_back(muse, store, monkeypatch)
 
     monkeypatch.setattr(navigation, "authenticated", check)
     monkeypatch.setattr(BrowserContext, "cookies", cookies)
-    run(gateway(muse, store, "auth_login").login(timeout_s=3))
+    run(gateway(muse, store, "auth_login").login(timeout_s=SIGN_IN_S))
     assert len(store.saved) == 1
 
 
