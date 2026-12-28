@@ -1233,7 +1233,7 @@
       <section class="nb-section nb-privacy" id="your-data" aria-labelledby="nb-privacy-heading">
         <div class="nb-section-head">
           <h2 id="nb-privacy-heading">Privacy</h2>
-          <p>Local state stays in one folder, and online commands open <code>muse.ai</code> in Chromium; the <code>muse.ai</code> page may load other hosts.</p>
+          <p>Local state stays in one folder. Online commands reach <code>muse.ai</code> and <code>hatch.metaaivm.com</code>; in browser mode the <code>muse.ai</code> page may load other hosts.</p>
         </div>
 
         <ul class="nb-privacy-grid">
@@ -1242,8 +1242,8 @@
             <span><code>~/.musectl</code> (or <code>MUSECTL_HOME</code>) holds one folder per profile with an unencrypted <code>session.json</code> (only <code>muse.ai</code> cookies and origin storage; the sign-in profile is deleted after each login), <code>generate.lock</code> and <code>history.db</code> (prompts included by default). Outputs go to the path you choose.</span>
           </li>
           <li>
-            <strong>Sent to muse.ai</strong>
-            <span>Apart from a weekly report of usage counters, sent only after <code>musectl telemetry on</code> (see the privacy page), <code>musectl</code> opens only <code>https://muse.ai</code> in Chromium with your saved session, prompts and attached images; the <code>muse.ai</code> page may load other hosts.</span>
+            <strong>Sent to Muse</strong>
+            <span>Apart from a weekly report of usage counters, sent only after <code>musectl telemetry on</code> (see the privacy page), <code>musectl</code> connects to <code>https://muse.ai</code> (in Chromium with the saved session, prompts and attached images, and over HTTPS for session checks and Noise bootstrap) and <code>wss://hatch.metaaivm.com/v1/noise</code> (for Noise reads of chats, Feed, voices, library and workspace files); the <code>muse.ai</code> page may load other hosts.</span>
           </li>
           <li>
             <strong>Logout</strong>

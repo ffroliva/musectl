@@ -361,6 +361,17 @@ def test_website_banner_is_scanned_and_says_the_report_needs_telemetry_on() -> N
     )
 
 
+def test_website_privacy_section_names_hatch_gateway() -> None:
+    from musectl.adapters.noise.connection import Endpoint
+
+    html = (WEBSITE / "overrides" / "main.html").read_text(encoding="utf-8")
+    section = html.split('id="your-data"', 1)[1].split("</section>", 1)[0]
+    flat = " ".join(section.split())
+    assert "opens only <code>https://muse.ai</code>" not in flat
+    assert "https://muse.ai" in flat
+    assert Endpoint().host in flat
+
+
 def test_privacy_disable_section_says_on_records_consent() -> None:
     markdown = PRIVACY_MD.read_text(encoding="utf-8")
     section = markdown.split("\n### Inspecting and disabling local telemetry\n", 1)[1]

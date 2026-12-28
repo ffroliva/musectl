@@ -90,6 +90,17 @@ def test_every_generation_exit_code_list_names_quota_exhausted() -> None:
     assert "47 " in skill
 
 
+def test_usage_exit_codes_note_says_scripts_read_problem_type_for_exit_43() -> None:
+    exit_43 = [kind.slug for kind in ALL_KINDS if kind.exit_code == 43]
+    assert len(exit_43) > 1
+    usage = _read(DOCS / "USAGE.md")
+    paragraph = usage.split("**Exit codes.**", 1)[1].split("\n\n", 1)[0]
+    flat = " ".join(paragraph.split())
+    assert "43" in flat
+    assert "problem `type`" in flat
+    assert "scripts" in flat.lower()
+
+
 def test_usage_names_every_command_and_option() -> None:
     usage = _read(DOCS / "USAGE.md")
     missing = []
@@ -136,6 +147,17 @@ def test_changelog_top_release_is_the_package_version() -> None:
     )
     assert released
     assert released[1] == project["version"]
+
+
+def test_disclaimer_version_matches_package_version() -> None:
+    project = tomllib.loads(_read(ROOT / "pyproject.toml"))["project"]
+    found = re.search(
+        r"^_Last updated: version (\d+\.\d+\.\d+(?:rc\d+)?)\._$",
+        _read(ROOT / "DISCLAIMER.md"),
+        re.MULTILINE,
+    )
+    assert found
+    assert found[1] == project["version"]
 
 
 def _command_lines(path: Path) -> Iterator[list[str]]:
@@ -523,6 +545,37 @@ def test_the_pages_on_refusals_and_quota_agree() -> None:
         if fact not in " ".join(text.split())
     ]
     assert not missing
+
+
+def test_the_pages_on_transports_agree() -> None:
+    pages = {
+        "DISCLAIMER.md": " ".join(
+            _section(ROOT / "DISCLAIMER.md", "## Unofficial surfaces").split()
+        ),
+        "KNOWN_ISSUES.md": " ".join(
+            _section(
+                ROOT / "KNOWN_ISSUES.md", "### Each command runs on one transport"
+            ).split()
+        ),
+    }
+    facts = (
+        "browser transport",
+        "noise transport",
+        "wss://hatch.metaaivm.com/v1/noise",
+        "chat send",
+        "only `auth status` runs on either",
+    )
+    missing = [
+        (name, fact)
+        for name, text in pages.items()
+        for fact in facts
+        if fact not in text.lower()
+    ]
+    assert not missing
+    assert "hatch.metaaivm.com" in _read(ROOT / "README.md")
+    assert (
+        "with `browser`, only the page is used." not in pages["DISCLAIMER.md"].lower()
+    )
 
 
 def test_the_command_tree_of_the_usage_page_matches_the_parser() -> None:

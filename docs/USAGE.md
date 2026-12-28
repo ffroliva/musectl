@@ -222,7 +222,12 @@ tool call, makes at most 500 requests, retries included. A 429 and a used-up req
 is [`network`](problems.md#network).
 
 **Exit codes.** 0 on success, 2 for a wrong command line, 130 when interrupted with
-`Ctrl+C`; the rest are listed in [Error envelope reference](problems.md#exit-codes).
+`Ctrl+C`; the rest are listed in [Error envelope reference](problems.md#exit-codes). Several
+problem types share an exit code: in particular, exit code 43 covers `page-changed`,
+`usage-unavailable`, `no-media`, `capture-failed`, `output-mismatch`, `protocol-changed`,
+`timings-unmatched` and `timings-failed`, which differ in whether a prompt was sent or a file was
+saved. Scripts read the problem `type` from the error object rather than relying on the exit code
+alone.
 
 ## `musectl auth`
 
