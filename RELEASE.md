@@ -161,6 +161,12 @@ Every publishing and attestation job is skipped when the repository is private.
     gh pr merge <number> --merge
     ```
 
+## If the workflow fails before the PyPI upload
+
+Nothing is published, but the tag stays, so the required check holds back `develop`. Merge the
+release branch into `develop` through a pull request with a merge commit, and leave `main` as it
+is. The correction then goes into `develop` and is released under the next version.
+
 ## If the workflow fails after the PyPI upload
 
 The files are already public and the version cannot be uploaded again. The PyPI upload, the

@@ -62,7 +62,7 @@ jobs:
       - run: uv run --frozen ruff format --check .
       - run: uv run --frozen pyright
       # Last, so that a pull request that waits for it still gets the results above.
-      - name: The newest release is merged back
+      - name: Every release is merged back
         if: github.base_ref == 'develop' || github.ref == 'refs/heads/develop'
         run: python3 scripts/ci/check_back_merge.py
 
