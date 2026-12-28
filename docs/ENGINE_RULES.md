@@ -38,9 +38,10 @@ is a new and explicit decision.
 
 **Mechanism:** a run submits once, a problem raised after submission is not retryable, the MCP
 server refuses, for the same command, any prompt that may have been sent in the last 15 minutes,
-and the command line refuses, for the same command and prompt (comparing stored reference file
-hashes as well when the prompt is empty; rows without stored hashes still block), any run in the
-last 15 minutes whose outcome is uncertain (still running, interrupted, or a failure not marked as
+and the command line and the MCP server refuse, for the same media (speech, image or video) and
+prompt (comparing stored reference file hashes as well when the prompt is empty; rows without
+stored hashes still block), any run of the account in the last 15 minutes, under whichever profile,
+whose outcome is uncertain (still running, interrupted, or a failure not marked as
 nothing sent where no file was saved), naming the run id and `musectl history show ID` unless
 `--repeat` is passed. A run that succeeded is not refused on the command line, so asking for
 another take stays normal use.
@@ -54,10 +55,12 @@ another take stays normal use.
 - `tests/application/test_generate_guards.py::test_duplicate_guard_refuses_uncertain_recent_run_and_names_history_show`
 - `tests/cli/test_spend_guards.py::test_every_generation_command_guards_duplicates_and_accepts_repeat`
 - `tests/integration/test_commands.py::test_cli_spend_guards_refuse_before_sending_against_local_page`
+- `tests/domain/test_guards.py::test_an_uncertain_run_blocks_every_command_that_makes_the_same_media`
+- `tests/test_account_guard.py::test_an_uncertain_run_of_another_profile_is_refused_and_named`
+- `tests/test_account_guard.py::test_an_unreadable_history_of_another_profile_stops_the_run_and_is_named`
 
-**Not enforced:** the same prompt for another command is sent: `video r2v` after a `video t2v` run
-that timed out is not refused. With `MUSECTL_HISTORY=off` there is no record, so the command-line
-duplicate guard is silently absent. `--repeat` on the command line and `repeat=true` over MCP lift
+**Not enforced:** with `MUSECTL_HISTORY=off` there is no record, so the command-line duplicate
+guard is silently absent, and an MCP server remembers only its own attempts, by exact command. `--repeat` on the command line and `repeat=true` over MCP lift
 the guard and are recorded in the run's options, and no check shows that a person chose them
 ([#45](https://github.com/ffroliva/musectl/issues/45)).
 
@@ -153,8 +156,8 @@ Generations are serialised per account, and an MCP server process has a spend ca
 default.
 
 **Mechanism:** a file lock per account, `--max-generations` on `mcp run`,
-`MUSECTL_MAX_GENERATIONS` for the command line and the MCP tools together (counting runs in this
-profile that may have been sent in the last 24 hours, checked while the lock is held, and refusing before sending if the run
+`MUSECTL_MAX_GENERATIONS` for the command line and the MCP tools together (counting runs of the
+account, under every profile that holds it, that may have been sent in the last 24 hours, checked while the lock is held, and refusing before sending if the run
 cannot be recorded), and the duplicate guard.
 
 - `tests/adapters/test_lock.py::test_lock_is_exclusive_and_released_after_exit`
@@ -169,13 +172,14 @@ cannot be recorded), and the duplicate guard.
 - `tests/application/test_generate_guards.py::test_spend_cap_refuses_before_sending_when_history_cannot_be_written`
 - `tests/application/test_generate_guards.py::test_two_concurrent_commands_second_sees_first_under_lock`
 - `tests/cli/test_spend_guards.py::test_max_generations_from_config_refuses_at_cap_and_with_history_off`
+- `tests/test_account_guard.py::test_the_cap_counts_the_runs_of_every_profile`
 
-**Not enforced:** `MUSECTL_MAX_GENERATIONS` is unset by default, counts per profile rather than
-across profiles of one account, and cannot run with `MUSECTL_HISTORY=off` (which is refused)
+**Not enforced:** `MUSECTL_MAX_GENERATIONS` is unset by default and cannot run with `MUSECTL_HISTORY=off` (which is refused)
 ([#45](https://github.com/ffroliva/musectl/issues/45)). The lock is a local file, so it does not
 cover another machine, another musectl home or the muse.ai website. A profile without a saved
-account hash is locked by itself, so two such profiles of one account can generate at once until
-`musectl auth login` is run again for them.
+account hash is locked and counted by itself, so two such profiles of one account can generate at
+once and do not see each other's runs until `musectl auth login` is run again for them. A profile
+that is signed in to another account keeps its earlier runs, which then count for the new account.
 
 ## Rule 7: Returned content is untrusted and private
 

@@ -172,6 +172,16 @@ def test_check_duplicate_refuses_uncertain_same_operation_and_prompt() -> None:
     assert "musectl history show 42" in exc.value.problem.detail
 
 
+@pytest.mark.parametrize("command", ["video r2v", "video i2v", "video t2v"])
+def test_an_uncertain_run_blocks_every_command_that_makes_the_same_media(
+    command: str,
+) -> None:
+    timed_out = _row(5, command="video t2v")
+    with pytest.raises(NotSent):
+        check_duplicate([timed_out], command, "a red fox")
+    check_duplicate([timed_out], "image t2i", "a red fox")
+
+
 def test_check_duplicate_empty_prompt_compares_reference_hashes() -> None:
     ref_a = (Reference("a.png", "a" * 64, 10),)
     ref_b = (Reference("b.png", "b" * 64, 10),)

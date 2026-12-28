@@ -239,13 +239,15 @@ Each tool returns the object that the matching command prints with `--json`.
 The three generation tools spend quota. A tool call is refused after ten generation attempts
 per server process by default. The person's own limits apply as well:
 `MUSECTL_MAX_GENERATIONS` counts the runs of the command line and of the tools together over 24
-hours, and `MUSECTL_NO_SPEND` removes the three tools when the server starts and refuses a call
+hours, under every profile that holds the same account, and `MUSECTL_NO_SPEND` removes the three tools when the server starts and refuses a call
 when it is switched on later. A refusal by one of these limits asks the agent to tell the person
 and does not say how to lift it. A call with the same command and prompt as an earlier attempt
 that may have reached the chat is refused with
 [`duplicate-prompt`](problems.md#duplicate-prompt) while that attempt runs and for fifteen
 minutes after it ends. The command is the one in `musectl_history`, such as `image t2i` or
-`video i2v`, so the same prompt for another command is sent. The same command and prompt with
+`video i2v`. The same prompt for another command that makes the same media, or under another profile
+of the account, is refused only when the outcome of the earlier run is uncertain. The same command
+and prompt with
 other reference files or other voices is still refused, an empty image-to-video prompt
 included. A history row with no recorded end, left by a stopped process, blocks for at most
 the video deadline (1200 s) plus fifteen minutes. `repeat: true` explicitly permits one new

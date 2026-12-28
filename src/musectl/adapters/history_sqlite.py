@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager, suppress
 from dataclasses import astuple, replace
 from datetime import UTC, datetime
@@ -145,14 +145,8 @@ class SqliteHistory(History):
     def _connect(self) -> Iterator[sqlite3.Connection]:
         connection: sqlite3.Connection | None = None
         try:
-            self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            if not self.path.exists():
-                with suppress(FileExistsError):  # another process created it, 0600
-                    descriptor = os.open(
-                        self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600
-                    )
-                    os.close(descriptor)
-            connection = sqlite3.connect(self.path, timeout=2.0)
+            self._prepare()
+            connection = sqlite3.connect(self._database, timeout=2.0, uri=True)
             connection.execute("PRAGMA busy_timeout = 2000")
             if os.name == "posix":
                 os.chmod(self.path, 0o600)
@@ -167,6 +161,20 @@ class SqliteHistory(History):
         finally:
             if connection is not None:
                 connection.close()
+
+    @property
+    def _database(self) -> str:
+        # SQLite never creates the file: `_prepare` does, private to the user.
+        return f"{self.path.absolute().as_uri()}?mode=rw"
+
+    def _prepare(self) -> None:
+        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if not self.path.exists():
+            with suppress(FileExistsError):  # another process created it, 0600
+                descriptor = os.open(
+                    self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600
+                )
+                os.close(descriptor)
 
     def start(self, run: RunStart) -> int | None:
         self.check()
@@ -251,7 +259,8 @@ class SqliteHistory(History):
                     problem,
                     remediation=(
                         "Run the command again when no other musectl runs, "
-                        "or see `musectl history clear`."
+                        "or ask the person who owns the record; only they may delete "
+                        "it (`musectl history clear`)."
                     ),
                 )
             ) from None
@@ -322,6 +331,60 @@ class SqliteHistory(History):
                 failed = True
         if failed:
             raise invalid_input("history database could not be cleared") from None
+
+
+class _OtherProfile(SqliteHistory):
+    """The history of another profile: read, and never created."""
+
+    def _prepare(self) -> None:
+        """A concurrent sign-out must not be undone by a new file."""
+
+
+class AccountHistory(SqliteHistory):
+    """A profile's history whose ``recent`` runs include the account's other profiles."""
+
+    def __init__(
+        self,
+        path: Path,
+        policy: str,
+        run_lock: Callable[[], Lock] | None,
+        others: Callable[[], Mapping[str, Path]],
+    ) -> None:
+        """``others`` maps each other profile of the account to its database.
+
+        It is asked at every read: a profile can sign in while this process runs.
+        """
+        super().__init__(path, policy, run_lock)
+        self._others = others
+
+    def recent(self, ended_since: datetime, open_since: datetime) -> list[RunRecord]:
+        rows = super().recent(ended_since, open_since)
+        for name, path in self._others().items():
+            if not path.exists():
+                continue
+            try:
+                found = _OtherProfile(path, self.policy).recent(ended_since, open_since)
+            except MuseProblem as error:
+                if not path.exists():  # signed out meanwhile
+                    continue
+                raise _unreadable(name, error) from None
+            rows += [replace(row, profile=name) for row in found]
+        return rows
+
+
+def _unreadable(name: str, error: MuseProblem) -> NotSent:
+    problem = invalid_input(
+        f"the run history of profile {name}, which holds the same Muse account, could "
+        f"not be read ({error.problem.detail}); nothing was sent"
+    ).problem
+    return NotSent(
+        replace(
+            problem,
+            remediation="Run the command again when no other musectl runs, or upgrade "
+            "musectl if a newer version wrote it. Only a person may delete the "
+            f"record: `musectl history clear --yes --profile {name}`.",
+        )
+    )
 
 
 def history_policy() -> str:

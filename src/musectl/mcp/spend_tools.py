@@ -279,6 +279,8 @@ class _SpendGuard:
             )
         open_cutoff = cutoff - timedelta(seconds=LONGEST_DEADLINE_S)
         for row in self._history.recent(cutoff, open_cutoff):
+            if row.profile is not None:  # the shared guard decides on other profiles
+                continue
             if (row.command, row.prompt_sha256) == key and may_have_been_sent(row):
                 raise duplicate_prompt(
                     f"run {row.id} for this prompt may already be in the muse.ai chat; "

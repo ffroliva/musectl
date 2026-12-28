@@ -222,11 +222,11 @@ generation, the prompt may have been sent; check the muse.ai chat, or list the r
 that no session URL is printed.
 
 ## duplicate-prompt
-**Exit:** 2. A recent run of the same command with the same prompt may have reached the muse.ai
-chat. On the command line, this triggers for runs within 15 minutes whose outcome is uncertain
+**Exit:** 2. A recent run for the same media (speech, image or video) with the same prompt may have
+reached the muse.ai chat, from this profile or another profile of the same account. On the command line, this triggers for runs within 15 minutes whose outcome is uncertain
 (still running, interrupted, or a failure not marked as nothing sent where no file was saved), and
 `detail` names the run id and the matching `musectl history show` command (for example
-`musectl history show 12`); a run that succeeded is not refused on the command line. Check the
+`musectl history show 12`, with `--profile NAME` for a run of another profile); a run that succeeded is not refused on the command line. Check the
 muse.ai chat and `musectl history list` before deciding whether to submit a new request. Pass
 `--repeat` on the command line, or `repeat: true` on an MCP tool, to explicitly permit another
 submission.
@@ -235,7 +235,7 @@ submission.
 **Exit:** 2. A generation spend guard refused the run before anything was sent. On the MCP
 server, the process has reached its per-process generation limit; a person can
 restart the server with a new limit. On the command line and over MCP, either `MUSECTL_NO_SPEND` is enabled (unset
-it or set it to `false` to allow generation) or this profile has reached
+it or set it to `false` to allow generation) or the account has reached
 `MUSECTL_MAX_GENERATIONS` in the last 24 hours (wait for earlier runs to leave the 24-hour
 window, or raise or unset `MUSECTL_MAX_GENERATIONS`).
 

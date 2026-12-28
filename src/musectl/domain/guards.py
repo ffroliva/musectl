@@ -127,6 +127,11 @@ def check_pre_lock(guard: SpendGuard, *, history_off: bool) -> None:
         )
 
 
+def _kind(command: str) -> str:
+    """The media a command makes: ``video t2v`` and ``video r2v`` spend on the same thing."""
+    return command.partition(" ")[0]
+
+
 def _matches_duplicate(
     row: RunRecord,
     command: str,
@@ -134,7 +139,7 @@ def _matches_duplicate(
     prompt_digest: str,
     ref_hashes: tuple[str, ...],
 ) -> bool:
-    if (row.command, row.prompt_sha256) != (command, prompt_digest):
+    if row.prompt_sha256 != prompt_digest or _kind(row.command) != _kind(command):
         return False
     if not is_uncertain_outcome(row):
         return False
@@ -142,6 +147,10 @@ def _matches_duplicate(
         return True
     row_hashes = tuple(ref.sha256 for ref in row.references or ())
     return not row_hashes or row_hashes == ref_hashes
+
+
+def _of_profile(row: RunRecord) -> str:
+    return "" if row.profile is None else f" --profile {row.profile}"
 
 
 def check_duplicate(
@@ -152,7 +161,7 @@ def check_duplicate(
     *,
     agent: bool = False,
 ) -> None:
-    """Refuse when an uncertain run of the same command and prompt is in ``rows``."""
+    """Refuse when an uncertain run of the same media and prompt is in ``rows``."""
     digest = prompt_hash(prompt)
     ref_hashes = tuple(ref.sha256 for ref in references)
     for row in rows:
@@ -160,12 +169,12 @@ def check_duplicate(
             advice = (
                 "check the chat and the history with the person before continuing"
                 if agent
-                else f"check `musectl history show {row.id}` "
+                else f"check `musectl history show {row.id}{_of_profile(row)}` "
                 "or pass --repeat to send anyway"
             )
             raise duplicate_prompt.not_sent(
-                f"run {row.id} for this prompt may already be in the muse.ai chat; "
-                f"{advice}"
+                f"run {row.id}{_of_profile(row)} for this prompt may already be in the "
+                f"muse.ai chat; {advice}"
             )
 
 
@@ -178,7 +187,7 @@ def check_spend_cap(
         return
     problem = spend_limit(
         f"reached MUSECTL_MAX_GENERATIONS ({cap}) in the last 24 hours "
-        f"({count} runs may have been sent); nothing was sent"
+        f"({count} runs of this account may have been sent); nothing was sent"
     ).problem
     raise NotSent(
         replace(

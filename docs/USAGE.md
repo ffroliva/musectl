@@ -143,21 +143,22 @@ the command's extension already exists (for an image, also `.jpg` or `.png`).
 [`output-mismatch`](problems.md#output-mismatch); the file is kept.
 
 **One at a time and spend guards.** One generation runs at a time, and a prompt is never sent
-twice automatically. While holding the generation lock, a command checks the profile's run history
-before sending:
+twice automatically. While holding the generation lock, a command checks the run history of
+every profile that holds the same account before sending:
 
-- **Duplicate guard:** if a run of the same command and prompt in the last 15 minutes (or an open
+- **Duplicate guard:** if a run for the same media (speech, image or video) and prompt in the last
+  15 minutes (or an open
   run within 35 minutes) has an uncertain outcome -- still running, interrupted, or a failure not
   marked as nothing sent where no file was saved -- the command refuses with
   [`duplicate-prompt`](problems.md#duplicate-prompt) (exit 2), naming the run id and
-  `musectl history show ID`. When the prompt is empty (such as `video i2v` without a prompt), the
+  `musectl history show ID`, with `--profile NAME` for a run of another profile. When the prompt is empty (such as `video i2v` without a prompt), the
   stored reference file hashes are compared as well; rows without stored hashes still block. Pass
   `--repeat` to send anyway as a new, explicit decision. Unlike the MCP server, a run that
   succeeded is not refused on the command line, because asking for another take is normal use.
   With `MUSECTL_HISTORY=off` there is no history to compare, so the duplicate guard is silently
   absent.
 - **Spend cap:** when `MUSECTL_MAX_GENERATIONS` is set to a positive integer (at most 9 digits),
-  the command counts runs in this profile's history, those of the MCP tools included, that may
+  the command counts the account's runs under every profile, those of the MCP tools included, that may
   have been sent in the last 24 hours
   and refuses at the cap with [`spend-limit`](problems.md#spend-limit) (exit 2) before sending
   (`--repeat` does not lift the cap). Setting `MUSECTL_MAX_GENERATIONS` together with
@@ -166,7 +167,8 @@ before sending:
 - **No record, no send:** a run that cannot be recorded in the history is refused with
   [`invalid-input`](problems.md#invalid-input) (exit 2) before sending, with or without a spend
   cap. Run the command again when no other musectl runs, upgrade musectl when a newer version wrote
-  the history file, clear the history, or set `MUSECTL_HISTORY=off`.
+  the history file, clear the history, or set `MUSECTL_HISTORY=off`. A history of another profile
+  of the account that cannot be read stops the run too, and the refusal names that profile.
 - **No-spend mode:** when `MUSECTL_NO_SPEND` is `true`, `1` or `yes` (in any case), every
   generation command, MCP generation tool and `chat send` is refused with [`spend-limit`](problems.md#spend-limit) (exit 2) before
   anything is sent and before a browser starts. Invalid values are refused with exit 2.
@@ -544,7 +546,7 @@ Turns text into speech and saves an MP3.
 | `--json` | Print JSON |
 | `--timings` | Also write the word timings beside the audio; see [Word timings](#word-timings) |
 | `--chat CHAT` | `main` (default), `new` for a new side chat, or a conversation id; see [Chats](#chats) |
-| `--repeat` | Send even if a recent run of the same command and prompt had an uncertain outcome |
+| `--repeat` | Send even if a recent run for the same media and prompt had an uncertain outcome |
 
 ```sh
 musectl voice tts "The harbour lights came on one after another." --voice Helio --out-file lights.mp3
@@ -742,7 +744,7 @@ Generates an image from a prompt. The file is saved with the suffix for its dete
 | `--out-file FILE` | Output file; the suffix is changed to match the detected format |
 | `--json` | Print JSON |
 | `--chat CHAT` | `main` (default), `new` for a new side chat, or a conversation id; see [Chats](#chats) |
-| `--repeat` | Send even if a recent run of the same command and prompt had an uncertain outcome |
+| `--repeat` | Send even if a recent run for the same media and prompt had an uncertain outcome |
 
 ```sh
 musectl image t2i "A stone bridge over a quiet river at dawn" --aspect 16:9
@@ -771,7 +773,7 @@ Makes a new image from one or more reference images.
 | `--out-file FILE` | Exact output file (`.webp`) |
 | `--json` | Print JSON |
 | `--chat CHAT` | `main` (default), `new` for a new side chat, or a conversation id; see [Chats](#chats) |
-| `--repeat` | Send even if a recent run of the same command and prompt had an uncertain outcome |
+| `--repeat` | Send even if a recent run for the same media and prompt had an uncertain outcome |
 
 ```sh
 musectl image i2i "Make it a bright summer noon" --ref photo.png --aspect 9:16
@@ -796,7 +798,7 @@ request was met by cutting a 4 second clip ([OKF-008](okf/008-image-and-video-re
 | `--out-file FILE` | Exact output file (`.mp4`) |
 | `--json` | Print JSON |
 | `--chat CHAT` | `main` (default), `new` for a new side chat, or a conversation id; see [Chats](#chats) |
-| `--repeat` | Send even if a recent run of the same command and prompt had an uncertain outcome |
+| `--repeat` | Send even if a recent run for the same media and prompt had an uncertain outcome |
 
 ```sh
 musectl video t2v "Waves rolling onto a pebble beach" --aspect 16:9
@@ -821,7 +823,7 @@ shape of the source picture.
 | `--out-file FILE` | Exact output file (`.mp4`) |
 | `--json` | Print JSON |
 | `--chat CHAT` | `main` (default), `new` for a new side chat, or a conversation id; see [Chats](#chats) |
-| `--repeat` | Send even if a recent run of the same command and prompt had an uncertain outcome |
+| `--repeat` | Send even if a recent run for the same media and prompt had an uncertain outcome |
 
 ```sh
 musectl video i2v photo.png "The camera slowly pushes in"
@@ -843,7 +845,7 @@ Generates a video that uses images as references, not as the first frame.
 | `--out-file FILE` | Exact output file (`.mp4`) |
 | `--json` | Print JSON |
 | `--chat CHAT` | `main` (default), `new` for a new side chat, or a conversation id; see [Chats](#chats) |
-| `--repeat` | Send even if a recent run of the same command and prompt had an uncertain outcome |
+| `--repeat` | Send even if a recent run for the same media and prompt had an uncertain outcome |
 
 ```sh
 musectl video r2v "The lighthouse at night" --ref lighthouse.png --ref flag.png
