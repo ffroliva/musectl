@@ -56,6 +56,7 @@ another take stays normal use.
 - `tests/cli/test_spend_guards.py::test_every_generation_command_guards_duplicates_and_accepts_repeat`
 - `tests/integration/test_commands.py::test_cli_spend_guards_refuse_before_sending_against_local_page`
 - `tests/domain/test_guards.py::test_an_uncertain_run_blocks_every_command_that_makes_the_same_media`
+- `tests/test_killed_generation.py::test_a_killed_generation_is_never_sent_twice_by_itself`
 - `tests/test_account_guard.py::test_an_uncertain_run_of_another_profile_is_refused_and_named`
 - `tests/test_account_guard.py::test_an_unreadable_history_of_another_profile_stops_the_run_and_is_named`
 
