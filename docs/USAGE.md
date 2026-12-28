@@ -132,7 +132,10 @@ directories are created. An existing file is never overwritten: naming one with 
 is refused before anything is sent. A name given with `--out-file` ends in the command's
 extension (`.mp3`, `.webp` or `.mp4`) or has no extension. A name without one gets the suffix of
 the saved file's format, and is refused before anything is sent if a file with that name and
-the command's extension already exists (for an image, also `.jpg` or `.png`).
+the command's extension already exists (for an image, also `.jpg` or `.png`). Muse chooses the
+format of an image: it is usually WebP, and `image i2i` has returned a PNG. A name without an
+extension accepts either, while `.webp` ends as [`output-mismatch`](problems.md#output-mismatch)
+when a PNG arrives; the picture is saved in both cases.
 
 **Output.** A generation prints the saved path. With `--json` it prints one object with
 `"status": "ok"`, or `{"status": "fail", "error": {...}}` on failure; see

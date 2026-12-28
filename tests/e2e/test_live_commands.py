@@ -14,7 +14,8 @@ import pytest
 from musectl.adapters.session_store import SESSION_DOMAINS, keep_session_domains
 from musectl.cli import run
 from musectl.configurator import default_deps
-from musectl.domain.media import audio_format
+from musectl.domain.inspect import inspect
+from musectl.domain.media import MediaKind, audio_format
 from musectl.domain.settings import SETTINGS
 
 
@@ -486,7 +487,7 @@ def test_image_t2i_live_file(
 ) -> None:
     if not has_live_session():
         pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
-    target = tmp_path / "image.webp"
+    target = tmp_path / "image"
     code, body = invoke(
         [
             "image",
@@ -499,11 +500,13 @@ def test_image_t2i_live_file(
     )
     assert code == 0, body.get("error")
     assert body["status"] == "ok"
-    assert body["format"] == "webp"
-    assert body["path"] == str(target)
-    data = target.read_bytes()
-    assert data[:4] == b"RIFF"
-    assert data[8:12] == b"WEBP"
+    # Muse chooses the format, so the name has no suffix and takes the one of the result.
+    saved = Path(body["path"])
+    assert saved.with_suffix("") == target
+    data = saved.read_bytes()
+    info = inspect(MediaKind.IMAGE, data)
+    assert info is not None
+    assert body["format"] == info.format
     assert body["bytes"] == len(data)
 
 
@@ -527,7 +530,7 @@ def test_image_i2i_live_file(
 ) -> None:
     if not has_live_session():
         pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
-    target = tmp_path / "edited.webp"
+    target = tmp_path / "edited"
     code, body = invoke(
         [
             "image",
@@ -542,11 +545,13 @@ def test_image_i2i_live_file(
     )
     assert code == 0, body.get("error")
     assert body["status"] == "ok"
-    assert body["format"] == "webp"
-    assert body["path"] == str(target)
-    data = target.read_bytes()
-    assert data[:4] == b"RIFF"
-    assert data[8:12] == b"WEBP"
+    # Muse chooses the format, so the name has no suffix and takes the one of the result.
+    saved = Path(body["path"])
+    assert saved.with_suffix("") == target
+    data = saved.read_bytes()
+    info = inspect(MediaKind.IMAGE, data)
+    assert info is not None
+    assert body["format"] == info.format
     assert body["bytes"] == len(data)
 
 
