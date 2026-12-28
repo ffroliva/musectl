@@ -90,7 +90,8 @@ virtual machine or open a WebSocket. The browser adapter saves the confirmed sta
 2. `generate` checks the destination by creating and deleting a probe file, so that an
    unwritable target fails before quota is spent.
 3. The lock is taken. The run is recorded in the history before the prompt is sent, and its
-   outcome afterwards; a history that cannot be written prints a warning and stops nothing.
+   outcome afterwards; if the run cannot be recorded, generation stops before sending.
+   An outcome that cannot be written only warns, because the result exists by then.
 4. The gateway opens muse.ai headlessly with the saved session. It stops if the page load is
    answered with HTTP status 429, 401, 403 or 5xx, whatever the page shows; otherwise it waits
    for the chat history to load, and stops if Muse is still answering.

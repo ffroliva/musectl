@@ -19,7 +19,7 @@ from musectl.cli import (
     add_repeat_option,
     require_transport,
 )
-from musectl.cli.generation import cli_guard, run_start, saved
+from musectl.cli.generation import run_start, saved, spend_guard
 from musectl.cli.voice_custom import add_custom
 from musectl.cli.voice_list import add_list
 from musectl.domain.conversation import parse_chat_target
@@ -157,8 +157,10 @@ async def speak(
         lock=deps.lock,
         cost=cost,
         history=deps.history,
-        run=run_start("voice tts", MediaKind.AUDIO, text, source, options),
-        guard=cli_guard(source, repeat=repeat),
+        run=run_start(
+            "voice tts", MediaKind.AUDIO, text, source, options, repeat=repeat
+        ),
+        guard=spend_guard(repeat=repeat),
     )
     measured: dict[str, object] = {}
     if aligner is not None:
