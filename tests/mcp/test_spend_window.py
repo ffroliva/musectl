@@ -20,10 +20,10 @@ from musectl.domain.media import Generated, MediaKind
 from musectl.domain.problem import busy, generation_timeout
 from musectl.mcp import spend_tools
 from musectl.mcp.server import McpSettings, build_server
-from tests.conftest import FakeGateway
+from tests.conftest import SAMPLE_MP3, SAMPLE_PNG, FakeGateway
 from tests.memory_history import MemoryHistory
 
-PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x10\x00\x00\x00\x09"
+PNG = SAMPLE_PNG
 VOICE = {"text": "said once", "voice": "Helio"}
 
 
@@ -237,7 +237,7 @@ def test_the_same_command_and_prompt_with_other_refs_is_refused_unless_repeat(
 @pytest.mark.parametrize(
     ("tool", "arguments", "media"),
     [
-        ("musectl_voice_tts", VOICE, b"ID3fake-mp3"),
+        ("musectl_voice_tts", VOICE, SAMPLE_MP3),
         ("musectl_generate_image", {"prompt": "kept"}, PNG),
         ("musectl_generate_image", {"prompt": "kept", "refs": ["a.png"]}, PNG),
         ("musectl_generate_video", {"prompt": "kept"}, _mp4(16, 9)),

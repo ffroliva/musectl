@@ -1,7 +1,10 @@
 # First run on macOS and Linux
 
 What has been run on the platforms other than Windows. Live behaviour against muse.ai is recorded
-in the [live verification records](INDEX.md) and has been measured on Windows only.
+in the [live verification records](INDEX.md) and has been measured on Windows only. Issue
+[#39](https://github.com/ffroliva/musectl/issues/39) closed on the non-live CI verification
+recorded below (wheel build and install, Chromium download and headless launch, and the non-live
+test suite); live sign-in, reads and generation against muse.ai were not run and remain unverified.
 
 ## 2026-12-19
 

@@ -6,7 +6,7 @@
 
 # musectl: Meta Muse CLI and MCP server for speech, images and video
 
-> **`musectl` (short alias `mctl`) is an open-source command-line tool and MCP server for Meta Muse that drives the [muse.ai](https://muse.ai) chat in a headless Chromium.** It produces speech (MP3), images (WebP) and video (MP4) with the user's own Muse account, from a terminal, a script or a coding agent, or through an MCP client. Install it with `uv tool install musectl`. It is an independent project, not affiliated with Meta.
+> **`musectl` (short alias `mctl`) is an open-source command-line tool and MCP server for Meta Muse.** It produces speech (MP3), images (WebP) and video (MP4) with the user's own Muse account, from a terminal, a script or a coding agent, or through an MCP client. It generates through the [muse.ai](https://muse.ai) website in a headless Chromium, and reads chats, the Feed and the library over Muse's own encrypted connection (`hatch.metaaivm.com`). Install it with `uv tool install musectl`. It is an independent project, not affiliated with Meta.
 
 [![PyPI version](https://img.shields.io/pypi/v/musectl.svg)](https://pypi.org/project/musectl/)
 [![Python versions](https://img.shields.io/pypi/pyversions/musectl.svg)](https://pypi.org/project/musectl/)
@@ -69,9 +69,11 @@ The three generation tools spend quota, so they are off until `MUSECTL_MCP_SPEND
 - a Muse account that can use the muse.ai chat;
 - a display for the one-time sign-in.
 
-Only Windows has been run against muse.ai. On macOS and Linux, CI installs the package and runs the
-tests that do not contact muse.ai; sign-in and generation there are unverified
-([first-run record](https://github.com/ffroliva/musectl/blob/main/docs/FIRST_RUN.md)).
+Only Windows has been run against muse.ai. On macOS and Linux, CI builds and installs the wheel,
+downloads and launches headless Chromium, and runs the non-live test suite (the non-live
+first-run scope closed in [#39](https://github.com/ffroliva/musectl/issues/39) and recorded in the
+[first-run record](https://github.com/ffroliva/musectl/blob/main/docs/FIRST_RUN.md)); live
+sign-in, reads and generation against muse.ai remain unverified on macOS and Linux.
 
 ```bash
 # 1 · Install, then download the browser
@@ -138,7 +140,7 @@ Measured on the Free plan: speech and images moved the weekly usage percentage b
 
 ### Is musectl safe to use?
 
-`musectl` is open source under the MIT License and runs on the user's own computer. It does not ask for or store a password. On Windows, it protects the saved muse.ai session with the Windows Data Protection API for the current user, though other programs running as that user can still read it; on macOS and Linux, it stores the session as plain text with owner-only file permissions, so that folder needs the same protection as a password. It uses no official API: it generates through the muse.ai website in a headless browser and reads chats, the library and the Feed over a direct connection to Muse, so Meta's terms apply to the account. The [Security page](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md) has the threat model.
+`musectl` is open source under the MIT License and runs on the user's own computer. It does not ask for or store a password. On Windows, it protects the saved muse.ai session with the Windows Data Protection API for the current user, though other programs running as that user can still read it; on macOS and Linux, it stores the session as plain text with owner-only file permissions, so that folder needs the same protection as a password. It uses no official API: it generates through the muse.ai website in a headless browser and reads chats, the library and the Feed over Muse's own encrypted connection, so Meta's terms apply to the account. The [Security page](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md) has the threat model.
 
 ### Is musectl an official Meta tool?
 
@@ -207,7 +209,8 @@ An agent that only uses the tool can read `musectl --help` and `musectl docs`, w
 ```text
 musectl / mctl
    cli ─→ application ─→ domain (request and result checks)
-              └─→ adapters ─→ headless Chromium ─→ muse.ai chat
+              └─→ adapters ─→ browser transport (Chromium) ─→ muse.ai
+                          ├─→ Noise transport (WebSocket) ─→ hatch.metaaivm.com
                           └─→ session, lock and output files
 ```
 
@@ -218,7 +221,7 @@ and what is not yet enforced.
 **Remaining limits.**
 
 - The site can change at any time; then commands fail with exit 43 rather than guess.
-- Only Windows has been run against muse.ai.
+- Only Windows has been run against muse.ai; on macOS and Linux only CI install, headless Chromium launch and non-live tests have run ([first-run record](https://github.com/ffroliva/musectl/blob/main/docs/FIRST_RUN.md)).
 - A dropped attachment, or a browser crash while files attach or the message box is filled, is reported as `page-changed`.
 
 The full list is in [KNOWN_ISSUES.md](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md).

@@ -8,8 +8,9 @@ import pytest
 from musectl.cli import run
 from musectl.domain.conversation import ChatChoice, ConversationId
 from tests.adapters.fake_muse import make_mp4, make_vp8l
+from tests.conftest import SAMPLE_MP3
 
-AUDIO = b"ID3fake-mp3"
+AUDIO = SAMPLE_MP3
 IMAGE = make_vp8l(1152, 648)
 VIDEO = make_mp4()
 

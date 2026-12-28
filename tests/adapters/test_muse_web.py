@@ -43,6 +43,7 @@ from musectl.domain.problem import (
 from tests.adapters.fake_muse import (
     AUTH_COOKIE_NAME,
     AUTH_COOKIE_VALUE,
+    DEFAULT_MP3,
     BrowserPool,
     FakeMuse,
     Fast,
@@ -421,7 +422,7 @@ def test_composer_that_cannot_be_filled_is_page_changed(muse, store):
 @pytest.mark.parametrize("locale", ["es", "ja", "translated_send"])
 def test_localized_audio_submits_once(muse, store, locale):
     gw = gateway(muse, store, f"e2e-audio&{locale}")
-    assert generate(gw) == b"ID3-ours"
+    assert generate(gw) == DEFAULT_MP3
     assert muse.submissions == 1
 
 
@@ -433,7 +434,7 @@ def test_unrecognized_composer_never_submits(muse, store, scenario):
 
 
 def test_translated_play_control_uses_the_audio_slider(muse, store):
-    assert generate(gateway(muse, store, "e2e-audio&translated_play")) == b"ID3-ours"
+    assert generate(gateway(muse, store, "e2e-audio&translated_play")) == DEFAULT_MP3
     assert muse.submissions == 1
 
 
@@ -666,7 +667,7 @@ def test_distinct_bodies_never_match(muse, store, prompt, other):
 @pytest.mark.parametrize("prompt", ["?!", "You: C# 🐈", "a  b", "a\r\nb"])
 def test_exact_body_without_label(muse, store, prompt):
     assert (
-        generate(gateway(muse, store, "e2e-audio&bare"), prompt=prompt) == b"ID3-ours"
+        generate(gateway(muse, store, "e2e-audio&bare"), prompt=prompt) == DEFAULT_MP3
     )
 
 
@@ -789,7 +790,7 @@ def test_another_runs_row_with_the_same_first_line_is_not_ours(muse, store):
 def test_markdown_prompt_must_retain_literal_characters(muse, store):
     assert (
         generate(gateway(muse, store, "e2e-audio"), prompt=MARKDOWN_PROMPT)
-        == b"ID3-ours"
+        == DEFAULT_MP3
     )
 
 

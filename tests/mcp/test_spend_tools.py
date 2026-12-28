@@ -28,7 +28,8 @@ from musectl.domain.problem import (
 )
 from musectl.domain.usage import Usage
 from musectl.mcp.server import McpSettings, build_server
-from tests.conftest import FakeGateway
+from musectl.mcp.spend_tools import ASK_THE_PERSON
+from tests.conftest import SAMPLE_MP3, SAMPLE_PNG, FakeGateway
 from tests.memory_history import MemoryHistory
 
 SPEND_NAMES = {"musectl_voice_tts", "musectl_generate_image", "musectl_generate_video"}
@@ -66,11 +67,11 @@ def _mp4(width: int, height: int) -> bytes:
 @pytest.mark.parametrize(
     ("tool", "arguments", "media"),
     [
-        ("musectl_voice_tts", {"text": "side chat", "voice": "Helio"}, b"ID3fake-mp3"),
+        ("musectl_voice_tts", {"text": "side chat", "voice": "Helio"}, SAMPLE_MP3),
         (
             "musectl_generate_image",
             {"prompt": "side chat"},
-            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x10\x00\x00\x00\x09",
+            SAMPLE_PNG,
         ),
         ("musectl_generate_video", {"prompt": "side chat"}, _mp4(16, 9)),
     ],
@@ -119,11 +120,11 @@ def test_out_file_absolute_outside_root_refused(
 @pytest.mark.parametrize(
     ("tool", "arguments", "media"),
     [
-        ("musectl_voice_tts", {"text": "out file", "voice": "Helio"}, b"ID3fake-mp3"),
+        ("musectl_voice_tts", {"text": "out file", "voice": "Helio"}, SAMPLE_MP3),
         (
             "musectl_generate_image",
             {"prompt": "out file"},
-            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x10\x00\x00\x00\x09",
+            SAMPLE_PNG,
         ),
         (
             "musectl_generate_video",
@@ -603,7 +604,7 @@ def test_arguments_that_cannot_succeed_are_refused_before_sending(
     assert gateway.turns == []
 
 
-def test_mcp_spend_limit_keeps_original_title_and_remediation(
+def test_mcp_spend_limit_keeps_its_title_and_sends_the_agent_to_the_person(
     tmp_path: Path, deps: Deps, gateway: FakeGateway
 ) -> None:
     server = _server(tmp_path / "root", deps, 1)
@@ -616,7 +617,7 @@ def test_mcp_spend_limit_keeps_original_title_and_remediation(
         "status": 429,
         "detail": "this server has reached its generation limit",
         "retryable": False,
-        "remediation": "Start a new MCP server process to reset its generation limit.",
+        "remediation": ASK_THE_PERSON,
         "exit_code": 2,
         "docs": "musectl docs spend-limit",
     }

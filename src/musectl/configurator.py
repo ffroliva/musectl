@@ -204,14 +204,25 @@ def profile_home() -> Path:
 
 
 def history(root: Path | None = None) -> History:
-    from musectl.adapters.history_sqlite import SqliteHistory, history_policy
+    from musectl.adapters.history_sqlite import AccountHistory, history_policy
     from musectl.adapters.lock import FileLock
+    from musectl.adapters.profiles import list_profiles, profile_dir, read_account
     from musectl.adapters.session_store import SessionStore
 
     folder = root or profile_home()
     lock_path = SessionStore(folder, root=home()).lock_path
-    return SqliteHistory(
-        folder / "history.db", history_policy(), lambda: FileLock(lock_path)
+
+    def others() -> dict[str, Path]:
+        account = read_account(folder)
+        folders = {name: profile_dir(home(), name) for name in list_profiles(home())}
+        return {
+            name: path / "history.db"
+            for name, path in folders.items()
+            if account and path != folder and read_account(path) == account
+        }
+
+    return AccountHistory(
+        folder / "history.db", history_policy(), lambda: FileLock(lock_path), others
     )
 
 
