@@ -14,7 +14,7 @@ import pytest
 from musectl.adapters.output import FileOutput
 from musectl.application.generate import generate
 from musectl.domain.guards import DUPLICATE_WINDOW_S, LONGEST_DEADLINE_S, SpendGuard
-from musectl.domain.history import RunOutcome, RunStart
+from musectl.domain.history import RunOutcome, RunSource, RunStart
 from musectl.domain.media import Generated, MediaKind, Turn
 from musectl.domain.problem import MuseProblem, NotSent, generation_timeout
 from tests.memory_history import MemoryHistory
@@ -396,6 +396,34 @@ def test_spend_cap_refuses_before_sending_when_history_cannot_be_written(
         )
     assert gateway.turns == []
     assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize(
+    ("source", "advice"), [("cli", "MUSECTL_HISTORY=off"), ("mcp", "person")]
+)
+def test_an_unrecorded_run_never_tells_an_agent_to_drop_the_record(
+    tmp_path: Path, gateway, source: RunSource, advice: str
+) -> None:
+    class ReadOnlyHistory(MemoryHistory):
+        def start(self, run: RunStart) -> int | None:
+            raise OSError("read-only database")
+
+    with pytest.raises(NotSent) as exc:
+        asyncio.run(
+            generate(
+                Turn("hello", MediaKind.AUDIO, 900),
+                gateway=gateway,
+                output=FileOutput(None, tmp_path, "clip"),
+                lock=nullcontext,
+                history=ReadOnlyHistory(),
+                run=replace(RUN, source=source),
+                guard=SpendGuard(),
+            )
+        )
+    remediation = exc.value.problem.remediation
+    assert advice in remediation
+    assert ("clear" in remediation) is (source == "cli")
+    assert ("off" in remediation) is (source == "cli")
 
 
 def test_cancel_during_history_check_stops_before_recording_or_sending(

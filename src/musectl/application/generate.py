@@ -246,17 +246,20 @@ class _RunLog:
             return
         try:
             self._run_id = self._history.start(self._run)
-        except Exception:  # noqa: BLE001 - history must not fail generation
+        except Exception:  # noqa: BLE001 - whatever failed, no record means no send
             problem = invalid_input(
                 "could not write run history; nothing was sent"
             ).problem
             raise NotSent(
                 replace(
                     problem,
-                    remediation=(
-                        "Upgrade musectl if the history file is newer, clear the history, "
-                        "or set MUSECTL_HISTORY=off."
-                    ),
+                    # An agent must not remove the record that its limits count.
+                    remediation="Do not try again. Tell the person that musectl "
+                    "cannot write its run history."
+                    if self._run.source == "mcp"
+                    else "Run the command again when no other musectl runs. Upgrade "
+                    "musectl if a newer version wrote the history, see `musectl "
+                    "history clear`, or set MUSECTL_HISTORY=off.",
                 )
             ) from None
         self._started = True

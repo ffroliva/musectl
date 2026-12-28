@@ -220,9 +220,12 @@ uncertainty is reported as uncertainty.
 
 **Mechanism:** the run history records a prompt hash, the times and the outcome of each run, a
 failure after sending names its side chat, and both the command line (while holding the generation
-lock) and the MCP server read the history before sending.
+lock) and the MCP server read the history before sending. A run that cannot be recorded is not
+sent.
 
 - `tests/adapters/test_history_sqlite.py::test_redacted_stores_hash_and_type_only`
+- `tests/cli/test_history_cli.py::test_history_database_error_refuses_before_send`
+- `tests/application/test_generate_guards.py::test_an_unrecorded_run_never_tells_an_agent_to_drop_the_record`
 - `tests/application/test_generate.py::test_interrupted_send_closes_its_run_as_interrupted`
 - `tests/adapters/test_muse_web.py::test_failure_after_sending_names_the_side_chat`
 - `tests/mcp/test_spend_window.py::test_history_blocks_for_the_window_after_a_run_ends`

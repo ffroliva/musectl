@@ -9,8 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- A generation is refused before sending when its run cannot be recorded in history; the error
-  explains how to resolve a newer or unavailable history file.
+- A generation whose run cannot be recorded in the history is refused before sending (exit 2, was
+  a warning), because the duplicate guard and the spend cap count that record.
 - The package, MCP Registry and MCP page descriptions name Meta Muse, images, video and speech
   first, and the home page and Security page answer whether musectl is safe to use.
 - `llms.txt` names every command, among them `settings`, `voice custom`, `voice timings-model`,
