@@ -187,9 +187,7 @@ class Navigation:
                 raise browser_unavailable("the browser did not start") from exc
             try:
                 try:
-                    ctx = await browser.new_context(
-                        storage_state=str(self.store.state_path)
-                    )
+                    ctx = await browser.new_context(storage_state=self.store.read())
                 except PlaywrightError as exc:
                     raise not_logged_in("the saved session cannot be read") from exc
                 page = await _first_page(ctx)

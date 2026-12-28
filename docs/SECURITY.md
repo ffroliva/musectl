@@ -3,8 +3,7 @@
 ## Is musectl safe to use?
 
 musectl is open source under the MIT License and runs on the user's own computer. It does not ask
-for or store a password. It saves the muse.ai session locally and unencrypted, so that folder needs
-the same protection as a password. It automates the muse.ai website instead of using an official
+for or store a password. On Windows, it protects the saved muse.ai session with the Windows Data Protection API for the current user; other programs running as that user can still access it. On macOS and Linux, the session is plain text with owner-only file permissions. It automates the muse.ai website instead of using an official
 API, so Meta's terms apply to the account. Generation uses the account's own quota, and the MCP
 generation tools are off until they are turned on.
 
@@ -14,7 +13,7 @@ musectl runs on one user's machine and acts with that user's muse.ai session.
 
 | Asset | Risk | What limits it |
 |---|---|---|
-| Saved session (`profile_<name>/session.json`, temporary `profile_<name>/musectl-profile-*/` during sign-in) | Whoever copies it can use the account | Only muse.ai cookies and origin storage are saved; the sign-in profile is deleted after each login, or by the next login or logout if it could not be; a login that keeps no muse.ai data saves nothing; owner-only modes on macOS and Linux; folder permissions on Windows |
+| Saved session (`profile_<name>/session.json`, temporary `profile_<name>/musectl-profile-*/` during sign-in) | Whoever copies it can use the account | Windows Data Protection API for the current user; owner-only file modes on macOS and Linux |
 | Quota and tokens | Spent by an unintended or repeated prompt | Checks before sending; one generation at a time; no automatic resend |
 | MCP account quota and local files | An agent spends quota or reaches files outside its output area | Generation off until `MUSECTL_MCP_SPEND` is set; `--no-spend`; per-process generation limit; duplicate-prompt window; resolved paths stay under `--root` and outside the musectl home |
 | Local files | Overwritten by a result | Existing files are never overwritten |

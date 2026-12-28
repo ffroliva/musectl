@@ -15,7 +15,7 @@ chosen for each command.
 | Path | Location | Purpose | Written by |
 |---|---|---|---|
 | `profile_<name>/` | home folder | One folder per profile; two profiles may hold one Muse account. It holds that profile's `session.json`, sign-in profile, `history.db`, `cache.db`, `account`, `generate.lock` and `login.lock`; the rows below marked "profile folder" are in it | `musectl auth login`, and any command on a home made before profiles |
-| `session.json` | profile folder | Unencrypted Playwright browser storage state limited to `muse.ai`: cookies whose domain is `muse.ai` or a subdomain of it, and the origin storage of origins on those hosts | `musectl auth login` |
+| `session.json` | profile folder | Playwright browser storage state limited to `muse.ai`, protected with Windows Data Protection API for the current user on Windows and stored as plain text on macOS and Linux | `musectl auth login` |
 | `account` | profile folder | 16 hexadecimal characters: a truncated SHA-256 of the id of the account's main chat, used to tell profiles of one account apart; no chat id, name or address | `musectl auth login` |
 | `locks/<account>.lock` | home folder | OS handle lock that allows one generation at a time per Muse account, named after `account` | Generation commands, `musectl chat send`, `musectl auth logout` |
 | `musectl-profile-*/` | profile folder | Temporary Chromium browser profile used for interactive sign-in; deleted when the sign-in browser closes | `musectl auth login` |
@@ -119,7 +119,7 @@ chat, network or page errors, timeouts, capture failures or output mismatches) a
 | `generate.lock`, `login.lock`, `locks/*.lock`, `account` | Created with default file permissions (subject to the process umask) | Inherits NTFS permissions from the home folder |
 | Generated output files | Created with default file permissions (subject to the process umask) | Follow inherited NTFS permissions of the chosen output folder |
 
-`musectl` does not encrypt `session.json`, `history.db` or `telemetry.db`. It calls `os.chmod` on the home
+`musectl` protects `session.json` with the Windows Data Protection API on Windows; it does not encrypt `history.db` or `telemetry.db`. It calls `os.chmod` on the home
 folder on every platform; on Windows that call changes only the read-only attribute, not the
 access list. On Windows, the restricted access list on `0700` folders comes from Python's `mkdir`
 implementation in Python 3.12.4 and later and applies only when `musectl` creates a new folder.
