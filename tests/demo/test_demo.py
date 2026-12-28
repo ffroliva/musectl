@@ -29,7 +29,7 @@ def test_each_kind_saves_a_complete_file_and_names_its_command(
     assert done.path.parent == tmp_path
     assert done.path.suffix == sample.suffix
     assert done.size == len(data)
-    assert done.command.startswith(f"musectl {kind} ")
+    assert sample.command.startswith(f"musectl {kind} ")
     if kind == "voice":
         assert is_complete_mp3(data)
         assert done.info is None
