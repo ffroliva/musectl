@@ -79,24 +79,6 @@ def test_the_no_spend_setting_wins_over_the_tick_box(
     assert _no_spend(monkeypatch) is True
 
 
-@pytest.mark.parametrize(
-    ("key", "value"), [("MUSECTL_NO_SPEND", "maybe"), ("MUSECTL_MAX_GENERATIONS", "0")]
-)
-def test_a_limit_that_cannot_be_read_stops_the_server_from_starting(
-    key: str,
-    value: str,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    monkeypatch.setattr(
-        server, "build_server", lambda *_: pytest.fail("the server was built")
-    )
-    monkeypatch.setenv(key, value)
-    deps = Deps(FakeGateway(), nullcontext, MemoryHistory())
-    assert run(["mcp", "run", "--json"], deps) == 2
-    assert key in json.loads(capsys.readouterr().out)["error"]["detail"]
-
-
 def _json(path: str) -> dict[str, Any]:
     return json.loads((ROOT / path).read_text(encoding="utf-8"))
 

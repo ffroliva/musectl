@@ -26,6 +26,7 @@ from musectl.domain.guards import (
 )
 from musectl.domain.history import NOTHING_SENT, prompt_hash
 from musectl.domain.problem import (
+    LimitRefused,
     MuseProblem,
     NotSent,
     duplicate_prompt,
@@ -62,7 +63,7 @@ def register(server: MCPServer, deps: Deps, settings: McpSettings) -> None:
     """Register generation tools unless the operator disabled spending."""
     if settings.no_spend:
         return
-    guarded = _SpendGuard(deps.history, settings.max_generations).run
+    guarded = _for_an_agent(_SpendGuard(deps.history, settings.max_generations).run)
     guarded_deps = deps
     if settings.no_content_reads:
         guarded = _without_reply(guarded)
@@ -192,6 +193,26 @@ def register(server: MCPServer, deps: Deps, settings: McpSettings) -> None:
         )
 
 
+ASK_THE_PERSON = (
+    "Do not try again and do not work around this. Tell the person, who can check the "
+    "chat and `musectl_history`: only they may change a limit, delete the history or "
+    "allow a repeat."
+)
+
+
+def _for_an_agent(guarded: Any) -> Any:
+    """``guarded``, whose refusals never tell the agent how to lift a limit."""
+
+    async def run(*args: Any) -> Any:
+        try:
+            return await guarded(*args)
+        except LimitRefused as exc:
+            exc.problem = replace(exc.problem, remediation=ASK_THE_PERSON)
+            raise
+
+    return run
+
+
 def _without_reply(guarded: Any) -> Any:
     """``guarded``, with Muse's reply left out of a ``no-media`` error."""
 
@@ -256,7 +277,7 @@ class _SpendGuard:
         if not repeat:
             self._refuse_repeat(key, cutoff)
         if self._count >= self._max:
-            raise spend_limit("this server has reached its generation limit")
+            raise spend_limit.refused("this server has reached its generation limit")
         self._count += 1
         attempt = _Attempt()
         self._attempts.setdefault(key, []).append(attempt)
@@ -273,18 +294,16 @@ class _SpendGuard:
     def _refuse_repeat(self, key: tuple[str, str], cutoff: datetime) -> None:
         """Refuse ``key`` if this process or the run history sent it recently."""
         if key in self._attempts:
-            raise duplicate_prompt(
-                "this prompt may already have reached the muse.ai chat; "
-                "check the chat and musectl history list before continuing"
+            raise duplicate_prompt.refused(
+                "this prompt may already have reached the muse.ai chat"
             )
         open_cutoff = cutoff - timedelta(seconds=LONGEST_DEADLINE_S)
         for row in self._history.recent(cutoff, open_cutoff):
             if row.profile is not None:  # the shared guard decides on other profiles
                 continue
             if (row.command, row.prompt_sha256) == key and may_have_been_sent(row):
-                raise duplicate_prompt(
-                    f"run {row.id} for this prompt may already be in the muse.ai chat; "
-                    "check the chat and musectl history list before continuing"
+                raise duplicate_prompt.refused(
+                    f"run {row.id} for this prompt may already be in the muse.ai chat"
                 )
 
     def _refund(self, key: tuple[str, str], attempt: _Attempt) -> None:

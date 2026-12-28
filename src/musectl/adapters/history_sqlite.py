@@ -21,7 +21,7 @@ from musectl.domain.history import (
     RunStatus,
     prompt_hash,
 )
-from musectl.domain.problem import MuseProblem, NotSent, invalid_input
+from musectl.domain.problem import MuseProblem, invalid_input
 from musectl.domain.settings import SETTINGS
 
 _SCHEMA = """CREATE TABLE IF NOT EXISTS runs (
@@ -111,9 +111,10 @@ def _migrate(connection: sqlite3.Connection) -> None:
     # Read again: another process may have migrated it while this one waited.
     version = int(connection.execute("PRAGMA user_version").fetchone()[0])
     if version > VERSION:
-        raise invalid_input(
+        raise invalid_input.refused(
             f"history database schema version {version} is newer than "
-            f"supported version {VERSION}"
+            f"supported version {VERSION}",
+            remediation="Upgrade musectl: a newer version wrote the history.",
         )
     if version == 0:
         connection.execute(_SCHEMA)
@@ -157,7 +158,7 @@ class SqliteHistory(History):
             with connection:
                 yield connection
         except (ValueError, TypeError):
-            raise invalid_input("history database could not be used") from None
+            raise invalid_input.refused("history database could not be used") from None
         finally:
             if connection is not None:
                 connection.close()
@@ -253,16 +254,10 @@ class SqliteHistory(History):
                 rows = connection.execute(_SELECT + where, values).fetchall()
                 return [_record(row) for row in rows]
         except (OSError, OverflowError, sqlite3.Error, ValueError, TypeError):
-            problem = invalid_input("history database could not be read").problem
-            raise NotSent(
-                replace(
-                    problem,
-                    remediation=(
-                        "Run the command again when no other musectl runs, "
-                        "or ask the person who owns the record; only they may delete "
-                        "it (`musectl history clear`)."
-                    ),
-                )
+            raise invalid_input.refused(
+                "history database could not be read",
+                remediation="Run the command again when no other musectl runs, "
+                "or see `musectl history clear`.",
             ) from None
 
     def _settle(self) -> None:
@@ -367,24 +362,15 @@ class AccountHistory(SqliteHistory):
             except MuseProblem as error:
                 if not path.exists():  # signed out meanwhile
                     continue
-                raise _unreadable(name, error) from None
+                raise invalid_input.refused(
+                    f"the history of profile {name}, which holds the same Muse account, "
+                    f"stopped this run: {error.problem.detail}",
+                    remediation="Run the command again when no other musectl runs, "
+                    "upgrade musectl if a newer version wrote that history, or see "
+                    f"`musectl history clear --profile {name}`.",
+                ) from None
             rows += [replace(row, profile=name) for row in found]
         return rows
-
-
-def _unreadable(name: str, error: MuseProblem) -> NotSent:
-    problem = invalid_input(
-        f"the run history of profile {name}, which holds the same Muse account, could "
-        f"not be read ({error.problem.detail}); nothing was sent"
-    ).problem
-    return NotSent(
-        replace(
-            problem,
-            remediation="Run the command again when no other musectl runs, or upgrade "
-            "musectl if a newer version wrote it. Only a person may delete the "
-            f"record: `musectl history clear --yes --profile {name}`.",
-        )
-    )
 
 
 def history_policy() -> str:

@@ -162,7 +162,7 @@ every profile that holds the same account before sending:
   have been sent in the last 24 hours
   and refuses at the cap with [`spend-limit`](problems.md#spend-limit) (exit 2) before sending
   (`--repeat` does not lift the cap). Setting `MUSECTL_MAX_GENERATIONS` together with
-  `MUSECTL_HISTORY=off`, or when the run cannot be recorded in history, is refused with
+  `MUSECTL_HISTORY=off` is refused with
   [`invalid-input`](problems.md#invalid-input) (exit 2) before sending.
 - **No record, no send:** a run that cannot be recorded in the history is refused with
   [`invalid-input`](problems.md#invalid-input) (exit 2) before sending, with or without a spend
@@ -906,7 +906,7 @@ which other tools can share.
 | `started_at`, `finished_at` | UTC, ISO 8601 |
 | `prompt` | the prompt as given to the command; musectl may add words such as the aspect ratio when it sends it |
 | `model` | always `{"name": null, "reported": false}`: no reply of muse.ai names a model |
-| `options` | what was asked for: `aspect`, and for speech `voice`, `speed`, `style`, `custom_voice` (the custom name, or `null`) and `speakers`; `resolution`, `duration_s`, `seed` and `count` are `null`, because musectl cannot set them |
+| `options` | what was asked for: `aspect`, and for speech `voice`, `speed`, `style`, `custom_voice` (the custom name, or `null`) and `speakers`; `repeat` is `true` when the run was sent with `--repeat` or `repeat: true`, and absent otherwise; `resolution`, `duration_s`, `seed` and `count` are `null`, because musectl cannot set them |
 | `references` | each input file in order: name without folder, SHA-256 and size |
 | `ids` | `run`, the history id, and `conversation`, the side chat's id; `null` for the main chat, whose id the page does not show, and for a new side chat whose id was not yet known when the run ended |
 | `result` | the saved file: path, SHA-256, size, format, dimensions and duration; `null` without a file |

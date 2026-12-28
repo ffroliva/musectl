@@ -160,7 +160,7 @@ async def speak(
         run=run_start(
             "voice tts", MediaKind.AUDIO, text, source, options, repeat=repeat
         ),
-        guard=spend_guard(source, repeat=repeat),
+        guard=spend_guard(repeat=repeat),
     )
     measured: dict[str, object] = {}
     if aligner is not None:

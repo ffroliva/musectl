@@ -42,7 +42,6 @@ from musectl.domain.inspect import Info, inspect
 from musectl.domain.media import MediaKind, Turn, audio_format, extension_of
 from musectl.domain.problem import (
     MuseProblem,
-    NotSent,
     invalid_input,
     output_mismatch,
     quota_exhausted,
@@ -228,7 +227,6 @@ class _RunLog:
         self._run = run
         self._run_id: int | None = None
         self._started = False
-        self._warned = False
 
     def check(self) -> None:
         if self._history is not None:
@@ -247,20 +245,11 @@ class _RunLog:
         try:
             self._run_id = self._history.start(self._run)
         except Exception:  # noqa: BLE001 - whatever failed, no record means no send
-            problem = invalid_input(
-                "could not write run history; nothing was sent"
-            ).problem
-            raise NotSent(
-                replace(
-                    problem,
-                    # An agent must not remove the record that its limits count.
-                    remediation="Do not try again. Tell the person that musectl "
-                    "cannot write its run history."
-                    if self._run.source == "mcp"
-                    else "Run the command again when no other musectl runs. Upgrade "
-                    "musectl if a newer version wrote the history, see `musectl "
-                    "history clear`, or set MUSECTL_HISTORY=off.",
-                )
+            raise invalid_input.refused(
+                "could not write run history; nothing was sent",
+                remediation="Run the command again when no other musectl runs. Upgrade "
+                "musectl if a newer version wrote the history, see `musectl history "
+                "clear`, or set MUSECTL_HISTORY=off.",
             ) from None
         self._started = True
 
@@ -272,13 +261,8 @@ class _RunLog:
         try:
             self._history.finish(self._run_id, outcome)
         except Exception:  # noqa: BLE001 - history must not fail generation
-            if not self._warned:
-                self._warn()
+            print("could not write run history", file=sys.stderr)
         return completed(self._run_id, self._run, outcome)
-
-    def _warn(self) -> None:
-        print("could not write run history", file=sys.stderr)
-        self._warned = True
 
 
 # A reading loads the chat and Settings; the gateway allows 20 s for each step.
@@ -349,13 +333,10 @@ def _check_in_lock(
             run.command,
             run.prompt,
             run.references,
-            agent=guard.agent,
         )
     if guard.max_generations is not None:
         since = cap_window(now)
-        check_spend_cap(
-            history.recent(since, since), guard.max_generations, agent=guard.agent
-        )
+        check_spend_cap(history.recent(since, since), guard.max_generations)
 
 
 def _ratio(aspect: str) -> tuple[int, int]:

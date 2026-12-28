@@ -7,7 +7,7 @@ raise site supplies only the detail. Exit codes follow gflow's stable core
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -56,6 +56,13 @@ class NotSent(MuseProblem):
     """A failure known to have occurred before a request was dispatched."""
 
 
+class LimitRefused(NotSent):
+    """The person's limits, or the record they count, stopped the run before it was sent.
+
+    Only the person may lift it, so an agent never gets the ``remediation``.
+    """
+
+
 class RequestFailed(MuseProblem):
     """A failure of one request; the connection that carried it still works."""
 
@@ -76,6 +83,11 @@ class ProblemKind:
 
     def not_sent(self, detail: str) -> NotSent:
         return self._problem(detail, NotSent)
+
+    def refused(self, detail: str, **changes: str) -> LimitRefused:
+        problem = self._problem(detail, LimitRefused)
+        problem.problem = replace(problem.problem, **changes)  # type: ignore[arg-type]
+        return problem
 
     def _problem[P: MuseProblem](self, detail: str, cls: type[P]) -> P:
         return cls(

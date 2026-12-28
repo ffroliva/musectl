@@ -163,7 +163,7 @@ async def save_media(
         cost=args.cost,
         history=deps.history,
         run=run,
-        guard=spend_guard(source, repeat=args.repeat),
+        guard=spend_guard(repeat=args.repeat),
     )
     assert artifact.info is not None  # noqa: S101
     measured = {

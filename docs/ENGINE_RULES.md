@@ -157,8 +157,7 @@ default.
 
 **Mechanism:** a file lock per account, `--max-generations` on `mcp run`,
 `MUSECTL_MAX_GENERATIONS` for the command line and the MCP tools together (counting runs of the
-account, under every profile that holds it, that may have been sent in the last 24 hours, checked while the lock is held, and refusing before sending if the run
-cannot be recorded), and the duplicate guard.
+account, under every profile that holds it, that may have been sent in the last 24 hours, checked while the lock is held), and the duplicate guard.
 
 - `tests/adapters/test_lock.py::test_lock_is_exclusive_and_released_after_exit`
 - `tests/adapters/test_lock.py::test_contention_is_reported_as_busy`
@@ -167,7 +166,7 @@ cannot be recorded), and the duplicate guard.
 - `tests/mcp/test_spend_tools.py::test_eleventh_spend_call_gets_spend_limit`
 - `tests/mcp/test_spend_limits.py::test_runs_of_the_command_line_count_towards_the_limit_of_a_tool`
 - `tests/mcp/test_spend_limits.py::test_runs_of_a_tool_count_for_the_command_line_and_for_the_next_server`
-- `tests/domain/test_guards.py::test_no_refusal_tells_an_agent_how_to_get_past_it`
+- `tests/mcp/test_spend_limits.py::test_every_refusal_by_a_limit_or_its_record_sends_the_agent_to_the_person`
 - `tests/application/test_generate_guards.py::test_spend_cap_counts_24h_may_have_been_sent_and_repeat_does_not_bypass`
 - `tests/application/test_generate_guards.py::test_spend_cap_refuses_before_sending_when_history_cannot_be_written`
 - `tests/application/test_generate_guards.py::test_two_concurrent_commands_second_sees_first_under_lock`
@@ -234,7 +233,6 @@ sent.
 
 - `tests/adapters/test_history_sqlite.py::test_redacted_stores_hash_and_type_only`
 - `tests/cli/test_history_cli.py::test_history_database_error_refuses_before_send`
-- `tests/application/test_generate_guards.py::test_an_unrecorded_run_never_tells_an_agent_to_drop_the_record`
 - `tests/application/test_generate.py::test_interrupted_send_closes_its_run_as_interrupted`
 - `tests/adapters/test_muse_web.py::test_failure_after_sending_names_the_side_chat`
 - `tests/mcp/test_spend_window.py::test_history_blocks_for_the_window_after_a_run_ends`

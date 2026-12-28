@@ -19,7 +19,7 @@ from musectl.domain.problem import invalid_input
 from musectl.domain.usage import percent
 
 
-def spend_guard(source: RunSource, *, repeat: bool) -> SpendGuard:
+def spend_guard(*, repeat: bool) -> SpendGuard:
     """The owner's limits; they bind the command line and the MCP tools alike."""
     return SpendGuard(
         no_spend=parse_no_spend(configurator.resolve_setting("MUSECTL_NO_SPEND")),
@@ -27,7 +27,6 @@ def spend_guard(source: RunSource, *, repeat: bool) -> SpendGuard:
             configurator.resolve_setting("MUSECTL_MAX_GENERATIONS")
         ),
         repeat=repeat,
-        agent=source == "mcp",
     )
 
 

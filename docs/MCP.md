@@ -202,7 +202,7 @@ musectl mcp run --no-spend --root musectl-output
 
 The three generation tools are offered only when the environment variable `MUSECTL_MCP_SPEND`
 is `true`, `1` or `yes` (in any case). Unset, empty or any other value behaves as
-`--no-spend`. `--no-spend` wins over the variable.
+`--no-spend`. `--no-spend` wins over the variable, and so does `MUSECTL_NO_SPEND`.
 
 A client entry passes these options after `mcp run`, for example
 `"args": ["musectl", "mcp", "run", "--no-spend"]` with `"command": "uvx"`.
