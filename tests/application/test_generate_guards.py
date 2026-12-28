@@ -381,20 +381,21 @@ def test_spend_cap_refuses_before_sending_when_history_cannot_be_written(
     assert gateway.turns == []
     assert "read-only database" not in exc.value.problem.detail
 
-    # Without a cap, an unwritable history still warns and lets the run proceed.
-    asyncio.run(
-        generate(
-            Turn("hello", MediaKind.AUDIO, 900),
-            gateway=gateway,
-            output=FileOutput(None, tmp_path, "clip"),
-            lock=nullcontext,
-            history=ReadOnlyHistory(),
-            run=RUN,
-            guard=SpendGuard(),
+    # History writes are required before every send.
+    with pytest.raises(NotSent):
+        asyncio.run(
+            generate(
+                Turn("hello", MediaKind.AUDIO, 900),
+                gateway=gateway,
+                output=FileOutput(None, tmp_path, "clip"),
+                lock=nullcontext,
+                history=ReadOnlyHistory(),
+                run=RUN,
+                guard=SpendGuard(),
+            )
         )
-    )
-    assert len(gateway.turns) == 1
-    assert capsys.readouterr().err == "could not write run history\n"
+    assert gateway.turns == []
+    assert capsys.readouterr().err == ""
 
 
 def test_cancel_during_history_check_stops_before_recording_or_sending(

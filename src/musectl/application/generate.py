@@ -83,7 +83,6 @@ async def generate(
     log = _RunLog(
         history if run is not None else None,
         run,
-        require_record=guard is not None and guard.max_generations is not None,
     )
     log.check()
     output.check()
@@ -218,18 +217,15 @@ class _Record:
 
 
 class _RunLog:
-    """The run history of one generation; failing to write warns unless a cap requires it."""
+    """The run history of one generation."""
 
     def __init__(
         self,
         history: History | None,
         run: RunStart | None,
-        *,
-        require_record: bool = False,
     ) -> None:
         self._history = history
         self._run = run
-        self._require_record = require_record
         self._run_id: int | None = None
         self._started = False
         self._warned = False
@@ -251,21 +247,18 @@ class _RunLog:
         try:
             self._run_id = self._history.start(self._run)
         except Exception:  # noqa: BLE001 - history must not fail generation
-            if self._require_record:
-                problem = invalid_input(
-                    "could not write run history while MUSECTL_MAX_GENERATIONS is set; "
-                    "nothing was sent"
-                ).problem
-                raise NotSent(
-                    replace(
-                        problem,
-                        remediation=(
-                            "Run the command again when no other musectl runs, "
-                            "or see `musectl history clear`."
-                        ),
-                    )
-                ) from None
-            self._warn()
+            problem = invalid_input(
+                "could not write run history; nothing was sent"
+            ).problem
+            raise NotSent(
+                replace(
+                    problem,
+                    remediation=(
+                        "Upgrade musectl if the history file is newer, clear the history, "
+                        "or set MUSECTL_HISTORY=off."
+                    ),
+                )
+            ) from None
         self._started = True
 
     def finish(self, record: _Record, seconds: float) -> RunRecord | None:
