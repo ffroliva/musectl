@@ -136,7 +136,7 @@ def test_user_facing_files_never_name_the_release_candidate() -> None:
 
 
 def test_every_publishing_job_skips_a_private_repository() -> None:
-    for name in ("release.yml", "mcp-registry.yml", "pages.yml"):
+    for name in ("release.yml", "mcp-registry.yml", "pages.yml", "scorecard.yml"):
         for job_id, job in _jobs(name).items():
             if re.search(r"(id-token|contents|pages): write", job):
                 assert "!github.event.repository.private" in job, (name, job_id)
@@ -220,3 +220,40 @@ def test_the_sbom_reaches_the_release_but_never_pypi() -> None:
         and "sbom-dist/musectl.cdx.json" in step.get("run", "")
         for step in release_steps
     )
+
+
+def test_scorecard_publishes_results_within_the_action_restrictions() -> None:
+    workflow = _workflow("scorecard.yml")
+    assert "env" not in workflow
+    assert "defaults" not in workflow
+    top_perms = workflow.get("permissions", {})
+    assert all(value != "write" for value in top_perms.values())
+    assert list(workflow["jobs"]) == ["scorecard"]
+    job = workflow["jobs"]["scorecard"]
+    assert "!github.event.repository.private" in job["if"]
+    assert job["runs-on"] == "ubuntu-latest"
+    assert "env" not in job
+    assert "defaults" not in job
+    assert "container" not in job
+    assert "services" not in job
+    assert job["permissions"] == {
+        "contents": "read",
+        "id-token": "write",
+        "security-events": "write",
+    }
+    approved = (
+        "actions/checkout@",
+        "actions/upload-artifact@",
+        "github/codeql-action/upload-sarif@",
+        "ossf/scorecard-action@",
+        "step-security/harden-runner@",
+    )
+    steps = job["steps"]
+    assert all("run" not in step for step in steps)
+    assert all(step.get("uses", "").startswith(approved) for step in steps)
+    scorecard_step = next(
+        step
+        for step in steps
+        if step.get("uses", "").startswith("ossf/scorecard-action@")
+    )
+    assert scorecard_step["with"]["publish_results"] is True
