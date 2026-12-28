@@ -89,6 +89,17 @@ jobs:
           name: mcpb
           path: mcpb-dist/musectl.mcpb
           if-no-files-found: error
+      # Runtime dependencies locked in uv.lock, exported as a CycloneDX 1.5 SBOM.
+      # A separate artifact, so it never reaches PyPI.
+      - name: Export CycloneDX SBOM
+        run: |
+          mkdir sbom-dist
+          uv export --quiet --frozen --no-dev --format cyclonedx1.5 --preview-features sbom-export --output-file sbom-dist/musectl.cdx.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: sbom-dist/musectl.cdx.json
+          if-no-files-found: error
 
   # The only job that holds the PyPI token. It runs no code from the repository or its
   # dependencies. A private copy of the repository publishes nothing.
@@ -143,6 +154,10 @@ jobs:
         with:
           name: mcpb
           path: mcpb-dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+          path: sbom-dist
       # The runner's gh CLI, not a third-party action, in the job that holds contents: write.
       - name: Create GitHub Release
         env:
@@ -150,7 +165,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
           PRERELEASE: ${{ needs.build.outputs.prerelease }}
-        run: gh release create "$TAG" dist/* mcpb-dist/musectl.mcpb --verify-tag --generate-notes --prerelease="$PRERELEASE"
+        run: gh release create "$TAG" dist/* mcpb-dist/musectl.mcpb sbom-dist/musectl.cdx.json --verify-tag --generate-notes --prerelease="$PRERELEASE"
 
   # Called, not triggered by the Release: GitHub starts no workflow run from an event that
   # the default GITHUB_TOKEN created. `needs:` also keeps the order mcp-publisher requires,

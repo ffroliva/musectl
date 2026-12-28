@@ -187,3 +187,36 @@ def test_the_bundle_is_attested_in_its_own_job_before_the_release() -> None:
     assert len(uses_lines) == 2
     assert all(re.search(r"@[0-9a-f]{40} # v\d+", line) for line in uses_lines)
     assert "attest-mcpb" in jobs["github-release"]["needs"]
+
+
+def test_the_sbom_reaches_the_release_but_never_pypi() -> None:
+    jobs = _workflow("release.yml")["jobs"]
+    build_steps = jobs["build"]["steps"]
+    assert any(
+        "uv export" in step.get("run", "")
+        and "--frozen" in step.get("run", "")
+        and "--no-dev" in step.get("run", "")
+        and "--format cyclonedx1.5" in step.get("run", "")
+        and "sbom-dist/musectl.cdx.json" in step.get("run", "")
+        for step in build_steps
+    )
+    assert any(
+        step.get("uses", "").startswith("actions/upload-artifact@")
+        and step.get("with", {}).get("name") == "sbom"
+        and step.get("with", {}).get("path") == "sbom-dist/musectl.cdx.json"
+        and step.get("with", {}).get("if-no-files-found") == "error"
+        for step in build_steps
+    )
+    assert "name: sbom" not in _jobs("release.yml")["publish"]
+    release_steps = jobs["github-release"]["steps"]
+    assert any(
+        step.get("uses", "").startswith("actions/download-artifact@")
+        and step.get("with", {}).get("name") == "sbom"
+        and step.get("with", {}).get("path") == "sbom-dist"
+        for step in release_steps
+    )
+    assert any(
+        "gh release create" in step.get("run", "")
+        and "sbom-dist/musectl.cdx.json" in step.get("run", "")
+        for step in release_steps
+    )
