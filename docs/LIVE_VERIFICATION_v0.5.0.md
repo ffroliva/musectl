@@ -19,7 +19,7 @@ changed. The rows of `auth login` and `video t2v` name that run where they rely 
 |---|---|---|
 | Development source, whole live suite | 52 | 50 passed, 2 failed (`auth login` could not read the account after saving the session; `image i2i` returned PNG where the test asked for WebP), 654 s |
 | Release source, whole live suite | 52 | 48 passed, 3 failed (`voice tts --timings`, `video t2v`, `video i2v`), 1 skipped (`auth login`), 1,911 s |
-| Release source, the two cases that had sent nothing | 2 | 2 passed, 368 s |
+| Release source, the two cases that had sent nothing, and `voice timings-model` again | 3 | 3 passed, 381 s |
 
 ## Results
 

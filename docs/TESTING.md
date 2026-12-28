@@ -136,7 +136,8 @@ uv run pytest tests/docs -q
 The live run requires `MUSECTL_LIVE=1` and spends quota for generation tests. With
 `MUSECTL_LIVE_REUSE_SESSION=1` it starts from a copy of the session of the profile in use, so nobody
 signs in: the `auth login` case is skipped, and logout removes only the copy. A change to the sign-in
-needs a run without it.
+needs a run without it. A run that is killed can leave its temporary home, with a session in it, in the
+pytest temporary folder; delete that folder.
 
 The test of the real word-timing recogniser is skipped unless the `timings` extra is installed and
 `MUSECTL_TEST_TIMINGS_MODEL` names a folder that holds the pinned model.
