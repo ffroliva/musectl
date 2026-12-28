@@ -32,6 +32,55 @@ them all, and `LocalCache` joins `CachePort` and `FeedCachePort`, for `Deps`.
 passes `turn` the function that reads the quota. `tests/adapters/test_browser_layers.py`
 enforces the order.
 
+### Components
+
+Commands and tools reach the outside only through ports. The configurator builds the adapters
+that implement them. The diagram shows the main ports; `application/ports.py` holds them all.
+
+```mermaid
+flowchart TD
+    accTitle: Components of musectl
+    accDescr: A person uses the command line and an AI agent uses the MCP server. Both call the use cases, which need ports. The browser gateway implements MuseGateway and the Noise gateway implements the conversation and library ports, both reaching muse.ai, and the history, lock and output adapters implement the ports that reach the local disk.
+    person([Person]) --> cli[cli]
+    agent([AI agent]) --> mcp[mcp]
+    cli --> usecases
+    mcp --> usecases
+    usecases["application: use cases"] --> page{{MuseGateway}}
+    usecases --> reads{{"ConversationPort<br/>LibraryPort"}}
+    usecases --> local{{"History, Lock, Output"}}
+    page -. implemented by .-> browser[PlaywrightGateway]
+    reads -. implemented by .-> noise[NoiseGateway]
+    local -. implemented by .-> files["AccountHistory, FileLock<br/>FileOutput"]
+    browser -- Chromium --> muse[(muse.ai)]
+    noise -- WebSocket --> muse
+    files --> disk[(Local disk)]
+```
+
+### Packages
+
+An arrow means "imports". `tests/docs/test_architecture_diagrams.py` compares the arrows with
+the source.
+
+```mermaid
+flowchart TD
+    accTitle: Imports between the packages of musectl
+    accDescr: The command line and the MCP server import the configurator, the application and the domain, and each other. The configurator imports the adapters. The adapters import the application and the domain. The application imports only the domain, which imports none of them.
+    cli --> mcp
+    mcp --> cli
+    cli --> configurator
+    mcp --> configurator
+    cli --> application
+    mcp --> application
+    cli --> domain
+    mcp --> domain
+    configurator --> adapters
+    configurator --> application
+    configurator --> domain
+    adapters --> application
+    adapters --> domain
+    application --> domain
+```
+
 ## Folder layout
 
 ```text
@@ -83,14 +132,49 @@ endpoint. The HTTP client in `adapters/noise/bootstrap.py` validates the cookies
 same check that precedes the Noise connection. Validation alone does not wake the Muse
 virtual machine or open a WebSocket. The browser adapter saves the confirmed state.
 
+After the session is saved, `auth login` reads the account over the Noise transport and saves
+its fingerprint in the profile. A failed read does not undo the sign-in.
+
+```mermaid
+sequenceDiagram
+    accTitle: Signing in
+    accDescr: The person signs in within a browser window, musectl checks the cookies with muse.ai and saves the session, then reads the account. If the account cannot be read, the sign-in stays and the limits count the runs of every profile.
+    actor Person
+    participant Login as auth login
+    participant Browser as PlaywrightGateway
+    participant Muse as muse.ai
+    participant Store as Profile folder
+    participant Noise as NoiseGateway
+    Person->>Login: musectl auth login
+    Login->>Browser: login (300 s limit)
+    Browser->>Muse: open a visible window
+    Person->>Muse: sign in
+    loop until the sign-in is confirmed
+        Browser->>Muse: check the cookies over HTTPS
+    end
+    Browser->>Store: save the session, Muse domains only
+    opt transport is not browser
+        Login->>Noise: list one chat
+        Noise->>Muse: read over WebSocket
+    end
+    alt account read
+        Login->>Store: save the account fingerprint
+        Login-->>Person: signed in, with a warning if another profile holds the account
+    else account not known
+        Login->>Store: save no fingerprint
+        Login-->>Person: signed in, the limits count every profile
+    end
+```
+
 ## The path of one generation
 
 1. `cli` parses the command line and builds a request. Its constructor validates the prompt,
    script, speakers and input images.
-2. `generate` checks the destination by creating and deleting a probe file, so that an
-   unwritable target fails before quota is spent.
-3. The lock is taken. The run is recorded in the history before the prompt is sent, and its
-   outcome afterwards; if the run cannot be recorded, generation stops before sending.
+2. `generate` stops if `MUSECTL_NO_SPEND` is set. It checks the destination by creating and
+   deleting a probe file, so that an unwritable target fails before quota is spent.
+3. The lock is taken, then the duplicate guard and `MUSECTL_MAX_GENERATIONS` are checked against
+   the history. The run is recorded in the history before the prompt is sent, and its outcome
+   afterwards; if the run cannot be recorded, generation stops before sending.
    An outcome that cannot be written only warns, because the result exists by then.
 4. The gateway opens muse.ai headlessly with the saved session. It stops if the page load is
    answered with HTTP status 429, 401, 403 or 5xx, whatever the page shows; otherwise it waits
@@ -101,8 +185,63 @@ virtual machine or open a WebSocket. The browser adapter saves the confirmed sta
    is retried.
 7. The page is polled until the result card for this turn is ready, then the file is read
    from inside the page.
-8. The lock is released. The bytes are inspected, written to disk and compared with the
-   request (file type, aspect ratio).
+8. The bytes are inspected, written to disk and compared with the request (file type, complete
+   file, aspect ratio). The outcome is recorded, then the lock is released.
+
+```mermaid
+sequenceDiagram
+    accTitle: One generation
+    accDescr: The generate use case checks the limits, takes the lock, records the run, sends the prompt once, saves and checks the file, records the outcome and releases the lock.
+    participant Caller as cli or mcp
+    participant Generate as generate
+    participant History
+    participant Lock
+    participant Gateway as PlaywrightGateway
+    participant Muse as muse.ai
+    participant Output
+    Caller->>Generate: validated request
+    Generate->>Output: check the destination
+    Generate->>Lock: take, or exit 11
+    Generate->>History: read recent runs
+    Note over Generate: refuse a duplicate or a reached cap
+    Generate->>History: record the run, or stop
+    Generate->>Gateway: generate
+    Gateway->>Muse: open the chat, fill in the prompt
+    Gateway->>Muse: press Enter once
+    Note over Gateway,Muse: from here on nothing is sent again
+    loop until the result is ready
+        Gateway->>Muse: poll the page
+    end
+    Gateway-->>Generate: file bytes
+    Generate->>Output: write the file
+    Note over Generate: check type, completeness and shape
+    Generate->>History: record the outcome
+    Generate->>Lock: release
+    Generate-->>Caller: saved file, or a problem
+```
+
+### The states of a run
+
+A run enters the history just before the prompt goes out, so a request refused by a limit, the
+lock or the destination check leaves no run. With `MUSECTL_HISTORY=off` no run is kept.
+
+```mermaid
+stateDiagram-v2
+    accTitle: The states of a recorded run
+    accDescr: A run starts as running and ends as ok, fail or interrupted. A run whose process died is closed as interrupted by a later command.
+    [*] --> running: recorded before sending
+    running --> ok: file saved and checked
+    running --> fail: a problem ended the run
+    running --> interrupted: Ctrl+C, or the process died
+    ok --> [*]
+    fail --> [*]
+    interrupted --> [*]
+```
+
+A later command closes the run of a dead process, once the free lock proves that the process is
+gone. Every run counts towards `MUSECTL_MAX_GENERATIONS` except a `fail` whose problem means that
+nothing was sent. A run that may have been sent and saved no file is uncertain: the duplicate
+guard refuses the same prompt for the same media until 15 minutes after that run ended.
 
 ### Prompts sent to the chat
 

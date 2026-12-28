@@ -174,13 +174,25 @@ def _normalize_dest_uri(src_uri: str, dest_uri: str) -> str:
     return dest_uri.lower().replace("_", "-")
 
 
-def on_files(files: Any, **_: Any) -> Any:
+def on_files(files: Any, config: Any, **_: Any) -> Any:
     """Publish INDEX.md as the home page and normalize all page URLs to lowercase."""
     for file in files.documentation_pages():
         file.dest_uri = _normalize_dest_uri(file.src_uri, file.dest_uri)
         # Clear cached properties derived from dest_uri in case they were evaluated earlier.
         file.__dict__.pop("url", None)
         file.__dict__.pop("abs_dest_path", None)
+    from mkdocs.structure.files import (
+        File,
+    )  # the tests import this module without MkDocs
+
+    # Kept outside docs/, which the source distribution ships.
+    files.append(
+        File.generated(
+            config,
+            "javascripts/vendor/mermaid.min.js",
+            abs_src_path=str(Path(__file__).parent / "vendor" / "mermaid.min.js"),
+        )
+    )
     return files
 
 

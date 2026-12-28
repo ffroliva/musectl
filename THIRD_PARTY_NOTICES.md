@@ -176,3 +176,12 @@ Runtime dependency, installed from PyPI and not bundled. It provides the WebSock
 
 Licence: BSD 3-Clause License (BSD-3-Clause). The licence text is distributed with the package and published at
 <https://github.com/python-websockets/websockets/blob/main/LICENSE>.
+
+## Mermaid
+
+Source: <https://github.com/mermaid-js/mermaid>, version 11.17.2, file `dist/mermaid.min.js`
+
+Bundled with the documentation website only, as `website/vendor/mermaid.min.js`; the Python
+package does not contain it. It draws the diagrams of the Architecture page.
+
+Licence: MIT License, in `website/vendor/mermaid.LICENSE`.
