@@ -1004,7 +1004,8 @@ Playwright's download server, sends nothing to muse.ai and needs no sign-in. `mu
 
 Any other copy (pip, a checkout, a wheel file) is refused with exit 2 and is updated the way it was
 installed. A version pinned at install time, such as `musectl==0.5.0`, stays pinned. Close other
-running `musectl` processes first, MCP servers included.
+running `musectl` processes first, MCP servers included. On Windows a copy in use is refused with
+exit 2 before anything is changed, `uvx musectl update` included; macOS and Linux do not check.
 
 ```sh
 musectl update
@@ -1016,7 +1017,7 @@ progress can hold `uv`'s error about the running `musectl.exe` although the upda
 code decides. With `--json`: `status`, `from`, `to` and `updated`.
 
 **Exit codes:** 0, also when nothing newer was installed; 1 (`update-failed`); 2 for a copy that `uv`
-does not manage; 24 when Chromium could not be downloaded.
+does not manage or, on Windows, that is in use; 24 when Chromium could not be downloaded.
 
 ## `musectl telemetry`
 

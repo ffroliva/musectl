@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Protocol
 
 from musectl.domain.problem import browser_unavailable, update_failed
@@ -41,7 +41,10 @@ def _working_version(installation: Installation) -> str:
 
 def update(installation: Installation) -> Updated:
     before = _working_version(installation)
-    exit_code = installation.upgrade()
+    try:
+        exit_code = installation.upgrade()
+    except KeyboardInterrupt:
+        raise update_failed("The upgrade was interrupted.") from None
     after = _working_version(installation)
     # On Windows uv installs the package, then exits non-zero because it cannot replace
     # the musectl.exe that is running this. That launcher starts the new version.
@@ -50,8 +53,12 @@ def update(installation: Installation) -> Updated:
             f"The upgrade exited {exit_code}; musectl is still {before}."
         )
     if not installation.download_browser():
-        raise browser_unavailable(
-            f"musectl is at {after}, but its Chromium could not be downloaded; "
-            "run `musectl update` again."
+        failure = browser_unavailable(
+            f"musectl is at {after}, but its Chromium could not be downloaded."
         )
+        # The usual advice names the Playwright version of the code from before.
+        failure.problem = replace(
+            failure.problem, remediation="Run `musectl update` again."
+        )
+        raise failure
     return Updated(before, after)

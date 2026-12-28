@@ -246,6 +246,8 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
         "APPDATA",  # these three locate the client configuration of ``mcp setup``
         "XDG_CONFIG_HOME",
         "CODEX_HOME",
+        # Set, never read: Windows then finds no program in the current folder.
+        "NODEFAULTCURRENTDIRECTORYINEXEPATH",
     }
     for name in (
         "MUSECTL_MCP_SPEND",

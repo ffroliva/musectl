@@ -75,3 +75,16 @@ def test_a_failure_names_what_happened(
 
     assert caught.value.problem.type.endswith(slug)
     assert detail in caught.value.problem.detail
+    assert "playwright==" not in caught.value.problem.remediation
+
+
+def test_an_interrupted_upgrade_says_how_to_repair_the_copy() -> None:
+    class Interrupted(FakeInstallation):
+        def upgrade(self) -> int:
+            raise KeyboardInterrupt
+
+    with pytest.raises(MuseProblem) as caught:
+        update(Interrupted())
+
+    assert caught.value.problem.type.endswith("update-failed")
+    assert "--reinstall" in caught.value.problem.remediation
