@@ -14,8 +14,14 @@ repository's own files. They do not show how muse.ai behaves; the live verificat
 Success is a read-back, not a click. The result row is unambiguously this run's prompt, and the
 downloaded media is checked. Anything less is a typed problem, never exit 0.
 
-**Mechanism:** the whole prompt must match one new row of the chat, and the downloaded bytes are
-inspected for their format before they are saved. The saved file is not read back.
+**Mechanism:** the whole prompt must match one new row of the chat, the downloaded bytes are
+checked for format and completeness (PNG chunks through `IEND`, WebP `RIFF` length and padded odd
+chunks, JPEG segments and scans through `EOI`, MP4 boxes, and MP3 whole MPEG 1, 2 and 2.5 frames
+with any `Xing` or `Info` frame count and only ID3v1 or APE trailing tags), and each saved file is
+hashed in pieces on read-back to compare it with the downloaded bytes. A cut file keeps its
+detected format and extension and ends as `output-mismatch`; a read-back mismatch keeps the file
+and ends as `capture-failed`, and a file that cannot be read back is kept with a warning on
+standard error.
 
 - `tests/adapters/test_muse_web.py::test_shortened_foreign_prefix_is_not_taken_for_a_prompt_of_766`
 - `tests/adapters/test_muse_web.py::test_a_lone_row_with_our_start_but_other_words_is_not_ours`
@@ -25,10 +31,15 @@ inspected for their format before they are saved. The saved file is not read bac
 - `tests/integration/test_commands.py::test_settings_set_changes_one_setting_and_reads_it_back`
 - `tests/application/test_generate.py::test_unknown_bytes_never_take_requested_suffix`
 - `tests/application/test_generate.py::test_the_wrong_kind_of_media_is_saved_then_refused`
+- `tests/application/test_generate.py::test_cut_media_keeps_format_and_extension_and_ends_as_output_mismatch`
 - `tests/domain/test_inspect.py::test_video_size_and_duration_come_from_the_movie_boxes`
+- `tests/domain/test_inspect.py::test_real_image_samples_pass_whole_and_with_trailing_bytes_and_fail_cut`
+- `tests/domain/test_inspect.py::test_real_mp3_samples_pass_whole_and_fail_cut_or_trailing_garbage`
+- `tests/adapters/test_output.py::test_write_refuses_when_saved_file_differs_from_bytes_and_keeps_it`
 
-**Not enforced:** only the format of an audio file is read; its duration is not measured. A
-second tab that sends the same prompt cannot be told apart
+**Not enforced:** an MP3 without an `Info` or `Xing` frame-count header that is cut on a frame
+boundary cannot be told apart from a complete file, and audio duration is not measured. A second
+tab that sends the same prompt cannot be told apart
 ([Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md)).
 
 ## Rule 2: Never re-send after ambiguity

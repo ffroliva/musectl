@@ -121,6 +121,16 @@ deletes it can create `profile_<name>/` again, with run history or cached conver
 session. It does not record or send a generation for a profile without a saved session. Restart the server after
 logging out its profile.
 
+### An MP3 without an `Info` or `Xing` frame count cannot detect a clean frame-boundary cut
+
+- **Status:** Open · **Affected:** `voice tts`
+- **Issue:** none
+- **Cause:** MP3 streams carry no end-of-file marker. Completeness checks walk whole MPEG 1, 2 and
+  2.5 frames and require at least as many frames as an `Info` or `Xing` header states when its
+  frame-count flag is set. Without that header, a file truncated cleanly between two frames looks
+  the same as a shorter complete file.
+- **Workaround:** play or inspect the saved MP3 when the audio seems shorter than expected.
+
 ## Mitigated
 
 None.

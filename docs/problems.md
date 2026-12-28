@@ -199,13 +199,15 @@ that does not prove the quota used up never holds a run back, nor does one that 
 so the next run is sent.
 
 ## capture-failed
-**Exit:** 43. Muse produced the result, but it could not be read from the page or written to
-disk (a partial file may remain). Check the muse.ai chat before running again; save it with `musectl chat media --since 2026-01-01T00:00:00+00:00`.
+**Exit:** 43. Muse produced the result, but it could not be read from the page, written to disk
+(a partial file may remain), or verified on read-back because the saved file differs from the
+downloaded bytes (the saved file is kept). Check the muse.ai chat before running again; save it with `musectl chat media --since 2026-01-01T00:00:00+00:00`.
 
 ## output-mismatch
-**Exit:** 43. The result was saved, but it is not what was asked for: another file type or
-another aspect ratio. A file with a different requested suffix is saved under the suffix of
-its detected format. `detail` names the saved file.
+**Exit:** 43. The result was saved, but it is not what was asked for: another file type, an
+incomplete file, or another aspect ratio. A file with a different requested suffix is saved under
+the suffix of its detected format, and an incomplete file keeps its detected format and suffix.
+`detail` names the saved file.
 
 ## browser-unavailable
 **Exit:** 24. Chromium could not be started or did not give a usable page. Install it with

@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Incomplete PNG, WebP, JPEG, MP4 and MP3 generation results keep their detected format and
+  extension and end as `output-mismatch` instead of succeeding; the file is kept. Saved generation
+  files are hashed in pieces on read-back so a mismatch with the downloaded bytes keeps the file
+  and ends as `capture-failed`, while a file that cannot be read back is kept with a warning.
 - The website passes automated WCAG 2.2 A to AAA checks in both colour schemes: code on the home
   page is readable in the dark scheme and wide tables scroll by keyboard. A page that fails these
   checks is no longer published.
