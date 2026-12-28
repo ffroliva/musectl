@@ -70,6 +70,15 @@ def test_the_no_spend_option_wins_over_the_variable(
     assert _no_spend(monkeypatch, "--no-spend") is True
 
 
+@pytest.mark.parametrize("value", ["true", "1", "Yes"])
+def test_the_no_spend_setting_wins_over_the_tick_box(
+    value: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MUSECTL_MCP_SPEND", "true")
+    monkeypatch.setenv("MUSECTL_NO_SPEND", value)
+    assert _no_spend(monkeypatch) is True
+
+
 def _json(path: str) -> dict[str, Any]:
     return json.loads((ROOT / path).read_text(encoding="utf-8"))
 

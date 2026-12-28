@@ -7,8 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Each GitHub Release attaches a CycloneDX SBOM of the run-time dependencies (`musectl.cdx.json`) and
+  carries a build-provenance attestation for the Claude Desktop bundle `musectl.mcpb`.
+
 ### Changed
 
+- `MUSECTL_MAX_GENERATIONS` and `MUSECTL_NO_SPEND` also bind the MCP generation tools. The cap counts
+  the runs of the command line and the tools together, and `mcp run` offers no generation tool while
+  `MUSECTL_NO_SPEND` is on.
+- When a limit, the duplicate guard or an unreadable history refuses an MCP generation, the answer
+  sends the agent to the person and does not say how to get past it. A run made with `--repeat` or
+  `repeat: true` records it in its options.
+- The duplicate guard and `MUSECTL_MAX_GENERATIONS` cover every profile that holds the same Muse
+  account, and the duplicate guard covers every command that makes the same media: `video r2v` after
+  an uncertain `video t2v` with the same prompt is refused. The refusal names the profile.
+- A generation whose run cannot be recorded in the history is refused before sending (exit 2, was
+  a warning), because the duplicate guard and the spend cap count that record.
+- On Windows, `session.json` is protected for the current user with the Windows Data Protection
+  API (other programs running as that user can still read it); a plain-text file from an earlier
+  release is still read and replaced with a protected one. On macOS and Linux, `session.json`
+  stays plain text with mode `0600`. An older `musectl` reading a Windows-protected file reports
+  that the session cannot be read; running `musectl auth login` replaces it.
 - The package, MCP Registry and MCP page descriptions name Meta Muse, images, video and speech
   first, and the home page and Security page answer whether musectl is safe to use.
 - `llms.txt` names every command, among them `settings`, `voice custom`, `voice timings-model`,
@@ -19,6 +40,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Incomplete PNG, WebP, JPEG, MP4 and MP3 generation results keep their detected format and
+  extension and end as `output-mismatch` instead of succeeding; the file is kept. Saved generation
+  files are hashed in pieces on read-back so a mismatch with the downloaded bytes keeps the file
+  and ends as `capture-failed`, while a file that cannot be read back is kept with a warning.
 - The website passes automated WCAG 2.2 A to AAA checks in both colour schemes: code on the home
   page is readable in the dark scheme and wide tables scroll by keyboard. A page that fails these
   checks is no longer published.

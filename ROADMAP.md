@@ -8,7 +8,10 @@ scheduled. Each item names the issue that tracks it, or says that none does.
 
 ## Verification
 
-- Measure sign-in and generation on macOS and Linux. Only Windows has been run against muse.ai (no issue).
+- Measure live sign-in, reads and generation against muse.ai on macOS and Linux, which remain
+  unverified. CI wheel install, headless Chromium launch and non-live tests are recorded in
+  [docs/FIRST_RUN.md](docs/FIRST_RUN.md), while only Windows has been run against muse.ai
+  (no issue).
 - Measure plans other than Free (no issue).
 
 ## Failure reporting

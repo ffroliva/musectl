@@ -90,6 +90,17 @@ def test_every_generation_exit_code_list_names_quota_exhausted() -> None:
     assert "47 " in skill
 
 
+def test_usage_exit_codes_note_says_scripts_read_problem_type_for_exit_43() -> None:
+    exit_43 = [kind.slug for kind in ALL_KINDS if kind.exit_code == 43]
+    assert len(exit_43) > 1
+    usage = _read(DOCS / "USAGE.md")
+    paragraph = usage.split("**Exit codes.**", 1)[1].split("\n\n", 1)[0]
+    flat = " ".join(paragraph.split())
+    assert "43" in flat
+    assert "problem `type`" in flat
+    assert "scripts" in flat.lower()
+
+
 def test_usage_names_every_command_and_option() -> None:
     usage = _read(DOCS / "USAGE.md")
     missing = []
@@ -136,6 +147,17 @@ def test_changelog_top_release_is_the_package_version() -> None:
     )
     assert released
     assert released[1] == project["version"]
+
+
+def test_disclaimer_version_matches_package_version() -> None:
+    project = tomllib.loads(_read(ROOT / "pyproject.toml"))["project"]
+    found = re.search(
+        r"^_Last updated: version (\d+\.\d+\.\d+(?:rc\d+)?)\._$",
+        _read(ROOT / "DISCLAIMER.md"),
+        re.MULTILINE,
+    )
+    assert found
+    assert found[1] == project["version"]
 
 
 def _command_lines(path: Path) -> Iterator[list[str]]:
@@ -525,6 +547,37 @@ def test_the_pages_on_refusals_and_quota_agree() -> None:
     assert not missing
 
 
+def test_the_pages_on_transports_agree() -> None:
+    pages = {
+        "DISCLAIMER.md": " ".join(
+            _section(ROOT / "DISCLAIMER.md", "## Unofficial surfaces").split()
+        ),
+        "KNOWN_ISSUES.md": " ".join(
+            _section(
+                ROOT / "KNOWN_ISSUES.md", "### Each command runs on one transport"
+            ).split()
+        ),
+    }
+    facts = (
+        "browser transport",
+        "noise transport",
+        "wss://hatch.metaaivm.com/v1/noise",
+        "chat send",
+        "only `auth status` runs on either",
+    )
+    missing = [
+        (name, fact)
+        for name, text in pages.items()
+        for fact in facts
+        if fact not in text.lower()
+    ]
+    assert not missing
+    assert "hatch.metaaivm.com" in _read(ROOT / "README.md")
+    assert (
+        "with `browser`, only the page is used." not in pages["DISCLAIMER.md"].lower()
+    )
+
+
 def test_the_command_tree_of_the_usage_page_matches_the_parser() -> None:
     tree = _read(DOCS / "USAGE.md").split("\nmusectl [--help]", 1)[1].split("```", 1)[0]
     shown: dict[str, str] = {}
@@ -557,6 +610,32 @@ def test_the_command_tree_of_the_usage_page_matches_the_parser() -> None:
         )
     ]
     assert missing == []
+
+
+def test_release_md_covers_develop_check_attestation_sbom_and_withdrawal() -> None:
+    release = ROOT / "RELEASE.md"
+    setup = " ".join(
+        _section(release, "## One-time setup for a new public repository").split()
+    )
+    assert "on `develop`" in setup
+    assert "Lint, types and tests" in setup
+
+    workflow = " ".join(_section(release, "## What the workflow does").split())
+    assert "musectl.cdx.json" in workflow
+    assert "CycloneDX" in workflow
+    assert "uv.lock" in workflow
+    assert "attest" in workflow.lower()
+    assert "musectl.mcpb" in workflow
+
+    assert "\n## Withdrawing a release\n" in _read(release)
+    withdraw = " ".join(_section(release, "## Withdrawing a release").split())
+    lower = withdraw.lower()
+    assert "yank" in lower
+    assert "pinned" in lower
+    assert "next version" in lower
+    assert "history.db" in withdraw
+    assert "schema version" in lower
+    assert "refuses" in lower
 
 
 def test_readme_links_gflow_cli_as_related_project() -> None:

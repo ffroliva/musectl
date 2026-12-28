@@ -11,10 +11,10 @@ from musectl.cli import Deps, run
 from musectl.domain.history import RunOutcome, RunStart
 from musectl.domain.media import MediaKind
 from musectl.domain.problem import generation_timeout
-from tests.conftest import FakeGateway
+from tests.conftest import SAMPLE_MP3, SAMPLE_PNG, FakeGateway
 from tests.memory_history import MemoryHistory
 
-PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x10\x00\x00\x00\x09"
+PNG = SAMPLE_PNG
 
 
 def _mp4(width: int, height: int) -> bytes:
@@ -32,7 +32,7 @@ def _mp4(width: int, height: int) -> bytes:
         (
             "voice tts",
             lambda _r: ["voice", "tts", "Hello.", "--voice", "Helio"],
-            b"ID3fake-mp3",
+            SAMPLE_MP3,
         ),
         ("image t2i", lambda _r: ["image", "t2i", "a fox"], PNG),
         ("image i2i", lambda r: ["image", "i2i", "a fox", "--ref", str(r)], PNG),
@@ -184,40 +184,6 @@ def test_max_generations_from_config_refuses_at_cap_and_with_history_off(
     err = json.loads(capsys.readouterr().out)["error"]
     assert err["type"].endswith("#invalid-input")
     assert "MUSECTL_HISTORY" in err["detail"]
-    assert len(gateway.turns) == 1
-
-
-def test_mcp_is_not_guarded_twice_by_cli_settings(
-    tmp_path: Path,
-    deps: Deps,
-    gateway: FakeGateway,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    import asyncio
-
-    from mcp import Client
-
-    from musectl.mcp.server import McpSettings, build_server
-
-    monkeypatch.setenv("MUSECTL_NO_SPEND", "true")
-    monkeypatch.setenv("MUSECTL_MAX_GENERATIONS", "1")
-    # Seed a prior run so CLI cap=1 would block, and NO_SPEND would block.
-    run_id = deps.history.start(RunStart("image t2i", MediaKind.IMAGE, "seed", "cli"))
-    deps.history.finish(
-        run_id,
-        RunOutcome("ok", None, None, "a.png", "png", 1, 1, 1, None, 1.0, None, None),
-    )
-
-    server = build_server(McpSettings(tmp_path / "root", False, 10), deps)
-
-    async def go():
-        async with Client(server) as client:
-            return await client.call_tool(
-                "musectl_voice_tts", {"text": "fresh", "voice": "Helio"}
-            )
-
-    result = asyncio.run(go())
-    assert not result.is_error
     assert len(gateway.turns) == 1
 
 

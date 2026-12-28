@@ -216,11 +216,11 @@ musectl mcp run --no-spend --root musectl-output
 | `--no-content-reads` | Remove the tools that read chats, Feed, library and files (see [Returned content](#returned-content)). |
 | `--no-spend` | Offer no tool that spends quota; the server instructions tell the client so. |
 | `--root DIR` | The folder for files that the server's tools write. Default: `musectl-output` under the server's working directory. Not created at start, so the read-only tools below also work in a folder the server cannot write to. |
-| `--max-generations N` | Per-process limit for the three generation tools; at least 1, default 10. The read-only tools are not counted. |
+| `--max-generations N` | Per-process limit for the three generation tools; at least 1, default 10. The read-only tools are not counted. A new server process starts at zero; `MUSECTL_MAX_GENERATIONS` is the limit that a restart does not reset. |
 
 The three generation tools are offered only when the environment variable `MUSECTL_MCP_SPEND`
 is `true`, `1` or `yes` (in any case). Unset, empty or any other value behaves as
-`--no-spend`. `--no-spend` wins over the variable.
+`--no-spend`. `--no-spend` wins over the variable, and so does `MUSECTL_NO_SPEND`.
 
 A client entry passes these options after `mcp run`, for example
 `"args": ["musectl", "mcp", "run", "--no-spend"]` with `"command": "uvx"`.
@@ -255,15 +255,21 @@ Each tool returns the object that the matching command prints with `--json`.
 | `musectl_generate_video` | `prompt`, `mode`, optional `refs` and `aspect`, destination, `cost`, `repeat`, `chat` (`main`, `new` or an ID) | `musectl video t2v`, `i2v` or `r2v` |
 
 The three generation tools spend quota. A tool call is refused after ten generation attempts
-per server process by default. A call with the same command and prompt as an earlier attempt
+per server process by default. The person's own limits apply as well:
+`MUSECTL_MAX_GENERATIONS` counts the runs of the command line and of the tools together over 24
+hours, under every profile that holds the same account, and `MUSECTL_NO_SPEND` removes the three tools when the server starts and refuses a call
+when it is switched on later. A refusal by one of these limits asks the agent to tell the person
+and does not say how to lift it. A call with the same command and prompt as an earlier attempt
 that may have reached the chat is refused with
 [`duplicate-prompt`](problems.md#duplicate-prompt) while that attempt runs and for fifteen
 minutes after it ends. The command is the one in `musectl_history`, such as `image t2i` or
-`video i2v`, so the same prompt for another command is sent. The same command and prompt with
+`video i2v`. The same prompt for another command that makes the same media, or under another profile
+of the account, is refused only when the outcome of the earlier run is uncertain. The same command
+and prompt with
 other reference files or other voices is still refused, an empty image-to-video prompt
 included. A history row with no recorded end, left by a stopped process, blocks for at most
-the video deadline (1200 s) plus fifteen minutes. `repeat: true` explicitly permits one new
-generation. After a timeout, do not call the generation tool again until the chat and
+the video deadline (1200 s) plus fifteen minutes. `repeat: true`, for use only when the person asks for it, permits one new
+generation, lifts none of the limits and is recorded in the run's options. After a timeout, do not call the generation tool again until the chat and
 `musectl_history` have been checked. The read-only tools do not spend quota.
 
 Every supplied output path and reference path resolves under `--root`, with links followed.

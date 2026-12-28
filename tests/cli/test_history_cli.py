@@ -11,7 +11,7 @@ from musectl.domain.media import MediaKind
 from tests.memory_history import MemoryHistory
 
 
-def test_history_write_failure_never_fails_run(deps, capsys, tmp_path):
+def test_history_write_failure_refuses_before_send(deps, capsys, tmp_path):
     class BrokenHistory(MemoryHistory):
         def start(self, run):
             raise sqlite3.OperationalError("private prompt leaked")
@@ -25,16 +25,15 @@ def test_history_write_failure_never_fails_run(deps, capsys, tmp_path):
             ["voice", "tts", "prompt", "--voice", "Helio", "--out-dir", str(tmp_path)],
             wired,
         )
-        == 0
+        == 2
     )
-    assert len(list(tmp_path.glob("*.mp3"))) == 1
-    assert capsys.readouterr().err == "could not write run history\n"
+    assert list(tmp_path.glob("*.mp3")) == []
+    assert deps.gateway.turns == []
+    assert "nothing was sent" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("failure", ["newer", "corrupt", "locked"])
-def test_history_database_error_warns_but_generation_succeeds(
-    deps, capsys, tmp_path, failure
-):
+def test_history_database_error_refuses_before_send(deps, capsys, tmp_path, failure):
     path = tmp_path / "history.db"
     blocker = None
     if failure == "newer":
@@ -63,10 +62,11 @@ def test_history_database_error_warns_but_generation_succeeds(
                 ],
                 wired,
             )
-            == 0
+            == 2
         )
-        assert len(list(tmp_path.glob("*.mp3"))) == 1
-        assert capsys.readouterr().err == "could not write run history\n"
+        assert list(tmp_path.glob("*.mp3")) == []
+        assert deps.gateway.turns == []
+        assert "nothing was sent" in capsys.readouterr().err
     finally:
         if blocker is not None:
             blocker.close()
@@ -143,9 +143,7 @@ def test_an_empty_history_value_means_unset(monkeypatch, tmp_path, deps):
     assert SqliteHistory(home / "history.db", "store").runs(1, False)
 
 
-def test_an_unwritable_history_warns_and_the_generation_succeeds(
-    deps, capsys, tmp_path
-):
+def test_an_unwritable_history_refuses_before_send(deps, capsys, tmp_path):
     (tmp_path / "file").write_text("not a folder", encoding="utf-8")
     history = SqliteHistory(tmp_path / "file" / "history.db", "store")
     argv = [
@@ -159,8 +157,9 @@ def test_an_unwritable_history_warns_and_the_generation_succeeds(
         "--repeat",
     ]
 
-    assert run(argv, Deps(deps.gateway, deps.lock, history)) == 0
-    assert capsys.readouterr().err == "could not write run history\n"
+    assert run(argv, Deps(deps.gateway, deps.lock, history)) == 2
+    assert deps.gateway.turns == []
+    assert "nothing was sent" in capsys.readouterr().err
 
 
 def test_a_huge_limit_lists_everything(monkeypatch, tmp_path, capsys, deps):
