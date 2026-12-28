@@ -719,6 +719,7 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
 
 class _ReusableServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
+    request_queue_size = 128  # Windows refuses what does not fit; a browser opens many
     allow_reuse_address = True
 
 

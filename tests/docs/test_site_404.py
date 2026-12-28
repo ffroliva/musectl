@@ -80,6 +80,7 @@ class _GitHubPagesHandler(http.server.BaseHTTPRequestHandler):
 
 class _ReusableTCPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
+    request_queue_size = 128  # Windows refuses what does not fit; a browser opens many
     allow_reuse_address = True
 
 
