@@ -1,0 +1,136 @@
+"""The one-line installers, run against a stub ``uv``. CI runs them for real (first-run)."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+DOCS = Path(__file__).resolve().parents[2] / "docs"
+WINDOWS = sys.platform == "win32"
+
+SH_UV = """#!/bin/sh
+echo "uv $*" >> "$STUB_LOG"
+case "$*" in
+    "tool dir") echo "$STUB_HOME/tools" ;;
+    "tool dir --bin") echo "$STUB_HOME/bin" ;;
+    *) exit "${STUB_UV_EXIT:-0}" ;;
+esac
+"""
+SH_TOOL = """#!/bin/sh
+echo "$(basename "$0") $*" >> "$STUB_LOG"
+[ "$(basename "$0")" != python ] || exit "${STUB_PYTHON_EXIT:-0}"
+"""
+# A function wins over a program of the same name, so no uv.exe is needed.
+PS_STUB = """
+function uv {
+    Add-Content $env:STUB_LOG "uv $args"
+    $global:LASTEXITCODE = 0
+    if ("$args" -eq 'tool dir') { "$env:STUB_HOME\\tools" }
+    elseif ("$args" -eq 'tool dir --bin') { "$env:STUB_HOME\\bin" }
+    else { $global:LASTEXITCODE = [int]$env:STUB_UV_EXIT }
+}
+function Join-Path($a, $b) {
+    if ($b -like '*python.exe') { return 'Invoke-StubPython' }
+    if ($b -eq 'musectl.exe') { return 'Invoke-StubMusectl' }
+    "$a\\$b"
+}
+function Invoke-StubPython {
+    Add-Content $env:STUB_LOG "python $args"; $global:LASTEXITCODE = [int]$env:STUB_PYTHON_EXIT
+}
+function Invoke-StubMusectl { Add-Content $env:STUB_LOG "musectl $args"; $global:LASTEXITCODE = 0 }
+"""
+
+
+def _install(
+    tmp_path: Path, **extra: str
+) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    log = tmp_path / "log"
+    log.touch()
+    env = os.environ | {
+        "STUB_LOG": str(log),
+        "STUB_HOME": str(tmp_path),
+        "HOME": str(tmp_path),
+    }
+    env = {
+        k: v
+        for k, v in env.items()
+        if k not in ("XDG_BIN_HOME", "MUSECTL_INSTALL_SPEC")
+    }
+    env |= extra
+    if WINDOWS:
+        script = PS_STUB + (DOCS / "install.ps1").read_text(encoding="ascii")
+        runner = tmp_path / "run.ps1"
+        runner.write_text(script, encoding="ascii")
+        command = [
+            "powershell",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(runner),
+        ]
+    else:
+        for path, body in (
+            (".local/bin/uv", SH_UV),
+            ("tools/musectl/bin/python", SH_TOOL),
+            ("bin/musectl", SH_TOOL),
+        ):
+            stub = tmp_path / path
+            stub.parent.mkdir(parents=True, exist_ok=True)
+            stub.write_text(body, encoding="ascii")
+            stub.chmod(0o755)
+        command = ["sh", str(DOCS / "install.sh")]
+    done = subprocess.run(
+        command, env=env, capture_output=True, text=True, timeout=60, check=False
+    )
+    return done, log.read_text(encoding="utf-8").splitlines()
+
+
+def test_installs_musectl_then_its_own_chromium_and_never_signs_in(
+    tmp_path: Path,
+) -> None:
+    done, calls = _install(tmp_path)
+
+    assert done.returncode == 0, done.stderr
+    assert [call for call in calls if "tool dir" not in call] == [
+        "uv tool install --upgrade musectl",
+        "python -m playwright install chromium",
+        "musectl --version",
+    ]
+    assert "DISCLAIMER.md" in done.stdout
+    assert "musectl auth login" in done.stdout
+
+
+def test_installs_the_requested_version(tmp_path: Path) -> None:
+    _, calls = _install(tmp_path, MUSECTL_INSTALL_SPEC="musectl==0.5.0")
+
+    assert calls[0] == "uv tool install --upgrade musectl==0.5.0"
+
+
+@pytest.mark.parametrize(
+    ("broken", "message"),
+    [
+        ("STUB_UV_EXIT", "uv could not install musectl"),
+        ("STUB_PYTHON_EXIT", "could not download Chromium"),
+    ],
+)
+def test_a_failed_step_stops_the_install_and_is_named(
+    tmp_path: Path, broken: str, message: str
+) -> None:
+    done, calls = _install(tmp_path, **{broken: "3"})
+
+    assert done.returncode != 0
+    assert message in " ".join(done.stderr.split())
+    assert "Installed." not in done.stdout
+    assert not any(call.startswith("musectl") for call in calls)
+
+
+def test_a_download_cut_short_runs_nothing() -> None:
+    lines = (DOCS / "install.sh").read_text(encoding="ascii").splitlines()
+
+    assert lines[-1] == "main"
+    assert lines.count("main") == 1

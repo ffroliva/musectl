@@ -1046,17 +1046,17 @@
       <section class="nb-section nb-quickstart" id="quick-start" aria-labelledby="nb-qs-heading">
         <div class="nb-section-head">
           <h2 id="nb-qs-heading">Quick start</h2>
-          <p>Requires Python 3.12 or newer, <code>uv</code>, a Muse account and a display for the one-time sign-in. Only Windows has been run against muse.ai.</p>
+          <p>The installer adds <code>uv</code> when it is missing, then <code>musectl</code> and its Chromium. You need a Muse account and a display for the one-time sign-in. Only Windows has been run against muse.ai.</p>
         </div>
 
         <ol class="nb-steps">
           <li class="nb-step">
             <span class="nb-step-num">1</span>
             <div class="nb-step-body">
-              <h3>Install the CLI</h3>
+              <h3>Install on macOS or Linux</h3>
               <div class="nb-step-cmd">
-                <code>uv tool install musectl</code>
-                <button type="button" class="nb-step-copy" data-nb-copy-static="uv tool install musectl">Copy</button>
+                <code>curl -fsSL https://ffroliva.github.io/musectl/install.sh | sh</code>
+                <button type="button" class="nb-step-copy" data-nb-copy-static="curl -fsSL https://ffroliva.github.io/musectl/install.sh | sh">Copy</button>
               </div>
             </div>
           </li>
@@ -1064,10 +1064,10 @@
           <li class="nb-step">
             <span class="nb-step-num">2</span>
             <div class="nb-step-body">
-              <h3>Download Playwright Chromium</h3>
+              <h3>Or on Windows, in PowerShell</h3>
               <div class="nb-step-cmd">
-                <code>uvx --from playwright==1.65.3 playwright install chromium</code>
-                <button type="button" class="nb-step-copy" data-nb-copy-static="uvx --from playwright==1.65.3 playwright install chromium">Copy</button>
+                <code>irm https://ffroliva.github.io/musectl/install.ps1 | iex</code>
+                <button type="button" class="nb-step-copy" data-nb-copy-static="irm https://ffroliva.github.io/musectl/install.ps1 | iex">Copy</button>
               </div>
             </div>
           </li>

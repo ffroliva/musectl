@@ -210,7 +210,20 @@ jobs:
         with:
           enable-cache: false
       - run: uv build --wheel
-      - run: uvx --from playwright==1.65.3 playwright install chromium
+      # Twice: the second run is the repair of an existing install.
+      - name: Install the wheel with install.sh
+        if: runner.os != 'Windows'
+        run: |
+          export MUSECTL_INSTALL_SPEC="$(echo dist/*.whl)"
+          sh docs/install.sh
+          sh docs/install.sh
+      - name: Install the wheel with install.ps1
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $env:MUSECTL_INSTALL_SPEC = (Get-Item dist/*.whl).FullName
+          Get-Content -Raw docs/install.ps1 | iex
+          Get-Content -Raw docs/install.ps1 | iex
       - name: Launch the browser and run the installed commands
         shell: bash
         env:
@@ -218,7 +231,6 @@ jobs:
         run: |
           wheel=$(echo dist/*.whl)
           uv run --isolated --no-project --python 3.12 --with "$wheel" python -c "from playwright.sync_api import sync_playwright; p = sync_playwright().start(); p.chromium.launch(headless=True).close(); p.stop()"
-          uv tool install "$wheel"
           export PATH="$(uv tool dir --bin):$PATH"
           musectl --version
           mctl --version
