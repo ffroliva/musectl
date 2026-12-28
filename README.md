@@ -63,10 +63,7 @@ The three generation tools spend quota, so they are off until `MUSECTL_MCP_SPEND
 
 ### Glama
 
-The MCP server is listed on [Glama](https://glama.ai/mcp/servers/ffroliva/musectl). On the listing page, users can:
-
-- browse the server's tools and check its quality score;
-- test the server online using [MCP Inspector](https://glama.ai/mcp/inspector) before installing it locally.
+The MCP server is listed on [Glama](https://glama.ai/mcp/servers/ffroliva/musectl), which shows its tools.
 
 ## 60-second quick start
 
