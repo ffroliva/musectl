@@ -89,7 +89,7 @@ musectl image t2i "A stone bridge over a quiet river at dawn" --aspect 16:9
 musectl video t2v "Waves rolling onto a pebble beach" --aspect 16:9
 ```
 
-An MCP client is added with `musectl mcp setup --target claude-desktop` or `--target codex`. The server offers no generation tool until the client's entry sets `MUSECTL_MCP_SPEND` to `true`; see [how to opt in](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md#opt-in-to-generation).
+An MCP client is added with `musectl mcp setup --target claude-desktop` or `--target codex`, or for Claude Code with `claude mcp add musectl -- uvx musectl mcp run`. The server offers no generation tool until the client's entry sets `MUSECTL_MCP_SPEND` to `true`; see [how to opt in](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md#opt-in-to-generation).
 
 To install from a checkout instead, run `uv tool install .`, or run it apart from the host in a [container](https://github.com/ffroliva/musectl/blob/main/docker/README.md). The [live verification record](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.4.0.md) states what has been run against the live site. `auth login` needs a person at a terminal.
 
