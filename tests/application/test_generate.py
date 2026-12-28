@@ -538,7 +538,9 @@ def test_output_check_prevents_gateway_call(tmp_path: Path, gateway) -> None:
 
 def png(width: int, height: int) -> bytes:
     size = width.to_bytes(4, "big") + height.to_bytes(4, "big")
-    return b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + size
+    ihdr = b"\x00\x00\x00\rIHDR" + size + bytes(9)
+    iend = b"\x00\x00\x00\x00IEND\xaeB`\x82"
+    return b"\x89PNG\r\n\x1a\n" + ihdr + iend
 
 
 def jpeg(width: int, height: int) -> bytes:
@@ -546,7 +548,7 @@ def jpeg(width: int, height: int) -> bytes:
         b"\xff\xd8\xff\xc0\x00\x11\x08"
         + height.to_bytes(2, "big")
         + width.to_bytes(2, "big")
-        + bytes(9)
+        + bytes(10)
         + b"\xff\xd9"
     )
 

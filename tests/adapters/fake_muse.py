@@ -106,6 +106,7 @@ def make_mp4(width: int = 1280, height: int = 720, duration_ms: int = 10_000) ->
     )
 
 
+DEFAULT_MP3 = b"ID3\x03\x00\x00\x00\x00\x00\x00\xff\xe3\x14\xc0" + bytes(44)
 DEFAULT_WEBP = make_vp8l(1152, 648)
 DEFAULT_MP4 = make_mp4(1280, 720, 10_000)
 

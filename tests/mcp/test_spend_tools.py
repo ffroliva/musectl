@@ -28,7 +28,7 @@ from musectl.domain.problem import (
 )
 from musectl.domain.usage import Usage
 from musectl.mcp.server import McpSettings, build_server
-from tests.conftest import FakeGateway
+from tests.conftest import SAMPLE_MP3, SAMPLE_PNG, FakeGateway
 from tests.memory_history import MemoryHistory
 
 SPEND_NAMES = {"musectl_voice_tts", "musectl_generate_image", "musectl_generate_video"}
@@ -66,11 +66,11 @@ def _mp4(width: int, height: int) -> bytes:
 @pytest.mark.parametrize(
     ("tool", "arguments", "media"),
     [
-        ("musectl_voice_tts", {"text": "side chat", "voice": "Helio"}, b"ID3fake-mp3"),
+        ("musectl_voice_tts", {"text": "side chat", "voice": "Helio"}, SAMPLE_MP3),
         (
             "musectl_generate_image",
             {"prompt": "side chat"},
-            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x10\x00\x00\x00\x09",
+            SAMPLE_PNG,
         ),
         ("musectl_generate_video", {"prompt": "side chat"}, _mp4(16, 9)),
     ],
@@ -119,11 +119,11 @@ def test_out_file_absolute_outside_root_refused(
 @pytest.mark.parametrize(
     ("tool", "arguments", "media"),
     [
-        ("musectl_voice_tts", {"text": "out file", "voice": "Helio"}, b"ID3fake-mp3"),
+        ("musectl_voice_tts", {"text": "out file", "voice": "Helio"}, SAMPLE_MP3),
         (
             "musectl_generate_image",
             {"prompt": "out file"},
-            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x10\x00\x00\x00\x09",
+            SAMPLE_PNG,
         ),
         (
             "musectl_generate_video",
