@@ -13,9 +13,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
+
+
+def _workflow(name: str) -> dict[str, Any]:
+    return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
 
 
 def _jobs(name: str) -> dict[str, str]:
@@ -131,7 +136,7 @@ def test_user_facing_files_never_name_the_release_candidate() -> None:
 
 
 def test_every_publishing_job_skips_a_private_repository() -> None:
-    for name in ("release.yml", "mcp-registry.yml", "pages.yml"):
+    for name in ("release.yml", "mcp-registry.yml", "pages.yml", "scorecard.yml"):
         for job_id, job in _jobs(name).items():
             if re.search(r"(id-token|contents|pages): write", job):
                 assert "!github.event.repository.private" in job, (name, job_id)
@@ -148,3 +153,107 @@ def test_the_registry_workflow_is_called_by_its_local_path() -> None:
     registry = _jobs("release.yml")["mcp-registry"]
     pattern = r"^    uses: \./\.github/workflows/mcp-registry\.yml\b"
     assert re.search(pattern, registry, re.MULTILINE)
+
+
+def test_the_bundle_is_attested_in_its_own_job_before_the_release() -> None:
+    workflow = _workflow("release.yml")
+    jobs = workflow["jobs"]
+    assert "attest-mcpb" in jobs
+    attest = jobs["attest-mcpb"]
+    assert attest["needs"] == "build"
+    assert "!github.event.repository.private" in attest["if"]
+    assert attest["permissions"] == {
+        "id-token": "write",
+        "attestations": "write",
+    }
+    steps = attest["steps"]
+    assert all("run" not in step for step in steps)
+    assert all(
+        not step.get("uses", "").startswith("actions/checkout") for step in steps
+    )
+    assert any(
+        step.get("uses", "").startswith("actions/download-artifact@")
+        and step.get("with", {}).get("name") == "mcpb"
+        and step.get("with", {}).get("path") == "mcpb-dist"
+        for step in steps
+    )
+    assert any(
+        step.get("uses", "").startswith("actions/attest@")
+        and step.get("with", {}).get("subject-path") == "mcpb-dist/musectl.mcpb"
+        for step in steps
+    )
+    raw = _jobs("release.yml")["attest-mcpb"]
+    uses_lines = re.findall(r"^\s+- uses: .+$", raw, flags=re.MULTILINE)
+    assert len(uses_lines) == 2
+    assert all(re.search(r"@[0-9a-f]{40} # v\d+", line) for line in uses_lines)
+    assert "attest-mcpb" in jobs["github-release"]["needs"]
+
+
+def test_the_sbom_reaches_the_release_but_never_pypi() -> None:
+    jobs = _workflow("release.yml")["jobs"]
+    build_steps = jobs["build"]["steps"]
+    assert any(
+        "uv export" in step.get("run", "")
+        and "--frozen" in step.get("run", "")
+        and "--no-dev" in step.get("run", "")
+        and "--format cyclonedx1.5" in step.get("run", "")
+        and "sbom-dist/musectl.cdx.json" in step.get("run", "")
+        for step in build_steps
+    )
+    assert any(
+        step.get("uses", "").startswith("actions/upload-artifact@")
+        and step.get("with", {}).get("name") == "sbom"
+        and step.get("with", {}).get("path") == "sbom-dist/musectl.cdx.json"
+        and step.get("with", {}).get("if-no-files-found") == "error"
+        for step in build_steps
+    )
+    assert "name: sbom" not in _jobs("release.yml")["publish"]
+    release_steps = jobs["github-release"]["steps"]
+    assert any(
+        step.get("uses", "").startswith("actions/download-artifact@")
+        and step.get("with", {}).get("name") == "sbom"
+        and step.get("with", {}).get("path") == "sbom-dist"
+        for step in release_steps
+    )
+    assert any(
+        "gh release create" in step.get("run", "")
+        and "sbom-dist/musectl.cdx.json" in step.get("run", "")
+        for step in release_steps
+    )
+
+
+def test_scorecard_publishes_results_within_the_action_restrictions() -> None:
+    workflow = _workflow("scorecard.yml")
+    assert "env" not in workflow
+    assert "defaults" not in workflow
+    top_perms = workflow.get("permissions", {})
+    assert all(value != "write" for value in top_perms.values())
+    assert list(workflow["jobs"]) == ["scorecard"]
+    job = workflow["jobs"]["scorecard"]
+    assert "!github.event.repository.private" in job["if"]
+    assert job["runs-on"] == "ubuntu-latest"
+    assert "env" not in job
+    assert "defaults" not in job
+    assert "container" not in job
+    assert "services" not in job
+    assert job["permissions"] == {
+        "contents": "read",
+        "id-token": "write",
+        "security-events": "write",
+    }
+    approved = (
+        "actions/checkout@",
+        "actions/upload-artifact@",
+        "github/codeql-action/upload-sarif@",
+        "ossf/scorecard-action@",
+        "step-security/harden-runner@",
+    )
+    steps = job["steps"]
+    assert all("run" not in step for step in steps)
+    assert all(step.get("uses", "").startswith(approved) for step in steps)
+    scorecard_step = next(
+        step
+        for step in steps
+        if step.get("uses", "").startswith("ossf/scorecard-action@")
+    )
+    assert scorecard_step["with"]["publish_results"] is True

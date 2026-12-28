@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Each GitHub Release attaches a CycloneDX SBOM of the run-time dependencies (`musectl.cdx.json`) and
+  carries a build-provenance attestation for the Claude Desktop bundle `musectl.mcpb`.
+
 ### Changed
 
 - The package, MCP Registry and MCP page descriptions name Meta Muse, images, video and speech
