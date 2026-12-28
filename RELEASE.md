@@ -121,7 +121,8 @@ Every publishing and attestation job is skipped when the repository is private.
    ```
 
 9. Create a signed annotated tag on the release branch head and confirm that it carries a
-   signature. The signing key must be registered with the GitHub account.
+   signature. The signing key must be registered with the GitHub account: the release workflow
+   stops unless GitHub reports the signature as valid.
 
    ```bash
    git tag -s vX.Y.Z -m "vX.Y.Z"
