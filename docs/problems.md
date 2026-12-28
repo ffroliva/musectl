@@ -85,7 +85,7 @@ request that fails validation, `detail` lists every problem found. It is also re
 musectl home folder cannot be created or made private to the current user, for example because
 it belongs to another user; set `MUSECTL_HOME` to a folder that user owns. `mcp setup` reports
 it for a client configuration that cannot be read, parsed or written; that file is left
-unchanged.
+unchanged. A generation whose run cannot be recorded in the history is refused with it as well.
 
 ## not-logged-in
 **Exit:** 3. There is no saved session, it cannot be read, the chat box did not appear, or
@@ -224,22 +224,24 @@ generation, the prompt may have been sent; check the muse.ai chat, or list the r
 that no session URL is printed.
 
 ## duplicate-prompt
-**Exit:** 2. A recent run of the same command with the same prompt may have reached the muse.ai
-chat. On the command line, this triggers for runs within 15 minutes whose outcome is uncertain
+**Exit:** 2. A recent run for the same media (speech, image or video) with the same prompt may have
+reached the muse.ai chat, from this profile or another profile of the same account. On the command line, this triggers for runs within 15 minutes whose outcome is uncertain
 (still running, interrupted, or a failure not marked as nothing sent where no file was saved), and
 `detail` names the run id and the matching `musectl history show` command (for example
-`musectl history show 12`); a run that succeeded is not refused on the command line. Check the
-muse.ai chat and `musectl history list` before deciding whether to submit a new request. Pass
-`--repeat` on the command line, or `repeat: true` on an MCP tool, to explicitly permit another
-submission.
+`musectl history show 12`, with `--profile NAME` for a run of another profile); a run that succeeded is not refused on the command line. Check the
+muse.ai chat and `musectl history list` before deciding whether to submit a new request. A person can
+permit another submission, with `--repeat` on the command line or by telling an agent to pass
+`repeat: true` to the MCP tool. An agent does not decide that by itself.
 
 ## spend-limit
-**Exit:** 2. A generation spend guard refused the run before anything was sent. On the MCP
-server, the process has reached its per-process generation limit; start a new MCP server process
-to reset its generation limit. On the command line, either `MUSECTL_NO_SPEND` is enabled (unset
-it or set it to `false` to allow generation) or this profile has reached
-`MUSECTL_MAX_GENERATIONS` in the last 24 hours (wait for earlier runs to leave the 24-hour
-window, or raise or unset `MUSECTL_MAX_GENERATIONS`).
+**Exit:** 2. A limit that a person set refused the run before anything was sent. Only that person
+changes it; an agent reports the refusal and stops. The limit is one of these:
+
+- `MUSECTL_NO_SPEND` is on. It is switched off by unsetting it or setting it to `false`.
+- The account has reached `MUSECTL_MAX_GENERATIONS` in the last 24 hours. Earlier runs leave the
+  window with time, or the person raises or unsets the setting.
+- The MCP server process has reached its own `--max-generations`. The person restarts it, with a
+  new limit if needed.
 
 ## protocol-changed
 **Exit:** 43. Muse's service replied in an unexpected form. Report this with the detail; `auth status` still runs with `--transport browser`, while the reads that only the Noise transport offers exit 2 under it.

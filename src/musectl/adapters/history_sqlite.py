@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager, suppress
 from dataclasses import astuple, replace
 from datetime import UTC, datetime
@@ -21,7 +21,7 @@ from musectl.domain.history import (
     RunStatus,
     prompt_hash,
 )
-from musectl.domain.problem import MuseProblem, NotSent, invalid_input
+from musectl.domain.problem import MuseProblem, invalid_input
 from musectl.domain.settings import SETTINGS
 
 _SCHEMA = """CREATE TABLE IF NOT EXISTS runs (
@@ -111,9 +111,10 @@ def _migrate(connection: sqlite3.Connection) -> None:
     # Read again: another process may have migrated it while this one waited.
     version = int(connection.execute("PRAGMA user_version").fetchone()[0])
     if version > VERSION:
-        raise invalid_input(
+        raise invalid_input.refused(
             f"history database schema version {version} is newer than "
-            f"supported version {VERSION}"
+            f"supported version {VERSION}",
+            remediation="Upgrade musectl: a newer version wrote the history.",
         )
     if version == 0:
         connection.execute(_SCHEMA)
@@ -145,14 +146,8 @@ class SqliteHistory(History):
     def _connect(self) -> Iterator[sqlite3.Connection]:
         connection: sqlite3.Connection | None = None
         try:
-            self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            if not self.path.exists():
-                with suppress(FileExistsError):  # another process created it, 0600
-                    descriptor = os.open(
-                        self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600
-                    )
-                    os.close(descriptor)
-            connection = sqlite3.connect(self.path, timeout=2.0)
+            self._prepare()
+            connection = sqlite3.connect(self._database, timeout=2.0, uri=True)
             connection.execute("PRAGMA busy_timeout = 2000")
             if os.name == "posix":
                 os.chmod(self.path, 0o600)
@@ -163,10 +158,24 @@ class SqliteHistory(History):
             with connection:
                 yield connection
         except (ValueError, TypeError):
-            raise invalid_input("history database could not be used") from None
+            raise invalid_input.refused("history database could not be used") from None
         finally:
             if connection is not None:
                 connection.close()
+
+    @property
+    def _database(self) -> str:
+        # SQLite never creates the file: `_prepare` does, private to the user.
+        return f"{self.path.absolute().as_uri()}?mode=rw"
+
+    def _prepare(self) -> None:
+        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if not self.path.exists():
+            with suppress(FileExistsError):  # another process created it, 0600
+                descriptor = os.open(
+                    self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600
+                )
+                os.close(descriptor)
 
     def start(self, run: RunStart) -> int | None:
         self.check()
@@ -245,15 +254,10 @@ class SqliteHistory(History):
                 rows = connection.execute(_SELECT + where, values).fetchall()
                 return [_record(row) for row in rows]
         except (OSError, OverflowError, sqlite3.Error, ValueError, TypeError):
-            problem = invalid_input("history database could not be read").problem
-            raise NotSent(
-                replace(
-                    problem,
-                    remediation=(
-                        "Run the command again when no other musectl runs, "
-                        "or see `musectl history clear`."
-                    ),
-                )
+            raise invalid_input.refused(
+                "history database could not be read",
+                remediation="Run the command again when no other musectl runs, "
+                "or see `musectl history clear`.",
             ) from None
 
     def _settle(self) -> None:
@@ -322,6 +326,51 @@ class SqliteHistory(History):
                 failed = True
         if failed:
             raise invalid_input("history database could not be cleared") from None
+
+
+class _OtherProfile(SqliteHistory):
+    """The history of another profile: read, and never created."""
+
+    def _prepare(self) -> None:
+        """A concurrent sign-out must not be undone by a new file."""
+
+
+class AccountHistory(SqliteHistory):
+    """A profile's history whose ``recent`` runs include the account's other profiles."""
+
+    def __init__(
+        self,
+        path: Path,
+        policy: str,
+        run_lock: Callable[[], Lock] | None,
+        others: Callable[[], Mapping[str, Path]],
+    ) -> None:
+        """``others`` maps each other profile of the account to its database.
+
+        It is asked at every read: a profile can sign in while this process runs.
+        """
+        super().__init__(path, policy, run_lock)
+        self._others = others
+
+    def recent(self, ended_since: datetime, open_since: datetime) -> list[RunRecord]:
+        rows = super().recent(ended_since, open_since)
+        for name, path in self._others().items():
+            if not path.exists():
+                continue
+            try:
+                found = _OtherProfile(path, self.policy).recent(ended_since, open_since)
+            except MuseProblem as error:
+                if not path.exists():  # signed out meanwhile
+                    continue
+                raise invalid_input.refused(
+                    f"the history of profile {name}, which holds the same Muse account, "
+                    f"stopped this run: {error.problem.detail}",
+                    remediation="Run the command again when no other musectl runs, "
+                    "upgrade musectl if a newer version wrote that history, or see "
+                    f"`musectl history clear --profile {name}`.",
+                ) from None
+            rows += [replace(row, profile=name) for row in found]
+        return rows
 
 
 def history_policy() -> str:

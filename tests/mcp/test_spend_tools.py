@@ -28,6 +28,7 @@ from musectl.domain.problem import (
 )
 from musectl.domain.usage import Usage
 from musectl.mcp.server import McpSettings, build_server
+from musectl.mcp.spend_tools import ASK_THE_PERSON
 from tests.conftest import SAMPLE_MP3, SAMPLE_PNG, FakeGateway
 from tests.memory_history import MemoryHistory
 
@@ -603,7 +604,7 @@ def test_arguments_that_cannot_succeed_are_refused_before_sending(
     assert gateway.turns == []
 
 
-def test_mcp_spend_limit_keeps_original_title_and_remediation(
+def test_mcp_spend_limit_keeps_its_title_and_sends_the_agent_to_the_person(
     tmp_path: Path, deps: Deps, gateway: FakeGateway
 ) -> None:
     server = _server(tmp_path / "root", deps, 1)
@@ -616,7 +617,7 @@ def test_mcp_spend_limit_keeps_original_title_and_remediation(
         "status": 429,
         "detail": "this server has reached its generation limit",
         "retryable": False,
-        "remediation": "Start a new MCP server process to reset its generation limit.",
+        "remediation": ASK_THE_PERSON,
         "exit_code": 2,
         "docs": "musectl docs spend-limit",
     }
