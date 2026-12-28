@@ -55,7 +55,7 @@ path = "hatch_build.py"
 # An allow list: an untracked folder of private notes must never reach PyPI.
 [tool.hatch.build.targets.sdist]
 only-include = ["src", "tests", "docs", "schemas", "hatch_build.py", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "uv.lock"]
-exclude = ["/docs/okf", "/docs/assets/clips", "/tests/docs", "/tools/inspect"]
+exclude = ["/docs/okf", "/docs/assets/clips/beach-sunset", "/docs/assets/clips/mountain-clouds", "/docs/assets/clips/paper-lantern.webp", "/tests/docs", "/tools/inspect"]
 
 [build-system]
 requires = ["hatchling==1.33.0"]

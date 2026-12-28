@@ -41,8 +41,8 @@ other entries, and stays until it is deleted by hand. A run killed mid-write can
 
 Output destination options are mutually exclusive per command:
 
-- `musectl voice tts`, `musectl video t2v`, `musectl video i2v` and `musectl video r2v` accept
-  `--out-dir` (directory) or `--out-file` (exact file path).
+- `musectl voice tts`, `musectl video t2v`, `musectl video i2v`, `musectl video r2v` and
+  `musectl demo` accept `--out-dir` (directory) or `--out-file` (exact file path).
 - `musectl image t2i` and `musectl image i2i` accept `--out-dir` (or its alias `--out`) or
   `--out-file`.
 - `musectl library get` and `musectl files get` accept `-o`/`--out` (default `musectl-output`).

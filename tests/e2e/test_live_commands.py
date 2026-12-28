@@ -681,6 +681,19 @@ def test_docs_live_output(capsys: pytest.CaptureFixture[str]) -> None:
 
 @pytest.mark.e2e
 @pytest.mark.e2e_free
+@covers("demo")
+def test_demo_saves_each_sample(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for kind in ("voice", "image", "video"):
+        code, body = invoke(["demo", kind, "--out-dir", str(tmp_path)], capsys)
+        assert code == 0
+        assert body["sample"] is True
+        assert Path(body["path"]).stat().st_size == body["bytes"]
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
 @covers("mcp setup")
 def test_mcp_setup_entry_starts_a_server(tmp_path: Path) -> None:
     """The entry that setup writes starts a server; only a temporary config is touched."""

@@ -671,6 +671,7 @@ def test_privacy_permission_modes_and_output_options_match_code(
             out_opts[path] = opts
     assert out_opts == {
         ("voice", "tts"): {"--out-file", "--out-dir"},
+        ("demo",): {"--out-file", "--out-dir"},
         ("image", "t2i"): {"--out-file", "--out-dir", "--out"},
         ("image", "i2i"): {"--out-file", "--out-dir", "--out"},
         ("video", "t2v"): {"--out-file", "--out-dir"},

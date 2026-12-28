@@ -58,6 +58,7 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--profile NAME] [
 |   |-- list    [--limit N] [--failed] [--json]
 |   |-- show    ID [--json]
 |   `-- clear   --yes [--json]
+|-- demo        voice|image|video [--out-dir DIR | --out-file FILE] [--json]
 |-- docs        [TOPIC | --search TERM] [--json]
 |-- config
 |   |-- list    [--show-origin] [--all] [--json]
@@ -867,6 +868,30 @@ musectl video r2v "The lighthouse at night" --ref lighthouse.png --ref flag.png
 ```
 
 **Output and exit codes:** as for `video t2v`.
+
+## `musectl demo`
+
+Saves a result that Muse made earlier and that ships with `musectl`: a voice clip, an image or a video.
+It needs no account, network or browser, and spends no quota.
+
+```sh
+musectl demo image
+musectl demo voice --out-file sample.mp3
+musectl demo video --out-dir samples --json
+```
+
+| Option | Meaning |
+|---|---|
+| `voice`, `image` or `video` | the media to save |
+| `--out-dir DIR` | directory to save in (default: the current one) |
+| `--out-file FILE` | exact file to write; an existing file is never overwritten |
+
+**Output:** the path, and the command that generated the sample. With `--json`: `status`, `path`,
+`bytes` and `format` as a generation reports them, `width`, `height` and `duration_seconds` for an
+image or a video, `"sample": true`, and `command`. A sample has no `elapsed_seconds`, `chat` or
+`record`, because nothing was generated, and it does not enter the history.
+
+**Exit codes:** 0; 2 when the target cannot be written.
 
 ## `musectl docs`
 
