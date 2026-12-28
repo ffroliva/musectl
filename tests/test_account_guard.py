@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import shutil
 import sqlite3
-from contextlib import closing, nullcontext
+from contextlib import AbstractContextManager, closing, nullcontext
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -19,7 +20,7 @@ from musectl.application.ports import History
 from musectl.cli import Deps, run
 from musectl.domain.history import RunOutcome, RunStart
 from musectl.domain.media import MediaKind
-from musectl.domain.problem import NotSent
+from musectl.domain.problem import MuseProblem, NotSent
 from musectl.domain.profile import account_fingerprint
 from musectl.mcp.server import McpSettings, build_server
 from tests.conftest import FakeGateway
@@ -108,14 +109,17 @@ def _call(gateway: FakeGateway, root: Path) -> str | None:
     return asyncio.run(go())
 
 
-def test_recent_runs_come_from_every_profile_of_the_account_and_no_other() -> None:
+def test_recent_runs_leave_out_only_a_profile_known_to_hold_another_account() -> None:
     _profile("home")
     _sent(_profile("work"))
     _sent(_profile("friend", OTHER_ACCOUNT))
     _sent(_profile("unknown", None))
     history = _home_history()
 
-    assert _recent(history) == [("work", "voice tts")]
+    assert sorted(_recent(history)) == [
+        ("unknown", "voice tts"),
+        ("work", "voice tts"),
+    ]
     assert history.runs(10, False) == []
 
 
@@ -127,10 +131,65 @@ def test_a_profile_signed_in_while_the_process_runs_counts() -> None:
     assert _recent(history) == [("work", "voice tts")]
 
 
-def test_a_profile_without_a_known_account_counts_only_its_own_runs() -> None:
+def test_a_profile_without_a_known_account_counts_the_runs_of_every_profile() -> None:
+    """A sign-in whose account could not be read must not lift the limits."""
     _profile("home", None)
-    _sent(_profile("work", None))
-    assert _recent(_home_history()) == []
+    _sent(_profile("work"))
+    _sent(_profile("other", None))
+    assert sorted(_recent(_home_history())) == [
+        ("other", "voice tts"),
+        ("work", "voice tts"),
+    ]
+
+
+def _lock(name: str) -> AbstractContextManager[object]:
+    configurator.use_profile(name)
+    return configurator.default_deps().lock()
+
+
+@pytest.mark.parametrize(
+    ("running", "started", "both"),
+    [
+        (None, ACCOUNT, False),
+        (ACCOUNT, None, False),
+        (None, None, False),
+        (ACCOUNT, OTHER_ACCOUNT, True),
+    ],
+)
+def test_two_profiles_generate_together_only_with_accounts_known_to_differ(
+    running: str | None, started: str | None, both: bool
+) -> None:
+    _profile("one", running)
+    _profile("two", started)
+    first, second = _lock("one"), _lock("two")
+    with first:
+        if both:
+            with second:
+                pass
+        else:
+            with pytest.raises(MuseProblem) as exc, second:
+                pass
+            assert exc.value.problem.exit_code == 11
+    with _lock("two"):  # every lock is free again
+        pass
+
+
+def test_a_profile_signed_out_before_its_lock_is_taken_does_not_come_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _profile("home", None)
+    folder = _profile("work", None)
+    found = configurator._may_share_account
+
+    def signed_out_meanwhile(asking: Path) -> dict[str, Path]:
+        others = found(asking)
+        shutil.rmtree(folder)
+        return others
+
+    monkeypatch.setattr(configurator, "_may_share_account", signed_out_meanwhile)
+    with _lock("home"):
+        pass
+    assert not folder.exists()
 
 
 def test_an_uncertain_run_of_another_profile_is_refused_and_named(
@@ -162,7 +221,9 @@ def test_the_cap_counts_the_runs_of_every_profile(
     monkeypatch.setenv("MUSECTL_MAX_GENERATIONS", "1")
 
     assert _speak(gateway, tmp_path) == 2
-    assert "spend-limit" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "spend-limit" in err
+    assert "runs of this account and of profile work may have been sent" in err
     assert _call(gateway, tmp_path / "root") == "spend-limit"
     assert gateway.turns == []
 

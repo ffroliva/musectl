@@ -257,7 +257,7 @@ Each tool returns the object that the matching command prints with `--json`.
 The three generation tools spend quota. A tool call is refused after ten generation attempts
 per server process by default. The person's own limits apply as well:
 `MUSECTL_MAX_GENERATIONS` counts the runs of the command line and of the tools together over 24
-hours, under every profile that holds the same account, and `MUSECTL_NO_SPEND` removes the three tools when the server starts and refuses a call
+hours, under every profile that holds the same account or whose account is not known, and `MUSECTL_NO_SPEND` removes the three tools when the server starts and refuses a call
 when it is switched on later. A refusal by one of these limits asks the agent to tell the person
 and does not say how to lift it. A call with the same command and prompt as an earlier attempt
 that may have reached the chat is refused with

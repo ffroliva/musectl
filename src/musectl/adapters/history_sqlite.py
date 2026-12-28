@@ -336,7 +336,7 @@ class _OtherProfile(SqliteHistory):
 
 
 class AccountHistory(SqliteHistory):
-    """A profile's history whose ``recent`` runs include the account's other profiles."""
+    """A profile's history whose ``recent`` runs include every profile that may share the account."""
 
     def __init__(
         self,
@@ -345,7 +345,7 @@ class AccountHistory(SqliteHistory):
         run_lock: Callable[[], Lock] | None,
         others: Callable[[], Mapping[str, Path]],
     ) -> None:
-        """``others`` maps each other profile of the account to its database.
+        """``others`` maps each other profile that may hold the account to its database.
 
         It is asked at every read: a profile can sign in while this process runs.
         """
@@ -363,7 +363,7 @@ class AccountHistory(SqliteHistory):
                 if not path.exists():  # signed out meanwhile
                     continue
                 raise invalid_input.refused(
-                    f"the history of profile {name}, which holds the same Muse account, "
+                    f"the history of profile {name}, which holds or may hold the same Muse account, "
                     f"stopped this run: {error.problem.detail}",
                     remediation="Run the command again when no other musectl runs, "
                     "upgrade musectl if a newer version wrote that history, or see "

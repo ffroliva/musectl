@@ -9,7 +9,7 @@ browser or session adapter.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager, ExitStack, contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -114,17 +114,44 @@ def default_deps() -> Deps:
 
 @contextmanager
 def _generate_lock(folder: Path, profile_lock: Path) -> Iterator[None]:
-    """The profile's lock, and the account's once it is known, read at call time."""
+    """The profile's lock, and the account's once it is known, read at call time.
+
+    Without a known account it takes the lock of every other profile instead: each
+    may hold the same account, and holds its own lock while it generates.
+    """
     from musectl.adapters.lock import FileLock
     from musectl.adapters.profiles import read_account
 
     with FileLock(profile_lock):
         account = read_account(folder)
         if account is None:
-            yield
+            with ExitStack() as held:
+                for path in _may_share_account(folder).values():
+                    # A profile signed out meanwhile has no folder and must not get one.
+                    with suppress(FileNotFoundError):
+                        held.enter_context(
+                            FileLock(path / profile_lock.name, make_folder=False)
+                        )
+                yield
             return
         with FileLock(home() / "locks" / f"{account}.lock"):
             yield
+
+
+def _may_share_account(folder: Path) -> dict[str, Path]:
+    """The other profiles whose account is that of ``folder``, or may be.
+
+    An account that is not known may be this one: count it rather than miss it.
+    """
+    from musectl.adapters.profiles import list_profiles, profile_dir, read_account
+
+    account = read_account(folder)
+    folders = {name: profile_dir(home(), name) for name in list_profiles(home())}
+    return {
+        name: path
+        for name, path in folders.items()
+        if path != folder and (account is None or read_account(path) in (None, account))
+    }
 
 
 def home() -> Path:
@@ -206,20 +233,13 @@ def profile_home() -> Path:
 def history(root: Path | None = None) -> History:
     from musectl.adapters.history_sqlite import AccountHistory, history_policy
     from musectl.adapters.lock import FileLock
-    from musectl.adapters.profiles import list_profiles, profile_dir, read_account
     from musectl.adapters.session_store import SessionStore
 
     folder = root or profile_home()
     lock_path = SessionStore(folder, root=home()).lock_path
 
     def others() -> dict[str, Path]:
-        account = read_account(folder)
-        folders = {name: profile_dir(home(), name) for name in list_profiles(home())}
-        return {
-            name: path / "history.db"
-            for name, path in folders.items()
-            if account and path != folder and read_account(path) == account
-        }
+        return {n: p / "history.db" for n, p in _may_share_account(folder).items()}
 
     return AccountHistory(
         folder / "history.db", history_policy(), lambda: FileLock(lock_path), others

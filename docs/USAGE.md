@@ -148,7 +148,8 @@ a warning on standard error.
 
 **One at a time and spend guards.** One generation runs at a time, and a prompt is never sent
 twice automatically. While holding the generation lock, a command checks the run history of
-every profile that holds the same account before sending:
+every profile that holds the same account before sending. A profile whose account is not known
+(`account` is `null` in `musectl auth list`) may hold it, so its runs count as well:
 
 - **Duplicate guard:** if a run for the same media (speech, image or video) and prompt in the last
   15 minutes (or an open
@@ -271,7 +272,8 @@ run history and locks. `auth login` also saves a fingerprint of the account (a s
 its main chat id) over the Noise transport. `auth list` shows it as `account`, names in `same_as`
 the other profiles that hold the same one, and `auth login` warns about them on standard error;
 it is `null` when the account could not be read, `--transport browser` was chosen, or the profile
-has not signed in since this was added. Profiles with one `account` share one generation lock.
+has not signed in since this was added. Profiles with one `account` share one generation lock; a profile
+whose `account` is `null` does not generate at the same time as any other.
 The settings (`.env`), the voice catalog and telemetry stay shared. The
 global option `--profile NAME` chooses the profile for one command; otherwise `MUSECTL_PROFILE`
 chooses it (set by `auth use` or `config set`), otherwise the only profile is used, and in a home

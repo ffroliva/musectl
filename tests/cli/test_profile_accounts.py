@@ -108,6 +108,7 @@ def test_the_warning_names_the_kind_of_failure_and_not_its_detail(gateway, capsy
     assert run(["auth", "login"], _deps(gateway, "work", _unreachable())) == 0
     err = capsys.readouterr().err
     assert "the account could not be read (network)" in err
+    assert "the spend limits count the runs of every profile" in err
     assert len(err.splitlines()) == 1
 
 
@@ -119,7 +120,7 @@ def test_a_damaged_account_file_is_not_used(gateway, capsys):
 def test_profiles_of_one_account_share_a_lock():
     _profile("a", FP)
     _profile("b", FP)
-    _profile("c")
+    _profile("c", FP[::-1])
     configurator.use_profile("a")
     first = configurator.default_deps().lock()
     configurator.use_profile("b")
