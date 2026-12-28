@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   carries a build-provenance attestation for the Claude Desktop bundle `musectl.mcpb`.
 - The [Architecture](docs/ARCHITECTURE.md) page shows the components, the package imports, the sign-in,
   one generation and the states of a run as diagrams.
+- The Claude Code plugin, the Claude Desktop bundle and the Smithery install have a box that keeps chats,
+  the Feed, the library and files from the assistant (`MUSECTL_MCP_NO_CONTENT_READS`).
 
 ### Changed
 

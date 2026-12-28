@@ -84,9 +84,11 @@ def _flat(name: str) -> str:
     return " ".join(_page(name).split())
 
 
-def test_fixed_argument_installs_cannot_turn_on_no_content_reads() -> None:
+def test_the_page_says_how_each_install_turns_on_no_content_reads() -> None:
     page = _flat("MCP.md")
-    assert "plugin, `.mcpb` and Smithery installs have fixed arguments" in page
+    assert "`withholdContent`" in page
+    assert "`MUSECTL_MCP_NO_CONTENT_READS`" in page
+    assert "musectl 0.6.0 or newer" in page  # an older one ignores the box
     assert '"args": ["musectl", "mcp", "run", "--no-content-reads"]' in page
 
 

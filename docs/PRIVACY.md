@@ -37,7 +37,8 @@ named `<file>.musectl-backup`. The copy holds everything the file held, includin
 other entries, and stays until it is deleted by hand. A run killed mid-write can leave a
 `*.musectl-tmp` file in the same folder. The file is located through `APPDATA` on Windows,
 `XDG_CONFIG_HOME` on Linux and `CODEX_HOME` for Codex. `musectl mcp run` reads
-`MUSECTL_MCP_SPEND`, which only decides whether the generation tools are offered.
+`MUSECTL_MCP_SPEND`, which only decides whether the generation tools are offered, and
+`MUSECTL_MCP_NO_CONTENT_READS`, which leaves out the tools that read chats, Feed, library and files.
 
 Output destination options are mutually exclusive per command:
 

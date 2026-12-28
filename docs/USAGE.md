@@ -1011,9 +1011,9 @@ without regard to case. The origins are `env`, `./.env` (`env-file` when `--env-
 
 `config set` refuses an unknown key (with a "did you mean" hint), a value that is not allowed,
 a value containing CR, LF or NUL or a `${NAME}` reference, `MUSECTL_TELEMETRY` (use
-`musectl telemetry on` or `off`), `MUSECTL_MCP_SPEND` (environment only) and `MUSECTL_HOME`
-without `--local`. A value that starts with `-` is given after `--`. When a higher-precedence
-source still overrides the written value, it prints `warning: ...` on standard error.
+`musectl telemetry on` or `off`), `MUSECTL_MCP_SPEND` and
+`MUSECTL_MCP_NO_CONTENT_READS` (environment only), and `MUSECTL_HOME` without `--local`. A value
+that starts with `-` is given after `--`. When a higher-precedence source still overrides the written value, it prints `warning: ...` on standard error.
 
 ```sh
 musectl config set MUSECTL_TRANSPORT noise

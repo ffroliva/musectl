@@ -8,7 +8,7 @@ from pathlib import Path
 
 from musectl import configurator
 from musectl.cli import Deps, Result
-from musectl.domain.guards import parse_no_spend
+from musectl.domain.guards import parse_no_spend, withholds_content
 from musectl.domain.problem import invalid_input
 from musectl.mcp import setup as client_setup
 
@@ -88,7 +88,8 @@ async def _run(args: argparse.Namespace, deps: Deps) -> Result:
         args.root or Path.cwd() / "musectl-output",
         args.no_spend or refused or owner_refuses,
         args.max_generations,
-        args.no_content_reads,
+        args.no_content_reads
+        or withholds_content(os.environ.get("MUSECTL_MCP_NO_CONTENT_READS")),
     )
     # The server keeps the profile it started on, even if the settings change while it runs.
     configurator.use_profile(deps.profile)

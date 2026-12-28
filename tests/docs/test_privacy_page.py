@@ -239,6 +239,7 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
         "MUSECTL_NO_SPEND",
         "MUSECTL_HISTORY",
         "MUSECTL_MCP_SPEND",
+        "MUSECTL_MCP_NO_CONTENT_READS",
         "MUSECTL_TELEMETRY",
         "MUSECTL_TRANSPORT",
         "DO_NOT_TRACK",
@@ -249,6 +250,7 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
     }
     for name in (
         "MUSECTL_MCP_SPEND",
+        "MUSECTL_MCP_NO_CONTENT_READS",
         "MUSECTL_TELEMETRY",
         "DO_NOT_TRACK",
         "APPDATA",

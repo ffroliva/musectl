@@ -57,6 +57,16 @@ def parse_no_spend(value: str | None) -> bool:
     return value.lower() in _BOOL_TRUE
 
 
+def withholds_content(value: str | None) -> bool:
+    """Whether a client's privacy box is ticked; an unclear value withholds.
+
+    A client that never filled the box in may pass its ``${...}`` placeholder on.
+    """
+    if not value or value.startswith("${"):
+        return False
+    return value.lower() not in (*_BOOL_FALSE, "off")
+
+
 def parse_max_generations(value: str | None) -> int | None:
     if not value:
         return None

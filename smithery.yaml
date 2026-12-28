@@ -10,12 +10,17 @@ startCommand:
         type: boolean
         default: false
         description: "Offer the speech, image and video tools, which spend the Muse account's quota"
+      withholdContent:
+        type: boolean
+        default: false
+        description: "Leave out the tools that read chats, Feed, library and files. Needs musectl 0.6.0 or newer"
   commandFunction: |-
     (config) => ({
       command: 'uvx',
       args: ['musectl', 'mcp', 'run'],
       env: {
         ...(config.musectlHome ? { MUSECTL_HOME: config.musectlHome } : {}),
-        ...(config.acknowledgeSpending === true ? { MUSECTL_MCP_SPEND: 'true' } : {})
+        ...(config.acknowledgeSpending === true ? { MUSECTL_MCP_SPEND: 'true' } : {}),
+        ...(config.withholdContent === true ? { MUSECTL_MCP_NO_CONTENT_READS: 'true' } : {})
       }
     })

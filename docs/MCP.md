@@ -27,8 +27,12 @@ purpose. A generation that returns no media then fails without Muse's reply, whi
 is off by default as well, so reading chats, Feed, library and files is most of what a new
 installation offers. An installation that needs no reads turns the option on.
 
-The plugin, `.mcpb` and Smithery installs have fixed arguments and no setting for this option,
-so they cannot turn it on. A hand-written client entry, used in place of one of them, can:
+The Claude Code plugin, the `.mcpb` bundle and the Smithery install have a box for it,
+`withholdContent`, which they pass to the server as `MUSECTL_MCP_NO_CONTENT_READS`. The box needs
+musectl 0.6.0 or newer: an older one ignores it. It has not been verified in a client. The
+variable withholds content for every value except an empty one, `false`, `0`, `no`, `off` and a
+placeholder the client left unfilled (`${...}`). The Codex plugin has no box.
+A hand-written client entry passes the option itself:
 
 ```json
 {

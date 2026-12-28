@@ -28,7 +28,10 @@
         "--root",
         "${DOCUMENTS}/musectl-output"
       ],
-      "env": {"MUSECTL_MCP_SPEND": "${user_config.acknowledgeSpending}"}
+      "env": {
+        "MUSECTL_MCP_SPEND": "${user_config.acknowledgeSpending}",
+        "MUSECTL_MCP_NO_CONTENT_READS": "${user_config.withholdContent}"
+      }
     }
   },
   "user_config": {
@@ -36,6 +39,12 @@
       "type": "boolean",
       "title": "I understand this extension can spend my Muse quota",
       "description": "The speech, image and video tools spend the quota of the muse.ai account signed in on this computer. They stay off unless this box is ticked.",
+      "default": false
+    },
+    "withholdContent": {
+      "type": "boolean",
+      "title": "Do not let the assistant read my chats, Feed, library and files",
+      "description": "Leaves out the tools that read chats, the Feed, the library and files. The assistant still sees the run history and what it generates.",
       "default": false
     }
   },

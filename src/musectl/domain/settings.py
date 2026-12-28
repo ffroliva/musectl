@@ -38,6 +38,7 @@ SETTINGS: dict[str, Setting] = {
         Setting("MUSECTL_NO_SPEND", "file"),
         Setting("MUSECTL_TELEMETRY", "telemetry", default="on"),
         Setting("MUSECTL_MCP_SPEND", "env-only"),
+        Setting("MUSECTL_MCP_NO_CONTENT_READS", "env-only"),
     )
 }
 

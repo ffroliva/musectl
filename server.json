@@ -41,6 +41,12 @@
           "description": "Set to true, 1 or yes to offer the tools that spend Muse quota. Off otherwise.",
           "isRequired": false,
           "isSecret": false
+        },
+        {
+          "name": "MUSECTL_MCP_NO_CONTENT_READS",
+          "description": "Set to true to leave out the tools that read chats, Feed, library and files.",
+          "isRequired": false,
+          "isSecret": false
         }
       ]
     }
