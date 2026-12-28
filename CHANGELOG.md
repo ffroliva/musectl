@@ -34,8 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On Windows, `session.json` is protected for the current user with the Windows Data Protection
   API (other programs running as that user can still read it); a plain-text file from an earlier
   release is still read and replaced with a protected one. On macOS and Linux, `session.json`
-  stays plain text with mode `0600`. An older `musectl` reading a Windows-protected file reports
-  that the session cannot be read; running `musectl auth login` replaces it.
+  stays plain text with mode `0600`. The change is one-way: any command that reads the session
+  protects it, and musectl 0.4.0 then stops with `unexpected`. Upgrade every installation that shares
+  the home folder, or run `musectl auth login` with the older version.
 - The package, MCP Registry and MCP page descriptions name Meta Muse, images, video and speech
   first, and the home page and Security page answer whether musectl is safe to use.
 - `llms.txt` names every command, among them `settings`, `voice custom`, `voice timings-model`,
