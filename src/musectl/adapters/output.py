@@ -6,6 +6,7 @@ import hashlib
 import os
 import re
 import secrets
+import sys
 import uuid
 from contextlib import suppress
 from pathlib import Path
@@ -106,12 +107,16 @@ class FileOutput:
                 )
             )
             try:
-                return _create(candidate, data)
+                written = _create(candidate, data)
+                break
             except OSError:
                 continue
-        raise capture_failed(
-            f"could not write {target}; the result is in the muse.ai chat"
-        ) from None
+        else:
+            raise capture_failed(
+                f"could not write {target}; the result is in the muse.ai chat"
+            ) from None
+        _verify_written(written, data)
+        return written
 
     def suffix_mismatch(self, extension: str) -> bool:
         """Whether the requested filename suffix differs from the byte format."""
@@ -136,6 +141,21 @@ def _create(path: Path, data: bytes) -> Path:
         path.unlink(missing_ok=True)  # half a file would pass for a result
         raise
     return path
+
+
+def _verify_written(path: Path, data: bytes) -> None:
+    """Hash the saved file in pieces; keep it on mismatch or an unreadable file."""
+    try:
+        with path.open("rb") as stream:
+            actual = hashlib.file_digest(stream, "sha256").digest()
+    except OSError:
+        print(f"could not read back {path}", file=sys.stderr)
+        return
+    if actual != hashlib.sha256(data).digest():
+        raise capture_failed(
+            f"saved file differs from downloaded bytes: {path}; "
+            "the result is in the muse.ai chat"
+        )
 
 
 def _make_directory(directory: Path) -> None:

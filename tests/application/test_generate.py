@@ -22,6 +22,7 @@ from musectl.domain.problem import (
     usage_unavailable,
 )
 from musectl.domain.usage import Usage
+from tests.conftest import SAMPLE_MP3
 from tests.memory_history import MemoryHistory
 
 
@@ -538,7 +539,9 @@ def test_output_check_prevents_gateway_call(tmp_path: Path, gateway) -> None:
 
 def png(width: int, height: int) -> bytes:
     size = width.to_bytes(4, "big") + height.to_bytes(4, "big")
-    return b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + size
+    ihdr = b"\x00\x00\x00\rIHDR" + size + bytes(9)
+    iend = b"\x00\x00\x00\x00IEND\xaeB`\x82"
+    return b"\x89PNG\r\n\x1a\n" + ihdr + iend
 
 
 def jpeg(width: int, height: int) -> bytes:
@@ -546,7 +549,7 @@ def jpeg(width: int, height: int) -> bytes:
         b"\xff\xd8\xff\xc0\x00\x11\x08"
         + height.to_bytes(2, "big")
         + width.to_bytes(2, "big")
-        + bytes(9)
+        + bytes(10)
         + b"\xff\xd9"
     )
 
@@ -894,3 +897,73 @@ def test_a_run_cancelled_while_the_usage_is_read_is_never_sent(
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(scenario())
     assert gateway.turns == []
+
+
+def _webp(width: int, height: int) -> bytes:
+    body = (
+        bytes(4)
+        + (width - 1).to_bytes(3, "little")
+        + (height - 1).to_bytes(3, "little")
+    )
+    payload = b"WEBP" + b"VP8X" + len(body).to_bytes(4, "little") + body
+    return b"RIFF" + len(payload).to_bytes(4, "little") + payload
+
+
+@pytest.mark.parametrize(
+    ("kind", "data", "expected_format", "expected_ext"),
+    [
+        (MediaKind.IMAGE, png(640, 360)[:-1], "png", "png"),
+        (MediaKind.IMAGE, jpeg(640, 360)[:-2], "jpeg", "jpg"),
+        (MediaKind.IMAGE, _webp(640, 360)[:-1], "webp", "webp"),
+        (MediaKind.AUDIO, SAMPLE_MP3[:-1], "mp3", "mp3"),
+        (MediaKind.VIDEO, mp4(16, 9)[:-1], "mp4", "mp4"),
+    ],
+    ids=["png", "jpeg", "webp", "mp3", "mp4"],
+)
+def test_cut_media_keeps_format_and_extension_and_ends_as_output_mismatch(
+    kind: MediaKind,
+    data: bytes,
+    expected_format: str,
+    expected_ext: str,
+    tmp_path: Path,
+    gateway,
+) -> None:
+    history = MemoryHistory()
+    gateway.media = data
+    coro = generate(
+        Turn("hello", kind, 600),
+        gateway=gateway,
+        output=FileOutput(None, tmp_path, "clip"),
+        lock=nullcontext,
+        history=history,
+        run=RunStart("image t2i", kind, "hello", "cli"),
+    )
+    with pytest.raises(MuseProblem) as exc:
+        asyncio.run(coro)
+    assert exc.value.problem.type.endswith("#output-mismatch")
+    saved = tmp_path / f"clip.{expected_ext}"
+    assert saved.read_bytes() == data
+    assert not (tmp_path / "clip.bin").exists()
+    assert "incomplete" in exc.value.problem.detail
+    assert str(saved) in exc.value.problem.detail
+    [record] = history.runs(1, True)
+    assert record.format == expected_format
+    assert record.path == str(saved)
+
+
+def test_cut_image_with_other_requested_suffix_uses_detected_extension(
+    tmp_path: Path, gateway
+) -> None:
+    gateway.media = png(640, 360)[:-1]
+    coro = generate(
+        Turn("hello", MediaKind.IMAGE, 600),
+        gateway=gateway,
+        output=FileOutput(tmp_path / "x.webp", None, "clip"),
+        lock=nullcontext,
+    )
+    with pytest.raises(MuseProblem) as exc:
+        asyncio.run(coro)
+    assert exc.value.problem.type.endswith("#output-mismatch")
+    assert (tmp_path / "x.png").read_bytes() == gateway.media
+    assert not (tmp_path / "x.bin").exists()
+    assert not (tmp_path / "x.webp").exists()

@@ -38,8 +38,14 @@ from musectl.domain.history import (
     RunStart,
     completed,
 )
-from musectl.domain.inspect import Info, inspect
-from musectl.domain.media import MediaKind, Turn, audio_format, extension_of
+from musectl.domain.inspect import Info, inspect, is_complete_mp3
+from musectl.domain.media import (
+    MediaKind,
+    Turn,
+    audio_format,
+    extension_of,
+    media_format,
+)
 from musectl.domain.problem import (
     MuseProblem,
     NotSent,
@@ -149,12 +155,7 @@ async def _save(
     generated = await gateway.generate(turn)
     record.returned, record.chat = True, generated.chat
     data = generated.data
-    info = None
-    if turn.kind is MediaKind.AUDIO:
-        detected = audio_format(data)
-    else:
-        info = inspect(turn.kind, data)
-        detected = info.format if info else None
+    detected, info, complete = _inspect_result(turn.kind, data)
     extension = extension_of(detected)
     path = output.write(data, extension)
     record.path, record.format, record.size = path, detected, len(data)
@@ -163,9 +164,23 @@ async def _save(
     wrong_audio = turn.kind is MediaKind.AUDIO and detected != "mp3"
     if detected is None or wrong_audio or output.suffix_mismatch(extension):
         raise output_mismatch(f"saved file: {path}")
+    if not complete:
+        raise output_mismatch(f"incomplete {detected} file; saved file: {path}")
     if ratio and info:
         _check_aspect(info, ratio, aspect, path)
     return Artifact(path, detected, len(data), info, chat=generated.chat)
+
+
+def _inspect_result(
+    kind: MediaKind, data: bytes
+) -> tuple[str | None, Info | None, bool]:
+    if kind is MediaKind.AUDIO:
+        detected = audio_format(data)
+        return detected, None, detected == "mp3" and is_complete_mp3(data)
+    info = inspect(kind, data)
+    if info is not None:
+        return info.format, info, True
+    return media_format(kind, data), None, False
 
 
 def _check_aspect(
