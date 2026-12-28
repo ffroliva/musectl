@@ -1382,6 +1382,25 @@ def test_header_keeps_its_colours_after_instant_navigation_from_home(
         context.close()
 
 
+def test_diagrams_fit_the_text_column_of_a_wide_window(
+    browser: Browser, built_site: Path
+) -> None:
+    context = _published(browser, built_site)
+    try:
+        page = context.new_page()
+        page.set_viewport_size({"width": 1280, "height": 900})
+        page.goto(f"{_SITE}architecture/", wait_until="networkidle")
+        expect(page.locator("pre.diagram > svg")).to_have_count(5)
+        assert (
+            page.locator("pre.diagram").evaluate_all(
+                "boxes => boxes.map((box) => box.scrollWidth - box.clientWidth)"
+            )
+            == [0] * 5
+        )
+    finally:
+        context.close()
+
+
 def test_diagrams_are_drawn_on_the_next_visit_after_a_lost_download(
     browser: Browser, built_site: Path
 ) -> None:

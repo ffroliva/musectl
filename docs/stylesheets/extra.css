@@ -2499,6 +2499,8 @@ button.nb-play:active {
 }
 
 /* On a phone a diagram scrolls inside its box: shrunk to fit, its text is unreadable. */
-.md-typeset pre.diagram > svg {
-  min-width: 32rem;
+@media (max-width: 600px) {
+  .md-typeset pre.diagram > svg {
+    min-width: 32rem;
+  }
 }
