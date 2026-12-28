@@ -30,8 +30,8 @@ installation offers. An installation that needs no reads turns the option on.
 The Claude Code plugin, the `.mcpb` bundle and the Smithery install have a box for it,
 `withholdContent`, which they pass to the server as `MUSECTL_MCP_NO_CONTENT_READS`. The box needs
 musectl 0.6.0 or newer: an older one ignores it. It has not been verified in a client. The
-variable withholds content for every value except an empty one, `false`, `0`, `no`, `off` and a
-placeholder the client left unfilled (`${...}`). The Codex plugin has no box.
+variable withholds content for every value except an empty one, `false`, `0`, `no` and `off`.
+The Codex plugin has no box.
 A hand-written client entry passes the option itself:
 
 ```json
@@ -62,9 +62,8 @@ opt in.
 | `.mcpb` bundle | Off until the box is ticked | Not verified |
 | `uvx musectl mcp run` | Off | Not verified |
 
-The box is the `acknowledgeSpending` setting, which the plugin and the bundle pass to the server
-as `MUSECTL_MCP_SPEND` (see [Start](#start)). Neither client documents how it writes a boolean,
-and the tick-box has not been verified end to end. The Microsoft Store build of Claude Desktop
+The spending box is the `acknowledgeSpending` setting, which the plugin and the bundle pass to the server
+as `MUSECTL_MCP_SPEND` (see [Start](#start)). The tick-box has not been verified end to end. The Microsoft Store build of Claude Desktop
 is not verified.
 
 ### Opt in to generation
@@ -217,7 +216,7 @@ musectl mcp run --no-spend --root musectl-output
 
 | Option | Meaning |
 |---|---|
-| `--no-content-reads` | Remove the tools that read chats, Feed, library and files (see [Returned content](#returned-content)). |
+| `--no-content-reads` | Remove the tools that read chats, Feed, library and files (see [Returned content](#returned-content)). `MUSECTL_MCP_NO_CONTENT_READS` does the same. |
 | `--no-spend` | Offer no tool that spends quota; the server instructions tell the client so. |
 | `--root DIR` | The folder for files that the server's tools write. Default: `musectl-output` under the server's working directory. Not created at start, so the read-only tools below also work in a folder the server cannot write to. |
 | `--max-generations N` | Per-process limit for the three generation tools; at least 1, default 10. The read-only tools are not counted. A new server process starts at zero; `MUSECTL_MAX_GENERATIONS` is the limit that a restart does not reset. |

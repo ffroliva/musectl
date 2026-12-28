@@ -47,9 +47,11 @@ def _no_spend(monkeypatch: pytest.MonkeyPatch, *options: str) -> bool:
 @pytest.mark.parametrize(
     ("value", "withheld"),
     [
-        *((value, True) for value in ("true", "True", "1", "yes", "on", " true")),
+        *(
+            (value, True)
+            for value in ("true", "True", "1", "yes", "on", " true", _UNSET_READS)
+        ),
         *((value, False) for value in ("", "false", "False", "0", "no", "off")),
-        (_UNSET_READS, False),  # a box the client never filled in is not ticked
     ],
 )
 def test_a_ticked_box_withholds_content_however_it_is_written(
@@ -240,6 +242,12 @@ def test_the_registry_listings_declare_the_variable() -> None:
 def test_the_smithery_box_sets_the_variable(ticked: bool) -> None:
     env = _smithery_entry({"acknowledgeSpending": ticked})["env"]
     assert env == ({"MUSECTL_MCP_SPEND": "true"} if ticked else {})
+
+
+@pytest.mark.parametrize("ticked", [None, False, True, "true", 1, "yes"])
+def test_the_smithery_box_withholds_content_however_it_is_written(
+    ticked: object,
+) -> None:
     env = _smithery_entry({"withholdContent": ticked})["env"]
     assert env == ({"MUSECTL_MCP_NO_CONTENT_READS": "true"} if ticked else {})
 

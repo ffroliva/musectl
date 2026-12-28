@@ -28,7 +28,7 @@
     },
     "withholdContent": {
       "type": "boolean",
-      "title": "Do not let the assistant read my chats, Feed, library and files",
+      "title": "Leave out the tools that read my chats, Feed, library and files",
       "description": "Leaves out the tools that read chats, the Feed, the library and files. The assistant still sees the run history and what it generates. Needs musectl 0.6.0 or newer: an older one ignores this box.",
       "default": false
     }

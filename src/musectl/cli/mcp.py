@@ -79,7 +79,7 @@ async def _run(args: argparse.Namespace, deps: Deps) -> Result:
         raise invalid_input("--max-generations must be at least 1")
     from musectl.mcp import server  # the SDK loads only for this command
 
-    # A client's tick-box arrives here. No client documents how it writes a boolean, so
+    # A client's tick-box arrives here. Not every client documents how it writes a boolean:
     # anything but a clear yes, an unsubstituted ${...} literal included, spends nothing.
     spend = os.environ.get("MUSECTL_MCP_SPEND")
     refused = spend is None or spend.lower() not in ("true", "1", "yes")

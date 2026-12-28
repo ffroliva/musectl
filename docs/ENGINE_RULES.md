@@ -209,7 +209,7 @@ generation tools carry the warning and stay.
 
 **Not enforced:** a warning does not stop an agent from following or copying what it reads. The
 read scope is not narrow by default: the seven read tools are offered unless
-`--no-content-reads` is given ([#45](https://github.com/ffroliva/musectl/issues/45)).
+`--no-content-reads` is given or `MUSECTL_MCP_NO_CONTENT_READS` is set ([#45](https://github.com/ffroliva/musectl/issues/45)).
 
 ## Rule 8: Secrets never travel
 
