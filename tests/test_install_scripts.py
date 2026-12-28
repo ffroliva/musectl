@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import venv
 from pathlib import Path
 
 import pytest
@@ -114,7 +115,37 @@ def test_installs_musectl_then_its_own_chromium_and_never_signs_in(
 def test_installs_the_requested_version(tmp_path: Path) -> None:
     _, calls = _install(tmp_path, MUSECTL_INSTALL_SPEC="musectl==0.5.0")
 
-    assert calls[0] == "uv tool install --upgrade --reinstall musectl==0.5.0"
+    assert "uv tool install --upgrade --reinstall musectl==0.5.0" in calls
+
+
+def test_a_repair_keeps_the_timings_extra(tmp_path: Path) -> None:
+    receipt = tmp_path / "tools" / "musectl" / "uv-receipt.toml"
+    receipt.parent.mkdir(parents=True)
+    receipt.write_text(
+        '[tool]\nrequirements = [{ name = "musectl", extras = ["timings"] }]\n',
+        encoding="ascii",
+    )
+
+    _, calls = _install(tmp_path)
+
+    assert "uv tool install --upgrade --reinstall musectl[timings]" in calls
+
+
+@pytest.mark.skipif(not WINDOWS, reason="only Windows locks a running file")
+def test_a_copy_in_use_is_left_alone(tmp_path: Path) -> None:
+    copy = tmp_path / "tools" / "musectl"
+    venv.create(copy, with_pip=False)
+    running = subprocess.Popen(
+        [str(copy / "Scripts" / "python.exe"), "-c", "input()"], stdin=subprocess.PIPE
+    )
+    try:
+        done, calls = _install(tmp_path)
+    finally:
+        running.communicate(b"\n", timeout=30)
+
+    assert done.returncode != 0
+    assert "musectl is running" in " ".join(done.stderr.split())
+    assert not any("install" in call for call in calls)
 
 
 @pytest.mark.parametrize(
@@ -131,6 +162,8 @@ def test_a_failed_step_stops_the_install_and_is_named(
 
     assert done.returncode != 0
     assert message in " ".join(done.stderr.split())
+    if broken == "STUB_UV_EXIT":
+        assert "pipx uninstall musectl" in " ".join(done.stderr.split())
     assert "Installed." not in done.stdout
     assert not any(call.startswith("musectl") for call in calls)
 

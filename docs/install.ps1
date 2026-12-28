@@ -30,10 +30,21 @@
         }
     }
 
-    $spec = if ($env:MUSECTL_INSTALL_SPEC) { $env:MUSECTL_INSTALL_SPEC } else { 'musectl' }
+    $tool = "$(uv tool dir)\musectl"
+    # Windows locks a running file: uv would stop at it with the copy half removed.
+    # By name first: reading the path of every process takes seconds.
+    $names = 'musectl', 'mctl', 'python', 'node'
+    if (Get-Process $names -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$tool\*" }) {
+        throw 'musectl install failed: musectl is running; close it, MCP servers included, and run this again'
+    }
+    # uv records what it installed; a bare name would drop the extra from a repaired copy.
+    $receipt = Get-Content "$tool\uv-receipt.toml" -ErrorAction SilentlyContinue
+    $spec = if ($env:MUSECTL_INSTALL_SPEC) { $env:MUSECTL_INSTALL_SPEC }
+    elseif ($receipt -match '"timings"') { 'musectl[timings]' }
+    else { 'musectl' }
     Reset-ExitCode
     uv tool install --upgrade --reinstall $spec
-    Assert-Step 'uv could not install musectl; close every running musectl, MCP servers included, and run this again'
+    Assert-Step 'uv could not install musectl; if it says that an executable already exists, remove the other copy first, for example with: pipx uninstall musectl'
 
     # The installed copy downloads the Chromium build that matches its own Playwright.
     $python = Join-Path (uv tool dir) 'musectl\Scripts\python.exe'
