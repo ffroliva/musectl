@@ -138,6 +138,17 @@ def test_changelog_top_release_is_the_package_version() -> None:
     assert released[1] == project["version"]
 
 
+def test_disclaimer_version_matches_package_version() -> None:
+    project = tomllib.loads(_read(ROOT / "pyproject.toml"))["project"]
+    found = re.search(
+        r"^_Last updated: version (\d+\.\d+\.\d+(?:rc\d+)?)\._$",
+        _read(ROOT / "DISCLAIMER.md"),
+        re.MULTILINE,
+    )
+    assert found
+    assert found[1] == project["version"]
+
+
 def _command_lines(path: Path) -> Iterator[list[str]]:
     for language, body in _FENCE.findall(_read(path)):
         if language.strip().lower() not in SHELL_FENCES:
