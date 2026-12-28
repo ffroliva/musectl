@@ -9,6 +9,7 @@ from musectl.application.ports import Output
 from musectl.demo._files import read_sample
 from musectl.domain.inspect import Info, inspect
 from musectl.domain.media import MediaKind
+from musectl.domain.problem import MuseProblem, invalid_input
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,10 @@ def demo(sample: Sample, output: Output) -> Demo:
     output.check()
     data = read_sample(sample.file)
     format = sample.suffix.lstrip(".")
-    path = output.write(data, format)
+    try:
+        path = output.write(data, format)
+    except MuseProblem:
+        # Its advice is for a generation: the result is still in the chat.
+        raise invalid_input("could not write the sample") from None
     info = None if sample.kind is MediaKind.AUDIO else inspect(sample.kind, data)
     return Demo(path, len(data), format, info, sample.command)

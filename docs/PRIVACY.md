@@ -141,6 +141,7 @@ These commands open no browser and make no network requests:
 
 - `musectl --help` and `musectl --version`
 - `musectl docs` (and `musectl documentation`)
+- `musectl demo`
 - `musectl history list` and `musectl history clear --yes`
 - `musectl voice custom create`, `musectl voice custom list` and `musectl voice custom delete`
 - `musectl telemetry status`, `musectl telemetry show`, `musectl telemetry on` and

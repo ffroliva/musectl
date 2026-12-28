@@ -10,7 +10,7 @@ import pytest
 from musectl import configurator, demo
 from musectl.application.ports import Output
 from musectl.domain.inspect import inspect, is_complete_mp3
-from musectl.domain.problem import MuseProblem
+from musectl.domain.problem import MuseProblem, capture_failed
 from tests.imported_names import SOURCE
 
 
@@ -51,12 +51,33 @@ def test_a_file_that_exists_is_kept(tmp_path: Path) -> None:
     assert target.read_bytes() == b"mine"
 
 
-def test_every_sample_is_in_the_source_distribution() -> None:
-    """The wheel is built from it, and most clips are left out of it."""
+def test_a_failed_write_does_not_point_at_the_chat(tmp_path: Path) -> None:
+    class FullDisk:
+        def check(self) -> None: ...
+
+        def write(self, data: bytes, extension: str) -> Path:
+            raise capture_failed("could not write; the result is in the muse.ai chat")
+
+        def suffix_mismatch(self, extension: str) -> bool:
+            return False
+
+    with pytest.raises(MuseProblem) as failure:
+        demo.demo(demo.SAMPLES["voice"], FullDisk())
+
+    assert failure.value.problem.exit_code == 2
+    assert "chat" not in str(failure.value)
+
+
+def test_the_source_distribution_holds_the_sample_clip_and_no_other() -> None:
+    """The wheel is built from it. The entries are gitignore patterns."""
     root = SOURCE.parent
     build = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
     excluded = build["tool"]["hatch"]["build"]["targets"]["sdist"]["exclude"]
+    clip = f"/docs/assets/{demo.SAMPLES['video'].file}"
+
+    assert [entry for entry in excluded if "assets" in entry] == [
+        "/docs/assets/clips/*",
+        f"!{clip}",
+    ]
     for sample in demo.SAMPLES.values():
-        path = f"/docs/assets/{sample.file}"
-        assert (root / path[1:]).is_file()
-        assert not any(path.startswith(entry) for entry in excluded), path
+        assert (root / "docs" / "assets" / sample.file).is_file()
