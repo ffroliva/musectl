@@ -138,9 +138,13 @@ the command's extension already exists (for an image, also `.jpg` or `.png`).
 `"status": "ok"`, or `{"status": "fail", "error": {...}}` on failure; see
 [Error envelope reference](problems.md).
 
-**Checks.** The type of the saved file is checked, and an image or video asked for with
-`--aspect` must match that ratio within 2%. A mismatch is
-[`output-mismatch`](problems.md#output-mismatch); the file is kept.
+**Checks.** The type and completeness of the saved file are checked (PNG, WebP, JPEG, MP4 and
+MP3), and an image or video asked for with `--aspect` must match that ratio within 2%. A mismatch
+or an incomplete file is [`output-mismatch`](problems.md#output-mismatch); the file is kept under
+its detected extension. After a file is created, it is hashed in pieces on read-back and compared
+with the downloaded bytes: a mismatch keeps the file and ends as
+[`capture-failed`](problems.md#capture-failed), and a file that cannot be read back is kept with
+a warning on standard error.
 
 **One at a time and spend guards.** One generation runs at a time, and a prompt is never sent
 twice automatically. While holding the generation lock, a command checks the profile's run history

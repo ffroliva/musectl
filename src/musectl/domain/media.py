@@ -64,3 +64,22 @@ def audio_format(data: bytes) -> str | None:
     ):
         return "mp3"
     return None
+
+
+def _image_format(data: bytes) -> str | None:
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    if data[:3] == b"\xff\xd8\xff":
+        return "jpeg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    return None
+
+
+def media_format(kind: MediaKind, data: bytes) -> str | None:
+    """The container of ``data`` for ``kind`` by its magic bytes, or None."""
+    if kind is MediaKind.AUDIO:
+        return audio_format(data)
+    if kind is MediaKind.IMAGE:
+        return _image_format(data)
+    return "mp4" if data[4:8] == b"ftyp" else None
