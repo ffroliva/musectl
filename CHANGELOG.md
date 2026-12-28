@@ -23,7 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The duplicate guard and `MUSECTL_MAX_GENERATIONS` cover every profile that holds the same Muse
   account, and the duplicate guard covers every command that makes the same media: `video r2v` after
   an uncertain `video t2v` with the same prompt is refused. The refusal names the profile. A profile
-  whose account could not be read counts as well, because it may hold the same account.
+  whose account could not be read counts as well, because it may hold the same account, and does not
+  generate at the same time as another profile.
 - A generation whose run cannot be recorded in the history is refused before sending (exit 2, was
   a warning), because the duplicate guard and the spend cap count that record.
 - On Windows, `session.json` is protected for the current user with the Windows Data Protection

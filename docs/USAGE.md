@@ -272,7 +272,8 @@ run history and locks. `auth login` also saves a fingerprint of the account (a s
 its main chat id) over the Noise transport. `auth list` shows it as `account`, names in `same_as`
 the other profiles that hold the same one, and `auth login` warns about them on standard error;
 it is `null` when the account could not be read, `--transport browser` was chosen, or the profile
-has not signed in since this was added. Profiles with one `account` share one generation lock.
+has not signed in since this was added. Profiles with one `account` share one generation lock; a profile
+whose `account` is `null` does not generate at the same time as any other.
 The settings (`.env`), the voice catalog and telemetry stay shared. The
 global option `--profile NAME` chooses the profile for one command; otherwise `MUSECTL_PROFILE`
 chooses it (set by `auth use` or `config set`), otherwise the only profile is used, and in a home

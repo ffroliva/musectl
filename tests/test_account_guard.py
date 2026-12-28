@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import sqlite3
-from contextlib import closing, nullcontext
+from contextlib import AbstractContextManager, closing, nullcontext
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -19,7 +19,7 @@ from musectl.application.ports import History
 from musectl.cli import Deps, run
 from musectl.domain.history import RunOutcome, RunStart
 from musectl.domain.media import MediaKind
-from musectl.domain.problem import NotSent
+from musectl.domain.problem import MuseProblem, NotSent
 from musectl.domain.profile import account_fingerprint
 from musectl.mcp.server import McpSettings, build_server
 from tests.conftest import FakeGateway
@@ -139,6 +139,38 @@ def test_a_profile_without_a_known_account_counts_the_runs_of_every_profile() ->
         ("other", "voice tts"),
         ("work", "voice tts"),
     ]
+
+
+def _lock(name: str) -> AbstractContextManager[object]:
+    configurator.use_profile(name)
+    return configurator.default_deps().lock()
+
+
+@pytest.mark.parametrize(
+    ("running", "started", "both"),
+    [
+        (None, ACCOUNT, False),
+        (ACCOUNT, None, False),
+        (None, None, False),
+        (ACCOUNT, OTHER_ACCOUNT, True),
+    ],
+)
+def test_two_profiles_generate_together_only_with_accounts_known_to_differ(
+    running: str | None, started: str | None, both: bool
+) -> None:
+    _profile("one", running)
+    _profile("two", started)
+    first, second = _lock("one"), _lock("two")
+    with first:
+        if both:
+            with second:
+                pass
+        else:
+            with pytest.raises(MuseProblem) as exc, second:
+                pass
+            assert exc.value.problem.exit_code == 11
+    with _lock("two"):  # every lock is free again
+        pass
 
 
 def test_an_uncertain_run_of_another_profile_is_refused_and_named(

@@ -120,7 +120,7 @@ def test_a_damaged_account_file_is_not_used(gateway, capsys):
 def test_profiles_of_one_account_share_a_lock():
     _profile("a", FP)
     _profile("b", FP)
-    _profile("c")
+    _profile("c", FP[::-1])
     configurator.use_profile("a")
     first = configurator.default_deps().lock()
     configurator.use_profile("b")
