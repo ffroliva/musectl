@@ -2,32 +2,29 @@
 
 from __future__ import annotations
 
-import ast
 from pathlib import Path
 
-SOURCE = Path(__file__).parents[1] / "src"
+import pytest
+
+from tests.imported_names import SOURCE, imported_names, package_of
+
+
+def _private_file(name: str) -> str | None:
+    """The package whose private file ``name`` reaches, or ``None``."""
+    parts = name.split(".")
+    for end, part in enumerate(parts):
+        file = SOURCE.joinpath(*parts[:end], f"{part}.py")
+        if part.startswith("_") and not part.startswith("__") and file.is_file():
+            return ".".join(parts[:end])
+    return None
 
 
 def private_imports(path: Path, source: str) -> list[str]:
     """The private files of other packages that ``source``, stored at ``path``, imports."""
-    own = ".".join(path.parent.parts) + "."
-    names = []
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.ImportFrom) and node.module:
-            names += [f"{node.module}.{alias.name}" for alias in node.names]
-        elif isinstance(node, ast.Import):
-            names += [alias.name for alias in node.names]
     return [
         name
-        for name in names
-        if name.startswith("musectl.")
-        and not name.startswith(own)
-        # The last part may be a private name in a public file, which is not a file.
-        and any(
-            (SOURCE.joinpath(*name.split(".")[:end])).with_suffix(".py").is_file()
-            and part.startswith("_")
-            for end, part in enumerate(name.split("."), start=1)
-        )
+        for _, name in imported_names(path, source)
+        if _private_file(name) not in (None, package_of(path))
     ]
 
 
@@ -35,22 +32,29 @@ def test_no_package_imports_the_private_files_of_another() -> None:
     found = {
         str(path.relative_to(SOURCE)): private
         for path in SOURCE.rglob("*.py")
-        if (
-            private := private_imports(
-                path.relative_to(SOURCE), path.read_text(encoding="utf-8")
-            )
-        )
+        if (private := private_imports(path, path.read_text(encoding="utf-8")))
     }
     assert found == {}
 
 
-def test_the_check_sees_each_way_to_import_a_private_file() -> None:
-    outside, inside = Path("musectl/cli/x.py"), Path("musectl/updates/x.py")
-    for line in (
+@pytest.mark.parametrize("outside", ["configurator.py", "cli/x.py"])
+@pytest.mark.parametrize(
+    "line",
+    [
         "from musectl.updates._uv import UvInstallation",
         "from musectl.updates import _uv",
         "import musectl.updates._uv",
-    ):
-        assert private_imports(outside, line), line
-        assert not private_imports(inside, line), line
-    assert not private_imports(outside, "from musectl.updates import update")
+    ],
+)
+def test_the_check_sees_each_way_to_import_a_private_file(
+    outside: str, line: str
+) -> None:
+    assert private_imports(SOURCE / "musectl" / outside, line)
+    assert not private_imports(SOURCE / "musectl" / "updates" / "x.py", line)
+
+
+def test_the_check_sees_relative_imports_and_allows_public_names() -> None:
+    command = SOURCE / "musectl" / "cli" / "x.py"
+    assert private_imports(command, "from ..updates._uv import UvInstallation")
+    assert private_imports(command, "from ..updates import _uv")
+    assert not private_imports(command, "from ..updates import update")

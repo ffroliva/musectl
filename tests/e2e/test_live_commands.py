@@ -1040,12 +1040,15 @@ def test_update_upgrades_an_older_release(tmp_path: Path) -> None:
     pinned = receipt.read_text(encoding="utf-8")
     assert ', specifier = "==0.4.0"' in pinned
     receipt.write_text(pinned.replace(', specifier = "==0.4.0"', ""), encoding="utf-8")
-    # This checkout's code, run inside the older install.
+    # This checkout's code, started by the older install's short name: on Windows uv
+    # cannot replace a launcher that is running.
     source = Path(__file__).resolve().parents[2] / "src"
-    python = next(tool.glob("Scripts/python.exe"), tool / "bin" / "python")
-    command = "import sys; from musectl.cli import main; sys.exit(main())"
     done = subprocess.run(
-        [str(python), "-c", command, "update", "--json"],
+        [
+            shutil.which("mctl", path=env["UV_TOOL_BIN_DIR"]) or "mctl",
+            "update",
+            "--json",
+        ],
         env={**env, "PYTHONPATH": str(source)},
         stdout=subprocess.PIPE,
         text=True,
@@ -1057,3 +1060,10 @@ def test_update_upgrades_an_older_release(tmp_path: Path) -> None:
     assert body["to"] != "0.4.0"
     assert body["updated"] is True
     assert any((tmp_path / "browsers").glob("chromium-*"))
+    for name in ("mctl", "musectl"):
+        launcher = shutil.which(name, path=env["UV_TOOL_BIN_DIR"])
+        assert launcher, f"the update removed {name}"
+        shown = subprocess.run(
+            [launcher, "--version"], env=env, capture_output=True, text=True, check=True
+        )
+        assert shown.stdout.strip() == f"musectl {body['to']}"

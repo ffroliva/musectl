@@ -321,8 +321,8 @@ def test_problem_kinds_contract_and_frozen_objects():
             500,
             1,
             False,
-            "Close every running musectl, MCP servers included, then run "
-            + "`uv tool install --reinstall musectl`.",
+            "Close every running musectl, MCP servers included, then repeat "
+            + "the `uv tool install` command of this copy, extras included, with `--reinstall`.",
         ),
         "rate-limited": (
             "Muse limited the requests",

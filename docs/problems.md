@@ -277,4 +277,5 @@ was sent.
 ## update-failed
 **Exit:** 1. `musectl update` did not leave a newer, working copy: `uv` failed, or the upgraded
 copy does not start. A running `musectl`, an MCP server included, can hold files that `uv` must
-replace. Close them and run `uv tool install --reinstall musectl`.
+replace. Close them and repeat the `uv tool install` command of this copy with `--reinstall`, extras such
+as `musectl[timings]` included.

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ast
 from pathlib import Path
 
 import musectl
@@ -10,31 +9,21 @@ from musectl import configurator
 from musectl.adapters.history_sqlite import SqliteHistory
 from musectl.adapters.sqlite.conversations import CacheStore
 from musectl.adapters.voice_store import JsonCustomVoiceStore, JsonVoiceStore
+from tests.imported_names import imported_names
 
 PACKAGE = Path(musectl.__file__).parent
 
 
 def _imports_adapters(path: Path) -> list[int]:
     """Lines of ``path`` that import ``musectl.adapters``, relative imports included."""
-    module = ".".join(path.relative_to(PACKAGE.parent).with_suffix("").parts)
-    package = module.rsplit(".", 1)[0]  # "musectl.cli.__init__" -> "musectl.cli"
-    lines = []
-    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-        if isinstance(node, ast.Import):
-            names = [alias.name for alias in node.names]
-        elif isinstance(node, ast.ImportFrom):
-            base = node.module or ""
-            if node.level:
-                parent = package.rsplit(".", node.level - 1)[0]
-                base = f"{parent}.{base}" if base else parent
-            names = [base, *(f"{base}.{alias.name}" for alias in node.names)]
-        else:
-            continue
-        if any(
-            n == "musectl.adapters" or n.startswith("musectl.adapters.") for n in names
-        ):
-            lines.append(node.lineno)
-    return lines
+    names = imported_names(path, path.read_text(encoding="utf-8"))
+    return sorted(
+        {
+            line
+            for line, name in names
+            if name == "musectl.adapters" or name.startswith("musectl.adapters.")
+        }
+    )
 
 
 def test_only_the_configurator_imports_adapters():

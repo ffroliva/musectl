@@ -22,7 +22,7 @@ def _update(_args: argparse.Namespace) -> Result:
     text = (
         f"Updated musectl {done.before} to {done.after}"
         if done.changed
-        else f"musectl {done.after}: nothing newer to install"
+        else f"musectl {done.after}: uv installed nothing newer"
     )
     data: dict[str, object] = {
         "status": "ok",

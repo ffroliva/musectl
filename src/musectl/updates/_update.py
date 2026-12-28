@@ -51,6 +51,7 @@ def update(installation: Installation) -> Updated:
         )
     if not installation.download_browser():
         raise browser_unavailable(
-            f"musectl is at {after}, but its Chromium could not be downloaded."
+            f"musectl is at {after}, but its Chromium could not be downloaded; "
+            "run `musectl update` again."
         )
     return Updated(before, after)

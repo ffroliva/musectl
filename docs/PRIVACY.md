@@ -233,7 +233,8 @@ account's `muse.ai` chat history.
 
 Apart from the weekly report described in [Weekly upload](#weekly-upload), `musectl` sends
 nothing to the `musectl` maintainers, GitHub or PyPI when commands run. Only `musectl update`, when a
-person or script runs it, contacts PyPI and Playwright's download server, through `uv`.
+person or script runs it, contacts PyPI, or the index `uv` is set to
+use, and Playwright's download server.
 
 ## Controlling run history
 

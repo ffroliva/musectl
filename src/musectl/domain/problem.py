@@ -337,8 +337,8 @@ update_failed = ProblemKind(
     500,
     1,
     False,
-    "Close every running musectl, MCP servers included, then run "
-    "`uv tool install --reinstall musectl`.",
+    "Close every running musectl, MCP servers included, then repeat "
+    "the `uv tool install` command of this copy, extras included, with `--reinstall`.",
 )
 
 ALL_KINDS: tuple[ProblemKind, ...] = (
