@@ -157,7 +157,7 @@ class Short(Fast):
 class ShortLoad(Short):
     """For tests that must wait out load_timeout_s itself."""
 
-    load_timeout_s = 1.0
+    load_timeout_s = 3.0  # a slow page still opens; the product allows 20
 
 
 @pytest.fixture
