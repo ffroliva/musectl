@@ -878,3 +878,34 @@ def test_privacy_page_documents_feed_sync_request():
     assert "--timezone" in noise
     assert "UTC" in noise
     assert "unless `--timezone` is given" in noise
+
+
+def test_the_site_draws_every_diagram_without_another_server(
+    browser: Browser, site_origin: str
+) -> None:
+    page = browser.new_page()
+    hosts: set[str | None] = set()
+    page.on("request", lambda request: hosts.add(urlsplit(request.url).hostname))
+    try:
+        page.goto(f"{site_origin}/architecture/")
+        page.wait_for_function(
+            "() => document.querySelector('pre.diagram')"
+            " && !document.querySelector('pre.diagram:not(:has(> svg))')"
+        )
+        assert "Syntax error" not in page.locator("article").inner_text()
+    finally:
+        page.close()
+    assert hosts <= {urlsplit(site_origin).hostname, "static.cloudflareinsights.com"}
+
+
+def test_a_page_without_a_diagram_does_not_load_the_library(
+    browser: Browser, site_origin: str
+) -> None:
+    page = browser.new_page()
+    urls: list[str] = []
+    page.on("request", lambda request: urls.append(request.url))
+    try:
+        page.goto(f"{site_origin}/problems/", wait_until="load")
+    finally:
+        page.close()
+    assert not [url for url in urls if "mermaid" in url]

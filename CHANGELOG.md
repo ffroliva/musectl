@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Each GitHub Release attaches a CycloneDX SBOM of the run-time dependencies (`musectl.cdx.json`) and
   carries a build-provenance attestation for the Claude Desktop bundle `musectl.mcpb`.
+- The [Architecture](docs/ARCHITECTURE.md) page shows the components, the package imports, the sign-in,
+  one generation and the states of a run as diagrams.
 
 ### Changed
 

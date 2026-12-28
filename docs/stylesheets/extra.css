@@ -2486,3 +2486,16 @@ button.nb-play:active {
   white-space: nowrap;
   border: 0;
 }
+
+/* Diagrams keep a light ground in both schemes: their lines and text are dark. */
+.md-typeset pre.diagram[data-processed] {
+  padding: 1rem;
+  background: #fff;
+  overflow-x: auto;
+  text-align: center;
+}
+
+/* On a phone a diagram scrolls inside its box: shrunk to fit, its text is unreadable. */
+.md-typeset pre.diagram > svg {
+  min-width: 32rem;
+}
