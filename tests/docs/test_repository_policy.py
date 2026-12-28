@@ -225,3 +225,18 @@ def test_security_safe_section_states_copied_session_scope_and_logout_limit() ->
     assert "not only" in flat
     assert "auth logout" in flat
     assert "does not revoke" in flat
+
+
+def test_security_page_documents_release_attestation_verification() -> None:
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"][
+        "version"
+    ]
+    workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text("utf-8")
+    assert "attestations: true" in workflow
+
+    page = (ROOT / "docs" / "SECURITY.md").read_text("utf-8")
+    assert "\n## Verify a release\n" in page
+    section = page.split("\n## Verify a release\n", 1)[1].split("\n## ", 1)[0]
+    assert "uvx pypi-attestations verify pypi" in section
+    assert "--repository https://github.com/ffroliva/musectl" in section
+    assert f"pypi:musectl-{version}-py3-none-any.whl" in section

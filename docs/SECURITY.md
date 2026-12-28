@@ -124,6 +124,22 @@ build pins its packages by hash in `website/requirements.txt`.
 Every action is pinned to a commit. The release workflow builds and tests in a job without
 publishing rights; the job that publishes runs no code from the repository.
 
+## Verify a release
+
+Releases are published to PyPI from GitHub Actions through Trusted Publishing with PEP 740
+attestations (`attestations: true` in `.github/workflows/release.yml`), and release tags are
+signed annotated Git tags.
+
+To verify that a published wheel was built and published from `ffroliva/musectl`, run
+`pypi-attestations` with `uvx`:
+
+```sh
+uvx pypi-attestations verify pypi --repository https://github.com/ffroliva/musectl pypi:musectl-0.4.0-py3-none-any.whl
+```
+
+A matching attestation exits 0 and prints `OK: musectl-0.4.0-py3-none-any.whl`. Replace `0.4.0`
+with the published version being checked.
+
 ## Reporting
 
 Report a security defect privately through
