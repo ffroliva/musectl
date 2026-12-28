@@ -147,6 +147,13 @@ PAGE_METADATA: dict[str, tuple[str, str]] = {
             "download, headless launch and offline tests, and what stays unverified."
         ),
     ),
+    "ALTERNATIVES.md": (
+        "Alternatives: musectl and other Meta Muse tools - musectl",
+        (
+            "Neutral comparison of musectl, muse-cli, muse2api, muse4ai and the "
+            "official Meta Model API with published pricing and when each tool fits better."
+        ),
+    ),
     "reference/voice-list.md": (
         "Voice list: Muse text to speech aliases and styles - musectl",
         (

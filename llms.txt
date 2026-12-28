@@ -23,6 +23,7 @@
 - [MCP server](https://raw.githubusercontent.com/ffroliva/musectl/main/docs/MCP.md): tools for MCP clients and their spend guards
 - [Problem types](https://raw.githubusercontent.com/ffroliva/musectl/main/docs/problems.md): errors and exit codes
 - [Live verification summary](https://raw.githubusercontent.com/ffroliva/musectl/main/docs/LIVE_VERIFICATION.md): every live run, initial failure and unverified area
+- [Alternatives](https://raw.githubusercontent.com/ffroliva/musectl/main/docs/ALTERNATIVES.md): neutral comparison with muse-cli, muse2api, muse4ai and Meta Model API
 - [Known issues](https://raw.githubusercontent.com/ffroliva/musectl/main/KNOWN_ISSUES.md): limits and workarounds
 
 ## Development

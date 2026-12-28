@@ -87,6 +87,7 @@ nav:
       - Security: SECURITY.md
       - Privacy: PRIVACY.md
       - Engine rules: ENGINE_RULES.md
+      - Alternatives: ALTERNATIVES.md
       - First run: FIRST_RUN.md
       - Live verification: LIVE_VERIFICATION.md
       - Live verification v0.4.0: LIVE_VERIFICATION_v0.4.0.md
