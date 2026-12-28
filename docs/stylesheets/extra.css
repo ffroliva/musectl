@@ -2488,10 +2488,13 @@ button.nb-play:active {
 }
 
 /* Diagrams keep a light ground in both schemes: their lines and text are dark. */
+.md-typeset pre.diagram {
+  overflow-x: auto;
+}
+
 .md-typeset pre.diagram[data-processed] {
   padding: 1rem;
   background: #fff;
-  overflow-x: auto;
   text-align: center;
 }
 

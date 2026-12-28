@@ -40,15 +40,16 @@ that implement them. The diagram shows the main ports; `application/ports.py` ho
 ```mermaid
 flowchart TD
     accTitle: Components of musectl
-    accDescr: A person uses the command line and an AI agent uses the MCP server. Both call the use cases, which need ports. The browser and Noise gateways implement the ports that reach muse.ai, and the history, lock and output adapters implement the ports that reach the local disk.
+    accDescr: A person uses the command line and an AI agent uses the MCP server. Both call the use cases, which need ports. The browser gateway implements MuseGateway and the Noise gateway implements the conversation and library ports, both reaching muse.ai, and the history, lock and output adapters implement the ports that reach the local disk.
     person([Person]) --> cli[cli]
     agent([AI agent]) --> mcp[mcp]
     cli --> usecases
     mcp --> usecases
-    usecases["application: use cases"] --> remote{{"MuseGateway<br/>ConversationPort, LibraryPort"}}
+    usecases["application: use cases"] --> page{{MuseGateway}}
+    usecases --> reads{{"ConversationPort<br/>LibraryPort"}}
     usecases --> local{{"History, Lock, Output"}}
-    remote -. implemented by .-> browser[PlaywrightGateway]
-    remote -. implemented by .-> noise[NoiseGateway]
+    page -. implemented by .-> browser[PlaywrightGateway]
+    reads -. implemented by .-> noise[NoiseGateway]
     local -. implemented by .-> files["AccountHistory, FileLock<br/>FileOutput"]
     browser -- Chromium --> muse[(muse.ai)]
     noise -- WebSocket --> muse
@@ -151,7 +152,7 @@ sequenceDiagram
     loop until the sign-in is confirmed
         Browser->>Muse: check the cookies over HTTPS
     end
-    Browser->>Store: save the session, Muse cookies only
+    Browser->>Store: save the session, Muse domains only
     opt transport is not browser
         Login->>Noise: list one chat
         Noise->>Muse: read over WebSocket

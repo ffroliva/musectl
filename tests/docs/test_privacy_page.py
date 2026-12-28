@@ -909,3 +909,22 @@ def test_a_page_without_a_diagram_does_not_load_the_library(
     finally:
         page.close()
     assert not [url for url in urls if "mermaid" in url]
+
+
+def test_a_diagram_is_drawn_on_the_next_visit_after_a_lost_download(
+    browser: Browser, site_origin: str
+) -> None:
+    page = browser.new_page()
+    drawn = "() => document.querySelector('pre.diagram > svg')"
+    try:
+        page.route("**/mermaid.min.js", lambda route: route.abort())
+        with page.expect_event("requestfailed"):
+            page.goto(f"{site_origin}/architecture/")
+        page.unroute("**/mermaid.min.js")
+        page.locator("a[href$='problems/']").first.evaluate("link => link.click()")
+        page.wait_for_url("**/problems/**")
+        page.locator("a[href$='architecture/']").first.evaluate("link => link.click()")
+        page.wait_for_url("**/architecture/")
+        page.wait_for_function(drawn, timeout=8000)
+    finally:
+        page.close()
