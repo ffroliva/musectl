@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A spend or duplicate refusal from an MCP tool asks the agent to check with the person and no
   longer names a way past the limit. A run made with `--repeat` or `repeat: true` records it in its
   options.
+- A generation whose run cannot be recorded in the history is refused before sending (exit 2, was
+  a warning), because the duplicate guard and the spend cap count that record.
 - The package, MCP Registry and MCP page descriptions name Meta Muse, images, video and speech
   first, and the home page and Security page answer whether musectl is safe to use.
 - `llms.txt` names every command, among them `settings`, `voice custom`, `voice timings-model`,

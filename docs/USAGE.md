@@ -163,6 +163,10 @@ before sending:
   (`--repeat` does not lift the cap). Setting `MUSECTL_MAX_GENERATIONS` together with
   `MUSECTL_HISTORY=off`, or when the run cannot be recorded in history, is refused with
   [`invalid-input`](problems.md#invalid-input) (exit 2) before sending.
+- **No record, no send:** a run that cannot be recorded in the history is refused with
+  [`invalid-input`](problems.md#invalid-input) (exit 2) before sending, with or without a spend
+  cap. Run the command again when no other musectl runs, upgrade musectl when a newer version wrote
+  the history file, clear the history, or set `MUSECTL_HISTORY=off`.
 - **No-spend mode:** when `MUSECTL_NO_SPEND` is `true`, `1` or `yes` (in any case), every
   generation command, MCP generation tool and `chat send` is refused with [`spend-limit`](problems.md#spend-limit) (exit 2) before
   anything is sent and before a browser starts. Invalid values are refused with exit 2.

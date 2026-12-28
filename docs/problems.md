@@ -85,7 +85,7 @@ request that fails validation, `detail` lists every problem found. It is also re
 musectl home folder cannot be created or made private to the current user, for example because
 it belongs to another user; set `MUSECTL_HOME` to a folder that user owns. `mcp setup` reports
 it for a client configuration that cannot be read, parsed or written; that file is left
-unchanged.
+unchanged. A generation whose run cannot be recorded in the history is refused with it as well.
 
 ## not-logged-in
 **Exit:** 3. There is no saved session, it cannot be read, the chat box did not appear, or

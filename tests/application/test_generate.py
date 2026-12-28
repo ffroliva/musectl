@@ -114,7 +114,9 @@ def test_interrupted_send_closes_its_run_as_interrupted(
     assert (record.status, record.problem_type) == ("interrupted", "interrupted")
 
 
-def test_history_write_failure_never_fails_run(tmp_path: Path, gateway, capsys) -> None:
+def test_history_write_failure_refuses_before_send(
+    tmp_path: Path, gateway, capsys
+) -> None:
     import sqlite3
 
     from tests.memory_history import MemoryHistory
@@ -126,18 +128,21 @@ def test_history_write_failure_never_fails_run(tmp_path: Path, gateway, capsys) 
         def finish(self, run_id, outcome):
             raise sqlite3.OperationalError("private prompt leaked")
 
-    artifact = asyncio.run(
-        generate(
-            Turn("prompt", MediaKind.AUDIO, 900),
-            gateway=gateway,
-            output=FileOutput(None, tmp_path, "clip"),
-            lock=nullcontext,
-            history=BrokenHistory(),
-            run=RunStart("voice tts", MediaKind.AUDIO, "prompt", "cli"),
+    with pytest.raises(NotSent) as exc:
+        asyncio.run(
+            generate(
+                Turn("prompt", MediaKind.AUDIO, 900),
+                gateway=gateway,
+                output=FileOutput(None, tmp_path, "clip"),
+                lock=nullcontext,
+                history=BrokenHistory(),
+                run=RunStart("voice tts", MediaKind.AUDIO, "prompt", "cli"),
+            )
         )
-    )
-    assert artifact.path.is_file()
-    assert capsys.readouterr().err.count("\n") == 1
+    assert exc.value.problem.exit_code == 2
+    assert gateway.turns == []
+    assert not list(tmp_path.iterdir())
+    assert capsys.readouterr().err == ""
 
 
 def test_history_finish_failure_warns_once(tmp_path: Path, gateway, capsys) -> None:
