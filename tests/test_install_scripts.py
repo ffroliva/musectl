@@ -139,7 +139,7 @@ def test_a_copy_in_use_is_left_alone(tmp_path: Path) -> None:
         [str(copy / "Scripts" / "python.exe"), "-c", "input()"], stdin=subprocess.PIPE
     )
     try:
-        done, calls = _install(tmp_path)
+        done, calls = _install(tmp_path, STUB_HOME=tmp_path.as_posix())
     finally:
         running.communicate(b"\n", timeout=30)
 

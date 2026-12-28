@@ -30,7 +30,8 @@
         }
     }
 
-    $tool = "$(uv tool dir)\musectl"
+    # uv repeats UV_TOOL_DIR as it was typed; a process path has backslashes only.
+    $tool = [IO.Path]::GetFullPath("$(uv tool dir)\musectl")
     # Windows locks a running file: uv would stop at it with the copy half removed.
     # By name first: reading the path of every process takes seconds.
     $names = 'musectl', 'mctl', 'python', 'node'
