@@ -15,6 +15,11 @@
 
 The tool works on a signed-in Muse session, so Meta's terms apply to the account. Read the [DISCLAIMER](https://github.com/ffroliva/musectl/blob/main/DISCLAIMER.md) first.
 
+<p align="center">
+  <picture><source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/ffroliva/musectl/develop/docs/assets/examples-still.webp"><img src="https://raw.githubusercontent.com/ffroliva/musectl/develop/docs/assets/examples-motion.webp" alt="Three clips side by side: waves on a pebble beach at sunset, a paper lantern rising into the night, clouds over a mountain ridge" width="824"></picture><br>
+  Three clips made with <code>musectl video t2v</code>
+</p>
+
 ## musectl at a glance
 
 | | |
