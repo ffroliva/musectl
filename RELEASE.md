@@ -149,11 +149,12 @@ Every publishing and attestation job is skipped when the repository is private.
     gh pr merge <number> --merge --delete-branch
     ```
 
-12. Back-merge `main` into `develop`. From the moment the tag is pushed, the required check fails on
-    every other pull request into `develop` until this is done. Afterwards, update the open pull
-    requests from `develop`: re-running their check tests the old merge commit. `develop` accepts changes only through pull requests, so
-    the back-merge is a pull request from `main` into `develop`, merged with a merge commit. A
-    squash would leave `main` outside the history of `develop`:
+12. Back-merge `main` into `develop`. From the moment the tag is pushed, every new run of the
+    required check on another pull request into `develop` fails until this is done; a result from
+    before the tag stays green. Afterwards, update the open pull requests from `develop`:
+    re-running their check tests the old merge commit. `develop` accepts changes only through
+    pull requests, so the back-merge is a pull request from `main` into `develop`, merged with a
+    merge commit. A squash would leave `main` outside the history of `develop`:
 
     ```bash
     gh pr create --base develop --head main --title "chore: back-merge main (vX.Y.Z) into develop"
