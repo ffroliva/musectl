@@ -4,9 +4,13 @@
 
 musectl is open source under the MIT License and runs on the user's own computer. It does not ask
 for or store a password. It saves the muse.ai session locally and unencrypted, so that folder needs
-the same protection as a password. It automates the muse.ai website instead of using an official
-API, so Meta's terms apply to the account. Generation uses the account's own quota, and the MCP
-generation tools are off until they are turned on.
+the same protection as a password. Whoever copies the saved session can act as the whole Muse
+account (read chats, Feed, library and workspace files, send messages, change account settings and
+spend quota and tokens), not only spend media quota. `musectl auth logout` deletes the local copy
+only and does not revoke the session at Muse, so an earlier copy may keep working until Muse ends
+the session. It automates the muse.ai website instead of using an official API, so Meta's terms
+apply to the account. Generation uses the account's own quota, and the MCP generation tools are
+off until they are turned on.
 
 ## Threat model
 

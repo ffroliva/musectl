@@ -215,3 +215,13 @@ def test_fixed_bootstrap_user_agent_is_disclosed_with_measured_reason(
     assert "User-Agent" in text
     assert "403" in text
     assert "006-usage-and-token-balance.md" in text
+
+
+def test_security_safe_section_states_copied_session_scope_and_logout_limit() -> None:
+    page = (ROOT / "docs" / "SECURITY.md").read_text("utf-8")
+    section = page.split("\n## Is musectl safe to use?\n", 1)[1].split("\n## ", 1)[0]
+    flat = " ".join(section.split())
+    assert "whole Muse account" in flat
+    assert "not only" in flat
+    assert "auth logout" in flat
+    assert "does not revoke" in flat
