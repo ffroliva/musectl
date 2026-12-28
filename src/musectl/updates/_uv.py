@@ -41,8 +41,7 @@ class UvInstallation:
             text=True,
             check=False,
         )
-        starts = probe.returncode == 0 and all(map(Path.exists, self.launchers))
-        return probe.stdout.strip() if starts else None
+        return probe.stdout.strip() if probe.returncode == 0 else None
 
     def upgrade(self) -> int:
         exit_code = _run(self.uv, "tool", "upgrade", "musectl")
@@ -51,6 +50,7 @@ class UvInstallation:
         for launcher in self.launchers:
             copy = Path(sys.executable).parent / launcher.name
             if not launcher.exists() and copy.exists():
+                launcher.unlink(missing_ok=True)  # a link whose target is gone
                 shutil.copy2(copy, launcher)
         return exit_code
 

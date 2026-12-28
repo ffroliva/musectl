@@ -106,11 +106,12 @@ def test_a_launcher_that_the_upgrade_removed_is_put_back(
     assert kept.read_text(encoding="utf-8") == "on-path mctl.exe"
 
 
-def test_an_installation_without_one_of_its_commands_does_not_work(
+def test_a_missing_launcher_does_not_stop_the_update_that_restores_it(
     tmp_path: Path,
 ) -> None:
-    assert _uv.UvInstallation("uv", ()).working_version() is not None
-    assert _uv.UvInstallation("uv", (tmp_path / "gone",)).working_version() is None
+    gone = tmp_path / "gone"
+
+    assert _uv.UvInstallation("uv", (gone,)).working_version() is not None
 
 
 def test_a_file_in_the_current_folder_is_not_imported(
