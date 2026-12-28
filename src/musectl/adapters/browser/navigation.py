@@ -180,6 +180,7 @@ class Navigation:
 
     @asynccontextmanager
     async def _page(self) -> AsyncGenerator[Page]:
+        state = cast(Any, self.store.read())
         async with async_playwright() as pw:
             try:
                 browser = await pw.chromium.launch(headless=True)
@@ -187,9 +188,11 @@ class Navigation:
                 raise browser_unavailable("the browser did not start") from exc
             try:
                 try:
-                    ctx = await browser.new_context(storage_state=self.store.read())
+                    ctx = await browser.new_context(storage_state=state)
                 except PlaywrightError as exc:
-                    raise not_logged_in("the saved session cannot be read") from exc
+                    raise not_logged_in.not_sent(
+                        "the saved session cannot be read"
+                    ) from exc
                 page = await _first_page(ctx)
                 yield page
             finally:
