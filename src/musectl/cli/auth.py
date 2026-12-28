@@ -145,7 +145,8 @@ async def _remember_account(deps: Deps) -> None:
                 kind = exc.problem.type.rsplit("#", 1)[-1]
             print(
                 f"warning: the account could not be read ({kind}); "
-                "duplicate profiles were not checked",
+                "duplicate profiles were not checked, and the spend limits count the runs of "
+                "every profile until `musectl auth login` reads the account",
                 file=sys.stderr,
             )
     try:

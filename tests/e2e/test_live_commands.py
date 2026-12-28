@@ -11,10 +11,12 @@ from typing import Any
 
 import pytest
 
+from musectl import configurator
 from musectl.adapters.session_store import SESSION_DOMAINS, keep_session_domains
 from musectl.cli import run
 from musectl.configurator import default_deps
-from musectl.domain.media import audio_format
+from musectl.domain.inspect import inspect
+from musectl.domain.media import MediaKind, audio_format
 from musectl.domain.settings import SETTINGS
 
 
@@ -32,8 +34,15 @@ def isolated_session_home(
 ) -> Iterator[None]:
     """Keep live auth commands away from the owner's normal session."""
     old_home = os.environ.get("MUSECTL_HOME")
+    saved = configurator.profile_home() / "session.json"
+    if reuses_session() and not saved.is_file():
+        pytest.fail("no saved session to reuse; run musectl auth login", pytrace=False)
     live_home = tmp_path_factory.mktemp("musectl-live-home")
     os.environ["MUSECTL_HOME"] = str(live_home)
+    if reuses_session():
+        # A copy: logout and the other cases never touch the saved session.
+        configurator.profile_home().mkdir(parents=True, exist_ok=True)
+        shutil.copy2(saved, configurator.profile_home())
     yield
     if old_home is None:
         os.environ.pop("MUSECTL_HOME", None)
@@ -43,8 +52,8 @@ def isolated_session_home(
 
 
 @pytest.fixture(scope="session")
-def login_state() -> dict[str, bool]:
-    return {"logged_in": False}
+def login_state(isolated_session_home: None) -> dict[str, bool]:
+    return {"logged_in": reuses_session()}
 
 
 @pytest.fixture
@@ -55,9 +64,11 @@ def signed_in(login_state: dict[str, bool]) -> None:
 
 
 def has_live_session() -> bool:
-    from musectl import configurator
-
     return (configurator.profile_home() / "session.json").is_file()
+
+
+def reuses_session() -> bool:
+    return os.environ.get("MUSECTL_LIVE_REUSE_SESSION") == "1"
 
 
 def invoke(
@@ -159,6 +170,8 @@ def test_library_get_live(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
 def test_auth_login(
     capsys: pytest.CaptureFixture[str], login_state: dict[str, bool]
 ) -> None:
+    if reuses_session():
+        pytest.skip("this run reuses a saved session")
     code = run(["auth", "login", "--json"], default_deps)
     # Set first: a finding below must not waste the sign-in of the whole run.
     login_state["logged_in"] = code == 0 and has_live_session()
@@ -486,7 +499,7 @@ def test_image_t2i_live_file(
 ) -> None:
     if not has_live_session():
         pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
-    target = tmp_path / "image.webp"
+    target = tmp_path / "image"
     code, body = invoke(
         [
             "image",
@@ -499,11 +512,13 @@ def test_image_t2i_live_file(
     )
     assert code == 0, body.get("error")
     assert body["status"] == "ok"
-    assert body["format"] == "webp"
-    assert body["path"] == str(target)
-    data = target.read_bytes()
-    assert data[:4] == b"RIFF"
-    assert data[8:12] == b"WEBP"
+    # Muse chooses the format, so the name has no suffix and takes the one of the result.
+    saved = Path(body["path"])
+    assert saved.with_suffix("") == target
+    data = saved.read_bytes()
+    info = inspect(MediaKind.IMAGE, data)
+    assert info is not None
+    assert body["format"] == info.format
     assert body["bytes"] == len(data)
 
 
@@ -527,7 +542,7 @@ def test_image_i2i_live_file(
 ) -> None:
     if not has_live_session():
         pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
-    target = tmp_path / "edited.webp"
+    target = tmp_path / "edited"
     code, body = invoke(
         [
             "image",
@@ -542,11 +557,13 @@ def test_image_i2i_live_file(
     )
     assert code == 0, body.get("error")
     assert body["status"] == "ok"
-    assert body["format"] == "webp"
-    assert body["path"] == str(target)
-    data = target.read_bytes()
-    assert data[:4] == b"RIFF"
-    assert data[8:12] == b"WEBP"
+    # Muse chooses the format, so the name has no suffix and takes the one of the result.
+    saved = Path(body["path"])
+    assert saved.with_suffix("") == target
+    data = saved.read_bytes()
+    info = inspect(MediaKind.IMAGE, data)
+    assert info is not None
+    assert body["format"] == info.format
     assert body["bytes"] == len(data)
 
 

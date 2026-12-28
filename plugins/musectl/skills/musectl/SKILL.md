@@ -8,7 +8,7 @@ description: Use when asked to make speech, an image or a video with Meta Muse, 
 The musectl MCP server drives the muse.ai chat in a headless browser. Its tools are named
 `musectl_*`; each returns the object that the matching command prints with `--json`.
 The same work runs from a terminal with the `musectl` command; see [In a terminal](#in-a-terminal).
-This skill describes musectl 0.4.0. `musectl --version` prints the installed version, and the
+This skill describes musectl 0.5.0. `musectl --version` prints the installed version, and the
 documentation that `musectl_docs` returns always belongs to it.
 
 ## Before generating
@@ -76,11 +76,11 @@ never sent again after a timeout or an unconfirmed submit.
   `musectl voice custom list` lists these and `musectl voice custom delete NAME` removes one. None spends quota.
 - Generation commands: `musectl voice tts`, `musectl image t2i`, `musectl image i2i`,
   `musectl video t2v`, `musectl video i2v` and `musectl video r2v`. `musectl <command> --help`
-  shows each one's options. A recent run of the same command and prompt whose outcome is
+  shows each one's options. A recent run for the same media and prompt whose outcome is
   uncertain is refused with `duplicate-prompt` naming `musectl history show ID` unless `--repeat`
-  is given (succeeded runs are not refused). `MUSECTL_MAX_GENERATIONS` caps runs per profile over
+  is given (succeeded runs are not refused). `MUSECTL_MAX_GENERATIONS` caps runs of the account over
   24 hours and `MUSECTL_NO_SPEND=true` refuses every generation and `musectl chat send` with `spend-limit` before a
-  browser starts.
+  browser starts; both also bind the MCP tools. Never change either setting: ask the person.
 - Reading commands spend no quota: `musectl chat list|show|sync|media`, `musectl search`,
   `musectl library list|get`, `musectl files ls|get` and `musectl feed sync|show`.
   `musectl config` and `musectl telemetry` manage settings and local usage counters.

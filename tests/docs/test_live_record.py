@@ -190,3 +190,46 @@ def test_final_version_passes_when_every_leaf_command_has_a_row(tmp_path: Path) 
         encoding="utf-8",
     )
     assert check_live_record("1.0.0", tmp_path, leaves) == []
+
+
+def test_live_verification_summary_covers_every_release_record() -> None:
+    summary_path = DOCS / "LIVE_VERIFICATION.md"
+    assert summary_path.is_file(), "docs/LIVE_VERIFICATION.md is missing"
+    summary = summary_path.read_text(encoding="utf-8")
+
+    # Every release record appears in the summary table with its date and link.
+    records = sorted(DOCS.glob("LIVE_VERIFICATION_v*.md"))
+    assert records
+    for record in records:
+        text = record.read_text(encoding="utf-8")
+        version = record.stem.removeprefix("LIVE_VERIFICATION_v")
+        date_match = re.search(r"\*\*Date:\*\*\s*(\d{4}-\d{2}-\d{2})", text)
+        assert date_match, record.name
+        assert record.name in summary, (
+            f"{record.name} missing from LIVE_VERIFICATION.md"
+        )
+        assert version in summary, (
+            f"version {version} missing from LIVE_VERIFICATION.md"
+        )
+        assert date_match.group(1) in summary, (
+            f"date {date_match.group(1)} missing from LIVE_VERIFICATION.md"
+        )
+
+    # Required columns and honest reporting of failures and unverified areas.
+    lower = summary.lower()
+    for heading in ("version", "date", "platform", "plan", "passed", "failed first"):
+        assert heading in lower, f"missing column or label {heading!r}"
+    assert "not run" in lower or "not verified" in lower
+
+    # Registered across the documentation entry points.
+    assert "(LIVE_VERIFICATION.md)" in (DOCS / "INDEX.md").read_text(encoding="utf-8")
+    assert "LIVE_VERIFICATION.md" in (ROOT / "website" / "mkdocs.yml").read_text(
+        encoding="utf-8"
+    )
+    assert '"LIVE_VERIFICATION.md"' in (ROOT / "website" / "hooks.py").read_text(
+        encoding="utf-8"
+    )
+    assert "docs/LIVE_VERIFICATION.md" in (ROOT / "llms.txt").read_text(
+        encoding="utf-8"
+    )
+    assert "live-verification/" in (DOCS / "llms.txt").read_text(encoding="utf-8")

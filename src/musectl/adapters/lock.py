@@ -21,14 +21,20 @@ class FileLock:
     """Context manager; entering raises the ``busy`` problem if the lock is held."""
 
     def __init__(
-        self, path: Path, detail: str = "another generation is running"
+        self,
+        path: Path,
+        detail: str = "another generation is running",
+        *,
+        make_folder: bool = True,
     ) -> None:
         self.path = path
+        self.make_folder = make_folder
         self.detail = detail  # the ``busy`` detail when the lock is held
         self._file: IO[bytes] | None = None
 
     def __enter__(self) -> Self:
-        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if self.make_folder:
+            self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         handle = self.path.open("a+b")
         # The errnos that mean another holder; anything else is a real failure.
         held = (

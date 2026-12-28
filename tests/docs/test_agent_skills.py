@@ -69,7 +69,7 @@ def test_no_text_is_left_over_from_another_project() -> None:
 
 
 def _gate_rows() -> list[tuple[str, str]]:
-    workflow = (ROOT / "skills/workflow/SKILL.md").read_text("utf-8")
+    workflow = _workflow()
     assert "## Gates" in workflow, "the workflow skill has no gate table"
     table = workflow.split("## Gates", 1)[1].split("\n## ", 1)[0]
     row = r"^\|(?![ \t]*(?:Gate[ \t]*\||:?-))[ \t]*([^|\n]+?)[ \t]*\|(.*)$"
@@ -92,3 +92,25 @@ def test_the_pull_request_template_records_every_workflow_gate() -> None:
     assert template.is_file(), "no pull request template records the gates"
     boxes = re.findall(r"^- \[ \] ([^:\n]+)", template.read_text("utf-8"), re.MULTILINE)
     assert boxes == gates
+
+
+def _workflow() -> str:
+    return (ROOT / "skills/workflow/SKILL.md").read_text("utf-8")
+
+
+def test_the_workflow_gathers_context_before_it_picks_a_lane() -> None:
+    text = _workflow()
+    assert "\n## Context\n" in text
+    assert text.index("\n## Context\n") < text.index("\n## Route\n")
+
+
+def test_the_workflow_states_how_command_evidence_is_written() -> None:
+    text = _workflow()
+    assert "`measured: <command> -> <result>`" in text
+    assert "`not measured`" in text
+
+
+def test_posted_evidence_follows_the_redaction_rule() -> None:
+    for page in ("skills/workflow/SKILL.md", ".github/pull_request_template.md"):
+        text = (ROOT / page).read_text("utf-8")
+        assert "`CONTRIBUTING.md#reporting-a-problem`" in text, page

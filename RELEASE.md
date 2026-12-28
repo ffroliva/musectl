@@ -26,8 +26,10 @@ A maintainer completes these steps once, in this order, before the first release
 4. On PyPI, change the Trusted Publisher's workflow from `publish.yml` to `release.yml`, with the
    environment `pypi`.
 5. Add rulesets:
-   - on `main`, require a pull request and the required checks: the CI verdict and the
-     main-base guard;
+   - on `develop`, require a pull request and the required check `Lint, types and tests` (the CI
+     verdict);
+   - on `main`, require a pull request and the required checks: `Lint, types and tests` (the CI
+     verdict) and the main-base guard;
    - on `develop` and `main`, block force pushes;
    - on `v*` tags, allow only maintainers to create them;
    - on `develop` and `main`, require signed commits.
@@ -38,17 +40,21 @@ A maintainer completes these steps once, in this order, before the first release
 
 1. Refuses a lightweight or unsigned tag, and a tag that does not match `project.version` in
    `pyproject.toml` after the leading `v` is removed.
-2. Runs the tests and builds the wheel, the source distribution and the Claude Desktop bundle
-   `musectl.mcpb` from `mcpb/`, in a job that can only read the repository.
-3. Publishes both to PyPI through Trusted Publishing, with attestations, from a job that runs no
-   code from the repository or its dependencies.
-4. Creates the GitHub Release with the wheel, the source distribution and `musectl.mcpb`
-   attached. The bundle never reaches PyPI. A tag with an `a`, `b` or `rc` suffix is
-   marked as a pre-release.
-5. For a final release only, calls `.github/workflows/mcp-registry.yml`, which publishes
+2. Runs the tests, builds the wheel, the source distribution and the Claude Desktop bundle
+   `musectl.mcpb` from `mcpb/`, and exports a CycloneDX JSON SBOM (`musectl.cdx.json`) of runtime
+   dependencies from `uv.lock`, in a job that can only read the repository.
+3. Publishes the wheel and the source distribution to PyPI through Trusted Publishing, with
+   attestations, from a job that runs no code from the repository or its dependencies.
+4. Attests `musectl.mcpb` with GitHub build provenance in a separate job that runs no code from
+   the repository or its dependencies.
+5. After the PyPI publish and bundle attestation succeed, creates the GitHub Release with the
+   wheel, the source distribution, `musectl.mcpb` and `musectl.cdx.json` attached. Neither the
+   bundle nor the SBOM reaches PyPI. A tag with an `a`, `b` or `rc` suffix is marked as a
+   pre-release.
+6. For a final release only, calls `.github/workflows/mcp-registry.yml`, which publishes
    `server.json` to the Official MCP Registry. A pre-release never becomes the registry listing.
 
-Every publishing job is skipped when the repository is private.
+Every publishing and attestation job is skipped when the repository is private.
 
 ## Release checklist
 
@@ -103,8 +109,9 @@ Every publishing job is skipped when the repository is private.
    git commit -S -m "chore(release): vX.Y.Z"
    ```
 
-8. Push the release branch and run CI on it. A push to a release branch starts no CI run by
-   itself. Do not tag until the run for the release commit is green:
+8. Push the release branch and start CI on it by hand. A push to a release branch starts no CI
+   run by itself; the manual run checks macOS before the merge. Do not tag until the run for the
+   release commit is green:
 
    ```bash
    git push -u origin chore/release-vX.Y.Z
@@ -114,7 +121,8 @@ Every publishing job is skipped when the repository is private.
    ```
 
 9. Create a signed annotated tag on the release branch head and confirm that it carries a
-   signature. The signing key must be registered with the GitHub account.
+   signature. The signing key must be registered with the GitHub account: the release workflow
+   stops unless GitHub reports the signature as valid.
 
    ```bash
    git tag -s vX.Y.Z -m "vX.Y.Z"
@@ -166,3 +174,34 @@ branch would publish the `server.json` that branch carries.
 ```bash
 gh workflow run mcp-registry.yml --ref vX.Y.Z -f version=X.Y.Z
 ```
+
+## Withdrawing a release
+
+A pushed release tag is never rewritten and a published version number cannot be reused. When a
+published release is defective:
+
+1. Yank the version on PyPI with a short reason rather than deleting the files.
+   - A yank causes installers such as `pip` and `uv` to skip that version when resolving unpinned
+     or ranged requirements (for example `musectl` or `musectl>=0.4`).
+   - A yank does not delete the files, does not block installations pinned to the exact version
+     (`musectl==X.Y.Z`), does not roll back existing installations, and does not change the
+     GitHub Release, the git tag, `musectl.mcpb` or the Official MCP Registry listing.
+2. Update the GitHub Release notes to warn users and point to the replacement release.
+3. Ship the correction under the next version number using the normal release checklist. For a
+   final release, publishing the next final version also updates the Official MCP Registry
+   listing.
+
+### Downgrading across a history schema change
+
+`history.db` stores its schema version in SQLite `PRAGMA user_version` (`VERSION` in
+`src/musectl/adapters/history_sqlite.py`). When an older version of `musectl` opens a
+`history.db` written or migrated by a newer schema version, `_migrate()` refuses it with
+`invalid-input` ("history database schema version N is newer than supported version M") without
+modifying the file. Reading history (`history list`, `history show`) and clearing it
+(`history clear --yes`) fail with `invalid-input`. In version 0.4.0 and earlier a generation still
+runs: it prints a warning and leaves no record, so the duplicate guard and the spend cap do not
+count it. Later versions refuse the generation before anything is sent.
+
+Users who downgrade to an older version across a schema bump can either upgrade once the fixed
+release is published, run temporarily with `MUSECTL_HISTORY=off`, or move or remove `history.db`
+(and any `-wal`, `-shm` and `-journal` sidecar files) in the profile folder.

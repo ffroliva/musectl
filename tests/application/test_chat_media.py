@@ -7,7 +7,7 @@ from typing import cast
 import pytest
 
 from musectl.adapters.output import FolderOutput
-from musectl.application.conversations import media_refs, save_chat_media
+from musectl.application.chat_media import media_refs, save_chat_media
 from musectl.application.ports import LibraryPort
 from musectl.domain.conversation import MediaLink, Message, MessageRole, Transcript
 from musectl.domain.media_filter import MediaFilter

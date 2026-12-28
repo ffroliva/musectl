@@ -7,6 +7,7 @@ import itertools
 import json
 import re
 import socket
+import sys
 import time
 from collections.abc import AsyncGenerator, Iterator
 from contextlib import asynccontextmanager, contextmanager, nullcontext, suppress
@@ -22,8 +23,9 @@ from playwright.async_api import (
 )
 from playwright.async_api import Error as PlaywrightError
 
-from musectl.adapters import muse_web
-from musectl.adapters.muse_web import PlaywrightGateway, _first_page
+from musectl.adapters.browser import navigation, selectors, turn
+from musectl.adapters.browser.gateway import PlaywrightGateway
+from musectl.adapters.browser.navigation import _first_page
 from musectl.adapters.session_store import SESSION_DOMAINS, SessionStore
 from musectl.cli import Deps
 from musectl.cli import run as run_cli
@@ -33,6 +35,7 @@ from musectl.domain.media import Generated, MediaKind, Turn
 from musectl.domain.problem import (
     NO_CHAT_DETAIL,
     MuseProblem,
+    NotSent,
     network,
     not_logged_in,
     rate_limited,
@@ -40,6 +43,7 @@ from musectl.domain.problem import (
 from tests.adapters.fake_muse import (
     AUTH_COOKIE_NAME,
     AUTH_COOKIE_VALUE,
+    DEFAULT_MP3,
     BrowserPool,
     FakeMuse,
     Fast,
@@ -72,14 +76,15 @@ def _pooled_class(cls: type[Fast]) -> type[Fast]:
             async def _page(self) -> AsyncGenerator[Page]:
                 assert _POOL is not None
                 assert _POOL.browser is not None
+                state = cast(Any, self.store.read())
                 ctx: BrowserContext | None = None
                 try:
                     try:
-                        ctx = await _POOL.browser.new_context(
-                            storage_state=str(self.store.state_path)
-                        )
+                        ctx = await _POOL.browser.new_context(storage_state=state)
                     except PlaywrightError as exc:
-                        raise not_logged_in("the saved session cannot be read") from exc
+                        raise not_logged_in.not_sent(
+                            "the saved session cannot be read"
+                        ) from exc
                     page = await _first_page(ctx)
                     yield page
                 finally:
@@ -152,7 +157,7 @@ class Short(Fast):
 class ShortLoad(Short):
     """For tests that must wait out load_timeout_s itself."""
 
-    load_timeout_s = 1.0
+    load_timeout_s = 3.0  # a slow page still opens; the product allows 20
 
 
 @pytest.fixture
@@ -227,7 +232,7 @@ def test_no_session_file_is_not_logged_in_without_a_browser(tmp_path, monkeypatc
     def no_browser() -> None:
         raise AssertionError("a browser was launched")
 
-    monkeypatch.setattr(muse_web, "async_playwright", no_browser)
+    monkeypatch.setattr(navigation, "async_playwright", no_browser)
     gw = PlaywrightGateway(SessionStore(tmp_path / "home"))
     assert slug(problem_of(lambda: generate(gw))) == "not-logged-in"
 
@@ -324,6 +329,89 @@ def test_unreadable_session_is_not_logged_in(muse, store, content):
     assert problem.detail == "the saved session cannot be read"
 
 
+def test_browser_page_receives_saved_state_as_dict_with_cookies(
+    muse, tmp_path, monkeypatch
+):
+    store = SessionStore(tmp_path / "home")
+    store.save(
+        {
+            "cookies": [
+                {
+                    "name": "muse_saved",
+                    "value": "invented-browser-cookie",
+                    "domain": "127.0.0.1",
+                    "path": "/",
+                    "expires": -1,
+                    "httpOnly": False,
+                    "secure": False,
+                    "sameSite": "Lax",
+                }
+            ],
+            "origins": [],
+        }
+    )
+    seen: list[object] = []
+    real_new_context = Browser.new_context
+
+    async def spy_new_context(
+        self: Browser, *args: Any, **kwargs: Any
+    ) -> BrowserContext:
+        seen.append(kwargs.get("storage_state"))
+        return await real_new_context(self, *args, **kwargs)
+
+    monkeypatch.setattr(Browser, "new_context", spy_new_context)
+    gw = gateway(muse, store, "e2e-audio", pooled=False)
+
+    async def read_cookies() -> list[dict[str, Any]]:
+        async with gw._page() as page:
+            await page.goto(muse.url("e2e-audio"), wait_until="load")
+            return cast(list[dict[str, Any]], await page.context.cookies())
+
+    cookies = run(read_cookies())
+
+    assert len(seen) == 1
+    assert isinstance(seen[0], dict)
+    assert list(store.home.glob("session-*.tmp")) == []
+    assert any(
+        c["name"] == "muse_saved" and c["value"] == "invented-browser-cookie"
+        for c in cookies
+    )
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows DPAPI")
+def test_damaged_protected_session_fails_not_sent_without_submitting(muse, tmp_path):
+    store = SessionStore(tmp_path / "home")
+    store.save(
+        {
+            "cookies": [
+                {
+                    "name": "muse_saved",
+                    "value": "invented-damaged-secret",
+                    "domain": "127.0.0.1",
+                    "path": "/",
+                }
+            ],
+            "origins": [],
+        }
+    )
+    raw = store.state_path.read_bytes()
+    damaged = raw[:-1] + bytes([raw[-1] ^ 0xFF])
+    store.state_path.write_bytes(damaged)
+
+    with pytest.raises(NotSent) as exc:
+        generate(gateway(muse, store, "audio", pooled=False))
+
+    problem = exc.value.problem
+    body = json.dumps(problem.to_dict())
+    assert slug(problem) == "not-logged-in"
+    assert problem.detail == "the saved session cannot be read"
+    assert "auth login" in problem.remediation
+    assert "invented-damaged-secret" not in body
+    assert str(tmp_path) not in body
+    assert muse.submissions == 0
+    assert store.state_path.read_bytes() == damaged
+
+
 def test_composer_that_cannot_be_filled_is_page_changed(muse, store):
     problem = problem_of(lambda: generate(gateway(muse, store, "nofill", ShortLoad)))
     assert slug(problem) == "page-changed"
@@ -334,7 +422,7 @@ def test_composer_that_cannot_be_filled_is_page_changed(muse, store):
 @pytest.mark.parametrize("locale", ["es", "ja", "translated_send"])
 def test_localized_audio_submits_once(muse, store, locale):
     gw = gateway(muse, store, f"e2e-audio&{locale}")
-    assert generate(gw) == b"ID3-ours"
+    assert generate(gw) == DEFAULT_MP3
     assert muse.submissions == 1
 
 
@@ -346,7 +434,7 @@ def test_unrecognized_composer_never_submits(muse, store, scenario):
 
 
 def test_translated_play_control_uses_the_audio_slider(muse, store):
-    assert generate(gateway(muse, store, "e2e-audio&translated_play")) == b"ID3-ours"
+    assert generate(gateway(muse, store, "e2e-audio&translated_play")) == DEFAULT_MP3
     assert muse.submissions == 1
 
 
@@ -364,8 +452,8 @@ def test_media_controls_match_redacted_captures_without_labels(muse, store):
             )
             prompt = await page.locator('[data-message-role="user"] p').text_content()
             tracker = await page.evaluate_handle(
-                muse_web._TRACK_JS,
-                [[], prompt, "audio", muse_web._OPENER[MediaKind.AUDIO]],
+                selectors._TRACK_JS,
+                [[], prompt, "audio", selectors._OPENER[MediaKind.AUDIO]],
             )
             snap = await tracker.evaluate("t => t.snapshot()")
             assert snap["ready"]
@@ -377,15 +465,15 @@ def test_media_controls_match_redacted_captures_without_labels(muse, store):
                 "p => p.textContent += ' more'"
             )
             assert (await tracker.evaluate("t => t.snapshot()"))["conflict"]
-            assert await page.locator(muse_web.COMPOSER).count() == 1
-            for kind, opener in muse_web._OPENER.items():
+            assert await page.locator(selectors.COMPOSER).count() == 1
+            for kind, opener in selectors._OPENER.items():
                 card = page.get_by_test_id(
                     f"hatch-chat-attachment-presentation-{kind.value}"
                 )
                 assert await card.locator(opener).count() == 1
-            viewers = page.locator(muse_web.VIEWER)
+            viewers = page.locator(selectors.VIEWER)
             assert await viewers.count() == 2
-            assert await viewers.locator(muse_web._CLOSE).count() == 2
+            assert await viewers.locator(selectors._CLOSE).count() == 2
 
     _run(gw, check())
 
@@ -459,7 +547,7 @@ def test_a_redrawn_row_still_busy_at_the_deadline_keeps_the_result(muse, store):
 
 
 def test_time_the_row_is_away_is_not_quiet_time():
-    watch = muse_web._Watch(deadline_s=100.0, accept_s=30.0, quiet_s=10.0)
+    watch = turn._Watch(deadline_s=100.0, accept_s=30.0, quiet_s=10.0)
     watch.begin(0.0)
     reply: dict[str, Any] = {
         "accepted": True,
@@ -579,7 +667,7 @@ def test_distinct_bodies_never_match(muse, store, prompt, other):
 @pytest.mark.parametrize("prompt", ["?!", "You: C# 🐈", "a  b", "a\r\nb"])
 def test_exact_body_without_label(muse, store, prompt):
     assert (
-        generate(gateway(muse, store, "e2e-audio&bare"), prompt=prompt) == b"ID3-ours"
+        generate(gateway(muse, store, "e2e-audio&bare"), prompt=prompt) == DEFAULT_MP3
     )
 
 
@@ -702,7 +790,7 @@ def test_another_runs_row_with_the_same_first_line_is_not_ours(muse, store):
 def test_markdown_prompt_must_retain_literal_characters(muse, store):
     assert (
         generate(gateway(muse, store, "e2e-audio"), prompt=MARKDOWN_PROMPT)
-        == b"ID3-ours"
+        == DEFAULT_MP3
     )
 
 
@@ -787,7 +875,7 @@ def test_capture_refuses_foreign_source(muse, store, scenario):
 
 
 def test_capture_refuses_oversized_blob(muse, store, monkeypatch):
-    monkeypatch.setitem(muse_web.MAX_BYTES, MediaKind.VIDEO, 1024)
+    monkeypatch.setitem(turn.MAX_BYTES, MediaKind.VIDEO, 1024)
     gw = gateway(muse, store, "video-big", Short)
     problem = problem_of(lambda: generate(gw, kind=MediaKind.VIDEO))
     assert slug(problem) == "capture-failed"
@@ -796,7 +884,7 @@ def test_capture_refuses_oversized_blob(muse, store, monkeypatch):
 
 
 def test_decoded_length_over_cap_refused(muse, store, monkeypatch):
-    monkeypatch.setitem(muse_web.MAX_BYTES, MediaKind.AUDIO, 1024)
+    monkeypatch.setitem(turn.MAX_BYTES, MediaKind.AUDIO, 1024)
     gw = gateway(muse, store, "deadcard", Short)
 
     class Page:
@@ -1024,7 +1112,7 @@ LINKS = [
 
 @pytest.mark.parametrize(("text", "expected"), LINKS)
 def test_links_in_a_reply_are_replaced(text, expected):
-    assert muse_web._unlink(text) == expected
+    assert selectors._unlink(text) == expected
 
 
 # The pattern links were replaced with before it was made linear.
@@ -1035,17 +1123,20 @@ def test_links_are_replaced_as_the_old_pattern_did_on_every_short_text():
     for n in range(1, 6):
         for chars in itertools.product("aw.-/: ", repeat=n):
             text = "".join(chars)
-            assert muse_web._unlink(text) == OLD_LINK.sub("[link]", text), text
+            assert selectors._unlink(text) == OLD_LINK.sub("[link]", text), text
 
 
 def test_link_pattern_is_fast_on_a_long_run_without_a_link():
     start = time.perf_counter()
     for run in ("a-" * 5_000, "a:" * 5_000, "a." * 5_000):
-        assert muse_web._unlink(run) == run
+        assert selectors._unlink(run) == run
     assert time.perf_counter() - start < 1.0
 
 
 # -- session
+
+# Only bounds a hang: a sign-in that works ends as soon as Muse confirms it.
+SIGN_IN_S = 30
 
 
 def test_check_session_without_file_is_not_logged_in_without_a_browser(
@@ -1054,7 +1145,7 @@ def test_check_session_without_file_is_not_logged_in_without_a_browser(
     def no_browser() -> None:
         raise AssertionError("a browser was launched")
 
-    monkeypatch.setattr(muse_web, "async_playwright", no_browser)
+    monkeypatch.setattr(navigation, "async_playwright", no_browser)
     gw = PlaywrightGateway(SessionStore(tmp_path / "home"))
     problem = problem_of(lambda: asyncio.run(gw.check_session()))
     assert slug(problem) == "not-logged-in"
@@ -1094,7 +1185,9 @@ def test_logout_deletes_the_store(store):
 def test_login_validates_cookies_with_or_without_composer(muse, tmp_path, scenario):
     # login() launches a persistent Chromium context on disk (~1.6 s cold start).
     store = RecordingStore(tmp_path / "fresh")
-    kept, dropped = asyncio.run(gateway(muse, store, scenario).login(timeout_s=5))
+    kept, dropped = asyncio.run(
+        gateway(muse, store, scenario).login(timeout_s=SIGN_IN_S)
+    )
     assert store.profile_made
     assert muse.login_checks == [True]
     assert len(store.saved) == 1
@@ -1126,7 +1219,7 @@ def test_login_saves_only_the_session_domains(muse, tmp_path, monkeypatch):
     monkeypatch.setattr(BrowserContext, "storage_state", state_with_muse_origin)
     store = RecordingStore(tmp_path / "fresh")
     kept, dropped = asyncio.run(
-        gateway(muse, store, "auth_login", MuseOnly).login(timeout_s=5)
+        gateway(muse, store, "auth_login", MuseOnly).login(timeout_s=SIGN_IN_S)
     )
     assert PlaywrightGateway.session_domains == SESSION_DOMAINS
     assert (kept, dropped) == ([], ["127.0.0.1"])
@@ -1144,7 +1237,7 @@ def test_login_that_keeps_nothing_saves_nothing(muse, tmp_path):
     earlier = store.state_path.read_bytes()
     gw = gateway(muse, store, "auth_login", OtherSiteOnly)
 
-    problem = problem_of(lambda: run(gw.login(timeout_s=5)))
+    problem = problem_of(lambda: run(gw.login(timeout_s=SIGN_IN_S)))
 
     assert slug(problem) == "not-logged-in"
     assert "example.org" in problem.detail
@@ -1156,13 +1249,15 @@ def test_login_that_keeps_nothing_saves_nothing(muse, tmp_path):
 
 def test_login_profile_is_removed_after_the_browser_closes(muse, tmp_path):
     store = RecordingStore(tmp_path / "fresh")
-    asyncio.run(gateway(muse, store, "auth_login").login(timeout_s=5))  # sets a cookie
+    asyncio.run(
+        gateway(muse, store, "auth_login").login(timeout_s=SIGN_IN_S)
+    )  # sets a cookie
     assert list(store.home.glob("profile*")) == []
 
 
 def test_login_waits_for_new_credentials_after_rejection(muse, store):
     gw = gateway(muse, store, "auth_later")
-    run(gw.login(timeout_s=5))
+    run(gw.login(timeout_s=SIGN_IN_S))
     assert muse.login_checks == [False, True]
     assert len(store.saved) == 1
 
@@ -1179,7 +1274,7 @@ def test_login_does_not_save_credentials_changed_during_verification(
 
     monkeypatch.setattr(BrowserContext, "storage_state", changed_state)
     gw = gateway(muse, store, "auth_login")
-    problem = problem_of(lambda: run(gw.login(timeout_s=1)))
+    problem = problem_of(lambda: run(gw.login(timeout_s=3)))
     assert slug(problem) == "login-timeout"
     assert muse.login_checks == [True, False]
     assert store.saved == []
@@ -1212,7 +1307,7 @@ def test_window_closed_during_login_is_login_timeout(muse, store, monkeypatch, w
         gw: Fast = gateway(muse, store, "auth_login")
     else:
         gw = gateway(muse, store, "nocomposer", ClosesWindow)
-    problem = problem_of(lambda: run(gw.login(timeout_s=5)))
+    problem = problem_of(lambda: run(gw.login(timeout_s=SIGN_IN_S)))
     assert slug(problem) == "login-timeout"
     assert "closed" in problem.detail
     assert store.saved == []
@@ -1380,8 +1475,8 @@ def test_login_survives_one_failed_check(muse, store, monkeypatch):
             raise answer
         return answer
 
-    monkeypatch.setattr(muse_web, "authenticated", check)
-    run(gateway(muse, store, "auth_login").login(timeout_s=5))
+    monkeypatch.setattr(navigation, "authenticated", check)
+    run(gateway(muse, store, "auth_login").login(timeout_s=SIGN_IN_S))
     assert answers == []
     assert len(store.saved) == 1
 
@@ -1390,9 +1485,11 @@ def test_login_stops_at_once_when_muse_limits_the_checks(muse, store, monkeypatc
     async def check(*_: Any) -> bool:
         raise rate_limited.not_sent("too many requests")
 
-    monkeypatch.setattr(muse_web, "authenticated", check)
+    monkeypatch.setattr(navigation, "authenticated", check)
     gw = gateway(muse, store, "auth_login")
-    assert slug(problem_of(lambda: run(gw.login(timeout_s=5)))) == "rate-limited"
+    assert (
+        slug(problem_of(lambda: run(gw.login(timeout_s=SIGN_IN_S)))) == "rate-limited"
+    )
 
 
 def test_login_pauses_when_the_cookies_change_during_every_check(
@@ -1414,7 +1511,7 @@ def test_login_pauses_when_the_cookies_change_during_every_check(
         await ctx.add_cookies([cast(Any, cookie)])
         return state
 
-    monkeypatch.setattr(muse_web, "authenticated", check)
+    monkeypatch.setattr(navigation, "authenticated", check)
     monkeypatch.setattr(BrowserContext, "storage_state", changed_state)
     gw = gateway(muse, store, "auth_login")
     gw.poll_s = 0.25
@@ -1433,9 +1530,9 @@ def test_login_checks_a_cookie_again_that_changed_back(muse, store, monkeypatch)
     async def check(*_: Any) -> bool:
         return True
 
-    monkeypatch.setattr(muse_web, "authenticated", check)
+    monkeypatch.setattr(navigation, "authenticated", check)
     monkeypatch.setattr(BrowserContext, "cookies", cookies)
-    run(gateway(muse, store, "auth_login").login(timeout_s=3))
+    run(gateway(muse, store, "auth_login").login(timeout_s=SIGN_IN_S))
     assert len(store.saved) == 1
 
 
@@ -1443,7 +1540,7 @@ def test_login_that_never_reaches_muse_says_why(muse, store, monkeypatch):
     async def check(*_: Any) -> bool:
         raise network.not_sent("no answer from the host")
 
-    monkeypatch.setattr(muse_web, "authenticated", check)
+    monkeypatch.setattr(navigation, "authenticated", check)
     problem = problem_of(
         lambda: run(gateway(muse, store, "auth_login").login(timeout_s=1))
     )

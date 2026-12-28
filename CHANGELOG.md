@@ -7,6 +7,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-28
+
+### Added
+
+- Each GitHub Release attaches a CycloneDX SBOM of the run-time dependencies (`musectl.cdx.json`) and
+  carries a build-provenance attestation for the Claude Desktop bundle `musectl.mcpb`.
+- The [Architecture](docs/ARCHITECTURE.md) page shows the components, the package imports, the sign-in,
+  one generation and the states of a run as diagrams.
+
+### Changed
+
+- `MUSECTL_MAX_GENERATIONS` and `MUSECTL_NO_SPEND` also bind the MCP generation tools. The cap counts
+  the runs of the command line and the tools together, and `mcp run` offers no generation tool while
+  `MUSECTL_NO_SPEND` is on.
+- When a limit, the duplicate guard or an unreadable history refuses an MCP generation, the answer
+  sends the agent to the person and does not say how to get past it. A run made with `--repeat` or
+  `repeat: true` records it in its options.
+- The duplicate guard and `MUSECTL_MAX_GENERATIONS` cover every profile that holds the same Muse
+  account, and the duplicate guard covers every command that makes the same media: `video r2v` after
+  an uncertain `video t2v` with the same prompt is refused. The refusal names the profile. A profile
+  whose account could not be read counts as well, because it may hold the same account, and does not
+  generate at the same time as another profile.
+- A generation whose run cannot be recorded in the history is refused before sending (exit 2, was
+  a warning), because the duplicate guard and the spend cap count that record.
+- On Windows, `session.json` is protected for the current user with the Windows Data Protection
+  API (other programs running as that user can still read it); a plain-text file from an earlier
+  release is still read and replaced with a protected one. On macOS and Linux, `session.json`
+  stays plain text with mode `0600`. The change is one-way: any command that reads the session
+  protects it, and musectl 0.4.0 then stops with `unexpected`. Upgrade every installation that shares
+  the home folder, or run `musectl auth login` with the older version.
+- The package, MCP Registry and MCP page descriptions name Meta Muse, images, video and speech
+  first, and the home page and Security page answer whether musectl is safe to use.
+- `llms.txt` names every command, among them `settings`, `voice custom`, `voice timings-model`,
+  `chat send` and `history show`.
+- The README shows the logo, names musectl as a Meta Muse CLI and MCP server, says whether it is
+  safe to use and links the complete documentation in one file.
+- The home page shows its main picture sooner on phones: the video previews load after the page.
+
+### Fixed
+
+- Incomplete PNG, WebP, JPEG, MP4 and MP3 generation results keep their detected format and
+  extension and end as `output-mismatch` instead of succeeding; the file is kept. Saved generation
+  files are hashed in pieces on read-back so a mismatch with the downloaded bytes keeps the file
+  and ends as `capture-failed`, while a file that cannot be read back is kept with a warning.
+- The website passes automated WCAG 2.2 A to AAA checks in both colour schemes: code on the home
+  page is readable in the dark scheme and wide tables scroll by keyboard. A page that fails these
+  checks is no longer published.
+
 ## [0.4.0] - 2026-12-24
 
 ### Added
@@ -378,7 +426,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`docs/okf/`).
 - A manual PyPI publish workflow that uploads the wheel through Trusted Publishing.
 
-[Unreleased]: https://github.com/ffroliva/musectl/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/ffroliva/musectl/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/ffroliva/musectl/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/ffroliva/musectl/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ffroliva/musectl/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ffroliva/musectl/releases/tag/v0.2.0

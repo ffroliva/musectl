@@ -1,11 +1,16 @@
-# musectl: speech, images and video from Meta Muse on the command line
-
 <!-- mcp-name: io.github.ffroliva/musectl -->
 
-> **`musectl` (short alias `mctl`) is a command-line tool that drives the [muse.ai](https://muse.ai) chat in a headless Chromium.** It produces speech (MP3), images (WebP) and video (MP4) with the user's own Muse account, from a terminal, a script or a coding agent, and serves the same over an MCP server. Install it with `uv tool install musectl`. It is an independent project, not affiliated with Meta.
+<p align="center">
+  <a href="https://ffroliva.github.io/musectl/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ffroliva/musectl/develop/docs/assets/logo-dark.png"><img src="https://raw.githubusercontent.com/ffroliva/musectl/develop/docs/assets/logo-light.png" alt="musectl (mctl)" width="320"></picture></a>
+</p>
+
+# musectl: Meta Muse CLI and MCP server for speech, images and video
+
+> **`musectl` (short alias `mctl`) is an open-source command-line tool and MCP server for Meta Muse.** It produces speech (MP3), images (WebP) and video (MP4) with the user's own Muse account, from a terminal, a script or a coding agent, or through an MCP client. It generates through the [muse.ai](https://muse.ai) website in a headless Chromium, and reads chats, the Feed and the library over Muse's own encrypted connection (`hatch.metaaivm.com`). Install it with `uv tool install musectl`. It is an independent project, not affiliated with Meta.
 
 [![PyPI version](https://img.shields.io/pypi/v/musectl.svg)](https://pypi.org/project/musectl/)
 [![Python versions](https://img.shields.io/pypi/pyversions/musectl.svg)](https://pypi.org/project/musectl/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/ffroliva/musectl/blob/main/LICENSE)
 [![Status: beta](https://img.shields.io/badge/status-beta-blue.svg)](https://github.com/ffroliva/musectl/blob/main/ROADMAP.md)
 
 The tool works on a signed-in Muse session, so Meta's terms apply to the account. Read the [DISCLAIMER](https://github.com/ffroliva/musectl/blob/main/DISCLAIMER.md) first.
@@ -56,6 +61,10 @@ Yes. `musectl mcp run` is a [Model Context Protocol](https://modelcontextprotoco
 
 The three generation tools spend quota, so they are off until `MUSECTL_MCP_SPEND` is set to `true`, `1` or `yes`. Once on, they stop after ten attempts per server process by default, refuse a prompt that may have been sent in the last 15 minutes and write only under `--root`. `--no-spend` removes them whatever the variable says. Client configuration and every tool are in [MCP.md](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md).
 
+### Glama
+
+The MCP server is listed on [Glama](https://glama.ai/mcp/servers/ffroliva/musectl), which shows its tools.
+
 ## 60-second quick start
 
 **Before you install**, check for:
@@ -64,9 +73,11 @@ The three generation tools spend quota, so they are off until `MUSECTL_MCP_SPEND
 - a Muse account that can use the muse.ai chat;
 - a display for the one-time sign-in.
 
-Only Windows has been run against muse.ai. On macOS and Linux, CI installs the package and runs the
-tests that do not contact muse.ai; sign-in and generation there are unverified
-([first-run record](https://github.com/ffroliva/musectl/blob/main/docs/FIRST_RUN.md)).
+Only Windows has been run against muse.ai. On macOS and Linux, CI builds and installs the wheel,
+downloads and launches headless Chromium, and runs the non-live test suite (the non-live
+first-run scope closed in [#39](https://github.com/ffroliva/musectl/issues/39) and recorded in the
+[first-run record](https://github.com/ffroliva/musectl/blob/main/docs/FIRST_RUN.md)); live
+sign-in, reads and generation against muse.ai remain unverified on macOS and Linux.
 
 ```bash
 # 1 · Install, then download the browser
@@ -84,9 +95,9 @@ musectl image t2i "A stone bridge over a quiet river at dawn" --aspect 16:9
 musectl video t2v "Waves rolling onto a pebble beach" --aspect 16:9
 ```
 
-An MCP client is added with `musectl mcp setup --target claude-desktop` or `--target codex`. The server offers no generation tool until the client's entry sets `MUSECTL_MCP_SPEND` to `true`; see [how to opt in](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md#opt-in-to-generation).
+An MCP client is added with `musectl mcp setup --target claude-desktop` or `--target codex`, or for Claude Code with `claude mcp add musectl -- uvx musectl mcp run`. The server offers no generation tool until the client's entry sets `MUSECTL_MCP_SPEND` to `true`; see [how to opt in](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md#opt-in-to-generation).
 
-To install from a checkout instead, run `uv tool install .`, or run it apart from the host in a [container](https://github.com/ffroliva/musectl/blob/main/docker/README.md). The [live verification record](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.4.0.md) states what has been run against the live site. `auth login` needs a person at a terminal.
+To install from a checkout instead, run `uv tool install .`, or run it apart from the host in a [container](https://github.com/ffroliva/musectl/blob/main/docker/README.md). The [live verification record](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.5.0.md) states what has been run against the live site. `auth login` needs a person at a terminal.
 
 ## Examples
 
@@ -100,7 +111,7 @@ Outputs from the 0.2.0 live verification: a `t2i` image, an `i2i` image and a fr
 |---|---|---|
 | `voice tts` | MP3, 24 kHz mono | 17 to 38 s per run |
 | `image t2i` | WebP: 2048x1152, 1152x2048 or 1600x1600 with `--aspect` (1920x1280 seen without it) | 20 to 39 s |
-| `image i2i` | WebP in the requested aspect | 25 to 45 s |
+| `image i2i` | WebP in the requested aspect (PNG seen once) | 25 to 45 s |
 | `video t2v`, `video r2v` | MP4 H.264 and AAC, usually 10 s, 1280x720 or 720x1280 (`r2v` has also given 1248x704, with and without `--aspect`) | 49 to 66 s |
 | `video i2v` | MP4, usually 10 s, the source picture's shape (704x1248 or 1248x704 measured) | 52 to 66 s |
 
@@ -125,11 +136,15 @@ A file is named `muse-<command>-<8 hex>.<ext>` in the current directory unless `
 - **Checks before spending.** A wrong command line or an invalid script exits 2 before anything is sent.
 - **Checks after spending.** The file type, and the aspect of an image or video, must match the request.
 - **Fails loudly.** When the muse.ai page is not as expected, the run stops with exit 43 instead of guessing.
-- **The session stays local.** It is stored in `~/.musectl` (move it with `MUSECTL_HOME`). It holds live cookies: treat it like a password.
+- **The session stays local.** It is stored in `~/.musectl` (move it with `MUSECTL_HOME`). On Windows, `session.json` is protected for the current user with the Windows Data Protection API (other programs running as that user can still read it); on macOS and Linux, it is plain text with mode `0600`. Treat the home folder like a password.
 
 Measured on the Free plan: speech and images moved the weekly usage percentage by at most one point, and one video of the usual 10 s used 2 to 3 points. `musectl credits` shows the current figure.
 
 ## Frequently asked questions
+
+### Is musectl safe to use?
+
+`musectl` is open source under the MIT License and runs on the user's own computer. It does not ask for or store a password. On Windows, it protects the saved muse.ai session with the Windows Data Protection API for the current user, though other programs running as that user can still read it; on macOS and Linux, it stores the session as plain text with owner-only file permissions, so that folder needs the same protection as a password. It uses no official API: it generates through the muse.ai website in a headless browser and reads chats, the library and the Feed over Muse's own encrypted connection, so Meta's terms apply to the account. The [Security page](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md) has the threat model.
 
 ### Is musectl an official Meta tool?
 
@@ -178,7 +193,7 @@ Muse words each refusal itself, so a refused prompt ends as `no-media` (exit 43)
 | **Getting started** | [Usage](https://github.com/ffroliva/musectl/blob/main/docs/USAGE.md) · [Authentication](https://github.com/ffroliva/musectl/blob/main/docs/AUTHENTICATION.md) · [Configuration](https://github.com/ffroliva/musectl/blob/main/docs/CONFIGURATION.md) |
 | **Assistants** | [MCP server](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md) |
 | **Errors** | [Problem types](https://github.com/ffroliva/musectl/blob/main/docs/problems.md) · [Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md) |
-| **Internals** | [Architecture](https://github.com/ffroliva/musectl/blob/main/docs/ARCHITECTURE.md) · [Security](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md) · [Live verification of 0.4.0](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.4.0.md) |
+| **Internals** | [Architecture](https://github.com/ffroliva/musectl/blob/main/docs/ARCHITECTURE.md) · [Security](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md) · [Live verification of 0.5.0](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.5.0.md) |
 | **Releases** | [Changelog](https://github.com/ffroliva/musectl/blob/main/CHANGELOG.md) · [Roadmap](https://github.com/ffroliva/musectl/blob/main/ROADMAP.md) · [Release protocol](https://github.com/ffroliva/musectl/blob/main/RELEASE.md) |
 | **Contributing** | [Contributing](https://github.com/ffroliva/musectl/blob/main/CONTRIBUTING.md) · [Development](https://github.com/ffroliva/musectl/blob/main/docs/DEVELOPMENT.md) |
 
@@ -189,6 +204,7 @@ Muse words each refusal itself, so a refused prompt ends as `no-media` (exit 43)
 | [**AGENTS.md**](https://github.com/ffroliva/musectl/blob/main/AGENTS.md) | Coding agents working on this repository |
 | [**CLAUDE.md**](https://github.com/ffroliva/musectl/blob/main/CLAUDE.md) | The same rules, for tools that load this file name |
 | [**llms.txt**](https://github.com/ffroliva/musectl/blob/main/llms.txt) | LLM-readable summary (llmstxt.org format) |
+| [**llms-full.txt**](https://ffroliva.github.io/musectl/llms-full.txt) | The complete documentation in one Markdown file |
 
 An agent that only uses the tool can read `musectl --help` and `musectl docs`, which spend nothing.
 
@@ -197,7 +213,8 @@ An agent that only uses the tool can read `musectl --help` and `musectl docs`, w
 ```text
 musectl / mctl
    cli ─→ application ─→ domain (request and result checks)
-              └─→ adapters ─→ headless Chromium ─→ muse.ai chat
+              └─→ adapters ─→ browser transport (Chromium) ─→ muse.ai
+                          ├─→ Noise transport (WebSocket) ─→ hatch.metaaivm.com
                           └─→ session, lock and output files
 ```
 
@@ -208,7 +225,7 @@ and what is not yet enforced.
 **Remaining limits.**
 
 - The site can change at any time; then commands fail with exit 43 rather than guess.
-- Only Windows has been run against muse.ai.
+- Only Windows has been run against muse.ai; on macOS and Linux only CI install, headless Chromium launch and non-live tests have run ([first-run record](https://github.com/ffroliva/musectl/blob/main/docs/FIRST_RUN.md)).
 - A dropped attachment, or a browser crash while files attach or the message box is filled, is reported as `page-changed`.
 
 The full list is in [KNOWN_ISSUES.md](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md).
@@ -220,6 +237,10 @@ The full list is in [KNOWN_ISSUES.md](https://github.com/ffroliva/musectl/blob/m
 ## Legal
 
 Licensed under the [MIT License](https://github.com/ffroliva/musectl/blob/main/LICENSE). An independent project, not affiliated with or endorsed by Meta. Meta's terms govern the user's account and its generations. See the [DISCLAIMER](https://github.com/ffroliva/musectl/blob/main/DISCLAIMER.md) and the [third-party notices](https://github.com/ffroliva/musectl/blob/main/THIRD_PARTY_NOTICES.md).
+
+## Related projects
+
+- [`gflow-cli`](https://github.com/ffroliva/gflow-cli): command-line tool and MCP server by the same maintainer for Google Flow (Veo and Omni video, Nano Banana images).
 
 ## Acknowledgements
 

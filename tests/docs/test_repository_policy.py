@@ -18,7 +18,15 @@ NEVER_ATTACH = (
     "page or anything from the musectl home (`~/.musectl` or `MUSECTL_HOME`)."
 )
 CHOOSER = "https://github.com/ffroliva/musectl/issues/new/choose"
-ALSO_REMOVE = ("local paths", "OS user name", "reply text", "conversation titles")
+ALSO_REMOVE = (
+    "conversation and media links",
+    "account emails and balances",
+    "private prompt text",
+    "local paths",
+    "OS user name",
+    "reply text",
+    "conversation titles and IDs",
+)
 
 
 def _text(path: str) -> str:
@@ -62,15 +70,34 @@ def _field(field: str) -> str:
 
 
 @pytest.mark.parametrize("term", ALSO_REMOVE)
-@pytest.mark.parametrize("field", ["problem", "redaction"])
+@pytest.mark.parametrize("field", ["command", "problem", "redaction"])
 def test_the_bug_form_says_what_to_remove(field: str, term: str) -> None:
     assert term in _field(field)
 
 
 @pytest.mark.parametrize("term", ALSO_REMOVE)
-@pytest.mark.parametrize("path", ["CONTRIBUTING.md", "SECURITY.md"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "CONTRIBUTING.md",
+        "SECURITY.md",
+        "docs/SECURITY.md",
+        ".github/ISSUE_TEMPLATE/feature_request.yml",
+        ".github/ISSUE_TEMPLATE/other.yml",
+    ],
+)
 def test_the_reporting_pages_say_what_to_remove(path: str, term: str) -> None:
     assert term in _text(path)
+
+
+@pytest.mark.parametrize("form", ["feature_request.yml", "other.yml"])
+def test_the_form_says_what_to_remove_before_its_first_field(form: str) -> None:
+    intro = _text(f".github/ISSUE_TEMPLATE/{form}").split("textarea")[0]
+    assert all(term in intro for term in ALSO_REMOVE)
+
+
+def test_the_disclaimer_links_to_what_to_remove() -> None:
+    assert "CONTRIBUTING.md#reporting-a-problem)" in _text("DISCLAIMER.md")
 
 
 @pytest.mark.parametrize(
@@ -172,3 +199,44 @@ def test_each_ci_step_token_stays_with_the_step_that_uses_it() -> None:
     forms = next(s for s in steps if "check-jsonschema" in s)
     assert "GH_TOKEN" in audit
     assert "GH_TOKEN" not in forms
+
+
+@pytest.mark.parametrize("path", ["docs/SECURITY.md", "DISCLAIMER.md"])
+def test_fixed_bootstrap_user_agent_is_disclosed_with_measured_reason(
+    path: str,
+) -> None:
+    from musectl.adapters.noise.bootstrap import _USER_AGENT
+
+    match = re.search(r"Chrome/(\d+)", _USER_AGENT)
+    assert match is not None
+    major = match.group(1)
+    text = _text(path)
+    assert f"Chrome {major}" in text
+    assert "User-Agent" in text
+    assert "403" in text
+    assert "006-usage-and-token-balance.md" in text
+
+
+def test_security_safe_section_states_copied_session_scope_and_logout_limit() -> None:
+    page = (ROOT / "docs" / "SECURITY.md").read_text("utf-8")
+    section = page.split("\n## Is musectl safe to use?\n", 1)[1].split("\n## ", 1)[0]
+    flat = " ".join(section.split())
+    assert "whole Muse account" in flat
+    assert "not only" in flat
+    assert "auth logout" in flat
+    assert "does not revoke" in flat
+
+
+def test_security_page_documents_release_attestation_verification() -> None:
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"][
+        "version"
+    ]
+    workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text("utf-8")
+    assert "attestations: true" in workflow
+
+    page = (ROOT / "docs" / "SECURITY.md").read_text("utf-8")
+    assert "\n## Verify a release\n" in page
+    section = page.split("\n## Verify a release\n", 1)[1].split("\n## ", 1)[0]
+    assert "uvx pypi-attestations verify pypi" in section
+    assert "--repository https://github.com/ffroliva/musectl" in section
+    assert f"pypi:musectl-{version}-py3-none-any.whl" in section

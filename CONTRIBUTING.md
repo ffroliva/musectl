@@ -36,7 +36,7 @@ A pull request states which of them it touches.
 5. **Verified beats claimed.** No documentation claims a behaviour that no test or live record
    covers. A statement about muse.ai needs a measurement; without one, say that it is unknown.
 6. **Keep the layers.** `domain` has no I/O; `application` defines the ports; `adapters`
-   implement them; `cli` wires them together.
+   implement them; `configurator` wires them together.
 7. **Update the documents** the change touches, and add a line under `[Unreleased]` in
    [CHANGELOG.md](CHANGELOG.md).
 
@@ -71,8 +71,9 @@ A bug report asks for the install method, the command, the exit code, the proble
 
 Never attach `session.json`, cookies, HAR captures, screenshots of a signed-in page or anything
 from the musectl home (`~/.musectl` or `MUSECTL_HOME`).
-Before posting output, remove local paths (they carry the OS user name), Muse's reply
-text and conversation titles.
+Before posting a command or its output in an issue or a pull request, remove conversation
+and media links, account emails and balances, private prompt text, local paths (they carry the OS
+user name), Muse's reply text, and conversation titles and IDs. Keep the `type` URL of a problem object.
 
 ## Third-party code
 

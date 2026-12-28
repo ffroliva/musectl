@@ -13,7 +13,14 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
-from musectl.application.ports import History, Lock, MuseGateway, Output
+from musectl.application.ports import (
+    GenerationPort,
+    History,
+    Lock,
+    MediaGeneratorPort,
+    Output,
+    UsagePort,
+)
 from musectl.domain.conversation import ConversationId, name_chat
 from musectl.domain.guards import (
     SpendGuard,
@@ -31,11 +38,16 @@ from musectl.domain.history import (
     RunStart,
     completed,
 )
-from musectl.domain.inspect import Info, inspect
-from musectl.domain.media import MediaKind, Turn, audio_format, extension_of
+from musectl.domain.inspect import Info, inspect, is_complete_mp3
+from musectl.domain.media import (
+    MediaKind,
+    Turn,
+    audio_format,
+    extension_of,
+    media_format,
+)
 from musectl.domain.problem import (
     MuseProblem,
-    NotSent,
     invalid_input,
     output_mismatch,
     quota_exhausted,
@@ -61,7 +73,7 @@ class Artifact:
 async def generate(
     turn: Turn,
     *,
-    gateway: MuseGateway,
+    gateway: GenerationPort,
     output: Output,
     lock: Callable[[], Lock],
     aspect: str | None = None,
@@ -76,7 +88,6 @@ async def generate(
     log = _RunLog(
         history if run is not None else None,
         run,
-        require_record=guard is not None and guard.max_generations is not None,
     )
     log.check()
     output.check()
@@ -129,7 +140,7 @@ async def generate(
 
 async def _save(
     turn: Turn,
-    gateway: MuseGateway,
+    gateway: MediaGeneratorPort,
     output: Output,
     aspect: str | None,
     ratio: tuple[int, int] | None,
@@ -142,12 +153,7 @@ async def _save(
     generated = await gateway.generate(turn)
     record.returned, record.chat = True, generated.chat
     data = generated.data
-    info = None
-    if turn.kind is MediaKind.AUDIO:
-        detected = audio_format(data)
-    else:
-        info = inspect(turn.kind, data)
-        detected = info.format if info else None
+    detected, info, complete = _inspect_result(turn.kind, data)
     extension = extension_of(detected)
     path = output.write(data, extension)
     record.path, record.format, record.size = path, detected, len(data)
@@ -156,9 +162,23 @@ async def _save(
     wrong_audio = turn.kind is MediaKind.AUDIO and detected != "mp3"
     if detected is None or wrong_audio or output.suffix_mismatch(extension):
         raise output_mismatch(f"saved file: {path}")
+    if not complete:
+        raise output_mismatch(f"incomplete {detected} file; saved file: {path}")
     if ratio and info:
         _check_aspect(info, ratio, aspect, path)
     return Artifact(path, detected, len(data), info, chat=generated.chat)
+
+
+def _inspect_result(
+    kind: MediaKind, data: bytes
+) -> tuple[str | None, Info | None, bool]:
+    if kind is MediaKind.AUDIO:
+        detected = audio_format(data)
+        return detected, None, detected == "mp3" and is_complete_mp3(data)
+    info = inspect(kind, data)
+    if info is not None:
+        return info.format, info, True
+    return media_format(kind, data), None, False
 
 
 def _check_aspect(
@@ -211,21 +231,17 @@ class _Record:
 
 
 class _RunLog:
-    """The run history of one generation; failing to write warns unless a cap requires it."""
+    """The run history of one generation."""
 
     def __init__(
         self,
         history: History | None,
         run: RunStart | None,
-        *,
-        require_record: bool = False,
     ) -> None:
         self._history = history
         self._run = run
-        self._require_record = require_record
         self._run_id: int | None = None
         self._started = False
-        self._warned = False
 
     def check(self) -> None:
         if self._history is not None:
@@ -243,22 +259,13 @@ class _RunLog:
             return
         try:
             self._run_id = self._history.start(self._run)
-        except Exception:  # noqa: BLE001 - history must not fail generation
-            if self._require_record:
-                problem = invalid_input(
-                    "could not write run history while MUSECTL_MAX_GENERATIONS is set; "
-                    "nothing was sent"
-                ).problem
-                raise NotSent(
-                    replace(
-                        problem,
-                        remediation=(
-                            "Run the command again when no other musectl runs, "
-                            "or see `musectl history clear`."
-                        ),
-                    )
-                ) from None
-            self._warn()
+        except Exception:  # noqa: BLE001 - whatever failed, no record means no send
+            raise invalid_input.refused(
+                "could not write run history; nothing was sent",
+                remediation="Run the command again when no other musectl runs. Upgrade "
+                "musectl if a newer version wrote the history, see `musectl history "
+                "clear`, or set MUSECTL_HISTORY=off.",
+            ) from None
         self._started = True
 
     def finish(self, record: _Record, seconds: float) -> RunRecord | None:
@@ -269,13 +276,8 @@ class _RunLog:
         try:
             self._history.finish(self._run_id, outcome)
         except Exception:  # noqa: BLE001 - history must not fail generation
-            if not self._warned:
-                self._warn()
+            print("could not write run history", file=sys.stderr)
         return completed(self._run_id, self._run, outcome)
-
-    def _warn(self) -> None:
-        print("could not write run history", file=sys.stderr)
-        self._warned = True
 
 
 # A reading loads the chat and Settings; the gateway allows 20 s for each step.
@@ -288,7 +290,7 @@ def _stop_if_cancelling() -> None:
         raise asyncio.CancelledError
 
 
-async def _usage_before(gateway: MuseGateway, cost: bool, log: _RunLog) -> int | None:
+async def _usage_before(gateway: UsagePort, cost: bool, log: _RunLog) -> int | None:
     """The percentage for ``cost``; a quota proven used up refuses the run here.
 
     A reading takes about as long as half an image, so without ``cost`` it is made only
@@ -306,7 +308,7 @@ async def _usage_before(gateway: MuseGateway, cost: bool, log: _RunLog) -> int |
     return usage.percent_used if usage is not None and cost else None
 
 
-async def _read_usage(gateway: MuseGateway) -> int | None:
+async def _read_usage(gateway: UsagePort) -> int | None:
     try:
         return (
             await asyncio.wait_for(gateway.read_usage(), timeout=USAGE_TIMEOUT_S)

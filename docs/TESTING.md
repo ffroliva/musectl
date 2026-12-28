@@ -27,7 +27,7 @@ application use cases, CLI parsing and exit codes, and focused adapter and docum
 The suite in `tests/integration/` invokes every leaf command through `musectl.cli.run` with
 headless Chromium, a local page on `127.0.0.1`, a temporary session store, a real file lock and
 real file output. Its test gateway replaces the production browser launcher and page lifecycle;
-it still creates a Chromium context using the saved `SessionStore.state_path`, loads the first
+it still creates a Chromium context using the saved session read from `SessionStore`, loads the first
 page, and exercises the production CLI, gateway actions and storage-state loading. Each
 command's exit code, JSON result and relevant saved file are checked. The suite runs on every
 commit. Its coverage gate walks
@@ -46,7 +46,7 @@ login` also requires `-s`, a terminal and a person. The coverage gate in `tests/
 guard unit checks in `tests/docs/` are local tests and do not contact muse.ai.
 Live tests use one isolated `MUSECTL_HOME` for the session so auth actions do not change the
 regular session. Collection orders login first and logout last, independent of file order.
-Session-dependent cases require successful login in the same run and skip with a reason
+Session-dependent cases require successful login in the same run, or a reused session, and skip with a reason
 when login is absent or fails. The free selection therefore does not report these cases
 as signed-in passes. Full live runs use serial execution (no xdist workers). Error paths marked `e2e_free` do not generate media or spend quota; generation markers identify voice,
 image and video tests that can spend quota. The live coverage gate fails if a CLI leaf command
@@ -74,28 +74,33 @@ SonarQube Cloud job, at three. A job that exceeds its limit is cancelled, and th
 | Job | What it runs |
 |---|---|
 | Lint and types | `ruff check`, `ruff format --check` and `pyright` |
-| Tests (browser-1, browser-2) | `tests/adapters/` and `tests/integration/`, half each |
+| Tests (browser-1 to browser-3) | `tests/adapters/` and `tests/integration/`, a third each |
 | Tests (site-1 to site-4) | `tests/docs/test_site_builder.py`, a quarter each |
 | Tests (docs-1 to docs-3) | The other tests in `tests/docs/`, a third each |
 | Tests (cli) | `tests/cli/`, with no browser installed |
 | Tests (mcp) | `tests/mcp/`, with no browser installed |
 | Tests (core-1, core-2) | Every other test, with no browser installed, half each |
-| Tests (system, shard) | The same twelve shards on Windows, joined by macOS outside pull requests, without coverage data |
-| First run (system) | The wheel of this commit in an isolated environment: the README browser install, a headless launch, `--version` and `docs`, on Windows and Ubuntu, joined by macOS outside pull requests |
-| Lint, types and tests | The required check: it fails unless every job above succeeds, then combines the data of the twelve Ubuntu shards, fails under 90 % coverage and warns under 95 % |
+| Tests (system, shard) | The same fourteen shards on Windows, joined by macOS on pushes to `main`, scheduled runs and manual runs, without coverage data |
+| First run (system) | The wheel of this commit in an isolated environment: the README browser install, a headless launch, `--version` and `docs`, on Windows and Ubuntu, joined by macOS on pushes to `main`, scheduled runs and manual runs |
+| Lint, types and tests | The required check: it fails unless every job above succeeds, then combines the data of the fourteen Ubuntu shards, fails under 90 % coverage and warns under 95 % |
 | SonarQube Cloud | Sends the combined coverage to SonarQube Cloud when a token is available. It is not a required check: it does not wait for the quality gate, and a failed upload does not block a merge |
 | Secrets, dependencies and workflows | The secret scan, `pip-audit` and `zizmor` |
 | Dependency review | Pull requests, while the repository is public |
+
+The slices of a shard are balanced by the test times in `tests/test_durations.json`. Windows shards
+on pushes to `develop` report each test's time, and `.github/workflows/shard-times.yml` checks them weekly: when new
+times narrow the gap between the slices of a shard by more than 15 % of their mean, it opens a pull
+request with them. That needs the repository setting that allows GitHub Actions to create pull requests.
 
 A new test directory runs in the core shards without a change to the workflow. A test that drives a
 browser belongs in a browser, site or docs shard, which install headless Chromium. The documentation
 tests read one site, built once per test run by the `built_site` fixture in
 `tests/docs/conftest.py`. `tests/test_ci_shards.py` checks that each test file runs in one shard
-or once across the slices of one, that two slices split their tests, that the required check needs every test job, and that the timeouts fit the budget.
+or once across the slices of one, that the slices split their tests by measured time, that the required check needs every test job, and that the timeouts fit the budget.
 
 ## Time budget
 
-The whole suite ends within three minutes with `uv run pytest --cov -n 4`. A longer run prints a
+The whole suite has a budget of three minutes with `uv run pytest --cov -n 4`. A longer run prints a
 warning. Under `-n`, idle workers take over queued tests (`--dist=worksteal`). Work on other
 changes stops until the slow tests are measured and their cost is removed,
 without skipping a test or weakening an assertion.
@@ -123,11 +128,16 @@ uv run pytest --cov -n 4
 uv run pytest tests/integration -q
 uv run pytest --collect-only -m e2e
 MUSECTL_LIVE=1 uv run pytest -m e2e -s
+MUSECTL_LIVE=1 MUSECTL_LIVE_REUSE_SESSION=1 uv run pytest -m e2e -s
 uv run pytest tests/e2e/test_coverage_gate.py tests/docs/test_live_guard.py -q
 uv run pytest tests/docs -q
 ```
 
-The live run requires `MUSECTL_LIVE=1` and spends quota for generation tests.
+The live run requires `MUSECTL_LIVE=1` and spends quota for generation tests. With
+`MUSECTL_LIVE_REUSE_SESSION=1` it starts from a copy of the session of the profile in use, so nobody
+signs in: the `auth login` case is skipped, and logout removes only the copy. A change to the sign-in
+needs a run without it. A run that is killed can leave its temporary home, with a session in it, in the
+pytest temporary folder; delete that folder.
 
 The test of the real word-timing recogniser is skipped unless the `timings` extra is installed and
 `MUSECTL_TEST_TIMINGS_MODEL` names a folder that holds the pinned model.

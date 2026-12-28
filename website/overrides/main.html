@@ -7,6 +7,11 @@
     "html": "No. <code>musectl</code> is an independent project, not affiliated with, endorsed by or sponsored by Meta Platforms, Inc. It drives the muse.ai web chat in headless Chromium using your own signed-in Muse account."
   },
   {
+    "q": "Is musectl safe to use?",
+    "a": "musectl is open source under the MIT License and runs on your own computer. It does not ask for or store your password. On Windows, it protects the muse.ai session with the Windows Data Protection API for the current user, though other programs running as that user can still read it; on macOS and Linux, it stores the session as plain text with owner-only file permissions. It automates the muse.ai website instead of using an official API, so Meta's terms apply to the account. Generation uses your own quota, a prompt is never re-sent automatically, and the MCP generation tools are off until you turn them on. See the Security page.",
+    "html": "<code>musectl</code> is open source under the MIT License and runs on your own computer. It does not ask for or store your password. On Windows, it protects the muse.ai session with the Windows Data Protection API for the current user, though other programs running as that user can still read it; on macOS and Linux, it stores the session as plain text with owner-only file permissions. It automates the muse.ai website instead of using an official API, so Meta's terms apply to the account. Generation uses your own quota, a prompt is never re-sent automatically, and the MCP generation tools are off until you turn them on. See the <a href=\"security/\">Security page</a>."
+  },
+  {
     "q": "Do I need a Meta Muse API key?",
     "a": "No. Run musectl auth login once to sign in to muse.ai in a browser window; the session is saved locally in ~/.musectl (or MUSECTL_HOME), and later generations run headlessly against your own account quota.",
     "html": "No. Run <code>musectl auth login</code> once to sign in to muse.ai in a browser window; the session is saved locally in <code>~/.musectl</code> (or <code>MUSECTL_HOME</code>), and later generations run headlessly against your own account quota."
@@ -25,11 +30,6 @@
     "q": "Can a video clip be longer or shorter than 10 seconds?",
     "a": "Yes, through the prompt. There is no length flag. Without a length in the prompt, clips are usually 10 seconds long. Prompts asking for exactly 4, 20 and 30 seconds gave clips of exactly that length; a 2 second request gave a 4 second clip cut to 2 s. Clips are saved as MP4 with H.264 video and AAC audio.",
     "html": "Yes, through the prompt. There is no length flag. Without a length in the prompt, clips are usually 10 seconds long. Prompts asking for exactly 4, 20 and 30 seconds gave clips of exactly that length; a 2 second request gave a 4 second clip cut to 2 s. Clips are saved as MP4 with H.264 video and AAC audio."
-  },
-  {
-    "q": "Does musectl retry failed generations automatically?",
-    "a": "No. A prompt is never re-sent automatically, and a local lock allows one generation at a time (a second concurrent run stops with exit code 11). If a failure may follow sending, inspect the muse.ai chat before trying again.",
-    "html": "No. A prompt is never re-sent automatically, and a local lock allows one generation at a time (a second concurrent run stops with exit code 11). If a failure may follow sending, inspect the muse.ai chat before trying again."
   },
   {
     "q": "Which platforms and release version are available?",
@@ -91,7 +91,9 @@
     /* Lay the page out as home.js will before the first paint; undo it if home.js never runs. */
     document.documentElement.classList.add("nb-js");
     addEventListener("load", function () {
-      if (!document.querySelector(".nb-js-ready")) document.documentElement.classList.remove("nb-js");
+      if (document.querySelector(".nb-js-ready")) return;
+      document.documentElement.classList.remove("nb-js");
+      document.querySelectorAll("video[data-poster]").forEach(function (v) { v.poster = v.dataset.poster; });
     });
   </script>
   <script type="application/ld+json">
@@ -118,6 +120,7 @@
         "url": {{ (config.site_url or "https://ffroliva.github.io/musectl/") | tojson }},
         "downloadUrl": "https://pypi.org/project/musectl/",
         "installUrl": "https://pypi.org/project/musectl/",
+        "license": "https://opensource.org/license/mit",
         "sameAs": [
           "https://github.com/ffroliva/musectl",
           "https://pypi.org/project/musectl/"
@@ -245,7 +248,7 @@
             </button>
           </div>
 
-          <div class="nb-deck-nav" aria-label="Card deck step controls">
+          <div class="nb-deck-nav" role="group" aria-label="Card deck step controls">
             <button type="button" class="nb-deck-step" data-nb-step="-1" aria-label="Previous card">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                 <path d="M10.5 3L5.5 8L10.5 13" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/>
@@ -326,7 +329,7 @@
                         class="nb-ex-video"
                         data-nb-ex-video
                         src="{{ 'assets/clips/beach-sunset.mp4' | url }}"
-                        poster="{{ 'assets/clips/beach-sunset.webp' | url }}"
+                        data-poster="{{ 'assets/clips/beach-sunset.webp' | url }}"
                         muted
                         playsinline
                         preload="none"
@@ -867,7 +870,7 @@
                         class="nb-clip-video is-shown"
                         data-video-clip="16:9"
                         src="{{ 'assets/clips/beach-sunset.mp4' | url }}"
-                        poster="{{ 'assets/clips/beach-sunset.webp' | url }}"
+                        data-poster="{{ 'assets/clips/beach-sunset.webp' | url }}"
                         muted
                         playsinline
                         preload="none"
@@ -878,7 +881,7 @@
                         class="nb-clip-video nb-clip-video-portrait"
                         data-video-clip="9:16"
                         src="{{ 'assets/clips/paper-lantern.mp4' | url }}"
-                        poster="{{ 'assets/clips/paper-lantern.webp' | url }}"
+                        data-poster="{{ 'assets/clips/paper-lantern.webp' | url }}"
                         muted
                         playsinline
                         preload="none"
@@ -889,7 +892,7 @@
                         class="nb-clip-video"
                         data-video-clip=""
                         src="{{ 'assets/clips/mountain-clouds.mp4' | url }}"
-                        poster="{{ 'assets/clips/mountain-clouds.webp' | url }}"
+                        data-poster="{{ 'assets/clips/mountain-clouds.webp' | url }}"
                         muted
                         playsinline
                         preload="none"
@@ -1174,7 +1177,7 @@
                 <div class="nb-cmd-line"><code class="nb-cmd-code">musectl history list</code></div>
                 <button type="button" class="nb-copy-trigger" data-nb-copy-static="musectl history list">Copy</button>
               </div>
-              <pre class="nb-history-out" tabindex="0" aria-label="Sample output of musectl history list">3 ok voice tts lights.mp3
+              <pre class="nb-history-out" tabindex="0" role="group" aria-label="Sample output of musectl history list">3 ok voice tts lights.mp3
 2 ok image t2i boat.webp
 1 fail video t2v</pre>
             </div>
@@ -1183,14 +1186,14 @@
                 <div class="nb-cmd-line"><code class="nb-cmd-code">musectl history list --failed</code></div>
                 <button type="button" class="nb-copy-trigger" data-nb-copy-static="musectl history list --failed">Copy</button>
               </div>
-              <pre class="nb-history-out" tabindex="0" aria-label="Sample output of musectl history list --failed">1 fail video t2v</pre>
+              <pre class="nb-history-out" tabindex="0" role="group" aria-label="Sample output of musectl history list --failed">1 fail video t2v</pre>
             </div>
             <div class="nb-history-panel" data-nb-history-panel="json">
               <div class="nb-cmd-tray">
                 <div class="nb-cmd-line"><code class="nb-cmd-code">musectl history list --limit 1 --json</code></div>
                 <button type="button" class="nb-copy-trigger" data-nb-copy-static="musectl history list --limit 1 --json">Copy</button>
               </div>
-              <pre class="nb-history-out" tabindex="0" aria-label="Sample output of musectl history list --limit 1 --json">{
+              <pre class="nb-history-out" tabindex="0" role="group" aria-label="Sample output of musectl history list --limit 1 --json">{
   "runs": [
     {
       "id": 3,
@@ -1230,17 +1233,17 @@
       <section class="nb-section nb-privacy" id="your-data" aria-labelledby="nb-privacy-heading">
         <div class="nb-section-head">
           <h2 id="nb-privacy-heading">Privacy</h2>
-          <p>Local state stays in one folder, and online commands open <code>muse.ai</code> in Chromium; the <code>muse.ai</code> page may load other hosts.</p>
+          <p>Local state stays in one folder. Online commands reach <code>muse.ai</code> and <code>hatch.metaaivm.com</code>; in browser mode the <code>muse.ai</code> page may load other hosts.</p>
         </div>
 
         <ul class="nb-privacy-grid">
           <li>
             <strong>Stored on disk</strong>
-            <span><code>~/.musectl</code> (or <code>MUSECTL_HOME</code>) holds one folder per profile with an unencrypted <code>session.json</code> (only <code>muse.ai</code> cookies and origin storage; the sign-in profile is deleted after each login), <code>generate.lock</code> and <code>history.db</code> (prompts included by default). Outputs go to the path you choose.</span>
+            <span><code>~/.musectl</code> (or <code>MUSECTL_HOME</code>) holds one folder per profile with <code>session.json</code> (only <code>muse.ai</code> cookies and origin storage, protected with the Windows Data Protection API for the current user on Windows — other programs running as that user can still read it — and plain text with mode <code>0600</code> on macOS and Linux; the sign-in profile is deleted after each login), <code>generate.lock</code> and <code>history.db</code> (prompts included by default). Outputs go to the path you choose.</span>
           </li>
           <li>
-            <strong>Sent to muse.ai</strong>
-            <span>Apart from a weekly report of usage counters, sent only after <code>musectl telemetry on</code> (see the privacy page), <code>musectl</code> opens only <code>https://muse.ai</code> in Chromium with your saved session, prompts and attached images; the <code>muse.ai</code> page may load other hosts.</span>
+            <strong>Sent to Muse</strong>
+            <span>Apart from a weekly report of usage counters, sent only after <code>musectl telemetry on</code> (see the privacy page), <code>musectl</code> connects to <code>https://muse.ai</code> (in Chromium with the saved session, prompts and attached images, and over HTTPS for session checks and Noise bootstrap) and <code>wss://hatch.metaaivm.com/v1/noise</code> (for Noise reads of chats, Feed, voices, library and workspace files); the <code>muse.ai</code> page may load other hosts.</span>
           </li>
           <li>
             <strong>Logout</strong>

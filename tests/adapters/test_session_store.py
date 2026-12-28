@@ -2,12 +2,14 @@ import errno
 import json
 import os
 import shutil
+import sys
 import tempfile
 import time
 from pathlib import Path
 
 import pytest
 
+from musectl.adapters.lock import FileLock
 from musectl.adapters.session_store import (
     SESSION_DOMAINS,
     SessionStore,
@@ -22,7 +24,9 @@ def test_save_round_trips_and_leaves_no_temporary_file(tmp_path):
 
     store.save(state)
 
-    assert json.loads(store.state_path.read_text(encoding="utf-8")) == state
+    assert store.read() == state
+    if sys.platform != "win32":
+        assert json.loads(store.state_path.read_text(encoding="utf-8")) == state
     assert list(store.home.iterdir()) == [store.state_path]
 
 
@@ -550,7 +554,7 @@ def test_cookie_header_io_error_is_not_logged_in_not_sent(tmp_path, monkeypatch)
     def fail_read(self, *args, **kwargs):
         raise PermissionError(errno.EACCES, "denied", str(self))
 
-    monkeypatch.setattr(Path, "read_text", fail_read)
+    monkeypatch.setattr(Path, "read_bytes", fail_read)
 
     with pytest.raises(NotSent) as exc:
         store.cookie_header()
@@ -585,3 +589,257 @@ def test_a_home_that_cannot_be_made_keeps_its_own_error(tmp_path):
     ):
         pass
     assert "cannot be made private" in exc.value.problem.detail
+
+
+def _dpapi_protect_with_entropy(data: bytes, entropy: bytes) -> bytes:
+    """Encrypt with Windows DPAPI plus extra entropy, so normal unprotect refuses it."""
+    if sys.platform != "win32":
+        raise RuntimeError("Windows only")
+    import ctypes
+    from ctypes import wintypes
+
+    class DataBlob(ctypes.Structure):
+        _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.c_void_p)]
+
+    src = ctypes.create_string_buffer(data, len(data))
+    ent = ctypes.create_string_buffer(entropy, len(entropy))
+    in_blob = DataBlob(len(data), ctypes.cast(src, ctypes.c_void_p))
+    ent_blob = DataBlob(len(entropy), ctypes.cast(ent, ctypes.c_void_p))
+    out_blob = DataBlob()
+    crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    crypt32.CryptProtectData.argtypes = [
+        ctypes.POINTER(DataBlob),
+        ctypes.c_void_p,
+        ctypes.POINTER(DataBlob),
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(DataBlob),
+    ]
+    crypt32.CryptProtectData.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+    ok = crypt32.CryptProtectData(
+        ctypes.byref(in_blob),
+        None,
+        ctypes.byref(ent_blob),
+        None,
+        None,
+        0x1,
+        ctypes.byref(out_blob),
+    )
+    assert ok
+    try:
+        return ctypes.string_at(out_blob.pbData, out_blob.cbData)
+    finally:
+        kernel32.LocalFree(out_blob.pbData)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows DPAPI")
+def test_save_protects_session_bytes_on_windows(tmp_path):
+    store = SessionStore(tmp_path / "home")
+    state = {
+        "cookies": [
+            {
+                "name": "muse_tok",
+                "value": "invented-cookie-value-99",
+                "domain": "muse.ai",
+                "path": "/",
+            }
+        ],
+        "origins": [],
+    }
+
+    store.save(state)
+    raw = store.state_path.read_bytes()
+
+    assert b"invented-cookie-value-99" not in raw
+    with pytest.raises(ValueError):
+        json.loads(raw)
+    assert store.read() == state
+    assert store.cookie_header() == "muse_tok=invented-cookie-value-99"
+    assert list(store.home.iterdir()) == [store.state_path]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows DPAPI")
+def test_legacy_plain_session_is_read_and_migrated_on_windows(tmp_path):
+    store = SessionStore(tmp_path / "home")
+    store.home.mkdir(parents=True)
+    state = {
+        "cookies": [
+            {
+                "name": "legacy",
+                "value": "legacy-cookie-42",
+                "domain": "muse.ai",
+                "path": "/",
+            }
+        ],
+        "origins": [],
+    }
+    store.state_path.write_text(json.dumps(state), encoding="utf-8")
+
+    assert store.read() == state
+    migrated = store.state_path.read_bytes()
+    assert b"legacy-cookie-42" not in migrated
+    with pytest.raises(ValueError):
+        json.loads(migrated)
+    assert store.read() == state
+    assert store.cookie_header() == "legacy=legacy-cookie-42"
+
+    updated = {
+        "cookies": [
+            {
+                "name": "legacy",
+                "value": "updated-cookie-84",
+                "domain": "muse.ai",
+                "path": "/",
+            }
+        ],
+        "origins": [],
+    }
+    store.save(updated)
+    assert b"updated-cookie-84" not in store.state_path.read_bytes()
+    assert store.read() == updated
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows DPAPI")
+def test_legacy_plain_session_migrates_while_generation_lock_is_held(tmp_path):
+    store = SessionStore(tmp_path / "home")
+    store.home.mkdir(parents=True)
+    state = {
+        "cookies": [
+            {
+                "name": "gen",
+                "value": "legacy-gen-11",
+                "domain": "muse.ai",
+                "path": "/",
+            }
+        ],
+        "origins": [],
+    }
+    store.state_path.write_text(json.dumps(state), encoding="utf-8")
+
+    with FileLock(store.lock_path):
+        assert store.read() == state
+
+    assert b"legacy-gen-11" not in store.state_path.read_bytes()
+    assert store.read() == state
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows DPAPI")
+def test_legacy_plain_session_still_reads_when_migration_fails(tmp_path, monkeypatch):
+    store = SessionStore(tmp_path / "home")
+    store.home.mkdir(parents=True)
+    state = {
+        "cookies": [
+            {
+                "name": "locked",
+                "value": "legacy-locked-7",
+                "domain": "muse.ai",
+                "path": "/",
+            }
+        ],
+        "origins": [],
+    }
+    plain = json.dumps(state).encode("utf-8")
+    store.state_path.write_bytes(plain)
+
+    with FileLock(store.login_lock_path):
+        assert store.read() == state
+    assert store.state_path.read_bytes() == plain
+
+    def fail_replace(src, dst):
+        raise PermissionError(errno.EACCES, "denied", str(dst))
+
+    monkeypatch.setattr(os, "replace", fail_replace)
+    assert store.read() == state
+    assert store.state_path.read_bytes() == plain
+    assert list(store.home.glob("session-*.tmp")) == []
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows DPAPI")
+@pytest.mark.parametrize("kind", ["damaged", "foreign"])
+def test_damaged_and_foreign_protected_session_is_not_logged_in_not_sent(
+    tmp_path, kind
+):
+    store = SessionStore(tmp_path / "home")
+    cookie_value = "invented-foreign-value-77"
+    state = {
+        "cookies": [
+            {"name": "sid", "value": cookie_value, "domain": "muse.ai", "path": "/"}
+        ],
+        "origins": [],
+    }
+    store.save(state)
+    saved = store.state_path.read_bytes()
+    if kind == "damaged":
+        bad = saved[:-1] + bytes([saved[-1] ^ 0xFF])
+    else:
+        header = saved.split(b"\x00", 1)[0] + b"\x00"
+        bad = header + _dpapi_protect_with_entropy(
+            json.dumps(state).encode("utf-8"), b"other-user-entropy"
+        )
+    store.state_path.write_bytes(bad)
+
+    for call in (store.read, store.cookie_header):
+        with pytest.raises(NotSent) as exc:
+            call()
+        body = json.dumps(exc.value.problem.to_dict())
+        assert exc.value.problem.type.endswith("#not-logged-in")
+        assert exc.value.problem.exit_code == 3
+        assert "auth login" in exc.value.problem.remediation
+        assert cookie_value not in body
+        assert str(tmp_path) not in body
+        assert "DPAPI" not in body
+        assert "Crypt" not in body
+
+    assert store.state_path.read_bytes() == bad
+
+
+@pytest.mark.parametrize("platform", ["linux", "darwin"])
+def test_non_windows_saves_and_reads_plain_json(tmp_path, monkeypatch, platform):
+    monkeypatch.setattr(sys, "platform", platform)
+    store = SessionStore(tmp_path / "home")
+    state = {
+        "cookies": [
+            {
+                "name": "posix_tok",
+                "value": "plain-posix-val",
+                "domain": "muse.ai",
+                "path": "/",
+            }
+        ],
+        "origins": [],
+    }
+
+    store.save(state)
+    raw = store.state_path.read_bytes()
+
+    assert json.loads(raw.decode("utf-8")) == state
+    assert store.read() == state
+    assert store.cookie_header() == "posix_tok=plain-posix-val"
+    assert store.state_path.read_bytes() == raw
+
+
+@pytest.mark.parametrize("failure", [OSError("disk full"), KeyboardInterrupt()])
+def test_interrupted_save_keeps_existing_session_and_removes_temp_file(
+    tmp_path, monkeypatch, failure
+):
+    store = SessionStore(tmp_path / "home")
+    first = {"cookies": [{"name": "a", "value": "first-tok", "domain": "muse.ai"}]}
+    second = {"cookies": [{"name": "a", "value": "second-tok", "domain": "muse.ai"}]}
+    store.save(first)
+    before = store.state_path.read_bytes()
+
+    def fail_replace(src, dst):
+        raise failure
+
+    monkeypatch.setattr(os, "replace", fail_replace)
+
+    with pytest.raises(type(failure)):
+        store.save(second)
+
+    assert store.state_path.read_bytes() == before
+    assert store.read() == first
+    assert list(store.home.glob("session-*.tmp")) == []

@@ -56,6 +56,8 @@ function userRow(id, prompt, busy) {
   return row(id, 'user', q.has('bare') ? [p] : [label, p], busy);
 }
 function textRow(id, text) { return row(id, 'assistant', [el('p', text)], false); }
+const MP3_OURS = new Uint8Array(58);
+MP3_OURS.set([0x49, 0x44, 0x33, 0x03, 0, 0, 0, 0, 0, 0, 0xff, 0xe3, 0x14, 0xc0]);
 function cardRow(id, bytes, busy) {
   const card = document.createElement('div');
   card.dataset.testid = 'hatch-chat-attachment-presentation-audio';
@@ -448,9 +450,10 @@ function interfere(phase, card) {
       [...document.querySelectorAll('audio')].at(-1);
     const extra = source.cloneNode();
     extra.src = source.tagName === 'IMG' ? svg(1152, 'other') : blob('other', 'audio/mpeg');
-    // The second image can still be loading when the first byte read finishes.
-    if (phase === 'read' && source.tagName === 'IMG') {
-      Object.defineProperty(extra, 'naturalWidth', {value: 0});
+    // At the click both images are loaded; during the read the second is still loading.
+    if (source.tagName === 'IMG') {
+      Object.defineProperty(extra, 'naturalWidth', {value: phase === 'read' ? 0 : 1152});
+      if (phase === 'click') Object.defineProperty(source, 'naturalWidth', {value: 1152});
     }
     source.after(extra);
   } else if (phase === 'read' && ['transient', 'failed-read', 'stalled-read'].includes(conflict)) {
@@ -572,7 +575,7 @@ function answer(prompt, files) {
   }
   if (s === 'e2e-audio' || s === 'full-long') {
     log.append(userRow('u1', prompt, false));
-    at(20, () => log.append(cardRow('a-1', 'ID3-ours', false)));
+    at(20, () => log.append(cardRow('a-1', s === 'e2e-audio' ? MP3_OURS : 'ID3-ours', false)));
     return;
   }
   if (s === 'hang') { at(50, hang); return; }

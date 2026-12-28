@@ -109,3 +109,29 @@ def test_usage_links_to_returned_content() -> None:
     section = _page("USAGE.md").split("## `musectl mcp`", 1)[1].split("\n## ", 1)[0]
     assert "--no-content-reads" in section
     assert "(MCP.md#returned-content)" in section
+
+
+def test_claude_code_mcp_add_is_documented_with_generation_off() -> None:
+    page = _page("MCP.md")
+    assert "### Claude Code: `claude mcp add`" in page
+    section = page.split("### Claude Code: `claude mcp add`", 1)[1].split("\n### ", 1)[
+        0
+    ]
+    assert "claude mcp add musectl -- uvx musectl mcp run" in section
+    assert "MUSECTL_MCP_SPEND" in section
+    assert "generation" in section.lower()
+    assert "off" in section.lower()
+    rows = [
+        line for line in page.splitlines() if line.startswith("| `claude mcp add` |")
+    ]
+    assert len(rows) == 1
+    cells = [cell.strip() for cell in rows[0].strip("|").split("|")]
+    assert cells[1] == "Off"
+
+
+def test_readme_has_glama_section_for_mcp_server() -> None:
+    readme = (DOCS.parent / "README.md").read_text(encoding="utf-8")
+    assert "### Glama" in readme
+    section = readme.split("### Glama", 1)[1].split("\n## ", 1)[0]
+    assert "https://glama.ai/mcp/servers/ffroliva/musectl" in section
+    assert "tools" in section

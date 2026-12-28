@@ -98,11 +98,11 @@ PAGE_METADATA: dict[str, tuple[str, str]] = {
         ),
     ),
     "MCP.md": (
-        "MCP server: Muse tools for assistants and agents - musectl",
+        "Meta Muse MCP server: image, video and speech - musectl",
         (
-            "MCP server (musectl mcp run): Muse speech, image and video with spend "
-            "guards, plus read-only tools for credits, voices, docs, history, chats, "
-            "search and Feed."
+            "Unofficial Meta Muse MCP server (musectl mcp run): image, video and speech "
+            "tools on your own account, with spending off until you opt in, plus "
+            "read-only tools."
         ),
     ),
     "PRIVACY.md": (
@@ -112,11 +112,32 @@ PAGE_METADATA: dict[str, tuple[str, str]] = {
             "what is sent to muse.ai, MUSECTL_HISTORY and auth logout, plus docs site privacy."
         ),
     ),
+    "LIVE_VERIFICATION.md": (
+        "Live verification: all release runs - musectl",
+        (
+            "Summary of every live muse.ai verification run across musectl releases: "
+            "dates, platforms, plans, passed tests, initial failures and unverified areas."
+        ),
+    ),
     "LIVE_VERIFICATION_v0.2.0.md": (
         "Live verification v0.2.0: timings and limits - musectl",
         (
             "Measured muse.ai timings, MP3/WebP/MP4 outputs, Free-plan quota points "
             "and unverified items from v0.2.0 live runs on Windows 11."
+        ),
+    ),
+    "LIVE_VERIFICATION_v0.3.0.md": (
+        "Live verification v0.3.0: results and limits - musectl",
+        (
+            "What was run against muse.ai for musectl 0.3.0 on Windows 11, what was "
+            "measured, and which items stay unverified."
+        ),
+    ),
+    "LIVE_VERIFICATION_v0.5.0.md": (
+        "Live verification v0.5.0: results and limits - musectl",
+        (
+            "Which musectl 0.5.0 commands ran against muse.ai on Windows 11, "
+            "what was measured, and what stays unverified."
         ),
     ),
     "LIVE_VERIFICATION_v0.4.0.md": (
@@ -131,6 +152,13 @@ PAGE_METADATA: dict[str, tuple[str, str]] = {
         (
             "What CI has run for musectl on macOS and Linux: wheel install, Chromium "
             "download, headless launch and offline tests, and what stays unverified."
+        ),
+    ),
+    "ALTERNATIVES.md": (
+        "Alternatives: musectl and other Meta Muse tools - musectl",
+        (
+            "Neutral comparison of musectl, muse-cli, muse2api, muse4ai and the "
+            "official Meta Model API with published pricing and when each tool fits better."
         ),
     ),
     "reference/voice-list.md": (
@@ -153,13 +181,25 @@ def _normalize_dest_uri(src_uri: str, dest_uri: str) -> str:
     return dest_uri.lower().replace("_", "-")
 
 
-def on_files(files: Any, **_: Any) -> Any:
+def on_files(files: Any, config: Any, **_: Any) -> Any:
     """Publish INDEX.md as the home page and normalize all page URLs to lowercase."""
     for file in files.documentation_pages():
         file.dest_uri = _normalize_dest_uri(file.src_uri, file.dest_uri)
         # Clear cached properties derived from dest_uri in case they were evaluated earlier.
         file.__dict__.pop("url", None)
         file.__dict__.pop("abs_dest_path", None)
+    from mkdocs.structure.files import (
+        File,
+    )  # the tests import this module without MkDocs
+
+    # Kept outside docs/, which the source distribution ships.
+    files.append(
+        File.generated(
+            config,
+            "javascripts/vendor/mermaid.min.js",
+            abs_src_path=str(Path(__file__).parent / "vendor" / "mermaid.min.js"),
+        )
+    )
     return files
 
 
