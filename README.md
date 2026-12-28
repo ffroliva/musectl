@@ -238,6 +238,10 @@ The full list is in [KNOWN_ISSUES.md](https://github.com/ffroliva/musectl/blob/m
 
 Licensed under the [MIT License](https://github.com/ffroliva/musectl/blob/main/LICENSE). An independent project, not affiliated with or endorsed by Meta. Meta's terms govern the user's account and its generations. See the [DISCLAIMER](https://github.com/ffroliva/musectl/blob/main/DISCLAIMER.md) and the [third-party notices](https://github.com/ffroliva/musectl/blob/main/THIRD_PARTY_NOTICES.md).
 
+## Related projects
+
+- [`gflow-cli`](https://github.com/ffroliva/gflow-cli): command-line tool and MCP server by the same maintainer for Google Flow (Veo and Omni video, Nano Banana images).
+
 ## Acknowledgements
 
 - [`dtthaison/muse-mcp`](https://github.com/dtthaison/muse-mcp), whose script checks and audio capture approach are adapted here ([notices](https://github.com/ffroliva/musectl/blob/main/THIRD_PARTY_NOTICES.md)).

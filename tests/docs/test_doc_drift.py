@@ -557,3 +557,9 @@ def test_the_command_tree_of_the_usage_page_matches_the_parser() -> None:
         )
     ]
     assert missing == []
+
+
+def test_readme_links_gflow_cli_as_related_project() -> None:
+    readme = _read(ROOT / "README.md")
+    assert "https://github.com/ffroliva/gflow-cli" in readme
+    assert "gflow-cli" in readme
