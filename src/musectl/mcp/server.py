@@ -58,8 +58,8 @@ failure, ask the user to run `musectl auth login` in a terminal.
 
 SPEND_INSTRUCTIONS = """
 Generation tools: `musectl_voice_tts`, `musectl_generate_image` and
-`musectl_generate_video`. Their `repeat` argument permits a prompt that may already
-have been submitted; `duplicate-prompt` refuses a recent prompt, and `spend-limit`
+`musectl_generate_video`. Their `repeat` argument sends a prompt that may already have
+been submitted: pass it only when the person asks for that. `duplicate-prompt` refuses a recent prompt, and `spend-limit`
 reports the per-process generation limit or a limit that the person set for all of
 musectl. Never work around either: ask the person.
 """

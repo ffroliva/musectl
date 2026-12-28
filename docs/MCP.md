@@ -250,7 +250,7 @@ of the account, is refused only when the outcome of the earlier run is uncertain
 and prompt with
 other reference files or other voices is still refused, an empty image-to-video prompt
 included. A history row with no recorded end, left by a stopped process, blocks for at most
-the video deadline (1200 s) plus fifteen minutes. `repeat: true` explicitly permits one new
+the video deadline (1200 s) plus fifteen minutes. `repeat: true`, for use only when the person asks for it, permits one new
 generation, lifts none of the limits and is recorded in the run's options. After a timeout, do not call the generation tool again until the chat and
 `musectl_history` have been checked. The read-only tools do not spend quota.
 
