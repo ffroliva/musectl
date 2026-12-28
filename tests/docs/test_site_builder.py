@@ -1382,6 +1382,23 @@ def test_header_keeps_its_colours_after_instant_navigation_from_home(
         context.close()
 
 
+def test_diagrams_are_drawn_on_the_next_visit_after_a_lost_download(
+    browser: Browser, built_site: Path
+) -> None:
+    context = _published(browser, built_site)
+    try:
+        page = context.new_page()
+        page.route("**/mermaid.min.js", lambda route: route.abort())
+        page.goto(f"{_SITE}architecture/", wait_until="networkidle")
+        assert page.locator("pre.diagram > svg").count() == 0
+        page.unroute("**/mermaid.min.js")
+        _follow(page, "a.md-header__brand", _SITE)
+        page.evaluate("history.back()")
+        expect(page.locator("pre.diagram > svg")).to_have_count(5)
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize("script", [True, False], ids=["home.js-lost", "no-scripts"])
 def test_every_card_is_readable_without_the_home_script(
     browser: Browser, site_origin: str, script: bool
