@@ -61,6 +61,13 @@ Yes. `musectl mcp run` is a [Model Context Protocol](https://modelcontextprotoco
 
 The three generation tools spend quota, so they are off until `MUSECTL_MCP_SPEND` is set to `true`, `1` or `yes`. Once on, they stop after ten attempts per server process by default, refuse a prompt that may have been sent in the last 15 minutes and write only under `--root`. `--no-spend` removes them whatever the variable says. Client configuration and every tool are in [MCP.md](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md).
 
+### Glama
+
+The MCP server is listed on [Glama](https://glama.ai/mcp/servers/ffroliva/musectl). On the listing page, users can:
+
+- browse the server's tools and check its quality score;
+- test the server online using [MCP Inspector](https://glama.ai/mcp/inspector) before installing it locally.
+
 ## 60-second quick start
 
 **Before you install**, check for:

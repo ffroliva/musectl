@@ -127,3 +127,14 @@ def test_claude_code_mcp_add_is_documented_with_generation_off() -> None:
     assert len(rows) == 1
     cells = [cell.strip() for cell in rows[0].strip("|").split("|")]
     assert cells[1] == "Off"
+
+
+def test_readme_has_glama_section_for_mcp_server() -> None:
+    readme = (DOCS.parent / "README.md").read_text(encoding="utf-8")
+    assert "### Glama" in readme
+    section = readme.split("### Glama", 1)[1].split("\n## ", 1)[0]
+    assert "https://glama.ai/mcp/servers/ffroliva/musectl" in section
+    assert "https://glama.ai/mcp/inspector" in section
+    lower = section.lower()
+    assert "tools" in lower
+    assert "quality score" in lower
