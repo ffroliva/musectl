@@ -31,7 +31,12 @@ folder, and the security of muse.ai itself.
   [Privacy](PRIVACY.md#weekly-upload), and sends that only after `musectl telemetry on`. An installation whose earlier notice announced an upload without consent sends nothing until then. The browser transport's traffic is that of the browser it drives.
   The Noise transport is a network client of its own: it sends the saved session cookies to
   `muse.ai` over HTTPS, then opens a TLS WebSocket to the Hatch endpoint (`hatch.metaaivm.com`)
-  secured with `Noise_XX_25519_AESGCM_SHA256`. See [Privacy](PRIVACY.md#noise-transport).
+  secured with `Noise_XX_25519_AESGCM_SHA256`. Its HTTPS requests to `muse.ai` (the Noise
+  bootstrap and the sign-in cookie check) send a fixed Chrome 134 `User-Agent` header
+  (`Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36`),
+  not a `musectl` `User-Agent`: a plain HTTPS request to `muse.ai` carrying `musectl`'s own
+  `User-Agent` was answered with HTTP status 403
+  ([OKF-006](okf/006-usage-and-token-balance.md)). See [Privacy](PRIVACY.md#noise-transport).
 - It does not revoke a session: `auth logout` deletes the local copy only.
 - It does not encrypt the saved session.
 - Local generation history is stored in `history.db`; prompt retention follows

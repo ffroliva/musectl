@@ -9,7 +9,7 @@
 The tool reaches Muse in two ways, and neither is a public, supported API:
 
 - **Browser transport.** It drives the muse.ai web page in a headless Chromium.
-- **Noise transport.** It speaks the private WebSocket protocol that the muse.ai web app uses, reached with the user's own session.
+- **Noise transport.** It speaks the private WebSocket protocol that the muse.ai web app uses, reached with the user's own session. Its HTTPS bootstrap and sign-in check requests to `muse.ai` send a fixed Chrome 134 `User-Agent` header (`Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36`), not a `musectl` `User-Agent`: a plain HTTPS request to `muse.ai` carrying `musectl`'s own `User-Agent` was answered with HTTP status 403 ([OKF-006](docs/okf/006-usage-and-token-balance.md)).
 
 Both surfaces are:
 

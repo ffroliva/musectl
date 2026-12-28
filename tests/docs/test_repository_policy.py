@@ -199,3 +199,19 @@ def test_each_ci_step_token_stays_with_the_step_that_uses_it() -> None:
     forms = next(s for s in steps if "check-jsonschema" in s)
     assert "GH_TOKEN" in audit
     assert "GH_TOKEN" not in forms
+
+
+@pytest.mark.parametrize("path", ["docs/SECURITY.md", "DISCLAIMER.md"])
+def test_fixed_bootstrap_user_agent_is_disclosed_with_measured_reason(
+    path: str,
+) -> None:
+    from musectl.adapters.noise.bootstrap import _USER_AGENT
+
+    match = re.search(r"Chrome/(\d+)", _USER_AGENT)
+    assert match is not None
+    major = match.group(1)
+    text = _text(path)
+    assert f"Chrome {major}" in text
+    assert "User-Agent" in text
+    assert "403" in text
+    assert "006-usage-and-token-balance.md" in text
