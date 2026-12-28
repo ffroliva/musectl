@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import struct
+import sys
 import threading
 import time
 from collections.abc import AsyncGenerator, Iterator
@@ -121,6 +122,7 @@ ACCOUNT_SETTINGS = {
 
 
 class FakeMuse(ThreadingHTTPServer):
+    request_queue_size = 128  # Windows refuses what does not fit; a browser opens many
     submissions = 0
     submit_delay_s = 0.0
     files = 0  # attachments sent with the last prompt
@@ -139,6 +141,11 @@ class FakeMuse(ThreadingHTTPServer):
         self.pages: list[str] = []  # paths the chat page was loaded from
         self.authed_checks = 0
         self.login_checks: list[bool] = []
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        # A browser that closes hangs up on its last requests; anything else is a fault.
+        if not isinstance(sys.exception(), ConnectionError):
+            super().handle_error(request, client_address)
 
     def reset(self) -> None:
         self.submissions = 0
