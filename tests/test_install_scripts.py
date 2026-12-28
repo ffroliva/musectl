@@ -67,6 +67,7 @@ def _install(
     env |= extra
     if WINDOWS:
         script = PS_STUB + (DOCS / "install.ps1").read_text(encoding="ascii")
+        script += '\nSet-Content "$env:STUB_HOME\\path-after" $env:Path\n'
         runner = tmp_path / "run.ps1"
         runner.write_text(script, encoding="ascii")
         command = [
@@ -193,6 +194,15 @@ def test_a_command_folder_on_the_path_is_not_mentioned(tmp_path: Path) -> None:
     done, _ = _install(tmp_path, PATH=on_path)
 
     assert "update-shell" not in done.stdout
+
+
+@pytest.mark.skipif(not WINDOWS, reason="install.sh runs in a process of its own")
+def test_the_path_of_the_window_is_left_as_it_was(tmp_path: Path) -> None:
+    """Otherwise a second run finds the folder there and drops the hint."""
+    _install(tmp_path)
+
+    after = (tmp_path / "path-after").read_text(encoding="mbcs")
+    assert after.rstrip("\n") == os.environ["PATH"]
 
 
 def test_a_download_cut_short_runs_nothing() -> None:

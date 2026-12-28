@@ -9,8 +9,13 @@
 & {
     # With 'Stop', PowerShell 5.1 turns uv's progress on stderr into errors.
     $ErrorActionPreference = 'Continue'
+    # No try/finally for the PATH: inside try, a missing program skips Assert-Step.
+    function Stop-Install($why) {
+        $env:Path = $callerPath
+        throw "musectl install failed: $why"
+    }
     function Assert-Step($what) {
-        if ($LASTEXITCODE -ne 0) { throw "musectl install failed: $what" }
+        if ($LASTEXITCODE -ne 0) { Stop-Install $what }
     }
 
     # A program that cannot start leaves the exit code of the one before it.
@@ -26,7 +31,7 @@
         powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://astral.sh/uv/install.ps1 | iex"
         Assert-Step 'could not install uv'
         if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
-            throw 'musectl install failed: uv is installed but not on PATH; open a new terminal and run this again'
+            Stop-Install 'uv is installed but not on PATH; open a new terminal and run this again'
         }
     }
 
@@ -36,7 +41,7 @@
     # By name first: reading the path of every process takes seconds.
     $names = 'musectl', 'mctl', 'python', 'node'
     if (Get-Process $names -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$tool\*" }) {
-        throw 'musectl install failed: musectl is running; close it, MCP servers included, and run this again'
+        Stop-Install 'musectl is running; close it, MCP servers included, and run this again'
     }
     # uv records what it installed; a bare name would drop the extra from a repaired copy.
     $receipt = Get-Content "$tool\uv-receipt.toml" -ErrorAction SilentlyContinue
@@ -60,6 +65,7 @@
     Write-Host 'Installed. musectl is not affiliated with Meta; read this first:'
     Write-Host '  https://github.com/ffroliva/musectl/blob/main/DISCLAIMER.md'
     Write-Host 'Open a new terminal, then sign in with: musectl auth login'
+    $env:Path = $callerPath
     if (($callerPath -split ';') -notcontains $bin) {
         Write-Host 'If the new terminal does not find musectl, run: uv tool update-shell'
     }
