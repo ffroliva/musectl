@@ -170,7 +170,9 @@ def test_the_cap_counts_the_runs_of_every_profile(
     monkeypatch.setenv("MUSECTL_MAX_GENERATIONS", "1")
 
     assert _speak(gateway, tmp_path) == 2
-    assert "spend-limit" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "spend-limit" in err
+    assert "runs of this account and of profile work may have been sent" in err
     assert _call(gateway, tmp_path / "root") == "spend-limit"
     assert gateway.turns == []
 

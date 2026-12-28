@@ -149,12 +149,15 @@ def check_duplicate(
 
 def check_spend_cap(rows: Iterable[RunRecord], cap: int) -> None:
     """Refuse when at least ``cap`` runs in ``rows`` may have been sent."""
-    count = sum(1 for row in rows if may_have_been_sent(row))
+    sent = [row for row in rows if may_have_been_sent(row)]
+    count = len(sent)
     if count < cap:
         return
+    others = ", ".join(sorted({row.profile for row in sent if row.profile}))
+    also = f" and of profile {others}" if others else ""
     raise spend_limit.refused(
         f"reached MUSECTL_MAX_GENERATIONS ({cap}) in the last 24 hours "
-        f"({count} runs of this account may have been sent); nothing was sent",
+        f"({count} runs of this account{also} may have been sent); nothing was sent",
         title="Generation limit reached",
         remediation="Wait for earlier runs to leave the 24-hour window, "
         "or raise or unset MUSECTL_MAX_GENERATIONS.",
