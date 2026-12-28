@@ -197,8 +197,9 @@ published release is defective:
 `history.db` written or migrated by a newer schema version, `_migrate()` refuses it with
 `invalid-input` ("history database schema version N is newer than supported version M") without
 modifying the file. Reading history (`history list`, `history show`) and clearing it
-(`history clear --yes`) fail with `invalid-input`, and generation commands refuse to run before
-anything is sent while history is enabled.
+(`history clear --yes`) fail with `invalid-input`. In version 0.4.0 and earlier a generation still
+runs: it prints a warning and leaves no record, so the duplicate guard and the spend cap do not
+count it. Later versions refuse the generation before anything is sent.
 
 Users who downgrade to an older version across a schema bump can either upgrade once the fixed
 release is published, run temporarily with `MUSECTL_HISTORY=off`, or move or remove `history.db`
