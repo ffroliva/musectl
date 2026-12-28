@@ -29,9 +29,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - name: The newest release is merged back
-        if: github.base_ref == 'develop' || github.ref == 'refs/heads/develop'
-        run: python3 scripts/ci/check_back_merge.py
       # A pull request is checked on its head's commits that are on neither its base nor
       # develop, so a release or hotfix pull request into main checks only its own commits.
       # The head SHA is used, not the merge commit, whose author is whoever opened it.
@@ -64,6 +61,10 @@ jobs:
       - run: uv run --frozen ruff check .
       - run: uv run --frozen ruff format --check .
       - run: uv run --frozen pyright
+      # Last, so that a pull request that waits for it still gets the results above.
+      - name: The newest release is merged back
+        if: github.base_ref == 'develop' || github.ref == 'refs/heads/develop'
+        run: python3 scripts/ci/check_back_merge.py
 
   tests:
     name: Tests (${{ matrix.shard }})
