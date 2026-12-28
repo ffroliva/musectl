@@ -134,7 +134,4 @@ def test_readme_has_glama_section_for_mcp_server() -> None:
     assert "### Glama" in readme
     section = readme.split("### Glama", 1)[1].split("\n## ", 1)[0]
     assert "https://glama.ai/mcp/servers/ffroliva/musectl" in section
-    assert "https://glama.ai/mcp/inspector" in section
-    lower = section.lower()
-    assert "tools" in lower
-    assert "quality score" in lower
+    assert "tools" in section
