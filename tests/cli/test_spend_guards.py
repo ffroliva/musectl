@@ -187,40 +187,6 @@ def test_max_generations_from_config_refuses_at_cap_and_with_history_off(
     assert len(gateway.turns) == 1
 
 
-def test_mcp_is_not_guarded_twice_by_cli_settings(
-    tmp_path: Path,
-    deps: Deps,
-    gateway: FakeGateway,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    import asyncio
-
-    from mcp import Client
-
-    from musectl.mcp.server import McpSettings, build_server
-
-    monkeypatch.setenv("MUSECTL_NO_SPEND", "true")
-    monkeypatch.setenv("MUSECTL_MAX_GENERATIONS", "1")
-    # Seed a prior run so CLI cap=1 would block, and NO_SPEND would block.
-    run_id = deps.history.start(RunStart("image t2i", MediaKind.IMAGE, "seed", "cli"))
-    deps.history.finish(
-        run_id,
-        RunOutcome("ok", None, None, "a.png", "png", 1, 1, 1, None, 1.0, None, None),
-    )
-
-    server = build_server(McpSettings(tmp_path / "root", False, 10), deps)
-
-    async def go():
-        async with Client(server) as client:
-            return await client.call_tool(
-                "musectl_voice_tts", {"text": "fresh", "voice": "Helio"}
-            )
-
-    result = asyncio.run(go())
-    assert not result.is_error
-    assert len(gateway.turns) == 1
-
-
 def test_promptless_video_i2v_distinguishes_images_and_old_rows_still_block(
     tmp_path: Path,
     gateway: FakeGateway,

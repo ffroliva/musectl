@@ -17,7 +17,7 @@ from musectl.cli import (
     add_repeat_option,
     require_transport,
 )
-from musectl.cli.generation import cli_guard, run_start, saved
+from musectl.cli.generation import run_start, saved, spend_guard
 from musectl.domain.conversation import parse_chat_target
 from musectl.domain.media import MediaKind
 from musectl.domain.problem import invalid_input
@@ -151,6 +151,7 @@ async def save_media(
         source,
         {"aspect": request.aspect},
         tuple(file.path for file in request.files),
+        repeat=args.repeat,
     )
     start = time.monotonic()
     artifact = await generate(
@@ -162,7 +163,7 @@ async def save_media(
         cost=args.cost,
         history=deps.history,
         run=run,
-        guard=cli_guard(source, repeat=args.repeat),
+        guard=spend_guard(source, repeat=args.repeat),
     )
     assert artifact.info is not None  # noqa: S101
     measured = {

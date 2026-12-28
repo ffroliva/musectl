@@ -27,11 +27,12 @@ _BOOL_FALSE = frozenset({"false", "0", "no"})
 
 @dataclass(frozen=True)
 class SpendGuard:
-    """Guard settings for one command-line generation."""
+    """Guard settings for one generation."""
 
     no_spend: bool = False
     max_generations: int | None = None
     repeat: bool = False
+    agent: bool = False  # an agent reads the refusals: none says how to lift a limit
 
 
 def no_spend_invalid_reason(value: str) -> str | None:
@@ -94,6 +95,12 @@ def cap_window(now: datetime) -> datetime:
     return now - timedelta(seconds=SPEND_CAP_WINDOW_S)
 
 
+_ASK_ABOUT_LIMIT = (
+    "Do not try again. Tell the person that their own setting stops this generation; "
+    "only they may change it."
+)
+
+
 def check_pre_lock(guard: SpendGuard, *, history_off: bool) -> None:
     """Checks that need neither the lock nor history reads."""
     if guard.no_spend:
@@ -102,13 +109,21 @@ def check_pre_lock(guard: SpendGuard, *, history_off: bool) -> None:
             replace(
                 problem,
                 title="Generation limit reached",
-                remediation="Unset MUSECTL_NO_SPEND or set it to false to allow generation.",
+                remediation=_ASK_ABOUT_LIMIT
+                if guard.agent
+                else "Unset MUSECTL_NO_SPEND or set it to false to allow generation.",
             )
         )
     if guard.max_generations is not None and history_off:
+        detail = (
+            "MUSECTL_MAX_GENERATIONS requires run history, but MUSECTL_HISTORY is off"
+        )
+        if guard.agent:
+            problem = invalid_input(detail).problem
+            raise NotSent(replace(problem, remediation=_ASK_ABOUT_LIMIT))
         raise invalid_input.not_sent(
-            "MUSECTL_MAX_GENERATIONS requires run history, but MUSECTL_HISTORY is off; "
-            "set MUSECTL_HISTORY to store or redacted, or unset MUSECTL_MAX_GENERATIONS"
+            f"{detail}; set MUSECTL_HISTORY to store or redacted, "
+            "or unset MUSECTL_MAX_GENERATIONS"
         )
 
 
@@ -134,19 +149,29 @@ def check_duplicate(
     command: str,
     prompt: str,
     references: tuple[Reference, ...] = (),
+    *,
+    agent: bool = False,
 ) -> None:
     """Refuse when an uncertain run of the same command and prompt is in ``rows``."""
     digest = prompt_hash(prompt)
     ref_hashes = tuple(ref.sha256 for ref in references)
     for row in rows:
         if _matches_duplicate(row, command, prompt, digest, ref_hashes):
+            advice = (
+                "check the chat and the history with the person before continuing"
+                if agent
+                else f"check `musectl history show {row.id}` "
+                "or pass --repeat to send anyway"
+            )
             raise duplicate_prompt.not_sent(
                 f"run {row.id} for this prompt may already be in the muse.ai chat; "
-                f"check `musectl history show {row.id}` or pass --repeat to send anyway"
+                f"{advice}"
             )
 
 
-def check_spend_cap(rows: Iterable[RunRecord], cap: int) -> None:
+def check_spend_cap(
+    rows: Iterable[RunRecord], cap: int, *, agent: bool = False
+) -> None:
     """Refuse when at least ``cap`` runs in ``rows`` may have been sent."""
     count = sum(1 for row in rows if may_have_been_sent(row))
     if count < cap:
@@ -159,7 +184,9 @@ def check_spend_cap(rows: Iterable[RunRecord], cap: int) -> None:
         replace(
             problem,
             title="Generation limit reached",
-            remediation="Wait for earlier runs to leave the 24-hour window, "
+            remediation=_ASK_ABOUT_LIMIT
+            if agent
+            else "Wait for earlier runs to leave the 24-hour window, "
             "or raise or unset MUSECTL_MAX_GENERATIONS.",
         )
     )

@@ -19,16 +19,15 @@ from musectl.domain.problem import invalid_input
 from musectl.domain.usage import percent
 
 
-def cli_guard(source: RunSource, *, repeat: bool) -> SpendGuard | None:
-    """Guard settings for a CLI generation; ``None`` for MCP (which has its own)."""
-    if source != "cli":
-        return None
+def spend_guard(source: RunSource, *, repeat: bool) -> SpendGuard:
+    """The owner's limits; they bind the command line and the MCP tools alike."""
     return SpendGuard(
         no_spend=parse_no_spend(configurator.resolve_setting("MUSECTL_NO_SPEND")),
         max_generations=parse_max_generations(
             configurator.resolve_setting("MUSECTL_MAX_GENERATIONS")
         ),
         repeat=repeat,
+        agent=source == "mcp",
     )
 
 
@@ -39,6 +38,8 @@ def run_start(
     source: RunSource,
     options: Mapping[str, object],
     files: tuple[Path, ...] = (),
+    *,
+    repeat: bool = False,
 ) -> RunStart:
     """The run as it is asked for, with its input files hashed before anything is sent."""
     if any("\ud800" <= char <= "\udfff" for char in prompt):
@@ -49,7 +50,7 @@ def run_start(
         prompt,
         source,
         version("musectl"),
-        options,
+        {**options, "repeat": True} if repeat else options,
         tuple(map(_reference, files)),
     )
 

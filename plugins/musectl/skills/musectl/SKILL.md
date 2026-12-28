@@ -80,7 +80,7 @@ never sent again after a timeout or an unconfirmed submit.
   uncertain is refused with `duplicate-prompt` naming `musectl history show ID` unless `--repeat`
   is given (succeeded runs are not refused). `MUSECTL_MAX_GENERATIONS` caps runs per profile over
   24 hours and `MUSECTL_NO_SPEND=true` refuses every generation and `musectl chat send` with `spend-limit` before a
-  browser starts.
+  browser starts; both also bind the MCP tools. Never change either setting: ask the person.
 - Reading commands spend no quota: `musectl chat list|show|sync|media`, `musectl search`,
   `musectl library list|get`, `musectl files ls|get` and `musectl feed sync|show`.
   `musectl config` and `musectl telemetry` manage settings and local usage counters.

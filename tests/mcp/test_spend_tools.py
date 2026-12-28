@@ -616,7 +616,7 @@ def test_mcp_spend_limit_keeps_original_title_and_remediation(
         "status": 429,
         "detail": "this server has reached its generation limit",
         "retryable": False,
-        "remediation": "Start a new MCP server process to reset its generation limit.",
+        "remediation": "Do not try again. Ask the person whether to restart the server with a new limit.",
         "exit_code": 2,
         "docs": "musectl docs spend-limit",
     }

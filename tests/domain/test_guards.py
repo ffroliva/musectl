@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -211,3 +212,31 @@ def test_check_pre_lock_refuses_no_spend_and_cap_without_history() -> None:
         check_pre_lock(SpendGuard(max_generations=5), history_off=True)
     assert exc2.value.problem.type.endswith("#invalid-input")
     assert exc2.value.problem.exit_code == 2
+
+
+@pytest.mark.parametrize(
+    "refuse",
+    [
+        lambda: check_pre_lock(
+            SpendGuard(no_spend=True, agent=True), history_off=False
+        ),
+        lambda: check_pre_lock(
+            SpendGuard(max_generations=5, agent=True), history_off=True
+        ),
+        lambda: check_spend_cap([_row(status="ok")], 1, agent=True),
+        lambda: check_duplicate(
+            [_row(status="interrupted")], "image t2i", "a red fox", agent=True
+        ),
+    ],
+)
+def test_no_refusal_tells_an_agent_how_to_get_past_it(
+    refuse: Callable[[], None],
+) -> None:
+    with pytest.raises(NotSent) as caught:
+        refuse()
+    problem = caught.value.problem
+    text = f"{problem.detail} {problem.remediation}".lower()
+    assert "person" in text
+    assert not any(
+        word in text for word in ("--repeat", "unset", "raise", "set musectl")
+    )

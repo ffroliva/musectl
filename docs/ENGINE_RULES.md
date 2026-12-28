@@ -58,7 +58,7 @@ another take stays normal use.
 **Not enforced:** the same prompt for another command is sent: `video r2v` after a `video t2v` run
 that timed out is not refused. With `MUSECTL_HISTORY=off` there is no record, so the command-line
 duplicate guard is silently absent. `--repeat` on the command line and `repeat=true` over MCP lift
-the guard, and no check shows that a person chose them
+the guard and are recorded in the run's options, and no check shows that a person chose them
 ([#45](https://github.com/ffroliva/musectl/issues/45)).
 
 ## Rule 3: Refuse before spending
@@ -67,7 +67,7 @@ A check that can fail cheaply fails before quota moves: sign-in, profile, argume
 and the opt-in to spend.
 
 **Mechanism:** pre-flight checks that end in a typed problem. The MCP generation tools exist only
-after an opt-in, and `--no-spend` removes them. On the command line, `MUSECTL_NO_SPEND` (`true`,
+after an opt-in, and `--no-spend` or `MUSECTL_NO_SPEND` removes them. `MUSECTL_NO_SPEND` (`true`,
 `1` or `yes`) refuses every generation and `chat send` before a browser starts, and a quota
 proven used up (read with `--cost` or after a `quota-exhausted` run) is refused before sending.
 
@@ -81,6 +81,8 @@ proven used up (read with `--cost` or after a `quota-exhausted` run) is refused 
 - `tests/mcp/test_spend_tools.py::test_arguments_that_cannot_succeed_are_refused_before_sending`
 - `tests/mcp/test_spend_env.py::test_a_client_config_offers_generation_only_after_an_opt_in`
 - `tests/mcp/test_server.py::test_mcp_run_without_opt_in_disables_generation`
+- `tests/mcp/test_spend_env.py::test_the_no_spend_setting_wins_over_the_tick_box`
+- `tests/mcp/test_spend_limits.py::test_no_spend_set_while_the_server_runs_refuses_the_next_call`
 - `tests/mcp/test_spend_tools.py::test_no_spend_hides_spend_tools`
 - `tests/application/test_generate.py::test_a_used_up_quota_refuses_the_run_before_it_is_sent`
 - `tests/application/test_generate_guards.py::test_no_spend_refuses_before_output_lock_usage_and_gateway`
@@ -151,8 +153,8 @@ Generations are serialised per account, and an MCP server process has a spend ca
 default.
 
 **Mechanism:** a file lock per account, `--max-generations` on `mcp run`,
-`MUSECTL_MAX_GENERATIONS` on the command line (counting runs in this profile that may have been
-sent in the last 24 hours, checked while the lock is held, and refusing before sending if the run
+`MUSECTL_MAX_GENERATIONS` for the command line and the MCP tools together (counting runs in this
+profile that may have been sent in the last 24 hours, checked while the lock is held, and refusing before sending if the run
 cannot be recorded), and the duplicate guard.
 
 - `tests/adapters/test_lock.py::test_lock_is_exclusive_and_released_after_exit`
@@ -160,6 +162,9 @@ cannot be recorded), and the duplicate guard.
 - `tests/cli/test_profile_accounts.py::test_profiles_of_one_account_share_a_lock`
 - `tests/mcp/test_server.py::test_the_generation_cap_is_ten_by_default`
 - `tests/mcp/test_spend_tools.py::test_eleventh_spend_call_gets_spend_limit`
+- `tests/mcp/test_spend_limits.py::test_runs_of_the_command_line_count_towards_the_limit_of_a_tool`
+- `tests/mcp/test_spend_limits.py::test_runs_of_a_tool_count_for_the_command_line_and_for_the_next_server`
+- `tests/domain/test_guards.py::test_no_refusal_tells_an_agent_how_to_get_past_it`
 - `tests/application/test_generate_guards.py::test_spend_cap_counts_24h_may_have_been_sent_and_repeat_does_not_bypass`
 - `tests/application/test_generate_guards.py::test_spend_cap_refuses_before_sending_when_history_cannot_be_written`
 - `tests/application/test_generate_guards.py::test_two_concurrent_commands_second_sees_first_under_lock`

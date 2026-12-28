@@ -353,10 +353,13 @@ def _check_in_lock(
             run.command,
             run.prompt,
             run.references,
+            agent=guard.agent,
         )
     if guard.max_generations is not None:
         since = cap_window(now)
-        check_spend_cap(history.recent(since, since), guard.max_generations)
+        check_spend_cap(
+            history.recent(since, since), guard.max_generations, agent=guard.agent
+        )
 
 
 def _ratio(aspect: str) -> tuple[int, int]:

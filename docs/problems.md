@@ -233,8 +233,8 @@ submission.
 
 ## spend-limit
 **Exit:** 2. A generation spend guard refused the run before anything was sent. On the MCP
-server, the process has reached its per-process generation limit; start a new MCP server process
-to reset its generation limit. On the command line, either `MUSECTL_NO_SPEND` is enabled (unset
+server, the process has reached its per-process generation limit; a person can
+restart the server with a new limit. On the command line and over MCP, either `MUSECTL_NO_SPEND` is enabled (unset
 it or set it to `false` to allow generation) or this profile has reached
 `MUSECTL_MAX_GENERATIONS` in the last 24 hours (wait for earlier runs to leave the 24-hour
 window, or raise or unset `MUSECTL_MAX_GENERATIONS`).

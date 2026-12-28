@@ -157,13 +157,14 @@ before sending:
   With `MUSECTL_HISTORY=off` there is no history to compare, so the duplicate guard is silently
   absent.
 - **Spend cap:** when `MUSECTL_MAX_GENERATIONS` is set to a positive integer (at most 9 digits),
-  the command counts runs in this profile's history that may have been sent in the last 24 hours
+  the command counts runs in this profile's history, those of the MCP tools included, that may
+  have been sent in the last 24 hours
   and refuses at the cap with [`spend-limit`](problems.md#spend-limit) (exit 2) before sending
   (`--repeat` does not lift the cap). Setting `MUSECTL_MAX_GENERATIONS` together with
   `MUSECTL_HISTORY=off`, or when the run cannot be recorded in history, is refused with
   [`invalid-input`](problems.md#invalid-input) (exit 2) before sending.
 - **No-spend mode:** when `MUSECTL_NO_SPEND` is `true`, `1` or `yes` (in any case), every
-  generation command and `chat send` is refused with [`spend-limit`](problems.md#spend-limit) (exit 2) before
+  generation command, MCP generation tool and `chat send` is refused with [`spend-limit`](problems.md#spend-limit) (exit 2) before
   anything is sent and before a browser starts. Invalid values are refused with exit 2.
 
 <a id="chats"></a>**Chats.** A generation goes to Muse's main chat unless `--chat` names another.
@@ -920,10 +921,10 @@ the profile with its generation history, and asks first unless `--yes` is given.
 
 `mcp run` serves the read-only commands and three generation tools (speech, image, video) to an
 MCP client over stdin and stdout, until the client closes stdin. `--no-spend`, or a
-`MUSECTL_MCP_SPEND` that is not `true`, `1` or `yes` (unset included), offers no tool that spends quota, `--root DIR` names the
+`MUSECTL_MCP_SPEND` that is not `true`, `1` or `yes` (unset included), or `MUSECTL_NO_SPEND` switched on, offers no tool that spends quota, `--root DIR` names the
 folder for the tools' files (default `musectl-output` under the working directory, not created at
 start), and `--max-generations N` sets the per-process limit for tools that generate media (at
-least 1, default 10). `--json`
+least 1, default 10). `MUSECTL_MAX_GENERATIONS` limits the tools and the command line together. `--json`
 applies to a failure before the server starts. The tools and their results are in
 [MCP server](MCP.md).
 `--no-content-reads` removes the tools that read chats, Feed, library and files; see
@@ -933,7 +934,8 @@ applies to a failure before the server starts. The tools and their results are i
 musectl mcp run --no-spend
 ```
 
-**Exit codes:** 0 when the client closes stdin; 2 for a `--max-generations` below 1.
+**Exit codes:** 0 when the client closes stdin; 2 for a `--max-generations` below 1 or an invalid limit in
+the settings.
 
 `mcp setup --target claude-desktop|codex` adds the server entry `uvx musectl mcp run` to the
 client's configuration file; for Claude Desktop the entry adds an absolute `--root` under the

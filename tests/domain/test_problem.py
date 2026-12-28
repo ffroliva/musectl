@@ -265,7 +265,7 @@ def test_problem_kinds_contract_and_frozen_objects():
             429,
             2,
             False,
-            "Start a new MCP server process to reset its generation limit.",
+            "Do not try again. Ask the person whether to restart the server with a new limit.",
         ),
         "protocol-changed": (
             "Muse's service replied in an unexpected form",

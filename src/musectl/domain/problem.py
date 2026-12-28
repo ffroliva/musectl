@@ -259,7 +259,7 @@ spend_limit = ProblemKind(
     429,
     2,
     False,
-    "Start a new MCP server process to reset its generation limit.",
+    "Do not try again. Ask the person whether to restart the server with a new limit.",
 )
 protocol_changed = ProblemKind(
     "protocol-changed",

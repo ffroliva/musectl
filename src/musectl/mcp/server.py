@@ -60,14 +60,15 @@ SPEND_INSTRUCTIONS = """
 Generation tools: `musectl_voice_tts`, `musectl_generate_image` and
 `musectl_generate_video`. Their `repeat` argument permits a prompt that may already
 have been submitted; `duplicate-prompt` refuses a recent prompt, and `spend-limit`
-reports the per-process generation limit.
+reports the per-process generation limit or a limit that the person set for all of
+musectl. Never work around either: ask the person.
 """
 
 NO_SPEND_NOTE = (
     "\nThis server is in no-spend mode and offers no tool that generates media: the "
-    "operator started it with `--no-spend`, or `MUSECTL_MCP_SPEND` is not `true`, `1` or "
-    "`yes`. Only the operator can opt in, by setting that variable, leaving `--no-spend` "
-    "out and restarting the server.\n"
+    "operator started it with `--no-spend`, `MUSECTL_NO_SPEND` is on, or "
+    "`MUSECTL_MCP_SPEND` is not `true`, `1` or `yes`. Only the operator can change that, "
+    "and must restart the server.\n"
 )
 
 NO_CONTENT_READS_NOTE = (

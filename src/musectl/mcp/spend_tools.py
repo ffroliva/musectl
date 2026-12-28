@@ -99,6 +99,7 @@ def register(server: MCPServer, deps: Deps, settings: McpSettings) -> None:
                 out_dir=_output_dir(settings, out_dir, out_file),
                 cost=cost,
                 chat=chat,
+                repeat=repeat,
                 source="mcp",
                 deps=guarded_deps,
             )
@@ -138,6 +139,7 @@ def register(server: MCPServer, deps: Deps, settings: McpSettings) -> None:
                 out_dir=_output_dir(settings, out_dir, out_file),
                 cost=cost,
                 chat=chat,
+                repeat=repeat,
                 source="mcp",
                 deps=guarded_deps,
             )
@@ -179,6 +181,7 @@ def register(server: MCPServer, deps: Deps, settings: McpSettings) -> None:
                 out_dir=_output_dir(settings, out_dir, out_file),
                 cost=cost,
                 chat=chat,
+                repeat=repeat,
                 source="mcp",
                 deps=guarded_deps,
             )

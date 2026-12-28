@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `MUSECTL_MAX_GENERATIONS` and `MUSECTL_NO_SPEND` also bind the MCP generation tools. The cap counts
+  the runs of the command line and the tools together, `mcp run` offers no generation tool while
+  `MUSECTL_NO_SPEND` is on, and an invalid value of either stops the server from starting.
+- A spend or duplicate refusal from an MCP tool asks the agent to check with the person and no
+  longer names a way past the limit. A run made with `--repeat` or `repeat: true` records it in its
+  options.
 - The package, MCP Registry and MCP page descriptions name Meta Muse, images, video and speech
   first, and the home page and Security page answer whether musectl is safe to use.
 - `llms.txt` names every command, among them `settings`, `voice custom`, `voice timings-model`,
