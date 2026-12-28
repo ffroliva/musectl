@@ -51,6 +51,7 @@ EXAMPLES = {
     "files get": "musectl files get workspace/note.txt --json",
     "mcp run": "musectl mcp run --no-spend",
     "mcp setup": "musectl mcp setup --target claude-desktop",
+    "update": "musectl update",
     "telemetry status": "musectl telemetry status --json",
     "telemetry show": "musectl telemetry show --weeks 4",
     "telemetry on": "musectl telemetry on",

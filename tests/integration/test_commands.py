@@ -1466,6 +1466,18 @@ def test_mcp_run_serves_credits_from_the_page(
     assert answers[0].structured_content["resets_at"] == "2026-06-01T00:00:00+00:00"
 
 
+@covers("update")
+def test_update_refuses_a_copy_that_uv_did_not_install(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def no_deps() -> Deps:
+        raise AssertionError("update needs no gateway")
+
+    assert run(["update", "--json"], no_deps) == 2
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert "not installed from PyPI" in error["detail"]
+
+
 @covers("docs")
 def test_docs(
     muse: FakeMuse,

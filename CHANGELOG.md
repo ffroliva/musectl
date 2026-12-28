@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   carries a build-provenance attestation for the Claude Desktop bundle `musectl.mcpb`.
 - The [Architecture](docs/ARCHITECTURE.md) page shows the components, the package imports, the sign-in,
   one generation and the states of a run as diagrams.
+- `musectl update` upgrades a copy installed with `uv tool install` and downloads the Chromium build that
+  the new version needs. It runs only when called; musectl never looks for a new version by itself.
 
 ### Changed
 
