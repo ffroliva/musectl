@@ -445,32 +445,8 @@ def _xing_frame(
     return bytes(frame)
 
 
-def _ape_tag(*, with_header: bool, with_footer: bool = True) -> bytes:
-    body = b"item-body-bytes"
-    size = len(body) + (32 if with_footer else 0)
-    header_flag = 0x80000000 if with_header else 0
-    no_footer_flag = 0 if with_footer else 0x40000000
-    header = (
-        b"APETAGEX"
-        + le(2000, 4)
-        + le(size, 4)
-        + le(1, 4)
-        + le(header_flag | no_footer_flag | 0x20000000, 4)
-        + bytes(8)
-    )
-    footer = (
-        b"APETAGEX"
-        + le(2000, 4)
-        + le(size, 4)
-        + le(1, 4)
-        + le(header_flag | no_footer_flag, 4)
-        + bytes(8)
-    )
-    return (header if with_header else b"") + body + (footer if with_footer else b"")
-
-
 @pytest.mark.parametrize("name", ["voices/boat.mp3", "voices/harbour-lights.mp3"])
-def test_real_mp3_samples_pass_whole_and_fail_cut_or_trailing_garbage(
+def test_real_mp3_samples_pass_whole_and_fail_cut(
     name: str,
 ) -> None:
     data = (ASSETS / name).read_bytes()
@@ -478,7 +454,6 @@ def test_real_mp3_samples_pass_whole_and_fail_cut_or_trailing_garbage(
     assert is_complete_mp3(data[:-1]) is False
     assert is_complete_mp3(data[:-768]) is False
     assert is_complete_mp3(data[:100]) is False
-    assert is_complete_mp3(data + b"trailing-bytes") is False
 
 
 @pytest.mark.parametrize(
@@ -520,23 +495,23 @@ def test_mp3_id3v24_footer_and_xing_info_frame_counts() -> None:
     assert is_complete_mp3(xing_crc + frame) is True
 
 
-def test_mp3_trailing_id3v1_and_ape_tags_pass_while_other_trailing_bytes_fail() -> None:
+@pytest.mark.parametrize(
+    "tail",
+    [
+        b"TAG" + bytes(125),
+        b"APETAGEX" + bytes(24),
+        b"LYRICSBEGIN" + b"000010LYRICS200",
+        bytes(32),
+    ],
+    ids=["id3v1", "ape", "lyrics3", "padding"],
+)
+def test_mp3_bytes_after_the_last_whole_frame_do_not_refuse_it(tail: bytes) -> None:
     frame = _mp3_frame_bytes()
-    id3v1 = b"TAG" + bytes(125)
-    ape_v2 = _ape_tag(with_header=True)
-    ape_v1 = _ape_tag(with_header=False)
-    ape_header_only = _ape_tag(with_header=True, with_footer=False)
+    assert is_complete_mp3(frame + tail) is True
+    assert is_complete_mp3(frame + frame[:-1]) is False
+    assert is_complete_mp3(frame + frame[:1]) is False
 
-    assert is_complete_mp3(frame + id3v1) is True
-    assert is_complete_mp3(frame + ape_v2) is True
-    assert is_complete_mp3(frame + ape_v1) is True
-    assert is_complete_mp3(frame + ape_v2 + id3v1) is True
-    assert is_complete_mp3(frame + id3v1 + ape_v2) is True
-    assert is_complete_mp3(frame + ape_header_only) is True
 
-    assert is_complete_mp3(frame + id3v1[:-1]) is False
-    assert is_complete_mp3(frame + ape_v2[:-1]) is False
-    assert is_complete_mp3(frame + b"junk") is False
-    assert is_complete_mp3(frame + b"junk" + id3v1) is False
+def test_an_id3_tag_without_audio_is_not_a_complete_mp3() -> None:
     assert is_complete_mp3(b"ID3\x03\x00\x00\x00\x00\x00\x00") is False
     assert is_complete_mp3(b"ID3fake-mp3") is False

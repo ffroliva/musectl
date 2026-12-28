@@ -250,7 +250,8 @@ def is_complete_mp3(data: bytes) -> bool:
         frames += 1
     if frames == 0 or (expected is not None and frames < expected):
         return False
-    return _mp3_tail_is_tags(data, offset)
+    # Tags, lyrics or padding may follow the last frame; a cut file ends inside a frame.
+    return data[offset : offset + 1] != b"\xff"
 
 
 def _skip_id3v2(data: bytes) -> int | None:
@@ -301,6 +302,7 @@ def _mp3_frame(data: bytes, offset: int) -> tuple[int, int] | None:
         return None
     bitrate = _MP3_BITRATES[version][(h2 >> 4) & 0x0F]
     rate_index = (h2 >> 2) & 0x03
+    # shortcut: free bitrate (index 0) is refused; support it if Muse ever sends one.
     if bitrate == 0 or rate_index == 3:
         return None
     sample_rate = _MP3_SAMPLE_RATES[version][rate_index]
@@ -321,57 +323,6 @@ def _xing_frames(
     if not (flags & 0x01) or pos + 12 > frame_end:
         return None
     return int.from_bytes(data[pos + 8 : pos + 12], "big")
-
-
-def _mp3_tail_is_tags(data: bytes, offset: int) -> bool:
-    end = len(data)
-    while offset < end:
-        next_end = _strip_trailing_tag(data, offset, end)
-        if next_end is not None:
-            end = next_end
-            continue
-        next_offset = _skip_ape_header_only(data, offset, end)
-        if next_offset is not None:
-            offset = next_offset
-            continue
-        return False
-    return True
-
-
-def _strip_trailing_tag(data: bytes, offset: int, end: int) -> int | None:
-    if end - offset >= 128 and data[end - 128 : end - 125] == b"TAG":
-        new_end = end - 128
-        if new_end - offset >= 227 and data[new_end - 227 : new_end - 223] == b"TAG+":
-            return new_end - 227
-        return new_end
-    return _strip_ape_footer(data, offset, end)
-
-
-def _strip_ape_footer(data: bytes, offset: int, end: int) -> int | None:
-    if end - offset < 32 or data[end - 32 : end - 24] != b"APETAGEX":
-        return None
-    tag_size = _int(data, end - 20, 4)
-    flags = _int(data, end - 12, 4)
-    if (flags & 0x20000000) != 0 or tag_size < 32:
-        return None
-    has_header = bool(flags & 0x80000000)
-    total = tag_size + (32 if has_header else 0)
-    if total > end - offset:
-        return None
-    if has_header and data[end - total : end - total + 8] != b"APETAGEX":
-        return None
-    return end - total
-
-
-def _skip_ape_header_only(data: bytes, offset: int, end: int) -> int | None:
-    if end - offset < 32 or data[offset : offset + 8] != b"APETAGEX":
-        return None
-    tag_size = _int(data, offset + 12, 4)
-    flags = _int(data, offset + 20, 4)
-    if (flags & 0x20000000) == 0:
-        return None
-    total = 32 + tag_size
-    return offset + total if offset + total <= end else None
 
 
 def _boxes(data: bytes) -> Iterator[tuple[bytes, bytes]]:

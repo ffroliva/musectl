@@ -34,7 +34,7 @@ standard error.
 - `tests/application/test_generate.py::test_cut_media_keeps_format_and_extension_and_ends_as_output_mismatch`
 - `tests/domain/test_inspect.py::test_video_size_and_duration_come_from_the_movie_boxes`
 - `tests/domain/test_inspect.py::test_real_image_samples_pass_whole_and_with_trailing_bytes_and_fail_cut`
-- `tests/domain/test_inspect.py::test_real_mp3_samples_pass_whole_and_fail_cut_or_trailing_garbage`
+- `tests/domain/test_inspect.py::test_real_mp3_samples_pass_whole_and_fail_cut`
 - `tests/adapters/test_output.py::test_write_refuses_when_saved_file_differs_from_bytes_and_keeps_it`
 
 **Not enforced:** an MP3 without an `Info` or `Xing` frame-count header that is cut on a frame
