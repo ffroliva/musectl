@@ -69,9 +69,11 @@ The three generation tools spend quota, so they are off until `MUSECTL_MCP_SPEND
 - a Muse account that can use the muse.ai chat;
 - a display for the one-time sign-in.
 
-Only Windows has been run against muse.ai. On macOS and Linux, CI installs the package and runs the
-tests that do not contact muse.ai; sign-in and generation there are unverified
-([first-run record](https://github.com/ffroliva/musectl/blob/main/docs/FIRST_RUN.md)).
+Only Windows has been run against muse.ai. On macOS and Linux, CI builds and installs the wheel,
+downloads and launches headless Chromium, and runs the non-live test suite (the non-live
+first-run scope closed in [#39](https://github.com/ffroliva/musectl/issues/39) and recorded in the
+[first-run record](https://github.com/ffroliva/musectl/blob/main/docs/FIRST_RUN.md)); live
+sign-in, reads and generation against muse.ai remain unverified on macOS and Linux.
 
 ```bash
 # 1 · Install, then download the browser
@@ -218,7 +220,7 @@ and what is not yet enforced.
 **Remaining limits.**
 
 - The site can change at any time; then commands fail with exit 43 rather than guess.
-- Only Windows has been run against muse.ai.
+- Only Windows has been run against muse.ai; on macOS and Linux only CI install, headless Chromium launch and non-live tests have run ([first-run record](https://github.com/ffroliva/musectl/blob/main/docs/FIRST_RUN.md)).
 - A dropped attachment, or a browser crash while files attach or the message box is filled, is reported as `page-changed`.
 
 The full list is in [KNOWN_ISSUES.md](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md).
