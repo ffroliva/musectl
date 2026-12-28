@@ -149,6 +149,11 @@ uvx pypi-attestations verify pypi --repository https://github.com/ffroliva/musec
 A matching attestation exits 0 and prints `OK: musectl-0.4.0-py3-none-any.whl`. Replace `0.4.0`
 with the published version being checked.
 
+The one-line installers, `install.sh` and `install.ps1`, are not covered by an attestation. The
+documentation site serves them from `develop`, not from a signed tag, and they run the current `uv`
+installer from astral.sh when `uv` is missing. Read the script first, or install by hand with
+`uv tool install musectl`, when that matters.
+
 ## Reporting
 
 Report a security defect privately through

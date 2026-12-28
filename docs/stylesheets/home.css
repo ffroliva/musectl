@@ -622,6 +622,11 @@ html:not(.nb-js) .nb-home:not(.nb-js-ready) .nb-stack-stage {
   background: #0d0d0d;
 }
 
+.nb-install-note {
+  margin: 10px 0 0;
+  font-size: 14px;
+}
+
 .nb-install-cmd {
   display: flex;
   align-items: center;

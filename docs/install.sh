@@ -28,7 +28,11 @@ main() {
         command -v uv >/dev/null 2>&1 || fail "uv is installed but not on PATH; open a new terminal and run this again"
     fi
 
-    uv tool install --upgrade --reinstall "${MUSECTL_INSTALL_SPEC:-musectl}" || fail "uv could not install musectl"
+    # uv records what it installed; a bare name would drop the extra from a repaired copy.
+    spec=musectl
+    if grep -qs '"timings"' "$(uv tool dir)/musectl/uv-receipt.toml"; then spec='musectl[timings]'; fi
+    uv tool install --upgrade --reinstall "${MUSECTL_INSTALL_SPEC:-$spec}" ||
+        fail "uv could not install musectl; if it says that an executable already exists, remove the other copy first, for example with: pipx uninstall musectl"
 
     # The installed copy downloads the Chromium build that matches its own Playwright.
     "$(uv tool dir)/musectl/bin/python" -m playwright install chromium || fail "could not download Chromium"
