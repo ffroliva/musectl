@@ -7,8 +7,7 @@ on:
   schedule:
     - cron: "7 6 * * 1"
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   scorecard:
@@ -17,6 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      id-token: write # OIDC token to publish results to the OpenSSF Scorecard API
       security-events: write # upload the findings
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -26,7 +26,7 @@ jobs:
         with:
           results_file: results.sarif
           results_format: sarif
-          publish_results: false
+          publish_results: true
       - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: results.sarif
