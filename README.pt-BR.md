@@ -15,7 +15,7 @@
 
 Esta página é um resumo do [README em inglês](https://github.com/ffroliva/musectl/blob/develop/README.md), que prevalece em caso de diferença. A documentação completa está em inglês.
 
-O `musectl` usa uma sessão conectada do Muse, portanto os termos da Meta se aplicam à conta. Leia antes o [aviso legal](https://github.com/ffroliva/musectl/blob/main/DISCLAIMER.md).
+O `musectl` usa uma sessão autenticada do Muse, portanto os termos da Meta se aplicam à conta. Leia antes o [aviso legal](https://github.com/ffroliva/musectl/blob/main/DISCLAIMER.md).
 
 <p align="center">
   <picture><source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/ffroliva/musectl/develop/docs/assets/examples-still.webp"><img src="https://raw.githubusercontent.com/ffroliva/musectl/develop/docs/assets/examples-motion.webp" alt="Três clipes lado a lado: ondas em uma praia de seixos ao pôr do sol, uma lanterna de papel subindo na noite e nuvens sobre uma serra" width="824"></picture><br>
@@ -77,8 +77,8 @@ As ferramentas de geração consomem a cota e ficam desligadas até que `MUSECTL
 ## Proteção da cota e da conta
 
 - **Um prompt nunca é reenviado automaticamente.** Depois de uma falha que pode ter ocorrido após o envio, confira o chat do muse.ai antes de tentar de novo.
-- **Uma geração por vez.** Uma segunda execução para com o código 11, sem enviar nada.
-- **A sessão fica no computador,** em `~/.musectl`. Trate essa pasta como uma senha. Detalhes na [página de segurança](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md).
+- **Uma geração por vez.** Uma segunda execução é interrompida com o código de saída 11, sem enviar nada.
+- **A sessão fica no computador,** em `~/.musectl`. Proteja essa pasta como protegeria uma senha. Detalhes na [página de segurança](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md).
 
 ## Mais informações
 

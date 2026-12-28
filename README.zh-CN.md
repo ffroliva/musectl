@@ -15,7 +15,7 @@
 
 本页是[英文 README](https://github.com/ffroliva/musectl/blob/develop/README.md) 的摘要，如有差异，以英文版为准。完整文档为英文。
 
-`musectl` 使用已登录的 Muse 会话，因此该账号须遵守 Meta 的条款。使用前请阅读[免责声明](https://github.com/ffroliva/musectl/blob/main/DISCLAIMER.md)。
+`musectl` 使用已登录的 Muse 会话，因此该账号受 Meta 条款约束。使用前请阅读[免责声明](https://github.com/ffroliva/musectl/blob/main/DISCLAIMER.md)。
 
 <p align="center">
   <picture><source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/ffroliva/musectl/develop/docs/assets/examples-still.webp"><img src="https://raw.githubusercontent.com/ffroliva/musectl/develop/docs/assets/examples-motion.webp" alt="并排的三段视频：日落时海浪涌上卵石滩、纸灯笼升入夜空、云层掠过山脊" width="824"></picture><br>
@@ -26,7 +26,7 @@
 
 | 命令 | 输出 |
 |---|---|
-| `musectl voice tts` | MP3 语音，支持单人或多人对话 |
+| `musectl voice tts` | MP3 语音，支持单人朗读或多人对话 |
 | `musectl image t2i`、`musectl image i2i` | WebP 图片，由文字或参考图片生成 |
 | `musectl video t2v`、`musectl video i2v`、`musectl video r2v` | 带声音的 MP4 视频，通常为 10 秒，由文字或图片生成 |
 | `musectl credits` | 套餐、本周已用百分比和重置时间 |
@@ -48,7 +48,7 @@ curl -fsSL https://ffroliva.github.io/musectl/install.sh | sh
 irm https://ffroliva.github.io/musectl/install.ps1 | iex
 ```
 
-此外还需要一个可以使用 muse.ai 聊天的 Muse 账号，以及用于首次登录的显示器。
+此外还需要一个可以使用 muse.ai 聊天的 Muse 账号，以及一台用于登录的显示器（只需登录一次）。
 
 ```bash
 # 1 · Install by hand (skip this after the one-line installer)
@@ -66,7 +66,7 @@ musectl image t2i "A stone bridge over a quiet river at dawn" --aspect 16:9
 musectl video t2v "Waves rolling onto a pebble beach" --aspect 16:9
 ```
 
-目前只在 Windows 上对 muse.ai 做过实际测试。在 macOS 和 Linux 上，持续集成会执行安装和不访问 muse.ai 的测试；登录、读取和生成尚未在这两个系统上实际验证。
+目前只在 Windows 上对 muse.ai 做过实际测试。在 macOS 和 Linux 上，持续集成会执行安装，并运行不访问 muse.ai 的测试；登录、读取和生成尚未在这两个系统上实际验证。
 
 ## MCP 服务器
 
