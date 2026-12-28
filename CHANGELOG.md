@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-28
+
 ### Added
 
 - Each GitHub Release attaches a CycloneDX SBOM of the run-time dependencies (`musectl.cdx.json`) and
@@ -423,7 +425,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`docs/okf/`).
 - A manual PyPI publish workflow that uploads the wheel through Trusted Publishing.
 
-[Unreleased]: https://github.com/ffroliva/musectl/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/ffroliva/musectl/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/ffroliva/musectl/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/ffroliva/musectl/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ffroliva/musectl/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ffroliva/musectl/releases/tag/v0.2.0
