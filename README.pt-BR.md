@@ -72,13 +72,15 @@ Somente o Windows foi testado com o muse.ai. No macOS e no Linux, a instalação
 
 `musectl mcp setup --target claude-desktop` ou `--target codex` configura o cliente. No Claude Code, use `claude mcp add musectl -- uvx musectl mcp run`.
 
+As ferramentas de leitura ficam ativas desde o início: o assistente pode ler as conversas, o Feed, a biblioteca e os arquivos do Muse. Para removê-las, [desative a leitura de conteúdo](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md).
+
 As ferramentas de geração consomem a cota e ficam desligadas até que `MUSECTL_MCP_SPEND` seja `true`. Veja [como ativá-las](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md#opt-in-to-generation).
 
 ## Proteção da cota e da conta
 
 - **Um prompt nunca é reenviado automaticamente.** Depois de uma falha que pode ter ocorrido após o envio, confira o chat do muse.ai antes de tentar de novo.
 - **Uma geração por vez.** Uma segunda execução é interrompida com o código de saída 11, sem enviar nada.
-- **A sessão fica no computador,** em `~/.musectl`. Proteja essa pasta como protegeria uma senha. Detalhes na [página de segurança](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md).
+- **A sessão fica no computador,** em `~/.musectl`. No macOS e no Linux, ela é gravada em texto simples, sem criptografia; no Windows, outros programas do mesmo usuário ainda podem lê-la. Proteja essa pasta como protegeria uma senha. Detalhes na [página de segurança](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md).
 
 ## Mais informações
 

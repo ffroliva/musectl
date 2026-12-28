@@ -105,7 +105,7 @@ Every publishing and attestation job is skipped when the repository is private.
    git add pyproject.toml uv.lock server.json mcpb/manifest.json mcpb/pyproject.toml \
      plugins/musectl/.claude-plugin/plugin.json .codex-plugin/plugin.json \
      .claude-plugin/marketplace.json \
-     CHANGELOG.md KNOWN_ISSUES.md README.md docs/LIVE_VERIFICATION_vX.Y.Z.md
+     CHANGELOG.md KNOWN_ISSUES.md README.md README.pt-BR.md README.zh-CN.md docs/LIVE_VERIFICATION_vX.Y.Z.md
    git commit -S -m "chore(release): vX.Y.Z"
    ```
 

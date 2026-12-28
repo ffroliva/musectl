@@ -72,13 +72,15 @@ musectl video t2v "Waves rolling onto a pebble beach" --aspect 16:9
 
 用 `musectl mcp setup --target claude-desktop` 或 `--target codex` 配置客户端。在 Claude Code 中，请运行 `claude mcp add musectl -- uvx musectl mcp run`。
 
+读取工具默认开启：助手可以读取 Muse 中的聊天、Feed、媒体库和文件。如需移除这些工具，请参阅[如何关闭内容读取](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md)。
+
 生成工具会消耗配额，默认关闭，将 `MUSECTL_MCP_SPEND` 设为 `true` 后才会启用。参见[启用方法](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md#opt-in-to-generation)。
 
 ## 配额和账号保护
 
 - **提示词绝不会自动重发。** 如果失败可能发生在发送之后，请先查看 muse.ai 聊天，再决定是否重试。
 - **一次只运行一个生成任务。** 第二个任务会以退出码 11 停止，不发送任何内容。
-- **会话保存在本机**的 `~/.musectl` 中。请像保护密码一样保护该文件夹。详见[安全说明](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md)。
+- **会话保存在本机**的 `~/.musectl` 中。在 macOS 和 Linux 上，会话以明文保存，没有加密；在 Windows 上，同一用户运行的其他程序仍可读取。请像保护密码一样保护该文件夹。详见[安全说明](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md)。
 
 ## 更多信息
 
