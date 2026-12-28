@@ -110,8 +110,26 @@ jobs:
         with:
           attestations: true
 
+  # Attests the Claude Desktop bundle in isolation with no repository code or PyPI token.
+  # A private copy of the repository skips attestation.
+  attest-mcpb:
+    needs: build
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # Sigstore signing certificate (OIDC)
+      attestations: write # store the artifact attestation
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mcpb
+          path: mcpb-dist
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: mcpb-dist/musectl.mcpb
+
   github-release:
-    needs: [build, publish]
+    needs: [build, publish, attest-mcpb]
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     permissions:

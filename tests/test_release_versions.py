@@ -13,9 +13,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
+
+
+def _workflow(name: str) -> dict[str, Any]:
+    return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
 
 
 def _jobs(name: str) -> dict[str, str]:
@@ -148,3 +153,37 @@ def test_the_registry_workflow_is_called_by_its_local_path() -> None:
     registry = _jobs("release.yml")["mcp-registry"]
     pattern = r"^    uses: \./\.github/workflows/mcp-registry\.yml\b"
     assert re.search(pattern, registry, re.MULTILINE)
+
+
+def test_the_bundle_is_attested_in_its_own_job_before_the_release() -> None:
+    workflow = _workflow("release.yml")
+    jobs = workflow["jobs"]
+    assert "attest-mcpb" in jobs
+    attest = jobs["attest-mcpb"]
+    assert attest["needs"] == "build"
+    assert "!github.event.repository.private" in attest["if"]
+    assert attest["permissions"] == {
+        "id-token": "write",
+        "attestations": "write",
+    }
+    steps = attest["steps"]
+    assert all("run" not in step for step in steps)
+    assert all(
+        not step.get("uses", "").startswith("actions/checkout") for step in steps
+    )
+    assert any(
+        step.get("uses", "").startswith("actions/download-artifact@")
+        and step.get("with", {}).get("name") == "mcpb"
+        and step.get("with", {}).get("path") == "mcpb-dist"
+        for step in steps
+    )
+    assert any(
+        step.get("uses", "").startswith("actions/attest@")
+        and step.get("with", {}).get("subject-path") == "mcpb-dist/musectl.mcpb"
+        for step in steps
+    )
+    raw = _jobs("release.yml")["attest-mcpb"]
+    uses_lines = re.findall(r"^\s+- uses: .+$", raw, flags=re.MULTILINE)
+    assert len(uses_lines) == 2
+    assert all(re.search(r"@[0-9a-f]{40} # v\d+", line) for line in uses_lines)
+    assert "attest-mcpb" in jobs["github-release"]["needs"]
