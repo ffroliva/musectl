@@ -73,6 +73,7 @@ verified:
 |---|---|---|---|
 | `image t2i --aspect 1:1` | WebP 1600×1600, 306,710 bytes | 26 s | 10% → 10% |
 | `image i2i`, 2 references, `--aspect 9:16` | WebP 1152×2048, 573,442 bytes | 29 s | 10% → 10% |
+| `image i2i`, 1 PNG reference of 1200×630, no aspect (2026-12-28) | PNG 2000×1040, 928,818 bytes | 27 s | not read |
 | `image t2i`, no aspect, prompt with `*`, `**` and backticks | WebP 1920×1280, 445,028 bytes | 29 s | not read |
 | `video t2v --aspect 9:16` | MP4, H.264 + AAC, 720×1280, 10.0 s, 11,349,603 bytes | 54 s | 10% → 13% |
 
