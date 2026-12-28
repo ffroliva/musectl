@@ -59,7 +59,7 @@ Contact through [GitHub issues](https://github.com/ffroliva/musectl/issues) or t
 
 ## Session data
 
-The saved session in `~/.musectl` (or `MUSECTL_HOME`) holds live cookies. Anyone who reads it can act as the account. Keep it private, and never attach it to an issue.
+The saved session in `~/.musectl` (or `MUSECTL_HOME`) holds live cookies. On Windows, `session.json` is protected with the Windows Data Protection API for the current user, though other programs running as that user can still read it; on macOS and Linux, it is stored as plain text with owner-only permissions. Anyone who reads it can act as the account. Keep it private, and never attach it to an issue.
 
 ## No warranty
 

@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   an uncertain `video t2v` with the same prompt is refused. The refusal names the profile.
 - A generation whose run cannot be recorded in the history is refused before sending (exit 2, was
   a warning), because the duplicate guard and the spend cap count that record.
+- On Windows, `session.json` is protected for the current user with the Windows Data Protection
+  API (other programs running as that user can still read it); a plain-text file from an earlier
+  release is still read and replaced with a protected one. On macOS and Linux, `session.json`
+  stays plain text with mode `0600`. An older `musectl` reading a Windows-protected file reports
+  that the session cannot be read; running `musectl auth login` replaces it.
 - The package, MCP Registry and MCP page descriptions name Meta Muse, images, video and speech
   first, and the home page and Security page answer whether musectl is safe to use.
 - `llms.txt` names every command, among them `settings`, `voice custom`, `voice timings-model`,

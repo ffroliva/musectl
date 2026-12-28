@@ -438,14 +438,15 @@ class E2EGateway(Fast):
 
     @asynccontextmanager
     async def _page(self) -> AsyncGenerator[Page]:
+        state = cast(Any, self.store.read())
         ctx = None
         try:
             try:
-                ctx = await self._browser.new_context(
-                    storage_state=str(self.store.state_path)
-                )
+                ctx = await self._browser.new_context(storage_state=state)
             except PlaywrightError as exc:
-                raise not_logged_in("the saved session cannot be read") from exc
+                raise not_logged_in.not_sent(
+                    "the saved session cannot be read"
+                ) from exc
             page = await _first_page(ctx)
             yield page
         finally:
@@ -573,7 +574,7 @@ def test_auth_login_status_logout_lifecycle(
     }
     assert session.state_path.is_file()
     assert list(session.home.glob("*profile*")) == []
-    saved = json.loads(session.state_path.read_text(encoding="utf-8"))
+    saved = session.read()
     assert any(
         c["name"] == AUTH_COOKIE_NAME and c["value"] == AUTH_COOKIE_VALUE
         for c in saved["cookies"]

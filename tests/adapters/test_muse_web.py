@@ -7,6 +7,7 @@ import itertools
 import json
 import re
 import socket
+import sys
 import time
 from collections.abc import AsyncGenerator, Iterator
 from contextlib import asynccontextmanager, contextmanager, nullcontext, suppress
@@ -34,6 +35,7 @@ from musectl.domain.media import Generated, MediaKind, Turn
 from musectl.domain.problem import (
     NO_CHAT_DETAIL,
     MuseProblem,
+    NotSent,
     network,
     not_logged_in,
     rate_limited,
@@ -74,14 +76,15 @@ def _pooled_class(cls: type[Fast]) -> type[Fast]:
             async def _page(self) -> AsyncGenerator[Page]:
                 assert _POOL is not None
                 assert _POOL.browser is not None
+                state = cast(Any, self.store.read())
                 ctx: BrowserContext | None = None
                 try:
                     try:
-                        ctx = await _POOL.browser.new_context(
-                            storage_state=str(self.store.state_path)
-                        )
+                        ctx = await _POOL.browser.new_context(storage_state=state)
                     except PlaywrightError as exc:
-                        raise not_logged_in("the saved session cannot be read") from exc
+                        raise not_logged_in.not_sent(
+                            "the saved session cannot be read"
+                        ) from exc
                     page = await _first_page(ctx)
                     yield page
                 finally:
@@ -324,6 +327,89 @@ def test_unreadable_session_is_not_logged_in(muse, store, content):
     problem = problem_of(lambda: generate(gateway(muse, store, "audio", pooled=False)))
     assert slug(problem) == "not-logged-in"
     assert problem.detail == "the saved session cannot be read"
+
+
+def test_browser_page_receives_saved_state_as_dict_with_cookies(
+    muse, tmp_path, monkeypatch
+):
+    store = SessionStore(tmp_path / "home")
+    store.save(
+        {
+            "cookies": [
+                {
+                    "name": "muse_saved",
+                    "value": "invented-browser-cookie",
+                    "domain": "127.0.0.1",
+                    "path": "/",
+                    "expires": -1,
+                    "httpOnly": False,
+                    "secure": False,
+                    "sameSite": "Lax",
+                }
+            ],
+            "origins": [],
+        }
+    )
+    seen: list[object] = []
+    real_new_context = Browser.new_context
+
+    async def spy_new_context(
+        self: Browser, *args: Any, **kwargs: Any
+    ) -> BrowserContext:
+        seen.append(kwargs.get("storage_state"))
+        return await real_new_context(self, *args, **kwargs)
+
+    monkeypatch.setattr(Browser, "new_context", spy_new_context)
+    gw = gateway(muse, store, "e2e-audio", pooled=False)
+
+    async def read_cookies() -> list[dict[str, Any]]:
+        async with gw._page() as page:
+            await page.goto(muse.url("e2e-audio"), wait_until="load")
+            return cast(list[dict[str, Any]], await page.context.cookies())
+
+    cookies = run(read_cookies())
+
+    assert len(seen) == 1
+    assert isinstance(seen[0], dict)
+    assert list(store.home.glob("session-*.tmp")) == []
+    assert any(
+        c["name"] == "muse_saved" and c["value"] == "invented-browser-cookie"
+        for c in cookies
+    )
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows DPAPI")
+def test_damaged_protected_session_fails_not_sent_without_submitting(muse, tmp_path):
+    store = SessionStore(tmp_path / "home")
+    store.save(
+        {
+            "cookies": [
+                {
+                    "name": "muse_saved",
+                    "value": "invented-damaged-secret",
+                    "domain": "127.0.0.1",
+                    "path": "/",
+                }
+            ],
+            "origins": [],
+        }
+    )
+    raw = store.state_path.read_bytes()
+    damaged = raw[:-1] + bytes([raw[-1] ^ 0xFF])
+    store.state_path.write_bytes(damaged)
+
+    with pytest.raises(NotSent) as exc:
+        generate(gateway(muse, store, "audio", pooled=False))
+
+    problem = exc.value.problem
+    body = json.dumps(problem.to_dict())
+    assert slug(problem) == "not-logged-in"
+    assert problem.detail == "the saved session cannot be read"
+    assert "auth login" in problem.remediation
+    assert "invented-damaged-secret" not in body
+    assert str(tmp_path) not in body
+    assert muse.submissions == 0
+    assert store.state_path.read_bytes() == damaged
 
 
 def test_composer_that_cannot_be_filled_is_page_changed(muse, store):
