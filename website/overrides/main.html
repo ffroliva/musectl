@@ -8,8 +8,8 @@
   },
   {
     "q": "Is musectl safe to use?",
-    "a": "musectl is open source under the MIT License and runs on your own computer. It does not ask for or store your password. On Windows, it protects the muse.ai session for the current user; on macOS and Linux, it stores the session as plain text with owner-only file permissions. It automates the muse.ai website instead of using an official API, so Meta's terms apply to the account. Generation uses your own quota, a prompt is never re-sent automatically, and the MCP generation tools are off until you turn them on. See the Security page.",
-    "html": "<code>musectl</code> is open source under the MIT License and runs on your own computer. It does not ask for or store your password. On Windows, it protects the muse.ai session for the current user; on macOS and Linux, it stores the session as plain text with owner-only file permissions. It automates the muse.ai website instead of using an official API, so Meta's terms apply to the account. Generation uses your own quota, a prompt is never re-sent automatically, and the MCP generation tools are off until you turn them on. See the <a href=\"security/\">Security page</a>."
+    "a": "musectl is open source under the MIT License and runs on your own computer. It does not ask for or store your password. On Windows, it protects the muse.ai session with the Windows Data Protection API for the current user, though other programs running as that user can still read it; on macOS and Linux, it stores the session as plain text with owner-only file permissions. It automates the muse.ai website instead of using an official API, so Meta's terms apply to the account. Generation uses your own quota, a prompt is never re-sent automatically, and the MCP generation tools are off until you turn them on. See the Security page.",
+    "html": "<code>musectl</code> is open source under the MIT License and runs on your own computer. It does not ask for or store your password. On Windows, it protects the muse.ai session with the Windows Data Protection API for the current user, though other programs running as that user can still read it; on macOS and Linux, it stores the session as plain text with owner-only file permissions. It automates the muse.ai website instead of using an official API, so Meta's terms apply to the account. Generation uses your own quota, a prompt is never re-sent automatically, and the MCP generation tools are off until you turn them on. See the <a href=\"security/\">Security page</a>."
   },
   {
     "q": "Do I need a Meta Muse API key?",
@@ -1239,7 +1239,7 @@
         <ul class="nb-privacy-grid">
           <li>
             <strong>Stored on disk</strong>
-            <span><code>~/.musectl</code> (or <code>MUSECTL_HOME</code>) holds one folder per profile with an unencrypted <code>session.json</code> (only <code>muse.ai</code> cookies and origin storage; the sign-in profile is deleted after each login), <code>generate.lock</code> and <code>history.db</code> (prompts included by default). Outputs go to the path you choose.</span>
+            <span><code>~/.musectl</code> (or <code>MUSECTL_HOME</code>) holds one folder per profile with <code>session.json</code> (only <code>muse.ai</code> cookies and origin storage, protected with the Windows Data Protection API for the current user on Windows — other programs running as that user can still read it — and plain text with mode <code>0600</code> on macOS and Linux; the sign-in profile is deleted after each login), <code>generate.lock</code> and <code>history.db</code> (prompts included by default). Outputs go to the path you choose.</span>
           </li>
           <li>
             <strong>Sent to muse.ai</strong>

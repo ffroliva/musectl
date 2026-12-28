@@ -27,7 +27,7 @@ application use cases, CLI parsing and exit codes, and focused adapter and docum
 The suite in `tests/integration/` invokes every leaf command through `musectl.cli.run` with
 headless Chromium, a local page on `127.0.0.1`, a temporary session store, a real file lock and
 real file output. Its test gateway replaces the production browser launcher and page lifecycle;
-it still creates a Chromium context using the saved `SessionStore.state_path`, loads the first
+it still creates a Chromium context using the saved session read from `SessionStore`, loads the first
 page, and exercises the production CLI, gateway actions and storage-state loading. Each
 command's exit code, JSON result and relevant saved file are checked. The suite runs on every
 commit. Its coverage gate walks

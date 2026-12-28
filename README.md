@@ -130,7 +130,7 @@ A file is named `muse-<command>-<8 hex>.<ext>` in the current directory unless `
 - **Checks before spending.** A wrong command line or an invalid script exits 2 before anything is sent.
 - **Checks after spending.** The file type, and the aspect of an image or video, must match the request.
 - **Fails loudly.** When the muse.ai page is not as expected, the run stops with exit 43 instead of guessing.
-- **The session stays local.** It is stored in `~/.musectl` (move it with `MUSECTL_HOME`). It holds live cookies: treat it like a password.
+- **The session stays local.** It is stored in `~/.musectl` (move it with `MUSECTL_HOME`). On Windows, `session.json` is protected for the current user with the Windows Data Protection API (other programs running as that user can still read it); on macOS and Linux, it is plain text with mode `0600`. Treat the home folder like a password.
 
 Measured on the Free plan: speech and images moved the weekly usage percentage by at most one point, and one video of the usual 10 s used 2 to 3 points. `musectl credits` shows the current figure.
 
@@ -138,7 +138,7 @@ Measured on the Free plan: speech and images moved the weekly usage percentage b
 
 ### Is musectl safe to use?
 
-`musectl` is open source under the MIT License and runs on the user's own computer. It does not ask for or store a password. It saves the muse.ai session locally and unencrypted, so that folder needs the same protection as a password. It uses no official API: it generates through the muse.ai website in a headless browser and reads chats, the library and the Feed over a direct connection to Muse, so Meta's terms apply to the account. The [Security page](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md) has the threat model.
+`musectl` is open source under the MIT License and runs on the user's own computer. It does not ask for or store a password. On Windows, it protects the saved muse.ai session with the Windows Data Protection API for the current user, though other programs running as that user can still read it; on macOS and Linux, it stores the session as plain text with owner-only file permissions, so that folder needs the same protection as a password. It uses no official API: it generates through the muse.ai website in a headless browser and reads chats, the library and the Feed over a direct connection to Muse, so Meta's terms apply to the account. The [Security page](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md) has the threat model.
 
 ### Is musectl an official Meta tool?
 
