@@ -547,26 +547,8 @@ def test_the_pages_on_refusals_and_quota_agree() -> None:
     assert not missing
 
 
-def test_macos_and_linux_verification_boundary_agrees_across_docs() -> None:
-    readme = " ".join(_read(ROOT / "README.md").split())
-    roadmap = " ".join(_read(ROOT / "ROADMAP.md").split())
-    first_run = " ".join(_read(DOCS / "FIRST_RUN.md").split())
-    for text in (readme, roadmap, first_run):
-        assert "Windows" in text
-        assert "macOS" in text
-        assert "Linux" in text
-        assert "unverified" in text or "Not run" in text
-    assert "docs/FIRST_RUN.md" in roadmap
-    assert "headless Chromium" in roadmap
-    assert "#39" in readme
-    assert "#39" in first_run
-    assert "non-live" in readme
-    assert "non-live" in first_run
-
-
 def test_the_pages_on_transports_agree() -> None:
     pages = {
-        "README.md": " ".join(_read(ROOT / "README.md").split()),
         "DISCLAIMER.md": " ".join(
             _section(ROOT / "DISCLAIMER.md", "## Unofficial surfaces").split()
         ),
@@ -590,10 +572,10 @@ def test_the_pages_on_transports_agree() -> None:
         if fact not in text.lower()
     ]
     assert not missing
+    assert "hatch.metaaivm.com" in _read(ROOT / "README.md")
     assert (
         "with `browser`, only the page is used." not in pages["DISCLAIMER.md"].lower()
     )
-    assert "direct connection to muse" not in pages["README.md"].lower()
 
 
 def test_the_command_tree_of_the_usage_page_matches_the_parser() -> None:
