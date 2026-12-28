@@ -40,6 +40,10 @@ def _refuse_a_copy_in_use() -> None:
             "python"
         ):
             continue
+        # uv's hard link to a package file: another program may hold it, and uv can
+        # still replace it.
+        if file.stat().st_nlink > 1:
+            continue
         try:
             file.open("r+b").close()
         except PermissionError:
@@ -65,7 +69,8 @@ class UvInstallation:
         if probe.returncode != 0:
             return None
         # The command line loads its dependencies late, so uv says if one is missing.
-        check = (self.uv, "pip", "check", "--python", sys.executable)
+        # Without --no-config, the project in the current folder can make it fail.
+        check = (self.uv, "pip", "check", "--no-config", "--python", sys.executable)
         complete = _run(*check, env=self._folders()) == 0
         return probe.stdout.strip() if complete else None
 

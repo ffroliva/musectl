@@ -160,7 +160,7 @@ def test_a_copy_with_a_missing_dependency_does_not_count_as_working(
     monkeypatch.setattr(_uv.subprocess, "run", run)
 
     assert _uv.UvInstallation("uv", ()).working_version() is None
-    assert ran[-1] == ("uv", "pip", "check", "--python", sys.executable)
+    assert ran[-1] == ("uv", "pip", "check", "--no-config", "--python", sys.executable)
 
 
 def test_an_interrupted_upgrade_still_puts_the_launcher_back(
@@ -222,6 +222,24 @@ def test_a_copy_in_use_is_refused_before_uv_removes_anything(
     assert caught.value.problem.exit_code == 2
     assert "musectl.exe" in caught.value.problem.detail
     assert "not `uvx musectl update`" in caught.value.problem.detail
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows locks a running file")
+def test_a_package_file_shared_with_another_program_does_not_stop_the_update(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """uv hard-links package files, so another program can hold the same file."""
+    _installed(monkeypatch, tmp_path)
+    program = tmp_path / "cache.exe"
+    shutil.copy2(Path(os.environ["SYSTEMROOT"]) / "System32" / "timeout.exe", program)
+    os.link(program, tmp_path / "Scripts" / "shared.pyd")
+    monkeypatch.setattr(_uv, "_run", lambda *_, **__: 0)
+    other = subprocess.Popen([str(program), "/t", "60", "/nobreak"], stdin=None)
+    try:
+        assert _uv.uv_installation().upgrade() == 0
+    finally:
+        other.kill()
+        other.wait()
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="only Windows searches the folder")
