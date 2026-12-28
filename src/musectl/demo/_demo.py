@@ -19,6 +19,11 @@ class Sample:
     command: str  # what generated it
 
     @property
+    def reduced(self) -> bool:
+        """The website's smaller copy, not the file that Muse returned."""
+        return self.kind is not MediaKind.AUDIO
+
+    @property
     def suffix(self) -> str:
         return Path(self.file).suffix
 

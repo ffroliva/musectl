@@ -1480,10 +1480,15 @@ def test_demo_saves_a_sample_without_a_gateway(
     assert Path(body["path"]).stat().st_size == body["bytes"]
     assert body["width"] > body["height"] > 0
     assert body["command"].startswith("musectl image t2i ")
+    assert body["reduced"] is True  # smaller than what Muse returns for the command
 
     assert run(["demo", "voice", "--out-file", str(tmp_path / "a.wav")], no_deps) == 2
     assert run(["demo", "voice", "--out-dir", str(tmp_path)], no_deps) == 0
-    assert "nothing was generated" in capsys.readouterr().out
+    voice = capsys.readouterr().out
+    assert "nothing was generated" in voice
+    assert "smaller" not in voice
+    assert run(["demo", "video", "--out-dir", str(tmp_path)], no_deps) == 0
+    assert "smaller copy" in capsys.readouterr().out
 
 
 @covers("update")

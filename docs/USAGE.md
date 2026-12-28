@@ -888,7 +888,9 @@ musectl demo video --out-dir samples --json
 
 **Output:** the path, and the command that generated the sample. With `--json`: `status`, `path`,
 `bytes` and `format` as a generation reports them, `width`, `height` and `duration_seconds` for an
-image or a video, `"sample": true`, and `command`. A sample has no `elapsed_seconds`, `chat` or
+image or a video, `"sample": true`, `command` and `reduced`. The image and the video are smaller
+copies of what Muse returned (`"reduced": true`), so their size and dimensions are not those of a
+generation. A sample has no `elapsed_seconds`, `chat` or
 `record`, because nothing was generated, and it does not enter the history.
 
 **Exit codes:** 0; 2 when the target cannot be written.

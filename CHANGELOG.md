@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The [Architecture](docs/ARCHITECTURE.md) page shows the components, the package imports, the sign-in,
   one generation and the states of a run as diagrams.
 - `musectl demo voice|image|video` saves a bundled sample without an account, a browser or quota. The JSON
-  marks it with `"sample": true` and names the command that generated it.
+  marks it with `"sample": true` and names the command that generated it. The image and the video are
+  smaller copies of what Muse returned.
 - `musectl update` upgrades a copy installed with `uv tool install` and downloads the Chromium build that
   the new version needs. It runs only when called; musectl never looks for a new version by itself.
 
