@@ -262,3 +262,18 @@ def test_both_setup_messages_say_generation_is_off(
         assert outcome in message
         assert "Generation tools are off unless" in message
         assert "MUSECTL_MCP_SPEND" in message
+
+
+def test_an_install_with_the_privacy_box_never_starts_a_musectl_that_ignores_it() -> (
+    None
+):
+    plugin = _at("plugins/musectl/.mcp.json", "mcpServers", "musectl")
+    for entry in (plugin, _smithery_entry({})):
+        assert entry["args"][:3] == ["--from", "musectl>=0.6.0", "musectl"]
+
+
+def test_the_plugin_skill_respects_the_privacy_box() -> None:
+    skill = (ROOT / "plugins/musectl/skills/musectl/SKILL.md").read_text("utf-8")
+    reading = " ".join(skill.split("## Reading", 1)[1].split("\n## ", 1)[0].split())
+    assert "`withholdContent`" in reading
+    assert "do not read it with the terminal commands" in reading

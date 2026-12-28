@@ -13,11 +13,11 @@ startCommand:
       withholdContent:
         type: boolean
         default: false
-        description: "Leave out the tools that read chats, Feed, library and files. Needs musectl 0.6.0 or newer"
+        description: "Leave out the tools that read chats, Feed, library and files"
   commandFunction: |-
     (config) => ({
       command: 'uvx',
-      args: ['musectl', 'mcp', 'run'],
+      args: ['--from', 'musectl>=0.6.0', 'musectl', 'mcp', 'run'],
       env: {
         ...(config.musectlHome ? { MUSECTL_HOME: config.musectlHome } : {}),
         ...(config.acknowledgeSpending === true ? { MUSECTL_MCP_SPEND: 'true' } : {}),

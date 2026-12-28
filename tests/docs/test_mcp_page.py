@@ -88,7 +88,7 @@ def test_the_page_says_how_each_install_turns_on_no_content_reads() -> None:
     page = _flat("MCP.md")
     assert "`withholdContent`" in page
     assert "`MUSECTL_MCP_NO_CONTENT_READS`" in page
-    assert "musectl 0.6.0 or newer" in page  # an older one ignores the box
+    assert "start musectl 0.6.0 or newer" in page  # an older one ignores it
     assert '"args": ["musectl", "mcp", "run", "--no-content-reads"]' in page
 
 

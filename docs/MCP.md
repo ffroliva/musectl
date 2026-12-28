@@ -28,8 +28,10 @@ is off by default as well, so reading chats, Feed, library and files is most of 
 installation offers. An installation that needs no reads turns the option on.
 
 The Claude Code plugin, the `.mcpb` bundle and the Smithery install have a box for it,
-`withholdContent`, which they pass to the server as `MUSECTL_MCP_NO_CONTENT_READS`. The box needs
-musectl 0.6.0 or newer: an older one ignores it. It has not been verified in a client. The
+`withholdContent`, which they pass to the server as `MUSECTL_MCP_NO_CONTENT_READS`. An older
+musectl ignores that variable, so the plugin and the Smithery install start musectl 0.6.0 or newer.
+The box has not been verified in a client. It decides alone: the plugin and the bundle replace a
+value set in the shell, and a line in a `.env` file has no effect. The
 variable withholds content for every value except an empty one, `false`, `0`, `no` and `off`.
 The Codex plugin has no box.
 A hand-written client entry passes the option itself:
