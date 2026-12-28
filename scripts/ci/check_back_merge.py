@@ -25,5 +25,6 @@ if __name__ == "__main__":
     if tags := missing_releases():
         raise SystemExit(
             f"::error::{', '.join(tags)}: tagged but not merged back into develop. "
-            "Finish steps 11 and 12 of RELEASE.md, then update this branch from develop."
+            "Follow RELEASE.md from step 11, or 'If the workflow fails before the PyPI "
+            "upload' for a release that was not published. Then update this branch."
         )
