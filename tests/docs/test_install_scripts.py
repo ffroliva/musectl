@@ -16,7 +16,7 @@ SH_UV = """#!/bin/sh
 echo "uv $*" >> "$STUB_LOG"
 case "$*" in
     "tool dir") echo "$STUB_HOME/tools" ;;
-    "tool dir --bin") echo "$STUB_HOME/bin" ;;
+    "tool dir --bin") echo "${STUB_BIN:-$STUB_HOME/bin}" ;;
     *) exit "${STUB_UV_EXIT:-0}" ;;
 esac
 """
@@ -30,12 +30,15 @@ function uv {
     Add-Content $env:STUB_LOG "uv $args"
     $global:LASTEXITCODE = 0
     if ("$args" -eq 'tool dir') { "$env:STUB_HOME\\tools" }
-    elseif ("$args" -eq 'tool dir --bin') { "$env:STUB_HOME\\bin" }
+    elseif ("$args" -eq 'tool dir --bin') { if ($env:STUB_BIN) { $env:STUB_BIN } else { "$env:STUB_HOME\\bin" } }
     else { $global:LASTEXITCODE = [int]$env:STUB_UV_EXIT }
 }
 function Join-Path($a, $b) {
     if ($b -like '*python.exe') { return 'Invoke-StubPython' }
-    if ($b -eq 'musectl.exe') { return 'Invoke-StubMusectl' }
+    if ($b -eq 'musectl.exe') {
+        if ($env:STUB_NO_MUSECTL) { return 'no-such-program' }
+        return 'Invoke-StubMusectl'
+    }
     "$a\\$b"
 }
 function Invoke-StubPython {
@@ -78,7 +81,10 @@ def _install(
             (".local/bin/uv", SH_UV),
             ("tools/musectl/bin/python", SH_TOOL),
             ("bin/musectl", SH_TOOL),
+            (".local/bin/musectl", SH_TOOL),
         ):
+            if path.endswith("/musectl") and "STUB_NO_MUSECTL" in extra:
+                continue
             stub = tmp_path / path
             stub.parent.mkdir(parents=True, exist_ok=True)
             stub.write_text(body, encoding="ascii")
@@ -97,7 +103,7 @@ def test_installs_musectl_then_its_own_chromium_and_never_signs_in(
 
     assert done.returncode == 0, done.stderr
     assert [call for call in calls if "tool dir" not in call] == [
-        "uv tool install --upgrade musectl",
+        "uv tool install --upgrade --reinstall musectl",
         "python -m playwright install chromium",
         "musectl --version",
     ]
@@ -108,7 +114,7 @@ def test_installs_musectl_then_its_own_chromium_and_never_signs_in(
 def test_installs_the_requested_version(tmp_path: Path) -> None:
     _, calls = _install(tmp_path, MUSECTL_INSTALL_SPEC="musectl==0.5.0")
 
-    assert calls[0] == "uv tool install --upgrade musectl==0.5.0"
+    assert calls[0] == "uv tool install --upgrade --reinstall musectl==0.5.0"
 
 
 @pytest.mark.parametrize(
@@ -127,6 +133,33 @@ def test_a_failed_step_stops_the_install_and_is_named(
     assert message in " ".join(done.stderr.split())
     assert "Installed." not in done.stdout
     assert not any(call.startswith("musectl") for call in calls)
+
+
+def test_a_missing_program_is_not_reported_as_installed(tmp_path: Path) -> None:
+    done, _ = _install(tmp_path, STUB_NO_MUSECTL="1")
+
+    assert done.returncode != 0
+    assert "musectl does not start" in " ".join(done.stderr.split())
+    assert "Installed." not in done.stdout
+
+
+def test_a_command_folder_missing_from_the_path_is_named(tmp_path: Path) -> None:
+    """Also when it is the default folder, which the script itself puts on PATH."""
+    default = (Path.home() if WINDOWS else tmp_path) / ".local" / "bin"
+    folders = os.environ["PATH"].split(os.pathsep)
+    path = os.pathsep.join(f for f in folders if Path(f) != default)
+
+    done, _ = _install(tmp_path, STUB_BIN=str(default), PATH=path)
+
+    assert "is not on PATH: run 'uv tool update-shell'" in done.stdout
+
+
+def test_a_command_folder_on_the_path_is_not_mentioned(tmp_path: Path) -> None:
+    on_path = os.pathsep.join([str(tmp_path / "bin"), os.environ["PATH"]])
+
+    done, _ = _install(tmp_path, PATH=on_path)
+
+    assert "update-shell" not in done.stdout
 
 
 def test_a_download_cut_short_runs_nothing() -> None:

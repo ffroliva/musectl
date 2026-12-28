@@ -2249,6 +2249,11 @@ html:not(.nb-js) .nb-home:not(.nb-js-ready) .nb-stack-stage {
   box-shadow: 3px 3px 0 var(--nb-line);
 }
 
+/* Two commands, one per system: as tall as the two steps beside it. */
+.nb-step:first-child {
+  grid-row: span 2;
+}
+
 .nb-step-body {
   display: flex;
   flex-direction: column;
@@ -2280,7 +2285,7 @@ html:not(.nb-js) .nb-home:not(.nb-js-ready) .nb-stack-stage {
   font-weight: 700;
   color: #ffffff;
   background: transparent;
-  overflow-wrap: normal;
+  overflow-wrap: anywhere;
   word-break: normal;
   overflow-x: auto;
   line-height: 1.4;
@@ -3170,7 +3175,7 @@ html:not(.nb-js) .nb-home:not(.nb-js-ready) .nb-stack-stage {
   .nb-step-cmd code {
     font-size: 0.82rem;
     white-space: pre-wrap;
-    overflow-wrap: normal;
+    overflow-wrap: anywhere;
     word-break: normal;
   }
 

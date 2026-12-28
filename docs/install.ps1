@@ -1,7 +1,7 @@
 # Installs or repairs musectl on Windows: uv, musectl and its Chromium.
 #   irm https://ffroliva.github.io/musectl/install.ps1 | iex
 # $env:MUSECTL_INSTALL_SPEC installs something other than the newest release, such
-# as musectl==0.5.0 or a wheel file.
+# as musectl==0.5.0, musectl[timings] or a wheel file.
 # Keep this file ASCII: Windows PowerShell 5.1 misreads anything else without a BOM.
 
 # The script block keeps the variables out of the caller's session. Failures throw:
@@ -13,11 +13,16 @@
         if ($LASTEXITCODE -ne 0) { throw "musectl install failed: $what" }
     }
 
+    # A program that cannot start leaves the exit code of the one before it.
+    function Reset-ExitCode { $global:LASTEXITCODE = 1 }
+
+    $callerPath = $env:Path
     # A window opened before uv was installed does not have its folder on PATH.
     $env:Path = (Join-Path $HOME '.local\bin') + ';' + $env:Path
     if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
         Write-Host 'Installing uv from astral.sh'
         # A child process, because the uv installer may call exit.
+        Reset-ExitCode
         powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://astral.sh/uv/install.ps1 | iex"
         Assert-Step 'could not install uv'
         if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
@@ -26,17 +31,21 @@
     }
 
     $spec = if ($env:MUSECTL_INSTALL_SPEC) { $env:MUSECTL_INSTALL_SPEC } else { 'musectl' }
-    uv tool install --upgrade $spec
+    Reset-ExitCode
+    uv tool install --upgrade --reinstall $spec
     Assert-Step 'uv could not install musectl; close every running musectl, MCP servers included, and run this again'
 
     # The installed copy downloads the Chromium build that matches its own Playwright.
-    & (Join-Path (uv tool dir) 'musectl\Scripts\python.exe') -m playwright install chromium
+    $python = Join-Path (uv tool dir) 'musectl\Scripts\python.exe'
+    Reset-ExitCode
+    & $python -m playwright install chromium
     Assert-Step 'could not download Chromium'
 
     $bin = uv tool dir --bin
+    Reset-ExitCode
     & (Join-Path $bin 'musectl.exe') --version
     Assert-Step 'musectl does not start'
-    if (($env:Path -split ';') -notcontains $bin) {
+    if (($callerPath -split ';') -notcontains $bin) {
         Write-Host "$bin is not on PATH: run 'uv tool update-shell'"
     }
     Write-Host 'Installed. musectl is not affiliated with Meta; read this first:'

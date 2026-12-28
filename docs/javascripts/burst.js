@@ -2,7 +2,7 @@
 (() => {
   const COPY =
     '[data-nb-copy-static], [data-nb-copy-card], .md-code__button[data-md-type="copy"], .md-clipboard';
-  const INSTALL = '[data-nb-copy-static*="/install."]';
+  const INSTALL = '[data-nb-copy-static*="install"]';
   const EMOJI = [
     ["\u{1F496}", "\u{1F49C}", "\u{1F499}", "\u{1F9E1}"], // hearts
     ["⭐", "✨", "\u{1F31F}", "\u{1F4AB}"], // stars

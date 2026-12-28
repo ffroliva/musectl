@@ -2,7 +2,7 @@
 # Installs or repairs musectl on macOS and Linux: uv, musectl and its Chromium.
 #   curl -fsSL https://ffroliva.github.io/musectl/install.sh | sh
 # MUSECTL_INSTALL_SPEC installs something other than the newest release, such as
-# musectl==0.5.0 or a wheel file.
+# musectl==0.5.0, musectl[timings] or a wheel file.
 set -eu
 
 fail() {
@@ -17,6 +17,7 @@ main() {
     esac
 
     # A shell opened before uv was installed does not have its folder on PATH.
+    caller_path=$PATH
     PATH="${XDG_BIN_HOME:-$HOME/.local/bin}:$PATH"
     export PATH
     if ! command -v uv >/dev/null 2>&1; then
@@ -27,17 +28,21 @@ main() {
         command -v uv >/dev/null 2>&1 || fail "uv is installed but not on PATH; open a new terminal and run this again"
     fi
 
-    uv tool install --upgrade "${MUSECTL_INSTALL_SPEC:-musectl}" || fail "uv could not install musectl"
+    uv tool install --upgrade --reinstall "${MUSECTL_INSTALL_SPEC:-musectl}" || fail "uv could not install musectl"
 
     # The installed copy downloads the Chromium build that matches its own Playwright.
     "$(uv tool dir)/musectl/bin/python" -m playwright install chromium || fail "could not download Chromium"
 
     bin=$(uv tool dir --bin)
     "$bin/musectl" --version || fail "musectl does not start"
-    case ":$PATH:" in
+    case ":$caller_path:" in
         *":$bin:"*) ;;
         *) echo "$bin is not on PATH: run 'uv tool update-shell'" ;;
     esac
+    if [ "$(uname -s)" = Linux ]; then
+        echo "If Chromium does not start, install its system libraries:"
+        echo "  $(uv tool dir)/musectl/bin/python -m playwright install-deps chromium"
+    fi
     echo "Installed. musectl is not affiliated with Meta; read this first:"
     echo "  https://github.com/ffroliva/musectl/blob/main/DISCLAIMER.md"
     echo "Open a new terminal, then sign in with: musectl auth login"
