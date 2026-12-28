@@ -15,7 +15,7 @@ chosen for each command.
 | Path | Location | Purpose | Written by |
 |---|---|---|---|
 | `profile_<name>/` | home folder | One folder per profile; two profiles may hold one Muse account. It holds that profile's `session.json`, sign-in profile, `history.db`, `cache.db`, `account`, `generate.lock` and `login.lock`; the rows below marked "profile folder" are in it | `musectl auth login`, and any command on a home made before profiles |
-| `session.json` | profile folder | Unencrypted Playwright browser storage state limited to `muse.ai`: cookies whose domain is `muse.ai` or a subdomain of it, and the origin storage of origins on those hosts | `musectl auth login` |
+| `session.json` | profile folder | Playwright browser storage state limited to `muse.ai` (cookies whose domain is `muse.ai` or a subdomain of it, and the origin storage of origins on those hosts); protected with the Windows Data Protection API for the current user on Windows (other programs running as that user can still read it) and stored as plain text on macOS and Linux | `musectl auth login` |
 | `account` | profile folder | 16 hexadecimal characters: a truncated SHA-256 of the id of the account's main chat, used to tell profiles of one account apart; no chat id, name or address | `musectl auth login` |
 | `locks/<account>.lock` | home folder | OS handle lock that allows one generation at a time per Muse account, named after `account` | Generation commands, `musectl chat send`, `musectl auth logout` |
 | `musectl-profile-*/` | profile folder | Temporary Chromium browser profile used for interactive sign-in; deleted when the sign-in browser closes | `musectl auth login` |
@@ -58,7 +58,8 @@ interrupted or killed:
   way when it holds Chromium's `Default/` folder, as is such a `profile-` folder of the 0.2.0 release candidate (see [What `auth logout` removes](#what-auth-logout-removes)). Only folders are removed.
 - `session-*.tmp` in the profile folder while `session.json` is written atomically before
   replacing `session.json`. If a save is killed mid-write, a `session-*.tmp` file (holding
-  session cookies) can persist until `musectl auth logout` or manual deletion removes it.
+  session cookies, protected with the Windows Data Protection API on Windows and plain text on
+  macOS and Linux) can persist until `musectl auth logout` or manual deletion removes it.
 - `history.db-journal` created by SQLite as its rollback journal alongside `history.db` during
   transactions; a journal file can persist after an interrupted run. WAL mode is not set, so
   `history.db-wal` and `history.db-shm` files are not expected.
@@ -111,7 +112,7 @@ chat, network or page errors, timeouts, capture failures or output mismatches) a
 |---|---|---|
 | Home folder (`~/.musectl` or `MUSECTL_HOME`) | Created with mode `0700` and set to `0700` on each save of `session.json` and each sign-in, which also tightens an existing folder | On Python 3.12.4 and later, Python applies a restricted access list when `musectl` creates the folder with mode `0700` (measured on Python 3.12.11 and 3.13.7: inheritance disabled, full control for `SYSTEM`, `Administrators` and `OWNER RIGHTS` only); earlier Python releases ignore the mode. Existing folders keep their current permissions |
 | `musectl-profile-*/` | Created by `tempfile.mkdtemp` with mode `0700`; modes of individual files created inside by Chromium are unknown | On Python 3.12.4 and later, created with the same restricted access list for mode `0700` (measured on Python 3.12.11 and 3.13.7); earlier Python releases ignore the mode. Permissions of individual files created inside by Chromium are unknown |
-| `session.json` | Written to a `tempfile.mkstemp` file that is set to mode `0600` (owner read and write only) whatever the umask, then moved into place | Inherits NTFS permissions from the home folder |
+| `session.json` | Written to a `tempfile.mkstemp` file that is set to mode `0600` (owner read and write only) whatever the umask, then moved into place | Inherits NTFS permissions from the home folder; protected with the Windows Data Protection API for the current user |
 | `history.db` | Created with mode `0600` before SQLite opens it, and set to `0600` on each connection | Inherits NTFS permissions from the home folder |
 | `telemetry.db` | Created with mode `0600` before SQLite opens it, and set to `0600` on each write | Inherits NTFS permissions from the home folder |
 | `voices.json` | Written to a temporary file created with mode `0600`, then moved into place | Inherits NTFS permissions from the home folder |
@@ -119,7 +120,9 @@ chat, network or page errors, timeouts, capture failures or output mismatches) a
 | `generate.lock`, `login.lock`, `locks/*.lock`, `account` | Created with default file permissions (subject to the process umask) | Inherits NTFS permissions from the home folder |
 | Generated output files | Created with default file permissions (subject to the process umask) | Follow inherited NTFS permissions of the chosen output folder |
 
-`musectl` does not encrypt `session.json`, `history.db` or `telemetry.db`. It calls `os.chmod` on the home
+`musectl` protects `session.json` with the Windows Data Protection API for the current user on
+Windows (other programs running as that user can still read it) and stores it as plain text on
+macOS and Linux; it does not encrypt `history.db` or `telemetry.db`. It calls `os.chmod` on the home
 folder on every platform; on Windows that call changes only the read-only attribute, not the
 access list. On Windows, the restricted access list on `0700` folders comes from Python's `mkdir`
 implementation in Python 3.12.4 and later and applies only when `musectl` creates a new folder.
@@ -472,7 +475,8 @@ and can be run again. A stored `MUSECTL_PROFILE` in `<home>/.env` that names the
 is removed.
 
 It keeps the other profiles, `.env`, `voices.json`, `custom-voices.json`, `telemetry.db`, `telemetry.off`, `locks/` and
-generated output files. It does not revoke the session on `muse.ai`: any copy of `session.json`
+generated output files. It does not revoke the session on `muse.ai`: on macOS and Linux, or under
+the same Windows user account, any copy of `session.json`
 made earlier may keep working until `muse.ai` ends the session.
 
 ## Documentation website

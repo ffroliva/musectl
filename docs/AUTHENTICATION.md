@@ -5,7 +5,7 @@ Later commands use the saved session through the Noise transport or a headless b
 The person enters the password on muse.ai. musectl does not request or read it.
 
 !!! warning "Treat the home folder like a password"
-    It holds live cookies. Anyone who can copy it can use the account until the session ends.
+    It holds live cookies. On Windows, `session.json` is protected with the Windows Data Protection API for the current user, so a copied file cannot be read by another user or computer, though other programs running as the same Windows user can still read it. On macOS and Linux, `session.json` is stored as plain text with mode `0600`, and anyone who can copy it can use the account until the session ends.
 
 !!! note "Verification status"
     `auth login` is tested in a headless browser against a local copy of the page. A person signed in with it on Windows for the [0.2.0 live verification](LIVE_VERIFICATION_v0.2.0.md); macOS and Linux are not measured.
@@ -26,9 +26,14 @@ The files above are in the profile folder, `profile_<name>/`. Once `account` is 
 generation also takes `locks/<account>.lock` in the home folder, so profiles of one account share
 it. Restart a running `musectl mcp run` after `auth logout` of its profile.
 
-`session.json` is replaced atomically. On macOS and Linux every save sets the home folder to
-mode `0700` and `session.json` to `0600`, which also tightens a home folder created with looser
-modes. On Windows these permission bits do not apply; see
+`session.json` is replaced atomically. On macOS and Linux every save writes plain text and sets
+the home folder to mode `0700` and `session.json` to `0600`, which also tightens a home folder
+created with looser modes. On Windows these permission bits do not apply; `session.json` is
+protected for the current user with the Windows Data Protection API (other programs running as
+that user can still read it), and a plain-text file from an earlier release is replaced with a
+protected one the next time a command reads it. A protected file copied from another user or
+computer, or a damaged file, is refused with [`not-logged-in`](problems.md#not-logged-in) before
+anything is sent; run `musectl auth login` again. See
 [Security](SECURITY.md#windows-folder-permissions) for the access a new home folder receives.
 
 Earlier releases kept a persistent `profile/` folder; `auth login` and `auth logout` remove
@@ -107,7 +112,8 @@ musectl auth logout
 musectl auth logout --profile work --yes
 ```
 
-It removes the local copy only. **It does not revoke the session at Muse**: a copy of
+It removes the local copy only. **It does not revoke the session at Muse**: on macOS and Linux,
+or under the same Windows user account, a copy of
 `session.json` made earlier may keep working until Muse ends the session. If a file cannot be
 removed, for example because the sign-in browser is still open, or a sign-in or generation is
 running, the command reports [`busy`](problems.md#busy); run it again afterwards. There is no

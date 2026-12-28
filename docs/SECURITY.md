@@ -3,14 +3,16 @@
 ## Is musectl safe to use?
 
 musectl is open source under the MIT License and runs on the user's own computer. It does not ask
-for or store a password. It saves the muse.ai session locally and unencrypted, so that folder needs
-the same protection as a password. Whoever copies the saved session can act as the whole Muse
-account (read chats, Feed, library and workspace files, send messages, change account settings and
-spend quota and tokens), not only spend media quota. `musectl auth logout` deletes the local copy
-only and does not revoke the session at Muse, so an earlier copy may keep working until Muse ends
-the session. It automates the muse.ai website instead of using an official API, so Meta's terms
-apply to the account. Generation uses the account's own quota, and the MCP generation tools are
-off until they are turned on.
+for or store a password. On Windows, it protects the saved muse.ai session with the Windows Data
+Protection API for the current user, though other programs running as that user can still read it;
+on macOS and Linux, the session is stored as plain text with owner-only file permissions, so that
+folder needs the same protection as a password. Whoever holds a readable copy of the session can act
+as the whole Muse account (read chats, Feed, library and workspace files, send messages, change
+account settings and spend quota and tokens), not only spend media quota. `musectl auth logout`
+deletes the local copy only and does not revoke the session at Muse, so an earlier copy may keep
+working until Muse ends the session. It automates the muse.ai website instead of using an official
+API, so Meta's terms apply to the account. Generation uses the account's own quota, and the MCP
+generation tools are off until they are turned on.
 
 ## Threat model
 
@@ -18,7 +20,7 @@ musectl runs on one user's machine and acts with that user's muse.ai session.
 
 | Asset | Risk | What limits it |
 |---|---|---|
-| Saved session (`profile_<name>/session.json`, temporary `profile_<name>/musectl-profile-*/` during sign-in) | Whoever copies it can use the account | Only muse.ai cookies and origin storage are saved; the sign-in profile is deleted after each login, or by the next login or logout if it could not be; a login that keeps no muse.ai data saves nothing; owner-only modes on macOS and Linux; folder permissions on Windows |
+| Saved session (`profile_<name>/session.json`, temporary `profile_<name>/musectl-profile-*/` during sign-in) | Whoever copies it can use the account (or another program running as the same Windows user) | Only muse.ai cookies and origin storage are saved; the sign-in profile is deleted after each login, or by the next login or logout if it could not be; a login that keeps no muse.ai data saves nothing; owner-only modes on macOS and Linux; folder permissions and current-user Windows Data Protection API on Windows |
 | Quota and tokens | Spent by an unintended or repeated prompt | Checks before sending; one generation at a time; no automatic resend |
 | MCP account quota and local files | An agent spends quota or reaches files outside its output area | Generation off until `MUSECTL_MCP_SPEND` is set; `--no-spend`; per-process generation limit; duplicate-prompt window; resolved paths stay under `--root` and outside the musectl home |
 | Local files | Overwritten by a result | Existing files are never overwritten |
@@ -42,7 +44,9 @@ folder, and the security of muse.ai itself.
   `User-Agent` was answered with HTTP status 403
   ([OKF-006](okf/006-usage-and-token-balance.md)). See [Privacy](PRIVACY.md#noise-transport).
 - It does not revoke a session: `auth logout` deletes the local copy only.
-- It does not encrypt the saved session.
+- On macOS and Linux, it does not encrypt the saved session. On Windows, `session.json` is
+  protected with the Windows Data Protection API for the current user, which does not stop other
+  programs running as the same user from reading it.
 - Local generation history is stored in `history.db`; prompt retention follows
   `MUSECTL_HISTORY` (`store`, `redacted` or `off`). Prompts, attachments and results also remain
   in the muse.ai chat of the account.
@@ -71,6 +75,11 @@ On macOS and Linux, `session.json` is set to mode `0600` before it is moved into
 the umask. A home folder that cannot be created or set to mode `0700`, for example one owned by
 another user, stops the command with `invalid-input` before anything is written; the message
 does not include the path.
+
+On Windows, `session.json` is protected with the Windows Data Protection API for the current user
+so a file copied to another user or computer cannot be read; other programs running as the same
+user can still read it. A plain-text file from an earlier release is still read and replaced with
+a protected one.
 
 ## Windows folder permissions
 

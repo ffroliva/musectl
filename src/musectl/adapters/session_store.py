@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import tempfile
 import time
 from collections.abc import Callable, Iterable, Iterator
@@ -21,11 +22,81 @@ from musectl.domain.problem import MuseProblem, busy, invalid_input, not_logged_
 # Sites whose cookies and origin storage the saved session keeps.
 SESSION_DOMAINS: tuple[str, ...] = ("muse.ai",)
 
+_DPAPI_PREFIX = b"MUSECTL-DPAPI\0"
+_CRYPTPROTECT_UI_FORBIDDEN = 0x1
 _PROFILE_PREFIX = "musectl-profile-"
 _UNREADABLE = "the saved session cannot be read"
 NO_SESSION = "no saved Muse session"
 # 0.2.0rc1 used "profile-" and the eight characters ``mkdtemp`` adds.
 _OLD_PROFILE = re.compile(r"profile-[a-z0-9_]{8}")
+
+
+def _dpapi(data: bytes, *, protect: bool) -> bytes:
+    """Protect or unprotect bytes for the current Windows user with DPAPI."""
+    if sys.platform != "win32":
+        raise OSError("Windows session protection is unavailable on this platform")
+    import ctypes
+    from ctypes import wintypes
+
+    class DataBlob(ctypes.Structure):
+        _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.c_void_p)]
+
+    source = ctypes.create_string_buffer(data, len(data))
+    incoming = DataBlob(len(data), ctypes.cast(source, ctypes.c_void_p))
+    outgoing = DataBlob()
+    crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    fn = crypt32.CryptProtectData if protect else crypt32.CryptUnprotectData
+    fn.argtypes = [
+        ctypes.POINTER(DataBlob),
+        ctypes.c_void_p,
+        ctypes.POINTER(DataBlob),
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(DataBlob),
+    ]
+    fn.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+    ok = fn(
+        ctypes.byref(incoming),
+        None,
+        None,
+        None,
+        None,
+        _CRYPTPROTECT_UI_FORBIDDEN,
+        ctypes.byref(outgoing),
+    )
+    if not ok:
+        raise OSError("Windows session protection failed")
+    try:
+        return ctypes.string_at(outgoing.pbData, outgoing.cbData)
+    finally:
+        if outgoing.pbData:
+            kernel32.LocalFree(outgoing.pbData)
+
+
+def _protect(data: bytes) -> bytes:
+    return _DPAPI_PREFIX + _dpapi(data, protect=True)
+
+
+def _unprotect(data: bytes) -> bytes:
+    return _dpapi(data, protect=False)
+
+
+def _parse_state(raw: bytes) -> dict[str, Any]:
+    try:
+        state = json.loads(raw)
+    except ValueError:
+        raise not_logged_in.not_sent(_UNREADABLE) from None
+    if not isinstance(state, dict):
+        raise not_logged_in.not_sent(_UNREADABLE)
+    cookies = state.get("cookies", [])
+    origins = state.get("origins", [])
+    if not isinstance(cookies, list) or not isinstance(origins, list):
+        raise not_logged_in.not_sent(_UNREADABLE)
+    return state
 
 
 def _allowed(host: str, domains: tuple[str, ...]) -> bool:
@@ -107,25 +178,52 @@ class SessionStore:
     def cookie_header(self, domain: str = "muse.ai") -> str:
         """Build a ``Cookie`` header for ``domain`` and its subdomains from ``session.json``.
 
-        Read-only; never logs cookie values. Raises ``not-logged-in`` (``NotSent``)
+        Never logs cookie values. Raises ``not-logged-in`` (``NotSent``)
         when no saved session exists or the file cannot be read.
         """
+        state = self.read()
+        return cookie_header(state.get("cookies", []), domain)
+
+    def read(self) -> dict[str, Any]:
+        """Read storage state, upgrading a legacy plain file on Windows."""
         try:
-            raw = self.state_path.read_text(encoding="utf-8")
+            raw = self.state_path.read_bytes()
         except FileNotFoundError:
             raise not_logged_in.not_sent(NO_SESSION) from None
         except OSError:
             raise not_logged_in.not_sent(_UNREADABLE) from None
+        if sys.platform == "win32":
+            if raw.startswith(_DPAPI_PREFIX):
+                try:
+                    raw = _unprotect(raw.removeprefix(_DPAPI_PREFIX))
+                except OSError:
+                    raise not_logged_in.not_sent(_UNREADABLE) from None
+                return _parse_state(raw)
+            state = _parse_state(raw)
+            self._migrate_plain(raw)
+            return state
+        return _parse_state(raw)
+
+    def _migrate_plain(self, plain: bytes) -> None:
+        with (
+            suppress(MuseProblem, OSError),
+            FileLock(self.login_lock_path, "another sign-in is running"),
+        ):
+            if self.state_path.read_bytes() == plain:
+                self._write_bytes(_protect(plain))
+
+    def _write_bytes(self, payload: bytes) -> None:
+        fd, temporary = tempfile.mkstemp(
+            dir=self.home, prefix="session-", suffix=".tmp"
+        )
         try:
-            state = json.loads(raw)
-        except ValueError:
-            raise not_logged_in.not_sent(_UNREADABLE) from None
-        if not isinstance(state, dict):
-            raise not_logged_in.not_sent(_UNREADABLE)
-        cookies = state.get("cookies", [])
-        if not isinstance(cookies, list):
-            raise not_logged_in.not_sent(_UNREADABLE)
-        return cookie_header(cookies, domain)
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(payload)
+            os.chmod(temporary, 0o600)  # mkstemp's mode is reduced by the umask
+            os.replace(temporary, self.state_path)
+        except BaseException:
+            Path(temporary).unlink(missing_ok=True)
+            raise
 
     def _make_home(self) -> None:
         try:
@@ -189,20 +287,11 @@ class SessionStore:
     def save(self, state: Any) -> None:
         """Write the storage state atomically, readable by this user only."""
         self._make_home()
-        fd, temporary = tempfile.mkstemp(
-            dir=self.home, prefix="session-", suffix=".tmp"
-        )
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as stream:
-                json.dump(state, stream)
-            os.chmod(temporary, 0o600)  # mkstemp's mode is reduced by the umask
-            os.replace(temporary, self.state_path)
-            # A new sign-in may be another account; the old name must not outlive it.
-            with suppress(OSError):
-                (self.home / "account").unlink(missing_ok=True)
-        except BaseException:
-            Path(temporary).unlink(missing_ok=True)
-            raise
+        payload = json.dumps(state).encode("utf-8")
+        self._write_bytes(_protect(payload) if sys.platform == "win32" else payload)
+        # A new sign-in may be another account; the old name must not outlive it.
+        with suppress(OSError):
+            (self.home / "account").unlink(missing_ok=True)
 
     def delete(self) -> bool:
         """Remove the login profiles and session. False if there was no session.
