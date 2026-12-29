@@ -223,7 +223,8 @@ Noise transport fails before anything is sent with a `network` or `protocol-chan
 prints `noise transport unavailable (<slug>); using the browser` on standard error and uses the
 browser. A `rate-limited` problem ends the command instead: musectl does not go around a limit.
 An explicit `--transport` never falls back. Generation commands, `chat send`, `credits` and
-the `settings` commands use the browser. A command that the chosen transport cannot run exits 2. `search` and `chat show
+the `settings` commands use the browser. `voice tts` and `image t2i` also run with `--transport noise`,
+without a browser; see [Generating without a browser](#generating-without-a-browser). A command that the chosen transport cannot run exits 2. `search` and `chat show
 --cached` read only the local cache and refuse an explicit `--transport`; `feed show`, `history`,
 `config`, `telemetry` and `docs` read only local files and ignore it.
 
@@ -243,6 +244,23 @@ problem types share an exit code: in particular, exit code 43 covers `page-chang
 `timings-unmatched` and `timings-failed`, which differ in whether a prompt was sent or a file was
 saved. Scripts read the problem `type` from the error object rather than relying on the exit code
 alone.
+
+### Generating without a browser
+
+`musectl --transport noise voice tts` and `musectl --transport noise image t2i` send the prompt over the Noise
+transport and download the file Muse made. musectl takes the file that follows the prompt Muse
+accepted, before any later prompt in that chat.
+
+- `image i2i`, every `video` command and `--chat new` exit 2 with nothing sent.
+- When a prompt of the last 25 minutes in the chat has no file, the command exits 11 with
+  `busy` and nothing sent: a late file does not say which prompt it belongs to. A recent text
+  conversation in that chat has the same effect. Use the browser transport, or a side chat.
+- When another window sends a prompt to the same chat at the same moment, the command can end as
+  `ambiguous-result`. The file stays in the chat.
+- The one image measured this way was a PNG, not a WebP. Give `--out-file` without a suffix, and the file gets
+  the right one: a `.webp` name for a PNG saves the file as `.png` and exits 43.
+- A used-up quota is reported as `no-media`, because the usage is not read after a text reply.
+- `--cost` still reads the usage with the browser.
 
 ## `musectl auth`
 
