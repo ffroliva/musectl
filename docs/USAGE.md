@@ -19,7 +19,7 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--profile NAME] [
 |   |-- sync    [ID [--from-beginning] | --all [--max-chats N]] [--json]
 |   |-- media   [ID] [--list [--cached]] [--type TYPE]... [--ext EXT]... [--since DATETIME]
 |   |           [-o DIR] [--overwrite] [--json]
-|   `-- send    TEXT [--chat CHAT] [--timeout S] [--json]
+|   `-- send    (TEXT | --text-file FILE) [--chat CHAT] [--timeout S] [--json]
 |-- feed
 |   |-- sync    [--timezone ZONE] [--json]
 |   `-- show    [--since DATE] [--limit N] [--out-file FILE] [--json]
@@ -154,6 +154,14 @@ when a PNG arrives; the picture is saved in both cases.
 `"status": "ok"`, or `{"status": "fail", "error": {...}}` on failure; see
 [Error envelope reference](problems.md).
 
+**Output encoding.** On Windows, standard output and standard error are UTF-8 without a byte
+order mark when they go to a file or a pipe, unless `PYTHONIOENCODING` names an encoding or
+`PYTHONUTF8` is set. A terminal keeps its own encoding. A character that the encoding in use
+does not have is printed as `?` and does not fail the command. A program that decodes the output with
+the system code page, such as Python's `subprocess.run(..., text=True)`, reads accents wrong: use
+`--json`, which is ASCII only, or set `PYTHONIOENCODING`. PowerShell decodes the output that it
+captures with `[Console]::OutputEncoding`: set that to UTF-8 when accents or emoji arrive wrong.
+
 **Checks.** The type and completeness of the saved file are checked (PNG, WebP, JPEG, MP4 and
 MP3), and an image or video asked for with `--aspect` must match that ratio within 2%. A mismatch
 or an incomplete file is [`output-mismatch`](problems.md#output-mismatch); the file is kept under
@@ -233,8 +241,8 @@ It is off by default and leaves stdout and `--json` output unchanged.
 reached: `auto` (the default), `noise` or `browser`; the flag wins over the variable. With `auto`,
 `auth status` uses the Noise transport when it is available and the browser otherwise; when the
 Noise transport fails before anything is sent with a `network` or `protocol-changed` problem, it
-prints `noise transport unavailable (<slug>); using the browser` on standard error and uses the
-browser. A `rate-limited` problem ends the command instead: musectl does not go around a limit.
+prints `noise transport unavailable (<slug>: <detail>); using the browser` on standard error and
+uses the browser. The detail names the HTTP status when Muse answered with one. A `rate-limited` problem ends the command instead: musectl does not go around a limit.
 An explicit `--transport` never falls back. Generation commands, `chat send`, `credits` and
 the `settings` commands use the browser. `voice tts` and `image t2i` also run with `--transport noise`,
 without a browser; see [Generating without a browser](#generating-without-a-browser). A command that the chosen transport cannot run exits 2. `search` (without `--live`) and `chat show
@@ -245,7 +253,10 @@ without a browser; see [Generating without a browser](#generating-without-a-brow
 0 to 0.6 s after the previous one ended. A read that Muse answers with HTTP status 503 is
 retried after 2, 5 and 15 s over the same connection, and no other request starts during that
 wait. A 429, at sign-in, when the connection opens or on a read, is not retried, and holds every
-later request back for 2 s. A command, or one MCP
+later request back for 2 s. A connection that Muse refuses with HTTP status 502, 503 or 504 is
+tried again after 2 s and then 3 s. Before each of these waits, `musectl` repeats the four
+HTTPS requests that prepare a connection: the page, the sign-in check, the request to wake the Muse
+computer and the admission. These requests and attempts use none of the request budget. A command, or one MCP
 tool call, makes at most 500 requests, retries included. A 429 and a used-up request budget are
 [`rate-limited`](problems.md#rate-limited); a 503 that outlasts the retries
 is [`network`](problems.md#network).
@@ -341,11 +352,16 @@ and refuses `--transport noise`.
 | `musectl chat sync [ID]` | Re-reads the latest 500 messages and stores them; running it again changes nothing | counts and the position read up to | `conversation`, `messages_saved`, `removed`, `cursor` |
 | `musectl chat sync --all` | Lists every conversation and syncs, over one connection, up to `--max-chats` of those that are new or changed since their last sync | counts of conversations synced, unchanged, failed and left, and messages saved | `synced`, `unchanged`, `failed`, `remaining`, `messages_saved`, `stopped` |
 | `musectl chat media [ID]` | Lists matching generated media with `--list`, or saves it from the conversation; `main` is the default | message id, media type and safe file name | `media`, `saved`, `skipped`, `conflicts`, `failed`, `unknown`, `truncated`, `stopped`, `remaining` |
-| `musectl chat send TEXT` | Sends one text message over the browser and prints Muse's text reply | Muse's reply without terminal control sequences, plus a `Chat:` line when `--chat` is given | `status`, `reply`, `chat`, `media`, `elapsed_seconds` |
+| `musectl chat send TEXT`, `musectl chat send --text-file FILE` | Sends one text message over the browser and prints Muse's text reply | Muse's reply without terminal control sequences, plus a `Chat:` line when `--chat` is given | `status`, `reply`, `chat`, `media`, `elapsed_seconds` |
 
 `chat send` accepts `--chat main|new|ID` (with the same semantics as the generation commands),
-`--timeout S` (positive seconds to wait for a complete reply, default 120) and `--json`. Empty
-text, lone surrogates, markdown links and HTML entities are refused before anything is sent. The
+`--timeout S` (positive seconds to wait for a complete reply, default 120) and `--json`. Exactly
+one of `TEXT` and [`--text-file FILE`](#text-from-a-file-or-a-pipe) is given. Empty
+text, lone surrogates, markdown links and HTML entities are refused before anything is sent.
+Blank lines, tabs and spaces at either end of `TEXT` are sent as given, and the message is confirmed by its
+exact text in the chat. On 2026-12-29 a message with a
+blank line inside was confirmed; whether muse.ai shows spacing at either end unchanged is not observed; a message
+shown differently ends as `submit-unconfirmed` (exit 44) although it may have been sent. The
 message is sent once under the generation lock and never re-sent; it is not recorded in
 `history.db` or `cache.db`. The reply is complete once Muse is idle and the text has not changed
 for 3 s; several reply rows of the turn are joined with a blank line. A timeout after submission
@@ -411,6 +427,7 @@ musectl chat show --limit 10
 musectl chat sync --from-beginning
 musectl chat sync --all --max-chats 50 --json
 musectl chat send "What does Auto voice mean?" --chat new --json
+musectl chat send --text-file question.txt
 ```
 
 Exit codes: 0; 2 (a wrong command line, or the transport is not available); the codes of a
@@ -499,7 +516,7 @@ is sent.
 The names of the fields were read from the live Muse service on 2026-12-29
 ([OKF-015](okf/015-account-reads.md)). Each command that only reads was
 run once against the live service on 2026-12-29, before an id that Muse does not accept ended as
-`not-found`. The automated live tests have not been run.
+`not-found`. The automated live tests of the commands that only read passed on 2026-12-29.
 
 ## `musectl tasks`
 
@@ -552,15 +569,16 @@ The limits stated under [`musectl goals`](#musectl-goals) apply.
 ## `musectl connectors`
 
 `connectors list` prints the connectors that Muse lists for the account; `--connected` keeps those
-whose `state` is `connected`. With `--json` it prints `{"connectors": [...]}`, where a connector has
+whose `state` is `connected`, and ends as
+[`protocol-changed`](problems.md#protocol-changed) when Muse gives no `state` for any of them. With `--json` it prints `{"connectors": [...]}`, where a connector has
 `id`, `name`, `state`, `needs_reauth`, `supports_multiple_accounts`, `is_custom`, `management_kind` and
 `description`.
 
 `connectors show ID` prints one connector and its `accounts`. The accounts are read, in a second
-request, only when the connector supports several; each has `id`, `name`, `connected` and
-`needs_reauth`. `accounts` is `null` (`-` in the text) when Muse lists no separate accounts for the
-connector, and `[]` (`none`) when the list is empty. When the request for the accounts
-fails with a network or server error, or its reply has an unexpected form, the connector is still
+request, unless Muse says that the connector supports a single one; each has `id`, `name`, `connected` and
+`needs_reauth`. `accounts` is `null` (`-` in the text) when the connector supports a single
+account, and `[]` (`none`) when the list is empty. When the request for the accounts
+fails with a network or server error or with status 404, or its reply has an unexpected form, the connector is still
 shown, the text says `accounts: could not be read`, and `accounts` is `null` with
 `accounts_unreadable` set to `true`. A missing sign-in, a busy service or a rate limit
 ends the command.
@@ -688,7 +706,7 @@ Turns text into speech and saves an MP3.
 | Flag or argument | Meaning |
 |---|---|
 | `TEXT` | The words to speak. Give exactly one of `TEXT` or `--text-file` |
-| `--text-file FILE` | Read the words from a UTF-8 file |
+| `--text-file FILE` | Read the words from a UTF-8 file, or from standard input with `-`; see [Text from a file or a pipe](#text-from-a-file-or-a-pipe) |
 | `--voice NAME` | One voice for the whole text: a name from `musectl voice list` or a [custom voice](#musectl-voice-custom-create) |
 | `--speaker Name=Voice` | Repeat for two or more speakers; `Voice` can be a [custom voice](#musectl-voice-custom-create). Cannot be combined with `--voice` |
 | `--out-file FILE` | Exact output file (`.mp3`) |
@@ -717,6 +735,23 @@ The script is checked before anything is sent. It is refused if it:
 
 **Output:** the saved path. `--json` fields: `status`, `path`, `bytes`, `format`,
 `elapsed_seconds`.
+
+### Text from a file or a pipe
+
+`musectl voice tts` and `musectl chat send` take `--text-file FILE` instead of `TEXT`.
+`--text-file -` reads standard input; `--text-file ./-` reads a file with that name. The text is
+UTF-8. A byte order mark and the spaces and blank lines around the text are dropped, and every
+line end becomes a line feed, so the checks, the duplicate guard and the history see the same text as a typed one. No
+text, two texts, a `TEXT` that is only `-`, a file that cannot be read, text that is not UTF-8 or
+holds a NUL character, and `--text-file -` while standard input is a terminal, closed or missing are refused with [`invalid-input`](problems.md#invalid-input)
+(exit 2) before anything is sent. Windows PowerShell 5.1 pipes text as ASCII by default, which
+turns other characters into `?`: give a file name there, or set `$OutputEncoding` to UTF-8 first.
+On Windows, a command that waits for piped text stops only when the pipe closes; nothing is sent.
+
+```sh
+cat question.txt | musectl chat send --text-file -
+cat script.txt | musectl voice tts --text-file - --voice Helio --out-file lights.mp3
+```
 
 ### Word timings
 
@@ -1220,6 +1255,7 @@ musectl config path
 | Sections of Settings, for each read by the `settings` commands | 30 s |
 | Sent prompt to appear in the chat | 30 s |
 | Attachments to upload | 120 s |
+| Answer over the Noise transport, complete (a file download: each part of it) | 60 s, plus 1 s for each 32 KiB received |
 | Speech result | 900 s |
 | Image result | 600 s |
 | Video result | 1200 s |

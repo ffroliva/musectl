@@ -131,7 +131,9 @@ def test_auth_status_falls_back_to_the_browser_with_one_stderr_line(noise, capsy
     assert run(["auth", "status", "--json"], deps) == 0
     captured = capsys.readouterr()
     assert json.loads(captured.out)["transport"] == "browser"
-    assert captured.err == "noise transport unavailable (network); using the browser\n"
+    assert captured.err == (
+        "noise transport unavailable (network: down); using the browser\n"
+    )
     counters = _latest_counters(Path(os.environ["MUSECTL_HOME"]))
     assert counters["fallback"] == {"used": 1}
     assert counters["transport"] == {"browser": 1}

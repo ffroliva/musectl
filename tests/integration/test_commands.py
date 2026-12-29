@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import io
 import json
 import re
+import sys
 import time
 from collections.abc import AsyncGenerator, Callable, Iterator
 from contextlib import asynccontextmanager, suppress
@@ -1748,7 +1750,10 @@ def test_commands_use_real_noise_gateway(tmp_path: Path, capsys, fake_hatch) -> 
     fake.routes[("POST", "/api/ping")] = lambda _: (503, b"unavailable")
     assert run(["auth", "status", "--json"], deps) == 0
     fallback = capsys.readouterr()
-    assert fallback.err == "noise transport unavailable (network); using the browser\n"
+    assert fallback.err == (
+        "noise transport unavailable (network: HTTP status 503 from Muse at "
+        "/api/ping); using the browser\n"
+    )
     assert json.loads(fallback.out)["transport"] == "browser"
     assert run(["--transport", "noise", "auth", "status", "--json"], deps) == 42
     explicit = json.loads(capsys.readouterr().out)
@@ -2110,6 +2115,70 @@ def test_chat_send_end_to_end_json_plain_media_and_lock(
     assert code == 11
     assert body["error"]["type"].endswith("#busy")
     assert muse.submissions == 2
+
+
+@covers("chat send")
+@pytest.mark.parametrize(
+    "text",
+    ["One.\n\n\nTwo.", "\n  Indented.  \n", "\tA\tB\t"],
+    ids=["blank-lines", "outer-spaces", "tabs"],
+)
+def test_chat_send_finds_its_message_whatever_its_spacing(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    text: str,
+) -> None:
+    deps = _deps(muse, store, "textonly&reply=Ok.", _pool)
+    argv = ["chat", "send", text, "--json"]
+    code, body = _run_json(argv, deps, capsys, monkeypatch, _pool)
+    assert code == 0, body
+    assert body["reply"] == "Ok."
+    assert muse.submissions == 1
+    assert muse.prompts == [text]
+
+
+@covers("chat send")
+def test_chat_send_submits_a_text_of_several_lines_once(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    script = tmp_path / "message.txt"
+    script.write_bytes("Café?\r\nSecond line.\r\n".encode())
+    argv = ["chat", "send", "--text-file", str(script), "--json"]
+    deps = _deps(muse, store, "textonly&reply=Ok.", _pool)
+    code, body = _run_json(argv, deps, capsys, monkeypatch, _pool)
+    assert code == 0, body
+    assert body["reply"] == "Ok."
+    assert muse.submissions == 1
+    assert muse.prompts == ["Café?\nSecond line."]
+
+
+@covers("voice tts")
+def test_voice_tts_speaks_the_text_piped_to_it(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    piped = io.TextIOWrapper(io.BytesIO("Un café.\r\n".encode()), encoding="cp1252")
+    monkeypatch.setattr(sys, "stdin", piped)
+    argv = ["voice", "tts", "--text-file", "-", "--voice", "Calming Shawl"]
+    argv += ["--out-dir", str(tmp_path), "--json"]
+    deps = _deps(muse, store, "e2e-audio", _pool)
+    code, body = _run_json(argv, deps, capsys, monkeypatch, _pool)
+    assert code == 0, body
+    assert muse.submissions == 1
+    assert "Un café." in muse.prompts[0]
+    assert deps.history.runs(10, False)[0].prompt == "Un café."
 
 
 @covers("voice tts", "image t2i", "video t2v")
@@ -2885,7 +2954,7 @@ def test_connectors_show_with_and_without_accounts(account_deps, capsys) -> None
 @pytest.mark.parametrize(
     ("reply", "text", "accounts", "unreadable"),
     [
-        ((404, b"{}"), "-", None, False),
+        ((404, b"{}"), "could not be read", None, True),
         ((200, b'{"ok":true,"result":{"accounts":[]}}'), "none", [], False),
         ((200, b'{"ok":true,"result":{}}'), "could not be read", None, True),
         ((200, b"not JSON"), "could not be read", None, True),

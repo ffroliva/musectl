@@ -13,6 +13,7 @@ import asyncio
 import inspect
 import io
 import json
+import os
 import signal
 import sys
 import threading
@@ -365,13 +366,21 @@ def _chosen_transport(args: argparse.Namespace) -> str | None:
     )
 
 
-def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
-    """Run one command; ``deps`` may be a factory, called only if it is needed."""
-    # A saved path the console cannot encode must not fail a run already paid for.
+def _set_up_output() -> None:
+    """Make every text printable; on Windows, write UTF-8 to a file or a pipe."""
+    # PYTHONIOENCODING is encoding:errors, and the encoding may be missing.
+    chosen = os.environ.get("PYTHONIOENCODING", "").partition(":")[0]
+    chosen = chosen or os.environ.get("PYTHONUTF8")
     for stream in (sys.stdout, sys.stderr):
         if isinstance(stream, io.TextIOWrapper):
-            stream.reconfigure(errors="replace")
+            legacy = sys.platform == "win32" and not chosen and not stream.isatty()
+            # "replace": a saved path that cannot be encoded must not fail a paid run.
+            stream.reconfigure(encoding="utf-8" if legacy else None, errors="replace")
 
+
+def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
+    """Run one command; ``deps`` may be a factory, called only if it is needed."""
+    _set_up_output()
     if argv[:1] == ["documentation"]:
         argv = ["docs", *argv[1:]]
     parser = build_parser()

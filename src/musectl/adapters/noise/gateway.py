@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
 from contextvars import ContextVar
@@ -9,7 +10,11 @@ from dataclasses import replace
 from typing import cast
 
 from musectl.adapters.noise.bootstrap import HatchBootstrap, UrllibBootstrap, bootstrap
-from musectl.adapters.noise.connection import Endpoint, HatchConnection
+from musectl.adapters.noise.connection import (
+    Endpoint,
+    HatchConnection,
+    UpgradeRefused,
+)
 from musectl.adapters.noise.conversation_json import (
     history_query,
     parse_history,
@@ -54,6 +59,7 @@ from musectl.domain.problem import (
     RequestFailed,
     capture_failed,
     invalid_input,
+    network,
     protocol_changed,
     rate_limited,
     unexpected,
@@ -66,6 +72,10 @@ _HATCH = Endpoint()
 _SPACES_QUERY = "?include_constructing=true"
 _TOO_MANY = 429
 _UNAVAILABLE = 503
+# 502 was observed once, on the first connection after a pause (KNOWN_ISSUES.md).
+_MAYBE_ASLEEP = (502, 503, 504)
+_UPGRADE_DELAYS_S = (2.0, 3.0)  # one more attempt after each
+_UPGRADE_LIMIT_S = 20.0  # no attempt starts later than this after the first
 BootstrapFactory = Callable[[str], Awaitable[HatchBootstrap]]
 ConnectionFactory = Callable[..., Awaitable[HatchConnection]]
 
@@ -137,18 +147,62 @@ class NoiseGateway:
         cookies = self._cookies() if callable(self._cookies) else self._cookies
         return await self._bootstrap_factory(cookies)
 
+    async def _dial(self, boot: HatchBootstrap) -> HatchConnection:
+        # The page's gatewayUrl names a per-VM host that public DNS does not resolve;
+        # the browser connects to the fixed Hatch endpoint and names the VM in vm_id.
+        return await self._open_connection(
+            boot.socket_params(),
+            flow=Flow(),
+            locale=boot.locale,
+            endpoint=self._endpoint,
+        )
+
+    async def _upgrade(self, boot: HatchBootstrap) -> HatchConnection:
+        """Connect; if the VM may be asleep, wake it again before each further attempt.
+
+        Nothing is dispatched before the upgrade succeeds. The caller holds the pacer's
+        turn, so the waits happen inside it.
+        """
+        deadline = asyncio.get_running_loop().time() + _UPGRADE_LIMIT_S
+        try:
+            return await self._dial(boot)
+        except UpgradeRefused as error:
+            if error.status not in _MAYBE_ASLEEP:
+                raise
+            refused = error
+        attempts = 1
+        try:
+            for delay in _UPGRADE_DELAYS_S:
+                async with asyncio.timeout_at(deadline):
+                    boot = await self._bootstrap()  # wakes the VM, renews the admission
+                    self._account_key = boot.account_key
+                    await self._pacer.pause(delay)
+                attempts += 1
+                try:
+                    return await self._dial(boot)
+                except UpgradeRefused as error:
+                    if error.status not in _MAYBE_ASLEEP:
+                        raise
+                    refused = error
+        except TimeoutError:
+            pass  # the limit passed: report the refusal below
+        except MuseProblem as error:
+            detail = (
+                f"{error.problem.detail}; an earlier attempt was refused with "
+                f"HTTP status {refused.status}"
+            )
+            error.problem = replace(error.problem, detail=detail)
+            raise
+        raise network.not_sent(
+            f"{refused.problem.detail} (attempts: {attempts}); the Muse computer may "
+            "still be waking"
+        )
+
     async def _open(self) -> HatchConnection:
         try:
             boot = await self._bootstrap()
             self._account_key = boot.account_key
-            # The page's gatewayUrl names a per-VM host that public DNS does not resolve;
-            # the browser connects to the fixed Hatch endpoint and names the VM in vm_id.
-            return await self._open_connection(
-                boot.socket_params(),
-                flow=Flow(),
-                locale=boot.locale,
-                endpoint=self._endpoint,
-            )
+            return await self._upgrade(boot)
         except MuseProblem as error:
             if error.problem.type == PROBLEM_BASE + rate_limited.slug:
                 self._pacer.back_off(self._pacer.backoff_s[0])

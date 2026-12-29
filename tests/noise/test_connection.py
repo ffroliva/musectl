@@ -123,6 +123,49 @@ def test_open_timeout_is_not_sent(fake_hatch) -> None:
     asyncio.run(run())
 
 
+def test_cancelling_a_silent_handshake_returns_at_once() -> None:
+    from websockets.utils import accept_key
+
+    async def run() -> float:
+        upgraded = asyncio.Event()
+
+        async def accept_then_say_nothing(reader, writer) -> None:
+            head = (await reader.readuntil(b"\r\n\r\n")).decode()
+            key = next(
+                line.split(": ", 1)[1]
+                for line in head.split("\r\n")
+                if line.lower().startswith("sec-websocket-key:")
+            )
+            writer.write(
+                "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
+                "Connection: Upgrade\r\n"
+                f"Sec-WebSocket-Accept: {accept_key(key)}\r\n\r\n".encode()
+            )
+            await reader.read(1)  # the client's first handshake message
+            upgraded.set()
+            with contextlib.suppress(ConnectionError):
+                while await reader.read(1024):
+                    pass
+            writer.close()
+
+        server = await asyncio.start_server(accept_then_say_nothing, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        opening = asyncio.create_task(
+            HatchConnection.open(
+                {}, flow=Flow(), endpoint=Endpoint("ws", f"127.0.0.1:{port}")
+            )
+        )
+        await asyncio.wait_for(upgraded.wait(), 5)
+        started = asyncio.get_running_loop().time()
+        opening.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await opening
+        server.close()
+        return asyncio.get_running_loop().time() - started
+
+    assert asyncio.run(run()) < 1
+
+
 def test_open_keyboard_interrupt_is_mapped(monkeypatch) -> None:
     import websockets
 

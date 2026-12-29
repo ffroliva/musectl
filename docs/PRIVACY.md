@@ -266,8 +266,8 @@ history, among them `history list`, `history clear` and `auth logout`, run as us
 
 `MUSECTL_HISTORY` controls only `history.db`. A prompt passed on the command line still stays
 in the shell's command history and is visible in operating system process lists while the
-command runs, whatever `MUSECTL_HISTORY` is set to. For `musectl voice tts`, `--text-file`
-avoids placing spoken text on the command line; the image and video commands accept prompts
+command runs, whatever `MUSECTL_HISTORY` is set to. For `musectl voice tts` and `musectl chat send`,
+`--text-file` avoids placing the text on the command line; the image and video commands accept prompts
 only as command-line arguments.
 
 ### Switch history off
