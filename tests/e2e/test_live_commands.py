@@ -461,6 +461,23 @@ def test_voice_tts_live_file(
 
 
 @pytest.mark.e2e
+@pytest.mark.e2e_voice
+@pytest.mark.usefixtures("signed_in")
+@covers("voice tts")
+def test_voice_tts_live_without_a_browser(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    if not has_live_session():
+        pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
+    target = tmp_path / "speech.mp3"
+    argv = ["--transport", "noise", "voice", "tts", "A clip without a browser."]
+    argv += ["--voice", "Calming Shawl", "--out-file", str(target)]
+    code, body = invoke(argv, capsys)
+    assert code == 0, body.get("error")
+    assert audio_format(target.read_bytes()) == "mp3"
+
+
+@pytest.mark.e2e
 @pytest.mark.e2e_free
 @covers("voice timings-model")
 def test_voice_timings_model_live(capsys: pytest.CaptureFixture[str]) -> None:

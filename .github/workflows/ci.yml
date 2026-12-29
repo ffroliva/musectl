@@ -61,6 +61,10 @@ jobs:
       - run: uv run --frozen ruff check .
       - run: uv run --frozen ruff format --check .
       - run: uv run --frozen pyright
+      # Last, so that a pull request that waits for it still gets the results above.
+      - name: Every release is merged back
+        if: github.base_ref == 'develop' || github.ref == 'refs/heads/develop'
+        run: python3 scripts/ci/check_back_merge.py
 
   tests:
     name: Tests (${{ matrix.shard }})
@@ -210,7 +214,31 @@ jobs:
         with:
           enable-cache: false
       - run: uv build --wheel
-      - run: uvx --from playwright==1.65.3 playwright install chromium
+      # The first run has no uv on PATH. The second repairs an install that lost a file.
+      - name: Install the wheel with install.sh
+        if: runner.os != 'Windows'
+        shell: bash # pipefail: tee must not hide a failed install
+        run: |
+          export MUSECTL_INSTALL_SPEC="$(echo dist/*.whl)"
+          uv_dir=$(dirname "$(command -v uv)")
+          without_uv=$(echo "$PATH" | tr ':' '\n' | grep -vxF "$uv_dir" | paste -sd: -)
+          PATH="$without_uv" sh docs/install.sh | tee first.log
+          grep -q "Installing uv from astral.sh" first.log
+          rm "$(uv tool dir)"/musectl/lib/python*/site-packages/musectl/cli/__init__.py
+          sh docs/install.sh
+      - name: Install the wheel with install.ps1
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $env:MUSECTL_INSTALL_SPEC = (Get-Item dist/*.whl).FullName
+          $path = $env:Path
+          $uvDir = Split-Path (Get-Command uv).Source
+          $env:Path = ($path -split ';' | Where-Object { $_.TrimEnd('\') -ne $uvDir }) -join ';'
+          if (Get-Command uv -ErrorAction SilentlyContinue) { throw 'uv is still on PATH' }
+          Get-Content -Raw docs/install.ps1 | iex
+          $env:Path = $path
+          Remove-Item "$(uv tool dir)\musectl\Lib\site-packages\musectl\cli\__init__.py"
+          Get-Content -Raw docs/install.ps1 | iex
       - name: Launch the browser and run the installed commands
         shell: bash
         env:
@@ -218,7 +246,6 @@ jobs:
         run: |
           wheel=$(echo dist/*.whl)
           uv run --isolated --no-project --python 3.12 --with "$wheel" python -c "from playwright.sync_api import sync_playwright; p = sync_playwright().start(); p.chromium.launch(headless=True).close(); p.stop()"
-          uv tool install "$wheel"
           export PATH="$(uv tool dir --bin):$PATH"
           musectl --version
           mctl --version

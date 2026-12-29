@@ -59,12 +59,13 @@ CAPABILITY_TABLE: Mapping[Capability, tuple[Engine, ...]] = MappingProxyType(
                 Capability.READ_FILE,
             )
         },
+        # The browser stays first: Noise is used only when it is asked for.
+        Capability.GENERATE_AUDIO: (Engine.BROWSER, Engine.NOISE),
+        Capability.GENERATE_IMAGE: (Engine.BROWSER, Engine.NOISE),
         Capability.WRITE_WORKSPACE: (),
         **{
             c: (Engine.BROWSER,)
             for c in (
-                Capability.GENERATE_AUDIO,
-                Capability.GENERATE_IMAGE,
                 Capability.GENERATE_VIDEO,
                 Capability.SEND_MESSAGE,
                 Capability.READ_USAGE,

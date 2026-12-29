@@ -41,7 +41,9 @@ _ALLOWED_DOCS_SUBDIRS = frozenset(
     {"reference", "okf", "assets", "stylesheets", "javascripts"}
 )
 # Served by MkDocs at the documentation site root (/llms.txt).
-_ALLOWED_DOCS_FILES = frozenset({"docs/llms.txt"})
+_ALLOWED_DOCS_FILES = frozenset(
+    {"docs/llms.txt", "docs/install.sh", "docs/install.ps1"}
+)
 
 
 def _tracked_files() -> list[str]:

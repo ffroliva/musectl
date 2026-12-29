@@ -31,6 +31,7 @@ from musectl.cli import Deps
 from musectl.cli import run as run_cli
 from musectl.domain.chat_send import ChatPrompt, ChatReply
 from musectl.domain.conversation import ChatChoice, ChatTarget, ConversationId
+from musectl.domain.links import without_links
 from musectl.domain.media import Generated, MediaKind, Turn
 from musectl.domain.problem import (
     NO_CHAT_DETAIL,
@@ -1112,7 +1113,7 @@ LINKS = [
 
 @pytest.mark.parametrize(("text", "expected"), LINKS)
 def test_links_in_a_reply_are_replaced(text, expected):
-    assert selectors._unlink(text) == expected
+    assert without_links(text) == expected
 
 
 # The pattern links were replaced with before it was made linear.
@@ -1123,13 +1124,13 @@ def test_links_are_replaced_as_the_old_pattern_did_on_every_short_text():
     for n in range(1, 6):
         for chars in itertools.product("aw.-/: ", repeat=n):
             text = "".join(chars)
-            assert selectors._unlink(text) == OLD_LINK.sub("[link]", text), text
+            assert without_links(text) == OLD_LINK.sub("[link]", text), text
 
 
 def test_link_pattern_is_fast_on_a_long_run_without_a_link():
     start = time.perf_counter()
     for run in ("a-" * 5_000, "a:" * 5_000, "a." * 5_000):
-        assert selectors._unlink(run) == run
+        assert without_links(run) == run
     assert time.perf_counter() - start < 1.0
 
 

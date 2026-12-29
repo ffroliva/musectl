@@ -154,6 +154,14 @@ class NoiseGateway:
                 self._pacer.back_off(self._pacer.backoff_s[0])
             raise
 
+    async def connect(self) -> HatchConnection:
+        """A connection of its own, for the one request that is not a read."""
+        await self._pacer.wait_turn()
+        try:
+            return await self._open()
+        finally:
+            self._pacer.mark_done()
+
     async def _request(
         self,
         name: str,
