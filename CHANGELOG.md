@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A Noise connection that Muse refuses with HTTP status 502, 503 or 504 is tried again, at most three
   attempts in all, before any request is sent; a refused connection names its HTTP status.
+- The warning that `auth status` prints when it turns to the browser includes the problem detail.
 
 ## [0.5.0] - 2026-12-28
 
