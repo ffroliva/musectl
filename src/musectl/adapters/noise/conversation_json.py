@@ -18,10 +18,12 @@ from musectl.domain.conversation import (
 )
 from musectl.domain.library import WorkspacePath, millis_to_datetime
 from musectl.domain.problem import MuseProblem, not_found, protocol_changed
+from musectl.domain.search import SearchHit
 
 _SESSIONS = "session list"
 _HISTORY = "chat history"
 _SUBSCRIBE = "subscribe"
+_SEARCH = "chat search"
 _MISSING_CODES = ("not_found", "no_such", "unknown_session")
 _BUSY = frozenset({"active", "running", "pending"})
 _MEDIA_KINDS = ("image", "video", "audio")
@@ -321,6 +323,30 @@ def parse_history(payload: object, conversation: ConversationId | None) -> Histo
     )
     return HistoryPage(
         Transcript(conversation, tuple(ordered)), has_more, str(revision)
+    )
+
+
+def parse_search(payload: object) -> tuple[SearchHit, ...]:
+    """Parse `/chat/search`, in Muse's order. This reply has no `result` around it."""
+    if not isinstance(payload, dict):
+        raise _shape(_SEARCH)
+    return tuple(map(_search_hit, _req(payload, "hits", list, _SEARCH)))
+
+
+def _search_hit(raw: object) -> SearchHit:
+    if not isinstance(raw, dict):
+        raise _shape(_SEARCH)
+    session = _req(raw, "session", dict, _SEARCH)
+    message = _message(raw.get("chat_event"))
+    return SearchHit(
+        _req(session, "session_id", str, _SEARCH),
+        _opt(session, "title", str, _SEARCH),
+        message.id,
+        message.role,
+        message.created_at,
+        _req(raw, "snippet", str, _SEARCH),
+        tuple(dict.fromkeys(link.kind for link in message.media)),
+        removed=False,
     )
 
 

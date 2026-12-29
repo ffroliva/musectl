@@ -29,7 +29,7 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--profile NAME] [
 |-- files
 |   |-- ls      [PATH] [--json]
 |   `-- get     PATH... [-o DIR] [--overwrite] [--json]
-|-- search      TEXT [--chat ID|main] [--limit N] [--json]
+|-- search      TEXT [--chat ID|main] [--limit N] [--live] [--json]
 |-- credits     [--json]
 |-- settings
 |   |-- show    [--json]
@@ -223,7 +223,7 @@ Noise transport fails before anything is sent with a `network` or `protocol-chan
 prints `noise transport unavailable (<slug>); using the browser` on standard error and uses the
 browser. A `rate-limited` problem ends the command instead: musectl does not go around a limit.
 An explicit `--transport` never falls back. Generation commands, `chat send`, `credits` and
-the `settings` commands use the browser. A command that the chosen transport cannot run exits 2. `search` and `chat show
+the `settings` commands use the browser. A command that the chosen transport cannot run exits 2. `search` (without `--live`) and `chat show
 --cached` read only the local cache and refuse an explicit `--transport`; `feed show`, `history`,
 `config`, `telemetry` and `docs` read only local files and ignore it.
 
@@ -389,7 +389,7 @@ failed Muse connection are listed in [Error envelope reference](problems.md#exit
 
 Finds cached messages that hold every word of `TEXT`, best match first, and prints each with the
 matched words in square brackets. It reads only `cache.db`, which `musectl chat show` and
-`musectl chat sync` fill; it never touches the network and spends no quota. Every character of
+`musectl chat sync` fill; it does not touch the network without `--live`, and never spends quota. Every character of
 `TEXT` is literal: quotes, `*`, `-`, `AND`, `NEAR` and `column:` act as plain words. A query made
 only of punctuation matches nothing; punctuation-only words are ignored. Matching ignores case and
 accents.
@@ -398,6 +398,7 @@ accents.
 |---|---|
 | `--chat ID\|main` | searches only one conversation; `main` is the main chat |
 | `--limit N` | maximum matches, 1 to 200 (default 20) |
+| `--live` | lets Muse search every chat instead of the cache; see below |
 | `--json` | prints `hits` (`conversation_id`, `conversation_title`, `message_id`, `role`, `created_at`, `snippet`, `media_kinds`, `removed`) and `cached_chats` |
 
 Text output is one line per match: conversation (`main` for the main chat), message id, role, time,
@@ -412,7 +413,12 @@ SQLite has no usable FTS5 module, `search` fails with
 clears every stored message text of that conversation; with `MUSECTL_HISTORY=off`, `search` is
 refused.
 
+With `--live`, `TEXT` is sent to Muse over the Noise transport, and Muse searches every chat, synced or
+not. Muse decides what matches and in which order; its snippet carries no brackets from musectl. Nothing is
+saved to the cache, `cached_chats` is left out, and `--chat` is refused. It is not offered over MCP.
+
 ```sh
+musectl search "red fox" --live
 musectl search "red fox" --chat main --limit 5
 musectl search invoice --json
 ```

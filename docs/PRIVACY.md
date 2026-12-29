@@ -180,9 +180,10 @@ session list and identify the account (not with `--transport browser`); generati
    and the virtual machine name are sent as query parameters of the WebSocket URL; the cookies
    are not sent to this host.
 3. Inside that channel, requests to the routes `POST /api/ping`, `GET /api/session/list`,
-   `GET /chat/history`, `GET /api/feed`, `POST /fs/library`, `POST /fs/list`,
+   `GET /chat/history`, `GET /chat/search`, `GET /api/feed`, `POST /fs/library`, `POST /fs/list`,
    `POST /fs/stat`, `GET /fs/raw/<path>` and `GET /spaces/v2`. The first two read account metadata;
-   `/chat/history` reads conversations and `/api/feed` reads Feed items. The Feed request sends
+   `/chat/history` reads conversations, `/chat/search` carries the words given to `musectl search` with
+   `--live`, and `/api/feed` reads Feed items. The Feed request sends
    `UTC` as the `timezone` parameter unless `--timezone` is given.
    Library and workspace commands send the selected view, page limit and offset, or the supplied
    workspace path. `library get` and `files get` also read file bytes into the chosen local output

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `search --live` lets Muse search every chat, including chats that were never synced. It saves nothing.
+
 ## [0.5.0] - 2026-12-28
 
 ### Added
