@@ -137,7 +137,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ (github.event_name == 'pull_request' || github.event_name == 'push' && github.ref != 'refs/heads/main') && fromJSON('["windows-latest"]') || fromJSON('["windows-latest", "macos-latest"]') }}
-        shard: [browser-1, browser-2, browser-3, cli, mcp, core-1, core-2]
+        shard: [browser-1, browser-2, browser-3, core-1, core-2, core-3, core-4]
         include:
           # The slow groups run in slices, so that each job stays well inside its limit: on Windows
           # about 40 s of a job is setup.
@@ -153,23 +153,24 @@ jobs:
             paths: tests/adapters tests/integration
             browser: true
             slice: 3/3
-          # Its own shard: with it inside core, Windows runs past the job limit.
-          - shard: cli
-            paths: tests/cli
-            browser: false
-          # The slowest part of core on Windows.
-          - shard: mcp
-            paths: tests/mcp
-            browser: false
-          # Everything else, so that a new test directory runs without an edit here.
+          # Everything else, so that a new test directory runs without an edit here. One group in equal
+          # slices: as a shard of its own, tests/cli reaches the job limit on a slow runner.
           - shard: core-1
-            paths: tests --ignore=tests/adapters --ignore=tests/integration --ignore=tests/docs --ignore=tests/cli --ignore=tests/mcp
+            paths: tests --ignore=tests/adapters --ignore=tests/integration --ignore=tests/docs
             browser: false
-            slice: 1/2
+            slice: 1/4
           - shard: core-2
-            paths: tests --ignore=tests/adapters --ignore=tests/integration --ignore=tests/docs --ignore=tests/cli --ignore=tests/mcp
+            paths: tests --ignore=tests/adapters --ignore=tests/integration --ignore=tests/docs
             browser: false
-            slice: 2/2
+            slice: 2/4
+          - shard: core-3
+            paths: tests --ignore=tests/adapters --ignore=tests/integration --ignore=tests/docs
+            browser: false
+            slice: 3/4
+          - shard: core-4
+            paths: tests --ignore=tests/adapters --ignore=tests/integration --ignore=tests/docs
+            browser: false
+            slice: 4/4
     steps: &os-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
