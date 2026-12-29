@@ -357,7 +357,8 @@ and refuses `--transport noise`.
 one of `TEXT` and [`--text-file FILE`](#text-from-a-file-or-a-pipe) is given. Empty
 text, lone surrogates, markdown links and HTML entities are refused before anything is sent.
 Blank lines, tabs and spaces at either end of `TEXT` are sent as given, and the message is confirmed by its
-exact text in the chat. Whether muse.ai shows such spacing unchanged is not observed; a message
+exact text in the chat. On 2026-12-29 a message with a
+blank line inside was confirmed; whether muse.ai shows spacing at either end unchanged is not observed; a message
 shown differently ends as `submit-unconfirmed` (exit 44) although it may have been sent. The
 message is sent once under the generation lock and never re-sent; it is not recorded in
 `history.db` or `cache.db`. The reply is complete once Muse is idle and the text has not changed
@@ -513,7 +514,7 @@ is sent.
 The names of the fields were read from the live Muse service on 2026-12-29
 ([OKF-015](okf/015-account-reads.md)). Each command was run
 once against the live service on 2026-12-29, before an id that Muse does not accept ended as
-`not-found`. The automated live tests have not been run.
+`not-found`. The automated live tests of these commands passed on 2026-12-29.
 
 ## `musectl tasks`
 

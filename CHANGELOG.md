@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `chat send` takes `--text-file FILE` instead of `TEXT`, and `--text-file -` reads standard input for
   `chat send` and `voice tts`. A byte order mark and the spaces and blank lines around the
   text are not part of it.
-- `goals list|show`, `tasks list|runs` and `connectors list|show` read the account's goals, scheduled tasks and connectors over the Noise transport. They change nothing. The field names were read from the live service on 2026-12-29; each command was run once against the live service that day, and the automated live tests have not been run.
+- `goals list|show`, `tasks list|runs` and `connectors list|show` read the account's goals, scheduled tasks and connectors over the Noise transport. They change nothing. The field names were read from the live service on 2026-12-29; the automated live tests of the six commands passed that day.
 
 ### Changed
 
