@@ -26,8 +26,12 @@ SHARD_TIMES = ROOT / ".github" / "workflows" / "shard-times.yml"
 AGGREGATE = "Lint, types and tests"
 BUDGET_MINUTES = 5
 # Checks that are not part of the aggregate; dependency review is skipped while the
-# repository is private, and SonarQube Cloud is a required check of its own.
-NOT_TESTS = {"security", "dependency-review", "sonar"}
+# repository is private, SonarQube Cloud is a required check of its own, and a pull request
+# skips the documentation tests on the other systems.
+NOT_TESTS = {"security", "dependency-review", "sonar", "tests-os-docs"}
+# The jobs that together run the whole suite, on Ubuntu and on the other systems.
+LINUX = ("tests",)
+OTHER_SYSTEMS = ("tests-os", "tests-os-docs")
 # Excluded from the default run by pyproject.toml.
 NEVER_IN_CI = ("tools/inspect/", "tests/e2e/test_live_commands.py")
 # An import that drives a browser, so its test file needs a shard that installs one.
@@ -53,10 +57,10 @@ def _needs(job: str) -> list[str]:
     return [name.strip() for name in value.strip("[]").split(",")] if value else []
 
 
-def _shards() -> list[tuple[str, list[str], bool]]:
+def _shards(jobs: tuple[str, ...] = LINUX) -> list[tuple[str, list[str], bool]]:
     entries = re.findall(
         r"- shard: (\S+)\n\s+paths: (.+)\n\s+browser: (true|false)\n",
-        _jobs()["tests"],
+        "".join(_jobs()[job] for job in jobs),
     )
     return [
         (name, paths.split(), browser == "true") for name, paths, browser in entries
@@ -73,8 +77,8 @@ def _runs(paths: list[str], test_file: str) -> bool:
     return under(wanted) and not under(ignored)
 
 
-def _shards_running(test_file: str) -> list[str]:
-    return [name for name, paths, _ in _shards() if _runs(paths, test_file)]
+def _shards_running(test_file: str, jobs: tuple[str, ...] = LINUX) -> list[str]:
+    return [name for name, paths, _ in _shards(jobs) if _runs(paths, test_file)]
 
 
 def _test_files() -> list[str]:
@@ -82,11 +86,11 @@ def _test_files() -> list[str]:
     return sorted(f for f in files if not f.startswith(NEVER_IN_CI))
 
 
-def _slices() -> dict[str, str]:
+def _slices(jobs: tuple[str, ...] = LINUX) -> dict[str, str]:
     return dict(
         re.findall(
             r"- shard: (\S+)\n\s+paths: .+\n\s+browser: \w+\n\s+slice: (\d+/\d+)\n",
-            _jobs()["tests"],
+            "".join(_jobs()[job] for job in jobs),
         )
     )
 
@@ -132,8 +136,8 @@ def test_the_windows_shards_report_the_time_of_each_test() -> None:
     assert days
     assert int(days.group(1)) <= 7
     # The refresh reads a sliced shard's reports by their names.
-    sliced = _slices()
-    for name, _, _ in _shards():
+    sliced = _slices(OTHER_SYSTEMS)
+    for name, _, _ in _shards(OTHER_SYSTEMS):
         assert bool(SLICE_REPORT.fullmatch(f"junit-{name}.xml")) is (name in sliced)
 
 
@@ -166,7 +170,11 @@ def test_the_shard_times_refresh_weekly_with_the_least_rights() -> None:
     # A failed listing stops the job; "for run in $(gh ...)" would hide it.
     assert "runs=$(gh run list " in text
     assert "in $(" not in text
-    assert "grep -c -- '- shard: ' .github/workflows/ci.yml" in text
+    # The Ubuntu shards write no report, so only the entries from tests-os on count.
+    count = "expected=$(sed -n '/^  tests-os:/,$p' .github/workflows/ci.yml | grep -c -- '- shard: ')"
+    assert count in text
+    counted = WORKFLOW[WORKFLOW.index("\n  tests-os:\n") :].count("- shard: ")
+    assert counted == len(_shards(OTHER_SYSTEMS))
     assert "scripts/ci/shard_times.py refresh .junit --source ci" in text
     assert "if: steps.drift.outputs.refresh == 'true'" in text
     # GitHub signs a commit made through the API.
@@ -191,16 +199,19 @@ def test_failed_shard_times_refresh_removes_its_branch() -> None:
     assert "The commit is on $branch" not in text
 
 
-def test_every_test_file_runs_once_in_one_shard_or_across_all_its_slices() -> None:
-    assert len(_shards()) >= 2
-    sliced = _slices()
+@pytest.mark.parametrize("jobs", [LINUX, OTHER_SYSTEMS])
+def test_every_test_file_runs_once_in_one_shard_or_across_all_its_slices(
+    jobs: tuple[str, ...],
+) -> None:
+    assert len(_shards(jobs)) >= 2
+    sliced = _slices(jobs)
     for test_file in _test_files():
-        running = _shards_running(test_file)
+        running = _shards_running(test_file, jobs)
         parts = sorted(sliced.get(name, "1/1") for name in running)
         count = len(running)
         assert count, test_file
         assert parts == [f"{i}/{count}" for i in range(1, count + 1)], test_file
-        assert len({tuple(p) for name, p, _ in _shards() if name in running}) == 1
+        assert len({tuple(p) for name, p, _ in _shards(jobs) if name in running}) == 1
 
 
 def _collected(slice_of: str, ci: str = "true") -> list[str]:
@@ -234,18 +245,22 @@ def test_a_slice_left_in_a_local_shell_skips_nothing() -> None:
     assert _collected("1/2", ci="") == _collected("", ci="")
 
 
-def test_a_new_test_directory_lands_in_the_core_shards_without_an_edit() -> None:
-    core = [name for name, _, _ in _shards() if name.startswith("core-")]
+@pytest.mark.parametrize("jobs", [LINUX, OTHER_SYSTEMS])
+def test_a_new_test_directory_lands_in_the_core_shards_without_an_edit(
+    jobs: tuple[str, ...],
+) -> None:
+    core = [name for name, _, _ in _shards(jobs) if name.startswith("core")]
     assert core
-    assert _shards_running("tests/new_area/test_new.py") == core
-    assert _shards_running("tests/test_new.py") == core
+    assert _shards_running("tests/new_area/test_new.py", jobs) == core
+    assert _shards_running("tests/test_new.py", jobs) == core
 
 
 def test_a_shard_without_a_browser_runs_no_browser_test() -> None:
     job = _jobs()["tests"]
     install = job.split("playwright install")[0].rsplit("- ", 1)[1]
     assert "if: matrix.browser" in install
-    without = [paths for _, paths, browser in _shards() if not browser]
+    every = _shards(LINUX) + _shards(OTHER_SYSTEMS)
+    without = [paths for _, paths, browser in every if not browser]
     assert without
     for test_file in _test_files():
         if BROWSER_DRIVERS.search((ROOT / test_file).read_text(encoding="utf-8")):
@@ -353,20 +368,41 @@ def test_macos_joins_only_on_main_the_schedule_and_manual_runs() -> None:
     assert "    branches: [develop, main]\n" in WORKFLOW
     windows = {"windows-latest"}
     assert _runners("tests-os") == (windows, windows | {"macos-latest"})
+    assert _runners("tests-os-docs") == (windows, windows | {"macos-latest"})
     linux = windows | {"ubuntu-latest"}
     assert _runners("first-run") == (linux, linux | {"macos-latest"})
-    for job in ("tests-os", "first-run"):
+    for job in (*OTHER_SYSTEMS, "first-run"):
         assert "runs-on: ${{ matrix.os }}" in _jobs()[job]
 
 
-def test_the_other_systems_run_the_same_shards_without_coverage() -> None:
+def test_a_pull_request_runs_few_enough_jobs_to_start_them_all_at_once() -> None:
+    # The account runs 20 jobs at a time, and three other workflows start jobs as well.
+    waiting = {"verdict", "sonar", "tests-os-docs"}
+    matrix = {"tests": len(_shards()), "tests-os": len(_shards(("tests-os",)))}
+    matrix["first-run"] = len(_runners("first-run")[0])
+    assert sum(matrix.get(key, 1) for key in _jobs() if key not in waiting) <= 20
+
+
+def test_only_the_documentation_tests_wait_for_the_push_on_the_other_systems() -> None:
+    late = _jobs()["tests-os-docs"]
+    assert _key(late, "if") == "github.event_name != 'pull_request'"
+    assert _key(_jobs()["tests-os"], "if") is None
+    for test_file in _test_files():
+        in_docs = test_file.startswith("tests/docs/")
+        assert bool(_shards_running(test_file, ("tests-os-docs",))) is in_docs, (
+            test_file
+        )
+
+
+def test_the_other_systems_run_their_shards_without_coverage() -> None:
     jobs = _jobs()
     job = jobs.get("tests-os", "")
-    assert "include: &shards\n" in jobs["tests"]
-    assert "include: *shards\n" in job
+    assert "steps: &os-steps\n" in job
+    assert "steps: *os-steps\n" in jobs["tests-os-docs"]
     # An axis: without it each include entry overwrites the one before it.
-    names = ", ".join(name for name, _, _ in _shards())
-    assert f"shard: [{names}]\n" in job
+    for key in OTHER_SYSTEMS:
+        names = ", ".join(name for name, _, _ in _shards((key,)))
+        assert f"shard: [{names}]\n" in jobs[key]
     install = job.split("playwright install")[0].rsplit("- ", 1)[1]
     assert "if: matrix.browser" in install
     for shards_job in (jobs["tests"], job):
@@ -406,6 +442,7 @@ def test_every_job_has_a_timeout_and_the_critical_path_fits_the_budget() -> None
     limits = {key: _key(job, "timeout-minutes") for key, job in jobs.items()}
     assert (limits["static"], limits["tests"], limits["verdict"]) == ("2", "2", "3")
     assert (limits["tests-os"], limits["first-run"]) == ("2", "2")
+    assert limits["tests-os-docs"] == "2"
 
     def longest(key: str) -> int:
         before = max((longest(n) for n in _needs(jobs[key])), default=0)
