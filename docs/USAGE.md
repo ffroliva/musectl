@@ -458,16 +458,16 @@ musectl goals list
 musectl goals show GOAL_ID --json
 ```
 
-The `goals`, `tasks` and `connectors` commands only read. They change nothing in Muse, run over the
-Noise transport only, store nothing on disk and are not offered by the MCP server. A field that
+The `goals`, `tasks` and `connectors` commands only read. They change nothing in Muse and run over the
+Noise transport only. They print selected fields of the reply and store none of it on disk. The MCP
+server does not offer them. A field that
 Muse's reply does not hold, or holds in another type, is `null` with `--json` and `-` in the text. A
 reply without its list, or with an entry without an id, ends as `protocol-changed`. An ID that is
 empty, or that holds `/`, `..` or a control character, is refused with `invalid-input` before anything
 is sent.
 
 The names of the fields were read from the live Muse service on 2026-12-29
-([OKF-015](okf/015-account-reads.md)). The live tests of these commands have not been run, and the
-fields of a connector's linked account have not been seen.
+([OKF-015](okf/015-account-reads.md)). The live tests of these commands have not been run.
 
 ## `musectl tasks`
 
@@ -476,7 +476,8 @@ task has `id`, `title`, `mode`, `enabled`, `pausable`, `schedule_key`, `cadence`
 `next_run_at`. `cadence` has a `kind`, with `time` for the kind `daily` and `interval_seconds` for the
 kind `interval`; the text shows `daily 09:00` or `every 3600 s`, and any other kind by its name alone.
 
-`tasks runs` prints runs of the scheduled tasks. `--task ID` asks for the runs of one task, and
+`tasks runs` prints runs of the scheduled tasks, and can hold runs of a task that is no longer
+listed. `--task ID` asks for the runs of one task, and
 `--limit` accepts 1 to 100 (default 20). With `--json` it prints `{"runs": [...]}`, where a run has
 `id`, `task_id`, `status`, `trigger_reason`, `scheduled_for`, `result_summary` and `error_text`.
 `next_run_at` and `scheduled_for` are in UTC.

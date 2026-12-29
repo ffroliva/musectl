@@ -11,8 +11,8 @@ verified:
 
 **Status:** Verified for the key names and value types below; see [Unknown](#unknown) for the rest
 **Date:** 2026-12-29
-**Method:** one read of each route over the Noise transport on one account. Only key names, value
-types and the words of `status`, `mode`, `state` and similar fields were kept.
+**Method:** reads of each route over the Noise transport. Only key names, value types and the words
+of `status`, `mode`, `state` and similar fields were kept.
 
 ## Finding
 
@@ -26,16 +26,21 @@ Every reply is an object `{"ok": true, "result": {...}}`.
 | `GET /tasks/runs` | `runs` | `run_id`, `job_id`, `status`, `trigger_reason`, `scheduled_for_utc`, `result_summary`, `error_text` |
 | `GET /connectors` | `connectors` | `id`, `name`, `description`, `state`, `needs_reauth`, `supports_multiple_accounts`, `is_custom`, `management_kind` |
 | `GET /connectors/<id>` | the connector itself | the same keys |
-| `GET /connectors/<id>/accounts` | `accounts` | see [Unknown](#unknown) |
+| `GET /connectors/<id>/accounts` | `accounts` | `account_id`, `display_name`, `connected`, `needs_reauth` |
 
-- A goal has no `subtitle` and no `id`; its id is `goal_id`. Its times are ISO 8601 text.
-- `pagination` holds `has_next_page`, which was `false`.
-- A task's `title` can be `null`. `next_run_at_utc` and `scheduled_for_utc` are integers.
+- The id of a goal is `goal_id`. Its times are ISO 8601 text.
+- `pagination` holds `has_next_page`, true or false.
+- A task's `title` can be `null`. `next_run_at_utc` and `scheduled_for_utc` are integers in seconds.
+- `GET /tasks/runs` accepts `limit` and `job_id`. With `job_id` every returned run had that id, and an
+  unknown id gave an empty list. The `job_id` of a run can name a task that `GET /tasks` no longer
+  lists.
 - A task's `cadence` is an object with a `kind`. Two kinds were seen: `interval` with an integer
   `interval_seconds`, and `daily` with a text `time`.
 - The `state` of a connector was `connected` or `disconnected`.
-- `accounts` is an empty list for a connector that supports several accounts and has none. For a
-  connector that supports a single account the route answers with HTTP status 404.
+- An entry of `accounts` has `account_id` and `display_name` (text), `is_default`, `connected` and
+  `needs_reauth` (true or false) and `avatar_url`. The list can be empty.
+- For a connector that supports a single account, one read of the accounts route was answered with
+  HTTP status 404.
 
 ## Consequences
 
@@ -47,8 +52,7 @@ Every reply is an object `{"ok": true, "result": {...}}`.
 
 ## Unknown
 
-- The keys of an entry in `accounts`: the list was empty. musectl expects `account_id` and
-  `display_name`, and ends as `protocol-changed` when `account_id` is absent.
 - How the next page of goals is requested, and whether the other lists have pages.
+- Whether every connector with a single account answers the accounts route with status 404.
 - Other kinds of cadence, and the entries of `invalid` and `warnings`.
 - The largest `limit` that `GET /tasks/runs` accepts.

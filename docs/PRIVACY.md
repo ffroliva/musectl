@@ -197,9 +197,9 @@ session list and identify the account (not with `--transport browser`); generati
 `GET /api/voice/available-voices` with no parameters. Other runs send nothing.
 
 `musectl goals`, `musectl tasks` and `musectl connectors` use the Noise transport to read the
-account's goals, scheduled tasks, task runs, connectors and the ids and names of a connector's linked
-accounts. They send the id given on the command line, if any, and for `tasks runs` the limit. They
-print the reply and store nothing on disk.
+account's goals, scheduled tasks, task runs, connectors and a connector's linked accounts. They send
+the id given on the command line, if any, and for `tasks runs` the limit. They print selected fields
+of the reply and store none of it on disk.
 
 `musectl library list`, `musectl library get`, `musectl files ls`, and `musectl files get` use the
 Noise transport. Listing sends a library preset and paging values, a workspace path, or the Spaces
