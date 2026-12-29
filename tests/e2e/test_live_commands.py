@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,7 @@ from musectl.configurator import default_deps
 from musectl.domain.inspect import inspect
 from musectl.domain.media import MediaKind, audio_format
 from musectl.domain.settings import SETTINGS
+from tests.e2e.task_restore import pause_and_resume
 
 
 def covers(*commands: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
@@ -1135,19 +1137,9 @@ def test_tasks_pause_and_resume_live(capsys: pytest.CaptureFixture[str]) -> None
     usable = [t for t in tasks if t["enabled"] is True and t["pausable"] is True]
     if not usable:
         pytest.skip("the account has no enabled task that Muse calls pausable")
-    task = usable[0]["id"]
-    paused = resumed = False
-    try:
-        code, body = invoke(["tasks", "pause", task, "--yes"], capsys)
-        paused = (
-            code == 0 and body["changed"] is True and body["task"]["enabled"] is False
-        )
-    finally:
-        code, body = invoke(["tasks", "resume", task, "--yes"], capsys)
-        resumed = code == 0 and body["task"]["enabled"] is True
-        # Only true or false is compared, so a failure prints no account data.
-        assert resumed, "a task may still be paused; see `musectl tasks list`"
-    assert paused
+    pause_and_resume(
+        lambda argv: invoke(argv, capsys), usable[0]["id"], lambda: time.sleep(5)
+    )
 
 
 @pytest.mark.e2e
