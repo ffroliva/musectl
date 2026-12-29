@@ -54,7 +54,7 @@ musectl never resends a prompt by itself, and no failure that follows sending is
 | [`unexpected`](#unexpected) | 1 | 500 | false | Unknown |
 | [`duplicate-prompt`](#duplicate-prompt) | 2 | 409 | false | Perhaps |
 | [`spend-limit`](#spend-limit) | 2 | 429 | false | No |
-| [`protocol-changed`](#protocol-changed) | 43 | 502 | false | Unknown |
+| [`protocol-changed`](#protocol-changed) | 43 | 502 | false | No |
 | [`not-found`](#not-found) | 2 | 404 | false | No |
 | [`write-unconfirmed`](#write-unconfirmed) | 44 | 504 | false | Perhaps |
 | [`timings-unmatched`](#timings-unmatched) | 43 | 502 | false | Yes |
@@ -165,7 +165,8 @@ reply, with links replaced by `[link]`. The prompt was sent, and musectl does no
 After such a reply the generation command reads the usage once, in the page already open, and
 appends the quota status to `detail`; `--cost` then reads the usage again, as it does after any run. A used-up quota is
 [`quota-exhausted`](#quota-exhausted) instead. A usage read that fails leaves `no-media` with no
-status.
+status. With `--transport noise` the usage is not read: `detail` carries no status, and a used-up quota
+stays `no-media`.
 
 Muse may have refused the prompt, or the quota may be used up. A refusal has no type of its own,
 because Muse words each one itself, with no marker in the page
@@ -245,7 +246,7 @@ changes it; an agent reports the refusal and stops. The limit is one of these:
   new limit if needed.
 
 ## protocol-changed
-**Exit:** 43. Muse's service replied in an unexpected form. Report this with the detail; `auth status` still runs with `--transport browser`, while the reads that only the Noise transport offers exit 2 under it.
+**Exit:** 43. Muse's service replied in an unexpected form. No prompt was sent: after a prompt is sent, such a reply ends the run under another type. Report this with the detail; `auth status` still runs with `--transport browser`, while the reads that only the Noise transport offers exit 2 under it.
 
 ## not-found
 **Exit:** 2. The conversation, file or item does not exist. If the command named a conversation, or a generation named one with `--chat`, check its id with `musectl chat list`; otherwise Muse may have moved a route, so report this with the detail.

@@ -15,7 +15,7 @@ from musectl.cli import (
     Result,
     add_chat_option,
     add_repeat_option,
-    require_transport,
+    generation_port,
 )
 from musectl.cli.generation import run_start, saved, spend_guard
 from musectl.domain.conversation import parse_chat_target
@@ -134,7 +134,7 @@ async def save_media(
 ) -> Result:
     """Generate an image or video for ``command`` and report the saved file."""
     target = parse_chat_target(args.chat)
-    require_transport(
+    gateway = generation_port(
         deps,
         Capability.GENERATE_IMAGE
         if request.kind is MediaKind.IMAGE
@@ -156,7 +156,7 @@ async def save_media(
     start = time.monotonic()
     artifact = await generate(
         request.turn(target),
-        gateway=deps.gateway,
+        gateway=gateway,
         output=output,
         lock=deps.lock,
         aspect=request.aspect,
