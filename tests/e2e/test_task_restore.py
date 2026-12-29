@@ -78,3 +78,16 @@ def test_already_on_after_a_confirmed_pause_never_passes() -> None:
 
     with pytest.raises(pytest.fail.Exception, match="may still be paused"):
         pause_and_resume(run, "secret-id", lambda: None)
+
+
+def test_a_crashed_list_is_followed_by_a_resume() -> None:
+    muse = Muse(lag=1)
+
+    def run(argv: list[str]) -> tuple[int, dict[str, Any]]:
+        if argv[1] == "list":
+            raise ValueError("no JSON")
+        return muse.run(argv)
+
+    with pytest.raises(pytest.fail.Exception, match="may still be paused"):
+        pause_and_resume(run, "secret-id", muse.wait)
+    assert (muse.on, muse.calls) == (True, ["pause", "resume"])

@@ -23,11 +23,13 @@ def pause_and_resume(run: Run, task: str, wait: Callable[[], None]) -> None:
         paused = _changed(run, "pause", task)
     finally:
         # `resume` sends nothing while the list still shows the task as on.
-        if not paused:
-            _wait_until_off(run, task, wait)
-        resumed = _changed(run, "resume", task)
-        if not (paused and resumed):
-            pytest.fail(MAY_BE_PAUSED, pytrace=False)
+        try:
+            if not paused:
+                _wait_until_off(run, task, wait)
+        finally:
+            resumed = _changed(run, "resume", task)
+            if not (paused and resumed):
+                pytest.fail(MAY_BE_PAUSED, pytrace=False)
 
 
 def _changed(run: Run, verb: str, task: str) -> bool:
