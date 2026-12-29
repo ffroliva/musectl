@@ -30,9 +30,6 @@ from musectl.domain.problem import (
 )
 from musectl.domain.terminal import terminal_safe
 
-# A larger number is in milliseconds: as seconds it is past the year 5000.
-_SECONDS_MAX = 1e11
-
 
 class JsonReads(Protocol):
     async def read_json(
@@ -142,13 +139,18 @@ def _flag(entry: dict[str, Any], key: str) -> bool | None:
     return value if isinstance(value, bool) else None
 
 
-def _time(entry: dict[str, Any], key: str) -> datetime | None:
+def _whole(entry: dict[str, Any], key: str) -> int | None:
     value = entry.get(key)
-    if isinstance(value, bool) or not isinstance(value, int | float) or value <= 0:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _time(entry: dict[str, Any], key: str) -> datetime | None:
+    """A time that Muse gives in whole seconds."""
+    value = _whole(entry, key)
+    if value is None or value <= 0:
         return None
     try:
-        seconds = value / 1000 if value > _SECONDS_MAX else value
-        return datetime.fromtimestamp(seconds, UTC)
+        return datetime.fromtimestamp(value, UTC)
     except (ValueError, OSError, OverflowError):
         return None
 
@@ -168,9 +170,7 @@ def _cadence(entry: dict[str, Any]) -> Cadence | None:
     kind = _text(entry, "kind")
     if kind is None:
         return None
-    seconds = entry.get("interval_seconds")
-    whole = isinstance(seconds, int) and not isinstance(seconds, bool)
-    return Cadence(kind, seconds if whole else None, _text(entry, "time"))
+    return Cadence(kind, _whole(entry, "interval_seconds"), _text(entry, "time"))
 
 
 def _task(entry: dict[str, Any]) -> Task:

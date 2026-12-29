@@ -120,7 +120,7 @@ CASES: dict[str, tuple[str, str, dict[str, object], object]] = {
             "job_id": "task-a",
             "status": "failed",
             "trigger_reason": "scheduled",
-            "scheduled_for_utc": 1_800_000_000_000,
+            "scheduled_for_utc": 1_800_000_000,
             "result_summary": "No reading",
             "error_text": "The sensor was off",
         },
@@ -251,7 +251,18 @@ def test_a_cadence_keeps_its_kind_and_known_values(
 
 @pytest.mark.parametrize(
     "stamp",
-    [True, "1800000000", 0, -5, float("nan"), float("inf"), 10**30, 10**400],
+    [
+        True,
+        "1800000000",
+        1.8e9,
+        1_800_000_000_000,
+        0,
+        -5,
+        float("nan"),
+        float("inf"),
+        10**30,
+        10**400,
+    ],
     ids=lambda stamp: str(type(stamp)) + repr(stamp)[:9],
 )
 def test_an_unusable_time_is_unknown(stamp: object) -> None:
