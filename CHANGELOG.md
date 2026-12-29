@@ -7,16 +7,92 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `install.sh` (macOS, Linux) and `install.ps1` (Windows), served from the documentation site, install or
+  repair `musectl` and its Chromium in one command, and `uv` when it is missing.
+- Short READMEs in [Brazilian Portuguese](README.pt-BR.md) and [Simplified Chinese](README.zh-CN.md).
+- `voice tts` and `image t2i` take `--transport noise`, which sends the prompt and downloads the result
+  without starting a browser. The default stays the browser. Attached pictures, `--chat new` and video
+  still need the browser.
+- `search --live` lets Muse search every chat, including chats that were never synced. It saves nothing.
+- `chat send` takes `--text-file FILE` instead of `TEXT`, and `--text-file -` reads standard input for
+  `chat send` and `voice tts`. A byte order mark and the spaces and blank lines around the
+  text are not part of it.
+- `goals list|show`, `tasks list|runs` and `connectors list|show` read the account's goals, scheduled tasks and connectors over the Noise transport. They change nothing. The field names were read from the live service on 2026-12-29; the automated live tests of the six commands passed that day.
+
 ### Changed
 
+- The spaces and blank lines around the text of a `voice tts --text-file` file are no longer part of it,
+  so a run that an earlier version recorded with that file is not recognised as a repeat.
+- On Windows, a program that decodes the piped plain output of `musectl` with the system code page reads
+  accents wrong, because that output is now UTF-8. `--json` output is ASCII only, and
+  `PYTHONIOENCODING` restores another encoding.
+
+### Fixed
+
+- A Noise connection that Muse refuses with HTTP status 502, 503 or 504 is tried again, at most three
+  attempts in all, before any request is sent; a refused connection names its HTTP status.
+- The warning that `auth status` prints when it turns to the browser includes the problem detail.
+- An answer over the Noise transport that arrives in small parts can no longer hold a command without
+  end: it must be complete within 60 seconds, plus one second for each 32 KiB received. File downloads keep the limit for each part.
+- On Windows, output that goes to a file or a pipe is UTF-8 instead of the legacy code page, which
+  turned emoji into `?`. `PYTHONIOENCODING` and `PYTHONUTF8` still decide when they are set.
+
+## [0.6.0rc1] - 2026-12-28
+
+### Added
+
+- `musectl update` upgrades a copy installed with `uv tool install` and downloads the Chromium build that
+  the new version needs. It runs only when called; musectl never looks for a new version by itself.
+- `musectl demo voice|image|video` saves a bundled sample without an account, a browser or quota. The JSON
+  marks it with `"sample": true` and names the command that generated it. The image and the video are
+  smaller copies of what Muse returned.
+
+## [0.5.0] - 2026-12-28
+
+### Added
+
+- Each GitHub Release attaches a CycloneDX SBOM of the run-time dependencies (`musectl.cdx.json`) and
+  carries a build-provenance attestation for the Claude Desktop bundle `musectl.mcpb`.
+- The [Architecture](docs/ARCHITECTURE.md) page shows the components, the package imports, the sign-in,
+  one generation and the states of a run as diagrams.
+
+### Changed
+
+- `MUSECTL_MAX_GENERATIONS` and `MUSECTL_NO_SPEND` also bind the MCP generation tools. The cap counts
+  the runs of the command line and the tools together, and `mcp run` offers no generation tool while
+  `MUSECTL_NO_SPEND` is on.
+- When a limit, the duplicate guard or an unreadable history refuses an MCP generation, the answer
+  sends the agent to the person and does not say how to get past it. A run made with `--repeat` or
+  `repeat: true` records it in its options.
+- The duplicate guard and `MUSECTL_MAX_GENERATIONS` cover every profile that holds the same Muse
+  account, and the duplicate guard covers every command that makes the same media: `video r2v` after
+  an uncertain `video t2v` with the same prompt is refused. The refusal names the profile. A profile
+  whose account could not be read counts as well, because it may hold the same account, and does not
+  generate at the same time as another profile.
+- A generation whose run cannot be recorded in the history is refused before sending (exit 2, was
+  a warning), because the duplicate guard and the spend cap count that record.
+- On Windows, `session.json` is protected for the current user with the Windows Data Protection
+  API (other programs running as that user can still read it); a plain-text file from an earlier
+  release is still read and replaced with a protected one. On macOS and Linux, `session.json`
+  stays plain text with mode `0600`. The change is one-way: any command that reads the session
+  protects it, and musectl 0.4.0 then stops with `unexpected`. Upgrade every installation that shares
+  the home folder, or run `musectl auth login` with the older version.
 - The package, MCP Registry and MCP page descriptions name Meta Muse, images, video and speech
   first, and the home page and Security page answer whether musectl is safe to use.
 - `llms.txt` names every command, among them `settings`, `voice custom`, `voice timings-model`,
   `chat send` and `history show`.
+- The README shows the logo, names musectl as a Meta Muse CLI and MCP server, says whether it is
+  safe to use and links the complete documentation in one file.
 - The home page shows its main picture sooner on phones: the video previews load after the page.
 
 ### Fixed
 
+- Incomplete PNG, WebP, JPEG, MP4 and MP3 generation results keep their detected format and
+  extension and end as `output-mismatch` instead of succeeding; the file is kept. Saved generation
+  files are hashed in pieces on read-back so a mismatch with the downloaded bytes keeps the file
+  and ends as `capture-failed`, while a file that cannot be read back is kept with a warning.
 - The website passes automated WCAG 2.2 A to AAA checks in both colour schemes: code on the home
   page is readable in the dark scheme and wide tables scroll by keyboard. A page that fails these
   checks is no longer published.
@@ -392,7 +468,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`docs/okf/`).
 - A manual PyPI publish workflow that uploads the wheel through Trusted Publishing.
 
-[Unreleased]: https://github.com/ffroliva/musectl/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/ffroliva/musectl/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/ffroliva/musectl/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/ffroliva/musectl/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ffroliva/musectl/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ffroliva/musectl/releases/tag/v0.2.0

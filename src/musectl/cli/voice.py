@@ -6,6 +6,7 @@ import argparse
 import sys
 import time
 import uuid
+from collections.abc import Coroutine
 from pathlib import Path
 from typing import Literal
 
@@ -17,9 +18,10 @@ from musectl.cli import (
     Result,
     add_chat_option,
     add_repeat_option,
-    require_transport,
+    generation_port,
 )
-from musectl.cli.generation import cli_guard, run_start, saved
+from musectl.cli.generation import run_start, saved, spend_guard
+from musectl.cli.text_input import add_text_options, read_text
 from musectl.cli.voice_custom import add_custom
 from musectl.cli.voice_list import add_list
 from musectl.domain.conversation import parse_chat_target
@@ -38,10 +40,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     )
     commands = voice.add_subparsers(dest="voice_command", required=True)
     tts = commands.add_parser("tts", help="text to speech (MP3)")
-    tts.add_argument("text", nargs="?", help="what to say")
-    tts.add_argument(
-        "--text-file", type=Path, help="UTF-8 file to read instead of TEXT"
-    )
+    add_text_options(tts, "what to say")
     mode = tts.add_mutually_exclusive_group()
     mode.add_argument(
         "--voice", help="one voice for the whole text: a Muse voice or a saved one"
@@ -74,18 +73,11 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     add_custom(commands)
 
 
-async def _tts(args: argparse.Namespace, deps: Deps) -> Result:
-    if (args.text is None) == (args.text_file is None):
-        raise invalid_input("provide exactly one of TEXT or --text-file")
-    if args.text_file is not None:
-        try:
-            text = args.text_file.read_text(encoding="utf-8")
-        except (OSError, UnicodeError):
-            raise invalid_input("text file is unreadable or is not UTF-8") from None
-    else:
-        text = args.text
+def _tts(args: argparse.Namespace, deps: Deps) -> Coroutine[object, object, Result]:
+    # Not async: in the event loop a stop signal waits until the read of a pipe ends.
+    text = read_text(args)
     speakers = tuple(parse_speaker(value) for value in args.speaker)
-    return await speak(
+    return speak(
         text,
         voice=args.voice,
         speakers=speakers,
@@ -114,7 +106,7 @@ async def speak(
     source: Literal["cli", "mcp"],
     deps: Deps,
 ) -> Result:
-    require_transport(deps, Capability.GENERATE_AUDIO)
+    gateway = generation_port(deps, Capability.GENERATE_AUDIO)
     target = parse_chat_target(chat)
     if out_file is not None and out_dir is not None:
         raise invalid_input("--out-file and --out-dir cannot be used together")
@@ -152,13 +144,15 @@ async def speak(
     start = time.monotonic()
     artifact = await generate(
         request.turn(target),
-        gateway=deps.gateway,
+        gateway=gateway,
         output=output,
         lock=deps.lock,
         cost=cost,
         history=deps.history,
-        run=run_start("voice tts", MediaKind.AUDIO, text, source, options),
-        guard=cli_guard(source, repeat=repeat),
+        run=run_start(
+            "voice tts", MediaKind.AUDIO, text, source, options, repeat=repeat
+        ),
+        guard=spend_guard(repeat=repeat),
     )
     measured: dict[str, object] = {}
     if aligner is not None:

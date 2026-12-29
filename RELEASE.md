@@ -26,8 +26,10 @@ A maintainer completes these steps once, in this order, before the first release
 4. On PyPI, change the Trusted Publisher's workflow from `publish.yml` to `release.yml`, with the
    environment `pypi`.
 5. Add rulesets:
-   - on `main`, require a pull request and the required checks: the CI verdict and the
-     main-base guard;
+   - on `develop`, require a pull request and the required check `Lint, types and tests` (the CI
+     verdict);
+   - on `main`, require a pull request and the required checks: `Lint, types and tests` (the CI
+     verdict) and the main-base guard;
    - on `develop` and `main`, block force pushes;
    - on `v*` tags, allow only maintainers to create them;
    - on `develop` and `main`, require signed commits.
@@ -38,17 +40,21 @@ A maintainer completes these steps once, in this order, before the first release
 
 1. Refuses a lightweight or unsigned tag, and a tag that does not match `project.version` in
    `pyproject.toml` after the leading `v` is removed.
-2. Runs the tests and builds the wheel, the source distribution and the Claude Desktop bundle
-   `musectl.mcpb` from `mcpb/`, in a job that can only read the repository.
-3. Publishes both to PyPI through Trusted Publishing, with attestations, from a job that runs no
-   code from the repository or its dependencies.
-4. Creates the GitHub Release with the wheel, the source distribution and `musectl.mcpb`
-   attached. The bundle never reaches PyPI. A tag with an `a`, `b` or `rc` suffix is
-   marked as a pre-release.
-5. For a final release only, calls `.github/workflows/mcp-registry.yml`, which publishes
+2. Runs the tests, builds the wheel, the source distribution and the Claude Desktop bundle
+   `musectl.mcpb` from `mcpb/`, and exports a CycloneDX JSON SBOM (`musectl.cdx.json`) of runtime
+   dependencies from `uv.lock`, in a job that can only read the repository.
+3. Publishes the wheel and the source distribution to PyPI through Trusted Publishing, with
+   attestations, from a job that runs no code from the repository or its dependencies.
+4. Attests `musectl.mcpb` with GitHub build provenance in a separate job that runs no code from
+   the repository or its dependencies.
+5. After the PyPI publish and bundle attestation succeed, creates the GitHub Release with the
+   wheel, the source distribution, `musectl.mcpb` and `musectl.cdx.json` attached. Neither the
+   bundle nor the SBOM reaches PyPI. A tag with an `a`, `b` or `rc` suffix is marked as a
+   pre-release.
+6. For a final release only, calls `.github/workflows/mcp-registry.yml`, which publishes
    `server.json` to the Official MCP Registry. A pre-release never becomes the registry listing.
 
-Every publishing job is skipped when the repository is private.
+Every publishing and attestation job is skipped when the repository is private.
 
 ## Release checklist
 
@@ -67,7 +73,7 @@ Every publishing job is skipped when the repository is private.
    - `version` in `plugins/musectl/.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`.
 3. Move the `[Unreleased]` entries in [CHANGELOG.md](CHANGELOG.md) to a dated release section.
    Update [KNOWN_ISSUES.md](KNOWN_ISSUES.md), marking each "Resolved, unreleased" entry
-   "Resolved in X.Y.Z", and any measured figures in [README.md](README.md).
+   "Resolved in X.Y.Z", and any measured figures in [README.md](README.md) and its two translations.
 4. When a user-visible claim changed (a length, a format, a command, a platform or a limit),
    refresh the descriptions that PyPI and the registries show. PyPI takes `README.md` and the
    `description` in `pyproject.toml`; the Official MCP Registry takes `server.json`; the bundle
@@ -99,7 +105,7 @@ Every publishing job is skipped when the repository is private.
    git add pyproject.toml uv.lock server.json mcpb/manifest.json mcpb/pyproject.toml \
      plugins/musectl/.claude-plugin/plugin.json .codex-plugin/plugin.json \
      .claude-plugin/marketplace.json \
-     CHANGELOG.md KNOWN_ISSUES.md README.md docs/LIVE_VERIFICATION_vX.Y.Z.md
+     CHANGELOG.md KNOWN_ISSUES.md README.md README.pt-BR.md README.zh-CN.md docs/LIVE_VERIFICATION_vX.Y.Z.md
    git commit -S -m "chore(release): vX.Y.Z"
    ```
 
@@ -115,7 +121,8 @@ Every publishing job is skipped when the repository is private.
    ```
 
 9. Create a signed annotated tag on the release branch head and confirm that it carries a
-   signature. The signing key must be registered with the GitHub account.
+   signature. The signing key must be registered with the GitHub account: the release workflow
+   stops unless GitHub reports the signature as valid.
 
    ```bash
    git tag -s vX.Y.Z -m "vX.Y.Z"
@@ -142,14 +149,23 @@ Every publishing job is skipped when the repository is private.
     gh pr merge <number> --merge --delete-branch
     ```
 
-12. Back-merge `main` into `develop`. `develop` accepts changes only through pull requests, so
-    the back-merge is a pull request from `main` into `develop`, merged with a merge commit. A
-    squash would leave `main` outside the history of `develop`:
+12. Back-merge `main` into `develop`. From the moment the tag is pushed, every new run of the
+    required check on another pull request into `develop` fails until this is done; a result from
+    before the tag stays green. Afterwards, update the open pull requests from `develop`:
+    re-running their check tests the old merge commit. `develop` accepts changes only through
+    pull requests, so the back-merge is a pull request from `main` into `develop`, merged with a
+    merge commit. A squash would leave `main` outside the history of `develop`:
 
     ```bash
     gh pr create --base develop --head main --title "chore: back-merge main (vX.Y.Z) into develop"
     gh pr merge <number> --merge
     ```
+
+## If the workflow fails before the PyPI upload
+
+Nothing is published, but the tag stays, so the required check holds back `develop`. Merge the
+release branch into `develop` through a pull request with a merge commit, and leave `main` as it
+is. The correction then goes into `develop` and is released under the next version.
 
 ## If the workflow fails after the PyPI upload
 
@@ -167,3 +183,34 @@ branch would publish the `server.json` that branch carries.
 ```bash
 gh workflow run mcp-registry.yml --ref vX.Y.Z -f version=X.Y.Z
 ```
+
+## Withdrawing a release
+
+A pushed release tag is never rewritten and a published version number cannot be reused. When a
+published release is defective:
+
+1. Yank the version on PyPI with a short reason rather than deleting the files.
+   - A yank causes installers such as `pip` and `uv` to skip that version when resolving unpinned
+     or ranged requirements (for example `musectl` or `musectl>=0.4`).
+   - A yank does not delete the files, does not block installations pinned to the exact version
+     (`musectl==X.Y.Z`), does not roll back existing installations, and does not change the
+     GitHub Release, the git tag, `musectl.mcpb` or the Official MCP Registry listing.
+2. Update the GitHub Release notes to warn users and point to the replacement release.
+3. Ship the correction under the next version number using the normal release checklist. For a
+   final release, publishing the next final version also updates the Official MCP Registry
+   listing.
+
+### Downgrading across a history schema change
+
+`history.db` stores its schema version in SQLite `PRAGMA user_version` (`VERSION` in
+`src/musectl/adapters/history_sqlite.py`). When an older version of `musectl` opens a
+`history.db` written or migrated by a newer schema version, `_migrate()` refuses it with
+`invalid-input` ("history database schema version N is newer than supported version M") without
+modifying the file. Reading history (`history list`, `history show`) and clearing it
+(`history clear --yes`) fail with `invalid-input`. In version 0.4.0 and earlier a generation still
+runs: it prints a warning and leaves no record, so the duplicate guard and the spend cap do not
+count it. Later versions refuse the generation before anything is sent.
+
+Users who downgrade to an older version across a schema bump can either upgrade once the fixed
+release is published, run temporarily with `MUSECTL_HISTORY=off`, or move or remove `history.db`
+(and any `-wal`, `-shm` and `-journal` sidecar files) in the profile folder.

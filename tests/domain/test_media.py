@@ -2,7 +2,7 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from musectl.domain.media import MAX_BYTES, MediaKind, Turn, audio_format
+from musectl.domain.media import MAX_BYTES, MediaKind, Turn, audio_format, media_format
 
 
 @pytest.mark.parametrize(
@@ -25,6 +25,22 @@ from musectl.domain.media import MAX_BYTES, MediaKind, Turn, audio_format
 )
 def test_audio_format_is_read_from_the_magic_bytes(data, expected):
     assert audio_format(data) == expected
+
+
+@pytest.mark.parametrize(
+    ("kind", "data", "expected"),
+    [
+        (MediaKind.IMAGE, b"\x89PNG\r\n\x1a\n", "png"),
+        (MediaKind.IMAGE, b"\xff\xd8\xff\xe0", "jpeg"),
+        (MediaKind.IMAGE, b"RIFF\x00\x00\x00\x00WEBP", "webp"),
+        (MediaKind.IMAGE, b"\x00\x00\x00\x10ftypisom", None),
+        (MediaKind.VIDEO, b"\x00\x00\x00\x10ftypisom", "mp4"),
+        (MediaKind.VIDEO, b"\x89PNG\r\n\x1a\n", None),
+        (MediaKind.AUDIO, b"ID3\x03\x00", "mp3"),
+    ],
+)
+def test_media_format_reads_magic_bytes_for_each_kind(kind, data, expected):
+    assert media_format(kind, data) == expected
 
 
 def test_media_kind_limits_and_frozen_turn():

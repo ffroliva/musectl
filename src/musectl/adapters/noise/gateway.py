@@ -2,16 +2,23 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
 from contextvars import ContextVar
+from dataclasses import replace
 from typing import cast
 
 from musectl.adapters.noise.bootstrap import HatchBootstrap, UrllibBootstrap, bootstrap
-from musectl.adapters.noise.connection import Endpoint, HatchConnection
+from musectl.adapters.noise.connection import (
+    Endpoint,
+    HatchConnection,
+    UpgradeRefused,
+)
 from musectl.adapters.noise.conversation_json import (
     history_query,
     parse_history,
+    parse_search,
     parse_sessions,
     primary_session,
 )
@@ -52,10 +59,12 @@ from musectl.domain.problem import (
     RequestFailed,
     capture_failed,
     invalid_input,
+    network,
     protocol_changed,
     rate_limited,
     unexpected,
 )
+from musectl.domain.search import SearchHit, SearchQuery
 from musectl.domain.terminal import terminal_safe
 from musectl.domain.transport import FALLBACK_SLUGS
 
@@ -63,6 +72,10 @@ _HATCH = Endpoint()
 _SPACES_QUERY = "?include_constructing=true"
 _TOO_MANY = 429
 _UNAVAILABLE = 503
+# 502 was observed once, on the first connection after a pause (KNOWN_ISSUES.md).
+_MAYBE_ASLEEP = (502, 503, 504)
+_UPGRADE_DELAYS_S = (2.0, 3.0)  # one more attempt after each
+_UPGRADE_LIMIT_S = 20.0  # no attempt starts later than this after the first
 BootstrapFactory = Callable[[str], Awaitable[HatchBootstrap]]
 ConnectionFactory = Callable[..., Awaitable[HatchConnection]]
 
@@ -102,7 +115,7 @@ def _one_request(connection: HatchConnection) -> Iterator[None]:
     except MuseProblem as error:
         if connection.broken or isinstance(error, RequestFailed):
             raise
-        raise RequestFailed(error.problem) from error
+        raise RequestFailed(error.problem, error.http_status) from error
 
 
 class NoiseGateway:
@@ -134,22 +147,74 @@ class NoiseGateway:
         cookies = self._cookies() if callable(self._cookies) else self._cookies
         return await self._bootstrap_factory(cookies)
 
+    async def _dial(self, boot: HatchBootstrap) -> HatchConnection:
+        # The page's gatewayUrl names a per-VM host that public DNS does not resolve;
+        # the browser connects to the fixed Hatch endpoint and names the VM in vm_id.
+        return await self._open_connection(
+            boot.socket_params(),
+            flow=Flow(),
+            locale=boot.locale,
+            endpoint=self._endpoint,
+        )
+
+    async def _upgrade(self, boot: HatchBootstrap) -> HatchConnection:
+        """Connect; if the VM may be asleep, wake it again before each further attempt.
+
+        Nothing is dispatched before the upgrade succeeds. The caller holds the pacer's
+        turn, so the waits happen inside it.
+        """
+        deadline = asyncio.get_running_loop().time() + _UPGRADE_LIMIT_S
+        try:
+            return await self._dial(boot)
+        except UpgradeRefused as error:
+            if error.status not in _MAYBE_ASLEEP:
+                raise
+            refused = error
+        attempts = 1
+        try:
+            for delay in _UPGRADE_DELAYS_S:
+                async with asyncio.timeout_at(deadline):
+                    boot = await self._bootstrap()  # wakes the VM, renews the admission
+                    self._account_key = boot.account_key
+                    await self._pacer.pause(delay)
+                attempts += 1
+                try:
+                    return await self._dial(boot)
+                except UpgradeRefused as error:
+                    if error.status not in _MAYBE_ASLEEP:
+                        raise
+                    refused = error
+        except TimeoutError:
+            pass  # the limit passed: report the refusal below
+        except MuseProblem as error:
+            detail = (
+                f"{error.problem.detail}; an earlier attempt was refused with "
+                f"HTTP status {refused.status}"
+            )
+            error.problem = replace(error.problem, detail=detail)
+            raise
+        raise network.not_sent(
+            f"{refused.problem.detail} (attempts: {attempts}); the Muse computer may "
+            "still be waking"
+        )
+
     async def _open(self) -> HatchConnection:
         try:
             boot = await self._bootstrap()
             self._account_key = boot.account_key
-            # The page's gatewayUrl names a per-VM host that public DNS does not resolve;
-            # the browser connects to the fixed Hatch endpoint and names the VM in vm_id.
-            return await self._open_connection(
-                boot.socket_params(),
-                flow=Flow(),
-                locale=boot.locale,
-                endpoint=self._endpoint,
-            )
+            return await self._upgrade(boot)
         except MuseProblem as error:
             if error.problem.type == PROBLEM_BASE + rate_limited.slug:
                 self._pacer.back_off(self._pacer.backoff_s[0])
             raise
+
+    async def connect(self) -> HatchConnection:
+        """A connection of its own, for the one request that is not a read."""
+        await self._pacer.wait_turn()
+        try:
+            return await self._open()
+        finally:
+            self._pacer.mark_done()
 
     async def _request(
         self,
@@ -190,7 +255,7 @@ class NoiseGateway:
                 and slug in FALLBACK_SLUGS
                 and not isinstance(error, NotSent)
             ):
-                raise NotSent(error.problem) from error
+                raise NotSent(error.problem, error.http_status) from error
             raise
 
     async def _with_retries(
@@ -319,11 +384,33 @@ class NoiseGateway:
             page.has_more,
         )
 
+    async def search(self, query: SearchQuery, limit: int) -> list[SearchHit]:
+        reply = await self._request(
+            "chat_search", {"query": query.text, "limit": str(limit)}
+        )
+        return [
+            replace(
+                hit,
+                conversation_title=terminal_safe(hit.conversation_title or "", 500)
+                or None,
+                snippet=terminal_safe(hit.snippet, len(hit.snippet)),
+            )
+            for hit in parse_search(reply)[:limit]
+        ]
+
     async def read_feed(self, timezone: str):
         return parse_feed(await self._request("feed", {"timezone": timezone}))
 
     async def voices(self):
         return parse_voices(await self._request("voices"))
+
+    async def read_json(
+        self, name: str, params: Mapping[str, object] | None = None, *, suffix: str = ""
+    ) -> object:
+        """The JSON reply of a read route in ``ROUTES``, for a module that parses its own."""
+        if ROUTES[name].effect != Effect.READ:
+            raise unexpected(f"{ROUTES[name].path} is not a read")
+        return await self._request(name, params, suffix=suffix)
 
     async def list_library(
         self, view: LibraryView, limit: int, offset: int

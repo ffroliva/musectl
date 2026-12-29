@@ -247,12 +247,13 @@ def test_every_kind_of_line_break_separates_turns(newline: str) -> None:
 
 @pytest.mark.parametrize("voice", ["Helio", None])
 def test_many_blank_lines_are_refused_quickly(voice: str | None) -> None:
-    start = time.perf_counter()
+    # Processor time: the wall clock also counts the other work of a busy machine.
+    start = time.process_time()
     speakers = () if voice else _speakers("A", "B")
     text = "A: hi\nB: hi" + "\n" * 40_000
     with pytest.raises(MuseProblem, match="longer than"):
         SpeechRequest(text, voice=voice, speakers=speakers)
-    assert time.perf_counter() - start < 1
+    assert time.process_time() - start < 1
 
 
 def test_punctuation_only_speaker_turn_refused() -> None:

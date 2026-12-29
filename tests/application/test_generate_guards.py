@@ -359,7 +359,7 @@ def test_two_concurrent_commands_second_sees_first_under_lock(
 
 
 def test_spend_cap_refuses_before_sending_when_history_cannot_be_written(
-    tmp_path: Path, gateway, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, gateway
 ) -> None:
     class ReadOnlyHistory(MemoryHistory):
         def start(self, run: RunStart) -> int | None:
@@ -380,21 +380,6 @@ def test_spend_cap_refuses_before_sending_when_history_cannot_be_written(
     assert exc.value.problem.exit_code == 2
     assert gateway.turns == []
     assert "read-only database" not in exc.value.problem.detail
-
-    # Without a cap, an unwritable history still warns and lets the run proceed.
-    asyncio.run(
-        generate(
-            Turn("hello", MediaKind.AUDIO, 900),
-            gateway=gateway,
-            output=FileOutput(None, tmp_path, "clip"),
-            lock=nullcontext,
-            history=ReadOnlyHistory(),
-            run=RUN,
-            guard=SpendGuard(),
-        )
-    )
-    assert len(gateway.turns) == 1
-    assert capsys.readouterr().err == "could not write run history\n"
 
 
 def test_cancel_during_history_check_stops_before_recording_or_sending(

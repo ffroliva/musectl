@@ -4,15 +4,15 @@
 
 ## Key facts
 
-- Commands `musectl` and `mctl`: `auth login|status|logout|list|use`, `credits`, `settings show|set`, `voice tts|list|timings-model`, `voice custom create|list|delete`, `image t2i|i2i`, `video t2v|i2v|r2v`, `chat list|show|sync|media|send`, `search`, `library list|get`, `files ls|get`, `feed sync|show`, `history list|show|clear`, `config list|get|set|unset|path`, `telemetry status|show|on|off`, `mcp run|setup`, `docs`.
+- Commands `musectl` and `mctl`: `auth login|status|logout|list|use`, `credits`, `settings show|set`, `voice tts|list|timings-model`, `voice custom create|list|delete`, `image t2i|i2i`, `video t2v|i2v|r2v`, `chat list|show|sync|media|send`, `search`, `library list|get`, `files ls|get`, `feed sync|show`, `goals list|show`, `tasks list|runs`, `connectors list|show`, `history list|show|clear`, `config list|get|set|unset|path`, `telemetry status|show|on|off`, `mcp run|setup`, `update`, `demo`, `docs`.
 - Python 3.12+. Only Windows has been run against muse.ai; on macOS and Linux only CI's install and offline tests have run.
 - Video clips are usually 10 s; a length in seconds written in the prompt has been followed, from 4 to 30 seconds. There is no `--duration`, `--model` or `--count`.
 - `--aspect`: images take 16:9, 9:16 or 1:1; `video t2v` and `r2v` take 16:9 or 9:16; `video i2v` has none.
 - `--json` prints one object; failures are RFC 9457 problem details with `retryable`, `remediation` and `exit_code`.
-- A prompt is never re-sent automatically, and one generation runs at a time. On the command line, a recent run of the same command and prompt whose outcome is uncertain is refused before sending unless `--repeat` is passed (a succeeded run is not refused), `MUSECTL_MAX_GENERATIONS` caps runs in a profile over 24 hours, and `MUSECTL_NO_SPEND=true` refuses every generation before a browser starts.
+- A prompt is never re-sent automatically, and one generation runs at a time. On the command line, a recent run for the same media and prompt whose outcome is uncertain is refused before sending unless `--repeat` is passed (a succeeded run is not refused), `MUSECTL_MAX_GENERATIONS` caps runs of the account over 24 hours, and `MUSECTL_NO_SPEND=true` refuses every generation before a browser starts; both limits also bind the MCP tools.
 - MCP server: `musectl mcp run` serves tools over stdin and stdout to MCP clients: speech, image and video generation with spend guards, plus read-only tools for credits, sign-in status, voices, documentation, run history, conversations and their media, the library and workspace files, search and the Feed. The three generation tools spend quota, so they are off until `MUSECTL_MCP_SPEND` is set to `true`, `1` or `yes`. Once on, they stop after ten attempts per server process by default and refuse a prompt that may have been sent in the last 15 minutes; `--no-spend` removes them, and files are confined to `--root`.
 - Every generation spends the account's quota. `--help`, `--version` and `docs` spend nothing.
-- The session in `~/.musectl` (or `MUSECTL_HOME`) holds live cookies.
+- The session in `~/.musectl` (or `MUSECTL_HOME`) holds live cookies: on Windows, `session.json` is protected for the current user with the Windows Data Protection API (other programs running as that user can still read it); on macOS and Linux, it is plain text with mode `0600`.
 
 ## Docs
 
@@ -22,6 +22,8 @@
 - [Configuration](https://raw.githubusercontent.com/ffroliva/musectl/main/docs/CONFIGURATION.md): settings
 - [MCP server](https://raw.githubusercontent.com/ffroliva/musectl/main/docs/MCP.md): tools for MCP clients and their spend guards
 - [Problem types](https://raw.githubusercontent.com/ffroliva/musectl/main/docs/problems.md): errors and exit codes
+- [Live verification summary](https://raw.githubusercontent.com/ffroliva/musectl/main/docs/LIVE_VERIFICATION.md): every live run, initial failure and unverified area
+- [Alternatives](https://raw.githubusercontent.com/ffroliva/musectl/main/docs/ALTERNATIVES.md): neutral comparison with muse-cli, muse2api, muse4ai and Meta Model API
 - [Known issues](https://raw.githubusercontent.com/ffroliva/musectl/main/KNOWN_ISSUES.md): limits and workarounds
 
 ## Development
@@ -32,6 +34,7 @@
 
 ## Optional
 
+- [Full documentation](https://ffroliva.github.io/musectl/llms-full.txt): every page in one file
 - [Changelog](https://raw.githubusercontent.com/ffroliva/musectl/main/CHANGELOG.md)
 - [Security](https://raw.githubusercontent.com/ffroliva/musectl/main/docs/SECURITY.md)
 - [Disclaimer](https://raw.githubusercontent.com/ffroliva/musectl/main/DISCLAIMER.md)

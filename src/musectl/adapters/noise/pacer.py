@@ -73,6 +73,10 @@ class Pacer:
         self._last_end = self._clock()
         self._lock.release()
 
+    async def pause(self, delay: float) -> None:
+        """Wait inside the turn already held; ``wait_turn`` there would deadlock."""
+        await self._sleep(delay)
+
     def back_off(self, delay: float) -> None:
         """Start no request, from any caller, for ``delay`` seconds from now."""
         self._not_before = max(self._not_before, self._clock() + delay)

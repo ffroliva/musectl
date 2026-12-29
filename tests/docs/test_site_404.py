@@ -80,6 +80,7 @@ class _GitHubPagesHandler(http.server.BaseHTTPRequestHandler):
 
 class _ReusableTCPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
+    request_queue_size = 128  # Windows refuses what does not fit; a browser opens many
     allow_reuse_address = True
 
 
@@ -245,6 +246,7 @@ def test_break_the_404_keyboard_serve_brick_hit_and_focus_scoping(
     page = context.new_page()
     try:
         page.goto(f"{site_origin}/musectl/missing/", wait_until="networkidle")
+        page.wait_for_function("() => window.__musectl404")
 
         # Idle until visitor asks; 3 balls; bricks present
         initial = page.evaluate("() => window.__musectl404.state()")
@@ -394,6 +396,7 @@ def test_404_layout_centered_wide_desktop_attached_tag_and_playable_390px(
     page = mobile.new_page()
     try:
         page.goto(f"{site_origin}/musectl/missing/", wait_until="networkidle")
+        page.wait_for_function("() => window.__musectl404")
         info = page.evaluate(
             """() => {
                 const canvas = document.querySelector('[data-nb-404-canvas]').getBoundingClientRect();

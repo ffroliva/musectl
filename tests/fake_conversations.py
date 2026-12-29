@@ -15,6 +15,7 @@ from musectl.domain.conversation import (
     MessageRole,
     Transcript,
 )
+from musectl.domain.search import SearchHit, SearchQuery
 
 ACCOUNT = "a" * 64
 STAMP = datetime(2026, 12, 1, 9, 30, tzinfo=UTC)
@@ -65,6 +66,7 @@ class FakeConversations:
         self.error: BaseException | None = None
         self.list_error: BaseException | None = None
         self.calls: list[tuple[object, ...]] = []
+        self.found: list[SearchHit] = []
 
     async def check_session(self) -> bool:
         self.calls.append(("check_session",))
@@ -86,6 +88,10 @@ class FakeConversations:
         if self.list_error is not None:
             raise self.list_error
         return self.rows[:limit]
+
+    async def search(self, query: SearchQuery, limit: int) -> list[SearchHit]:
+        self.calls.append(("search", query.text, limit))
+        return self.found[:limit]
 
     async def transcript(
         self, conversation: ConversationId | None, limit: int

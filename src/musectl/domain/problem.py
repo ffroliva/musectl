@@ -7,7 +7,7 @@ raise site supplies only the detail. Exit codes follow gflow's stable core
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -45,15 +45,23 @@ class ProblemDetails:
 
 
 class MuseProblem(Exception):
-    def __init__(self, problem: ProblemDetails) -> None:
+    def __init__(self, problem: ProblemDetails, http_status: int | None = None) -> None:
         super().__init__(problem.detail)
         self.problem = problem
+        self.http_status = http_status  # of the reply that Muse refused with
         self.run: RunRecord | None = None  # the generation that ended with it
         self.chat: ConversationId | None = None  # the side chat its prompt went to
 
 
 class NotSent(MuseProblem):
     """A failure known to have occurred before a request was dispatched."""
+
+
+class LimitRefused(NotSent):
+    """The person's limits, or the record they count, stopped the run before it was sent.
+
+    Only the person may lift it, so an agent never gets the ``remediation``.
+    """
 
 
 class RequestFailed(MuseProblem):
@@ -76,6 +84,11 @@ class ProblemKind:
 
     def not_sent(self, detail: str) -> NotSent:
         return self._problem(detail, NotSent)
+
+    def refused(self, detail: str, **changes: str) -> LimitRefused:
+        problem = self._problem(detail, LimitRefused)
+        problem.problem = replace(problem.problem, **changes)  # type: ignore[arg-type]
+        return problem
 
     def _problem[P: MuseProblem](self, detail: str, cls: type[P]) -> P:
         return cls(
@@ -259,7 +272,7 @@ spend_limit = ProblemKind(
     429,
     2,
     False,
-    "Start a new MCP server process to reset its generation limit.",
+    "Do not try again. Ask the person whether to restart the server with a new limit.",
 )
 protocol_changed = ProblemKind(
     "protocol-changed",
@@ -275,7 +288,7 @@ not_found = ProblemKind(
     404,
     2,
     False,
-    "If the command named a conversation, check its id with `musectl chat list`; otherwise Muse may have moved a route, so report this with the detail.",
+    "If the command named an id, check it with the matching `list` command, such as `musectl chat list` for a conversation; otherwise Muse may have moved a route, so report this with the detail.",
 )
 write_unconfirmed = ProblemKind(
     "write-unconfirmed",
@@ -319,6 +332,15 @@ timings_unavailable = ProblemKind(
     False,
     "Install `musectl[timings]` and run `musectl voice timings-model`.",
 )
+update_failed = ProblemKind(
+    "update-failed",
+    "musectl could not be updated",
+    500,
+    1,
+    False,
+    "Close every running musectl, MCP servers included, then repeat "
+    "the `uv tool install` command of this copy, extras included, with `--reinstall`.",
+)
 
 ALL_KINDS: tuple[ProblemKind, ...] = (
     invalid_input,
@@ -348,4 +370,5 @@ ALL_KINDS: tuple[ProblemKind, ...] = (
     timings_failed,
     timings_model_download,
     timings_unavailable,
+    update_failed,
 )

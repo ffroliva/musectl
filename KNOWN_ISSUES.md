@@ -43,7 +43,7 @@ Living list of behaviour that is broken, surprising or limited by design, with w
 
 - **Status:** Open · **Affected:** concurrent submissions to the same chat
 - **Issue:** none
-- **Cause:** A single new row with the same complete prompt does not identify the sending tab. If only the other tab's matching row is visible at capture time, its result can be selected.
+- **Cause:** With the browser transport, a single new row with the same complete prompt does not identify the sending tab. If only the other tab's matching row is visible at capture time, its result can be selected. With `--transport noise`, Muse names the accepted prompt, but not the prompt of a file: when another prompt of the same chat may still owe a file, the command refuses before sending (`busy`) or ends as `ambiguous-result`. A second, late file of an earlier prompt that already has one is not recognised and can be taken for the new one.
 - **Workaround:** Avoid concurrent submissions to the same chat. If the command reports [`submit-unconfirmed`](docs/problems.md#submit-unconfirmed) or [`ambiguous-result`](docs/problems.md#ambiguous-result), check the chat before submitting again.
 
 ### A dropped attachment is reported as `page-changed`
@@ -97,17 +97,15 @@ Living list of behaviour that is broken, surprising or limited by design, with w
   used in local tests with Spanish and Japanese labels. Their placement on signed-in
   submit, stop, attachment and settings controls remains unverified.
 
-### Each command runs on one transport
+### Most commands run on one transport
 
 - **Status:** Open · **Affected:** `--transport` and `MUSECTL_TRANSPORT`
 - **Issue:** none
-- **Cause:** the Noise transport implements the reads, and the browser implements generation.
-  - `chat list`, `chat show`, `chat sync`, `chat media`, `library list`, `library get`, `files ls`, `files get` and `feed sync` run only over Noise. With `--transport browser` they exit 2 with nothing sent.
-  - `voice list` prints the saved catalog. Its first run and `--refresh` read Muse over Noise, and with `--transport browser` those two exit 2 with nothing sent.
-  - `voice tts`, `image`, `video`, `credits`, `settings show`, `settings set` and `auth login` require the browser. Sign-in also verifies cookies over HTTPS. With `--transport noise` these commands exit 2 with nothing sent.
-  - `auth status` runs on either.
-  - `search`, `chat list --cached`, `chat show --cached` and `chat media --list --cached` read only the local cache. They refuse an explicit `--transport noise` or `--transport browser` with exit 2.
-  - `feed show`, `history`, `config`, `telemetry` and `docs` read only local files and ignore `--transport`.
+- **Cause:** `musectl` uses two transports: the **browser transport** (Chromium on `muse.ai`) and the **Noise transport** (HTTPS bootstrap to `https://muse.ai` and encrypted WebSocket `wss://hatch.metaaivm.com/v1/noise`). Only `auth status`, `voice tts` and `image t2i` run on either.
+  - **Noise transport only:** `chat list`, `chat show`, `chat sync`, `chat media`, `search --live`, `library list`, `library get`, `files ls`, `files get`, `feed sync`, `goals`, `tasks` and `connectors` run only over the Noise transport; `voice list` prints the saved catalog, and its first run and `--refresh` read Muse over the Noise transport. With `--transport browser`, these commands exit 2 with nothing sent.
+  - **Browser transport only:** `image i2i`, `video`, `chat send`, `credits`, `settings show`, `settings set` and `auth login` run only over the browser transport (visible Chromium for `auth login`, which also checks cookies over HTTPS; headless Chromium for the rest). With `--transport noise`, these commands exit 2 with nothing sent.
+  - **Both transports:** `voice tts` and `image t2i` use the browser unless `--transport noise` is given. `auth status` runs on either: with `--transport auto` (the default), it tries the Noise transport first and falls back to the browser only when Noise fails before anything is sent (`network` or `protocol-changed`). An explicit `--transport` never falls back.
+  - **Local-only commands:** `search` without `--live`, `chat list --cached`, `chat show --cached` and `chat media --list --cached` read only the local cache and refuse an explicit `--transport noise` or `--transport browser` with exit 2. `feed show`, `history`, `config`, `telemetry` and `docs` read only local files and ignore `--transport`.
   - When Muse's service replies in an unexpected form, a Noise command exits 43 with `protocol-changed`.
 - **Workaround:** use `--transport auto` (the default).
 
@@ -121,9 +119,29 @@ deletes it can create `profile_<name>/` again, with run history or cached conver
 session. It does not record or send a generation for a profile without a saved session. Restart the server after
 logging out its profile.
 
+### An MP3 without an `Info` or `Xing` frame count cannot detect a clean frame-boundary cut
+
+- **Status:** Open · **Affected:** `voice tts`
+- **Issue:** none
+- **Cause:** MP3 streams carry no end-of-file marker. Completeness checks walk whole MPEG 1, 2 and
+  2.5 frames and require at least as many frames as an `Info` or `Xing` header states when its
+  frame-count flag is set. Without that header, a file truncated cleanly between two frames looks
+  the same as a shorter complete file.
+- **Workaround:** play or inspect the saved MP3 when the audio seems shorter than expected.
+
 ## Mitigated
 
-None.
+### The first connection after a pause can be refused
+
+- **Status:** Mitigated · **Affected:** commands over the Noise transport
+- **Issue:** none
+- **Cause:** not confirmed. Twice on 2026-12-29, after at least 25 minutes without a connection, Muse
+  refused the first connection with HTTP status 502 and accepted the next attempt four to five seconds
+  later. That the personal Muse computer was still waking is an inference from these observations.
+  `musectl` tries again when Muse refuses the connection with HTTP status 502, 503 or
+  504, and the problem detail names the last status that refused it. A connection that fails without
+  an HTTP status is not tried again.
+- **Workaround:** run the command again.
 
 ## Resolved
 

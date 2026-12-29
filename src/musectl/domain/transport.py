@@ -22,6 +22,7 @@ class Capability(StrEnum):
     SESSION_STATUS = "session-status"
     LIST_CONVERSATIONS = "list-conversations"
     READ_TRANSCRIPT = "read-transcript"
+    SEARCH_CONVERSATIONS = "search-conversations"
     SYNC_CONVERSATION = "sync-conversation"
     LIST_LIBRARY = "list-library"
     READ_FEED = "read-feed"
@@ -29,6 +30,7 @@ class Capability(StrEnum):
     FETCH_LIBRARY_ITEM = "fetch-library-item"
     LIST_FOLDER = "list-folder"
     READ_FILE = "read-file"
+    READ_ACCOUNT_ITEMS = "read-account-items"
     WRITE_WORKSPACE = "write-workspace"
     GENERATE_AUDIO = "generate-audio"
     GENERATE_IMAGE = "generate-image"
@@ -48,6 +50,7 @@ CAPABILITY_TABLE: Mapping[Capability, tuple[Engine, ...]] = MappingProxyType(
             for c in (
                 Capability.LIST_CONVERSATIONS,
                 Capability.READ_TRANSCRIPT,
+                Capability.SEARCH_CONVERSATIONS,
                 Capability.SYNC_CONVERSATION,
                 Capability.LIST_LIBRARY,
                 Capability.READ_FEED,
@@ -55,14 +58,16 @@ CAPABILITY_TABLE: Mapping[Capability, tuple[Engine, ...]] = MappingProxyType(
                 Capability.FETCH_LIBRARY_ITEM,
                 Capability.LIST_FOLDER,
                 Capability.READ_FILE,
+                Capability.READ_ACCOUNT_ITEMS,
             )
         },
+        # The browser stays first: Noise is used only when it is asked for.
+        Capability.GENERATE_AUDIO: (Engine.BROWSER, Engine.NOISE),
+        Capability.GENERATE_IMAGE: (Engine.BROWSER, Engine.NOISE),
         Capability.WRITE_WORKSPACE: (),
         **{
             c: (Engine.BROWSER,)
             for c in (
-                Capability.GENERATE_AUDIO,
-                Capability.GENERATE_IMAGE,
                 Capability.GENERATE_VIDEO,
                 Capability.SEND_MESSAGE,
                 Capability.READ_USAGE,

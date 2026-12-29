@@ -11,10 +11,12 @@ from typing import Any
 
 import pytest
 
+from musectl import configurator
 from musectl.adapters.session_store import SESSION_DOMAINS, keep_session_domains
 from musectl.cli import run
 from musectl.configurator import default_deps
-from musectl.domain.media import audio_format
+from musectl.domain.inspect import inspect
+from musectl.domain.media import MediaKind, audio_format
 from musectl.domain.settings import SETTINGS
 
 
@@ -32,8 +34,15 @@ def isolated_session_home(
 ) -> Iterator[None]:
     """Keep live auth commands away from the owner's normal session."""
     old_home = os.environ.get("MUSECTL_HOME")
+    saved = configurator.profile_home() / "session.json"
+    if reuses_session() and not saved.is_file():
+        pytest.fail("no saved session to reuse; run musectl auth login", pytrace=False)
     live_home = tmp_path_factory.mktemp("musectl-live-home")
     os.environ["MUSECTL_HOME"] = str(live_home)
+    if reuses_session():
+        # A copy: logout and the other cases never touch the saved session.
+        configurator.profile_home().mkdir(parents=True, exist_ok=True)
+        shutil.copy2(saved, configurator.profile_home())
     yield
     if old_home is None:
         os.environ.pop("MUSECTL_HOME", None)
@@ -43,8 +52,8 @@ def isolated_session_home(
 
 
 @pytest.fixture(scope="session")
-def login_state() -> dict[str, bool]:
-    return {"logged_in": False}
+def login_state(isolated_session_home: None) -> dict[str, bool]:
+    return {"logged_in": reuses_session()}
 
 
 @pytest.fixture
@@ -55,14 +64,17 @@ def signed_in(login_state: dict[str, bool]) -> None:
 
 
 def has_live_session() -> bool:
-    from musectl import configurator
-
     return (configurator.profile_home() / "session.json").is_file()
+
+
+def reuses_session() -> bool:
+    return os.environ.get("MUSECTL_LIVE_REUSE_SESSION") == "1"
 
 
 def invoke(
     argv: list[str], capsys: pytest.CaptureFixture[str]
 ) -> tuple[int, dict[str, Any]]:
+    __tracebackhide__ = True  # argv can hold a real id
     code = run([*argv, "--json"], default_deps)
     captured = capsys.readouterr()
     assert captured.err == ""
@@ -159,6 +171,8 @@ def test_library_get_live(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
 def test_auth_login(
     capsys: pytest.CaptureFixture[str], login_state: dict[str, bool]
 ) -> None:
+    if reuses_session():
+        pytest.skip("this run reuses a saved session")
     code = run(["auth", "login", "--json"], default_deps)
     # Set first: a finding below must not waste the sign-in of the whole run.
     login_state["logged_in"] = code == 0 and has_live_session()
@@ -426,11 +440,14 @@ def test_voice_tts_live_file(
     if not has_live_session():
         pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
     target = tmp_path / "speech.mp3"
+    script = tmp_path / "script.txt"
+    script.write_text("A short live verification sample.\n", encoding="utf-8")
     code, body = invoke(
         [
             "voice",
             "tts",
-            "A short live verification sample.",
+            "--text-file",
+            str(script),
             "--voice",
             "Calming Shawl",
             "--out-file",
@@ -445,6 +462,23 @@ def test_voice_tts_live_file(
     data = target.read_bytes()
     assert audio_format(data) == "mp3"
     assert body["bytes"] == len(data)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_voice
+@pytest.mark.usefixtures("signed_in")
+@covers("voice tts")
+def test_voice_tts_live_without_a_browser(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    if not has_live_session():
+        pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
+    target = tmp_path / "speech.mp3"
+    argv = ["--transport", "noise", "voice", "tts", "A clip without a browser."]
+    argv += ["--voice", "Calming Shawl", "--out-file", str(target)]
+    code, body = invoke(argv, capsys)
+    assert code == 0, body.get("error")
+    assert audio_format(target.read_bytes()) == "mp3"
 
 
 @pytest.mark.e2e
@@ -486,7 +520,7 @@ def test_image_t2i_live_file(
 ) -> None:
     if not has_live_session():
         pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
-    target = tmp_path / "image.webp"
+    target = tmp_path / "image"
     code, body = invoke(
         [
             "image",
@@ -499,11 +533,13 @@ def test_image_t2i_live_file(
     )
     assert code == 0, body.get("error")
     assert body["status"] == "ok"
-    assert body["format"] == "webp"
-    assert body["path"] == str(target)
-    data = target.read_bytes()
-    assert data[:4] == b"RIFF"
-    assert data[8:12] == b"WEBP"
+    # Muse chooses the format, so the name has no suffix and takes the one of the result.
+    saved = Path(body["path"])
+    assert saved.with_suffix("") == target
+    data = saved.read_bytes()
+    info = inspect(MediaKind.IMAGE, data)
+    assert info is not None
+    assert body["format"] == info.format
     assert body["bytes"] == len(data)
 
 
@@ -527,7 +563,7 @@ def test_image_i2i_live_file(
 ) -> None:
     if not has_live_session():
         pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
-    target = tmp_path / "edited.webp"
+    target = tmp_path / "edited"
     code, body = invoke(
         [
             "image",
@@ -542,11 +578,13 @@ def test_image_i2i_live_file(
     )
     assert code == 0, body.get("error")
     assert body["status"] == "ok"
-    assert body["format"] == "webp"
-    assert body["path"] == str(target)
-    data = target.read_bytes()
-    assert data[:4] == b"RIFF"
-    assert data[8:12] == b"WEBP"
+    # Muse chooses the format, so the name has no suffix and takes the one of the result.
+    saved = Path(body["path"])
+    assert saved.with_suffix("") == target
+    data = saved.read_bytes()
+    info = inspect(MediaKind.IMAGE, data)
+    assert info is not None
+    assert body["format"] == info.format
     assert body["bytes"] == len(data)
 
 
@@ -672,6 +710,19 @@ def test_docs_live_output(capsys: pytest.CaptureFixture[str]) -> None:
         "authentication",
         "problems",
     }
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("demo")
+def test_demo_saves_each_sample(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for kind in ("voice", "image", "video"):
+        code, body = invoke(["demo", kind, "--out-dir", str(tmp_path)], capsys)
+        assert code == 0
+        assert body["sample"] is True
+        assert Path(body["path"]).stat().st_size == body["bytes"]
 
 
 @pytest.mark.e2e
@@ -938,6 +989,18 @@ def test_chat_show_live(capsys: pytest.CaptureFixture[str]) -> None:
 @pytest.mark.e2e_free
 @covers("search")
 @pytest.mark.usefixtures("signed_in")
+def test_search_live_on_muse(capsys: pytest.CaptureFixture[str]) -> None:
+    code = run(["search", "the", "--live", "--limit", "3", "--json"], default_deps)
+    hits = json.loads(capsys.readouterr().out)["hits"]
+    assert code == 0
+    assert 1 <= len(hits) <= 3
+    assert all(hit["conversation_id"] and hit["message_id"] for hit in hits)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("search")
+@pytest.mark.usefixtures("signed_in")
 def test_search_live(capsys: pytest.CaptureFixture[str]) -> None:
     code = run(["search", "the", "--limit", "5", "--json"], default_deps)
     body = json.loads(capsys.readouterr().out)
@@ -986,12 +1049,13 @@ def test_chat_sync_all_live(capsys: pytest.CaptureFixture[str]) -> None:
 @pytest.mark.e2e
 @covers("chat send")
 @pytest.mark.usefixtures("signed_in")
-def test_chat_send_live(capsys: pytest.CaptureFixture[str]) -> None:
+def test_chat_send_live(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     if not has_live_session():
         pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
+    message = tmp_path / "message.txt"
+    message.write_text("Reply with one word.\nThe word is ok.\n", encoding="utf-8")
     code, body = invoke(
-        ["chat", "send", "Reply with the single word ok.", "--chat", "new"],
-        capsys,
+        ["chat", "send", "--text-file", str(message), "--chat", "new"], capsys
     )
     assert code == 0, body.get("error")
     assert body["status"] == "ok"
@@ -1012,3 +1076,170 @@ def test_no_spend_refuses_generation_with_repeat_flag_without_spending(
     )
     assert code == 2
     assert body["error"]["type"].endswith("#spend-limit")
+
+
+_GOAL = {"id", "title", "status", "summary", "description", "last_activity_at"}
+_TASK = {
+    "id",
+    "title",
+    "mode",
+    "enabled",
+    "pausable",
+    "schedule_key",
+    "cadence",
+    "timezone",
+    "next_run_at",
+}
+_RUN = {
+    "id",
+    "task_id",
+    "status",
+    "trigger_reason",
+    "scheduled_for",
+    "result_summary",
+    "error_text",
+}
+_CONNECTOR = {
+    "id",
+    "name",
+    "state",
+    "needs_reauth",
+    "supports_multiple_accounts",
+    "is_custom",
+    "management_kind",
+    "description",
+}
+_TASK_STATED = {"mode", "enabled", "cadence", "timezone"}
+_CONNECTOR_STATED = {"name", "state", "supports_multiple_accounts"}
+
+
+def _live_items(
+    argv: list[str],
+    key: str,
+    fields: set[str],
+    stated: set[str],
+    capsys: pytest.CaptureFixture[str],
+) -> list[dict[str, Any]]:
+    """The listed items; ``stated`` are fields that every item had when measured."""
+    __tracebackhide__ = True  # argv can hold a real id
+    code, body = invoke(argv, capsys)
+    assert code == 0
+    assert set(body) == {key} | ({"truncated"} if key == "goals" else set())
+    if key == "goals":
+        told = isinstance(body["truncated"], bool)
+        assert told
+    # Only field names are compared, so a failure prints no account data.
+    assert {name for item in body[key] for name in item} <= fields
+    # Named here, because Muse's own key may have changed and then reads as null.
+    unknown = {name for item in body[key] for name in stated if item[name] is None}
+    assert unknown == set()
+    return body[key]
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("goals list", "goals show")
+@pytest.mark.usefixtures("signed_in")
+def test_goals_live(capsys: pytest.CaptureFixture[str]) -> None:
+    goals = _live_items(["goals", "list"], "goals", _GOAL, {"title", "status"}, capsys)
+    if not goals:
+        pytest.skip("the account has no goal")
+    code, shown = invoke(["goals", "show", goals[0]["id"]], capsys)
+    assert code == 0
+    assert set(shown) == _GOAL
+    same = shown["id"] == goals[0]["id"]
+    assert same
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("tasks list", "tasks runs")
+@pytest.mark.usefixtures("signed_in")
+def test_tasks_live(capsys: pytest.CaptureFixture[str]) -> None:
+    tasks = _live_items(["tasks", "list"], "tasks", _TASK, _TASK_STATED, capsys)
+    runs = _live_items(
+        ["tasks", "runs", "--limit", "5"], "runs", _RUN, {"task_id", "status"}, capsys
+    )
+    limited = len(runs) <= 5
+    assert limited
+    if not tasks:
+        pytest.skip("the account has no scheduled task")
+    argv = ["tasks", "runs", "--task", tasks[0]["id"]]
+    own = _live_items(argv, "runs", _RUN, {"task_id", "status"}, capsys)
+    filtered = all(run["task_id"] == tasks[0]["id"] for run in own)
+    assert filtered
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("connectors list", "connectors show")
+@pytest.mark.usefixtures("signed_in")
+def test_connectors_live(capsys: pytest.CaptureFixture[str]) -> None:
+    every = _live_items(
+        ["connectors", "list"], "connectors", _CONNECTOR, _CONNECTOR_STATED, capsys
+    )
+    argv = ["connectors", "list", "--connected"]
+    connected = _live_items(argv, "connectors", _CONNECTOR, _CONNECTOR_STATED, capsys)
+    fewer = len(connected) <= len(every)
+    assert fewer
+    if not every:
+        pytest.skip("Muse lists no connector")
+    several = [c for c in every if c["supports_multiple_accounts"]]
+    for entry in [every[0], *several[:1]]:
+        code, shown = invoke(["connectors", "show", entry["id"]], capsys)
+        assert code == 0
+        assert set(shown) == _CONNECTOR | {"accounts", "accounts_unreadable"}
+        readable = not shown["accounts_unreadable"]
+        assert readable
+        same = shown["id"] == entry["id"]
+        assert same
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("update")
+def test_update_upgrades_an_older_release(tmp_path: Path) -> None:
+    """Upgrades 0.4.0 in temporary folders; the installed musectl is not touched."""
+    import subprocess
+
+    env = {
+        **os.environ,
+        "UV_TOOL_DIR": str(tmp_path / "tools"),
+        "UV_TOOL_BIN_DIR": str(tmp_path / "bin"),
+        "PLAYWRIGHT_BROWSERS_PATH": str(tmp_path / "browsers"),
+        "MUSECTL_HOME": str(tmp_path / "home"),
+    }
+    subprocess.run(["uv", "tool", "install", "musectl==0.4.0"], env=env, check=True)
+    tool = tmp_path / "tools" / "musectl"
+    # A pinned install stays pinned, so the older release drops its pin.
+    receipt = tool / "uv-receipt.toml"
+    pinned = receipt.read_text(encoding="utf-8")
+    assert ', specifier = "==0.4.0"' in pinned
+    receipt.write_text(pinned.replace(', specifier = "==0.4.0"', ""), encoding="utf-8")
+    # This checkout's code, started by the older install's short name: on Windows uv
+    # cannot replace a launcher that is running.
+    source = Path(__file__).resolve().parents[2] / "src"
+    done = subprocess.run(
+        [
+            shutil.which("mctl", path=env["UV_TOOL_BIN_DIR"]) or "mctl",
+            "update",
+            "--json",
+        ],
+        env={**env, "PYTHONPATH": str(source)},
+        stdout=subprocess.PIPE,
+        text=True,
+        check=True,
+    )
+    body = json.loads(done.stdout)
+    assert body["status"] == "ok"
+    assert body["from"] == "0.4.0"
+    assert body["to"] != "0.4.0"
+    assert body["updated"] is True
+    assert any((tmp_path / "browsers").glob("chromium-*"))
+    for name in ("mctl", "musectl"):
+        launcher = shutil.which(name, path=env["UV_TOOL_BIN_DIR"])
+        assert launcher, f"the update removed {name}"
+        shown = subprocess.run(
+            [launcher, "--version"], env=env, capture_output=True, text=True, check=True
+        )
+        assert shown.stdout.strip() == f"musectl {body['to']}"

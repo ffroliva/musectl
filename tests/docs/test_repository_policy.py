@@ -199,3 +199,46 @@ def test_each_ci_step_token_stays_with_the_step_that_uses_it() -> None:
     forms = next(s for s in steps if "check-jsonschema" in s)
     assert "GH_TOKEN" in audit
     assert "GH_TOKEN" not in forms
+
+
+@pytest.mark.parametrize("path", ["docs/SECURITY.md", "DISCLAIMER.md"])
+def test_fixed_bootstrap_user_agent_is_disclosed_with_measured_reason(
+    path: str,
+) -> None:
+    from musectl.adapters.noise.bootstrap import _USER_AGENT
+
+    match = re.search(r"Chrome/(\d+)", _USER_AGENT)
+    assert match is not None
+    major = match.group(1)
+    text = _text(path)
+    assert f"Chrome {major}" in text
+    assert "User-Agent" in text
+    assert "403" in text
+    assert "006-usage-and-token-balance.md" in text
+
+
+def test_security_safe_section_states_copied_session_scope_and_logout_limit() -> None:
+    page = (ROOT / "docs" / "SECURITY.md").read_text("utf-8")
+    section = page.split("\n## Is musectl safe to use?\n", 1)[1].split("\n## ", 1)[0]
+    flat = " ".join(section.split())
+    assert "whole Muse account" in flat
+    assert "not only" in flat
+    assert "auth logout" in flat
+    assert "does not revoke" in flat
+
+
+def test_security_page_documents_release_attestation_verification() -> None:
+    # The newest final release: a version in development has no wheel to verify.
+    changelog = (ROOT / "CHANGELOG.md").read_text("utf-8")
+    released = re.search(r"^## \[(\d+\.\d+\.\d+)\]", changelog, re.MULTILINE)
+    assert released
+    version = released[1]
+    workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text("utf-8")
+    assert "attestations: true" in workflow
+
+    page = (ROOT / "docs" / "SECURITY.md").read_text("utf-8")
+    assert "\n## Verify a release\n" in page
+    section = page.split("\n## Verify a release\n", 1)[1].split("\n## ", 1)[0]
+    assert "uvx pypi-attestations verify pypi" in section
+    assert "--repository https://github.com/ffroliva/musectl" in section
+    assert f"pypi:musectl-{version}-py3-none-any.whl" in section

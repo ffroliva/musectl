@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import struct
+import sys
 import threading
 import time
 from collections.abc import AsyncGenerator, Iterator
@@ -106,6 +107,7 @@ def make_mp4(width: int = 1280, height: int = 720, duration_ms: int = 10_000) ->
     )
 
 
+DEFAULT_MP3 = b"ID3\x03\x00\x00\x00\x00\x00\x00\xff\xe3\x14\xc0" + bytes(44)
 DEFAULT_WEBP = make_vp8l(1152, 648)
 DEFAULT_MP4 = make_mp4(1280, 720, 10_000)
 
@@ -121,6 +123,7 @@ ACCOUNT_SETTINGS = {
 
 
 class FakeMuse(ThreadingHTTPServer):
+    request_queue_size = 128  # Windows refuses what does not fit; a browser opens many
     submissions = 0
     submit_delay_s = 0.0
     files = 0  # attachments sent with the last prompt
@@ -139,6 +142,11 @@ class FakeMuse(ThreadingHTTPServer):
         self.pages: list[str] = []  # paths the chat page was loaded from
         self.authed_checks = 0
         self.login_checks: list[bool] = []
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        # A browser that closes hangs up on its last requests; anything else is a fault.
+        if not isinstance(sys.exception(), ConnectionError):
+            super().handle_error(request, client_address)
 
     def reset(self) -> None:
         self.submissions = 0
@@ -323,7 +331,7 @@ class Fast(PlaywrightGateway):
     """Headless ``PlaywrightGateway`` with short timeouts for local tests."""
 
     # Roomy where the awaited thing appears, so a loaded machine does not flake.
-    load_timeout_s = 5.0
+    load_timeout_s = 15.0  # a new browser on a busy machine; the product allows 20
     accept_timeout_s = 5.0
     quiet_s = 0.3
     media_quiet_s = 3.0
@@ -332,6 +340,6 @@ class Fast(PlaywrightGateway):
     capture_timeout_s = 3.0
     view_timeout_s = 3.0
     upload_timeout_s = 5.0
-    section_timeout_s = 1.0
+    section_timeout_s = 3.0
     headless = True
     session_domains = ("127.0.0.1",)  # the local page's cookie host

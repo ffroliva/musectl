@@ -21,6 +21,7 @@ def _leaves(parser: argparse.ArgumentParser, path: tuple[str, ...] = ()):
 # Positionals and required options that make a leaf parse.
 _REQUIRED: dict[tuple[str, ...], list[str]] = {
     ("auth", "use"): ["work"],
+    ("demo",): ["voice"],
     ("config", "get"): ["K"],
     ("config", "set"): ["K", "v"],
     ("config", "unset"): ["K"],
@@ -41,6 +42,8 @@ _REQUIRED: dict[tuple[str, ...], list[str]] = {
     ("mcp", "setup"): ["--target", "claude-desktop"],
     ("library", "get"): ["workspace/a.png"],
     ("files", "get"): ["workspace/a.txt"],
+    ("goals", "show"): ["goal-1"],
+    ("connectors", "show"): ["shed"],
 }
 LEAVES = list(_leaves(build_parser()))
 

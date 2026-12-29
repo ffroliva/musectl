@@ -265,7 +265,7 @@ def test_problem_kinds_contract_and_frozen_objects():
             429,
             2,
             False,
-            "Start a new MCP server process to reset its generation limit.",
+            "Do not try again. Ask the person whether to restart the server with a new limit.",
         ),
         "protocol-changed": (
             "Muse's service replied in an unexpected form",
@@ -279,7 +279,7 @@ def test_problem_kinds_contract_and_frozen_objects():
             404,
             2,
             False,
-            "If the command named a conversation, check its id with `musectl chat list`; otherwise Muse may have moved a route, so report this with the detail.",
+            "If the command named an id, check it with the matching `list` command, such as `musectl chat list` for a conversation; otherwise Muse may have moved a route, so report this with the detail.",
         ),
         "write-unconfirmed": (
             "Muse did not confirm the change",
@@ -315,6 +315,14 @@ def test_problem_kinds_contract_and_frozen_objects():
             2,
             False,
             "Install `musectl[timings]` and run `musectl voice timings-model`.",
+        ),
+        "update-failed": (
+            "musectl could not be updated",
+            500,
+            1,
+            False,
+            "Close every running musectl, MCP servers included, then repeat "
+            + "the `uv tool install` command of this copy, extras included, with `--reinstall`.",
         ),
         "rate-limited": (
             "Muse limited the requests",

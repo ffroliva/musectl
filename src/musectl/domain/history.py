@@ -24,6 +24,7 @@ NOTHING_SENT: frozenset[str] = frozenset(
         "network",
         "rate-limited",
         "page-changed",
+        "protocol-changed",
         "usage-unavailable",
         "browser-unavailable",
         "spend-limit",
@@ -110,6 +111,8 @@ class RunRecord:
     references: tuple[Reference, ...] | None = None
     sha256: str | None = None
     conversation: str | None = None
+    # The other profile of the same account that made the run; ``None`` for this profile.
+    profile: str | None = None
 
 
 def completed(run_id: int | None, run: RunStart, outcome: RunOutcome) -> RunRecord:

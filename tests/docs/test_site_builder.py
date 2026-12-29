@@ -372,7 +372,10 @@ def test_mkdocs_nav_grouped_into_start_use_reference() -> None:
         "      - Security: SECURITY.md",
         "      - Privacy: PRIVACY.md",
         "      - Engine rules: ENGINE_RULES.md",
+        "      - Alternatives: ALTERNATIVES.md",
         "      - First run: FIRST_RUN.md",
+        "      - Live verification: LIVE_VERIFICATION.md",
+        "      - Live verification v0.5.0: LIVE_VERIFICATION_v0.5.0.md",
         "      - Live verification v0.4.0: LIVE_VERIFICATION_v0.4.0.md",
         "      - Live verification v0.3.0: LIVE_VERIFICATION_v0.3.0.md",
         "      - Live verification v0.2.0: LIVE_VERIFICATION_v0.2.0.md",
@@ -580,6 +583,7 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
 
 class _ReusableServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
+    request_queue_size = 128  # Windows refuses what does not fit; a browser opens many
     allow_reuse_address = True
 
 
@@ -1025,7 +1029,7 @@ def test_copy_buttons_burst_confetti_for_install_and_emoji_elsewhere(
             return page.evaluate("() => window.nbBursts")
 
         page.goto(f"{site_origin}/")
-        install = burst('.nb-step-copy[data-nb-copy-static="uv tool install musectl"]')
+        install = burst('.nb-step-copy[data-nb-copy-static*="/install."]')
         step = burst('.nb-step-copy[data-nb-copy-static="musectl auth login"]')
         again = burst('.nb-step-copy[data-nb-copy-static="musectl auth login"]')
         page.goto(f"{site_origin}/voices/")
@@ -1375,6 +1379,42 @@ def test_header_keeps_its_colours_after_instant_navigation_from_home(
             _follow(page, "a.md-header__brand", _SITE)
             page.locator(".md-container .nb-js-ready").wait_for(timeout=5000)
             assert page.evaluate(_EXTRA_STAYS)
+    finally:
+        context.close()
+
+
+def test_diagrams_fit_the_text_column_of_a_wide_window(
+    browser: Browser, built_site: Path
+) -> None:
+    context = _published(browser, built_site)
+    try:
+        page = context.new_page()
+        page.set_viewport_size({"width": 1280, "height": 900})
+        page.goto(f"{_SITE}architecture/", wait_until="networkidle")
+        expect(page.locator("pre.diagram > svg")).to_have_count(5)
+        assert (
+            page.locator("pre.diagram").evaluate_all(
+                "boxes => boxes.map((box) => box.scrollWidth - box.clientWidth)"
+            )
+            == [0] * 5
+        )
+    finally:
+        context.close()
+
+
+def test_diagrams_are_drawn_on_the_next_visit_after_a_lost_download(
+    browser: Browser, built_site: Path
+) -> None:
+    context = _published(browser, built_site)
+    try:
+        page = context.new_page()
+        page.route("**/mermaid.min.js", lambda route: route.abort())
+        page.goto(f"{_SITE}architecture/", wait_until="networkidle")
+        assert page.locator("pre.diagram > svg").count() == 0
+        page.unroute("**/mermaid.min.js")
+        _follow(page, "a.md-header__brand", _SITE)
+        page.evaluate("history.back()")
+        expect(page.locator("pre.diagram > svg")).to_have_count(5)
     finally:
         context.close()
 

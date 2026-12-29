@@ -15,7 +15,7 @@ chosen for each command.
 | Path | Location | Purpose | Written by |
 |---|---|---|---|
 | `profile_<name>/` | home folder | One folder per profile; two profiles may hold one Muse account. It holds that profile's `session.json`, sign-in profile, `history.db`, `cache.db`, `account`, `generate.lock` and `login.lock`; the rows below marked "profile folder" are in it | `musectl auth login`, and any command on a home made before profiles |
-| `session.json` | profile folder | Unencrypted Playwright browser storage state limited to `muse.ai`: cookies whose domain is `muse.ai` or a subdomain of it, and the origin storage of origins on those hosts | `musectl auth login` |
+| `session.json` | profile folder | Playwright browser storage state limited to `muse.ai` (cookies whose domain is `muse.ai` or a subdomain of it, and the origin storage of origins on those hosts); protected with the Windows Data Protection API for the current user on Windows (other programs running as that user can still read it) and stored as plain text on macOS and Linux | `musectl auth login` |
 | `account` | profile folder | 16 hexadecimal characters: a truncated SHA-256 of the id of the account's main chat, used to tell profiles of one account apart; no chat id, name or address | `musectl auth login` |
 | `locks/<account>.lock` | home folder | OS handle lock that allows one generation at a time per Muse account, named after `account` | Generation commands, `musectl chat send`, `musectl auth logout` |
 | `musectl-profile-*/` | profile folder | Temporary Chromium browser profile used for interactive sign-in; deleted when the sign-in browser closes | `musectl auth login` |
@@ -41,8 +41,8 @@ other entries, and stays until it is deleted by hand. A run killed mid-write can
 
 Output destination options are mutually exclusive per command:
 
-- `musectl voice tts`, `musectl video t2v`, `musectl video i2v` and `musectl video r2v` accept
-  `--out-dir` (directory) or `--out-file` (exact file path).
+- `musectl voice tts`, `musectl video t2v`, `musectl video i2v`, `musectl video r2v` and
+  `musectl demo` accept `--out-dir` (directory) or `--out-file` (exact file path).
 - `musectl image t2i` and `musectl image i2i` accept `--out-dir` (or its alias `--out`) or
   `--out-file`.
 - `musectl library get` and `musectl files get` accept `-o`/`--out` (default `musectl-output`).
@@ -58,7 +58,8 @@ interrupted or killed:
   way when it holds Chromium's `Default/` folder, as is such a `profile-` folder of the 0.2.0 release candidate (see [What `auth logout` removes](#what-auth-logout-removes)). Only folders are removed.
 - `session-*.tmp` in the profile folder while `session.json` is written atomically before
   replacing `session.json`. If a save is killed mid-write, a `session-*.tmp` file (holding
-  session cookies) can persist until `musectl auth logout` or manual deletion removes it.
+  session cookies, protected with the Windows Data Protection API on Windows and plain text on
+  macOS and Linux) can persist until `musectl auth logout` or manual deletion removes it.
 - `history.db-journal` created by SQLite as its rollback journal alongside `history.db` during
   transactions; a journal file can persist after an interrupted run. WAL mode is not set, so
   `history.db-wal` and `history.db-shm` files are not expected.
@@ -111,7 +112,7 @@ chat, network or page errors, timeouts, capture failures or output mismatches) a
 |---|---|---|
 | Home folder (`~/.musectl` or `MUSECTL_HOME`) | Created with mode `0700` and set to `0700` on each save of `session.json` and each sign-in, which also tightens an existing folder | On Python 3.12.4 and later, Python applies a restricted access list when `musectl` creates the folder with mode `0700` (measured on Python 3.12.11 and 3.13.7: inheritance disabled, full control for `SYSTEM`, `Administrators` and `OWNER RIGHTS` only); earlier Python releases ignore the mode. Existing folders keep their current permissions |
 | `musectl-profile-*/` | Created by `tempfile.mkdtemp` with mode `0700`; modes of individual files created inside by Chromium are unknown | On Python 3.12.4 and later, created with the same restricted access list for mode `0700` (measured on Python 3.12.11 and 3.13.7); earlier Python releases ignore the mode. Permissions of individual files created inside by Chromium are unknown |
-| `session.json` | Written to a `tempfile.mkstemp` file that is set to mode `0600` (owner read and write only) whatever the umask, then moved into place | Inherits NTFS permissions from the home folder |
+| `session.json` | Written to a `tempfile.mkstemp` file that is set to mode `0600` (owner read and write only) whatever the umask, then moved into place | Inherits NTFS permissions from the home folder; protected with the Windows Data Protection API for the current user |
 | `history.db` | Created with mode `0600` before SQLite opens it, and set to `0600` on each connection | Inherits NTFS permissions from the home folder |
 | `telemetry.db` | Created with mode `0600` before SQLite opens it, and set to `0600` on each write | Inherits NTFS permissions from the home folder |
 | `voices.json` | Written to a temporary file created with mode `0600`, then moved into place | Inherits NTFS permissions from the home folder |
@@ -119,7 +120,9 @@ chat, network or page errors, timeouts, capture failures or output mismatches) a
 | `generate.lock`, `login.lock`, `locks/*.lock`, `account` | Created with default file permissions (subject to the process umask) | Inherits NTFS permissions from the home folder |
 | Generated output files | Created with default file permissions (subject to the process umask) | Follow inherited NTFS permissions of the chosen output folder |
 
-`musectl` does not encrypt `session.json`, `history.db` or `telemetry.db`. It calls `os.chmod` on the home
+`musectl` protects `session.json` with the Windows Data Protection API for the current user on
+Windows (other programs running as that user can still read it) and stores it as plain text on
+macOS and Linux; it does not encrypt `history.db` or `telemetry.db`. It calls `os.chmod` on the home
 folder on every platform; on Windows that call changes only the read-only attribute, not the
 access list. On Windows, the restricted access list on `0700` folders comes from Python's `mkdir`
 implementation in Python 3.12.4 and later and applies only when `musectl` creates a new folder.
@@ -138,6 +141,7 @@ These commands open no browser and make no network requests:
 
 - `musectl --help` and `musectl --version`
 - `musectl docs` (and `musectl documentation`)
+- `musectl demo`
 - `musectl history list` and `musectl history clear --yes`
 - `musectl voice custom create`, `musectl voice custom list` and `musectl voice custom delete`
 - `musectl telemetry status`, `musectl telemetry show`, `musectl telemetry on` and
@@ -163,10 +167,11 @@ It saves the browser state only after Muse accepts the cookies.
 
 ### Noise transport
 
-`musectl auth status` and the `musectl chat` read and sync commands (`list`, `show`, `sync`,
-`media`) use the Noise transport, as does `musectl auth login` after sign-in, to read the
-session list and identify the account (not with `--transport browser`); generation commands,
-`musectl chat send` and `musectl credits` use the browser. The Noise transport sends, in order:
+`musectl auth status`, `musectl search` with `--live` and the `musectl chat` read and sync commands
+(`list`, `show`, `sync`, `media`) use the Noise transport, as does `musectl auth login` after sign-in, to read the
+session list and identify the account (not with `--transport browser`). `musectl voice tts` and
+`musectl image t2i` use it with `--transport noise`; otherwise generation commands use the browser, as
+`musectl chat send` and `musectl credits` always do. The Noise transport sends, in order:
 
 1. Over HTTPS to `https://muse.ai`, with the cookie header built from `session.json`: `GET /`
    (the page that names the gateway and the virtual machine), then `POST /api/auth/check`,
@@ -177,19 +182,30 @@ session list and identify the account (not with `--transport browser`); generati
    and the virtual machine name are sent as query parameters of the WebSocket URL; the cookies
    are not sent to this host.
 3. Inside that channel, requests to the routes `POST /api/ping`, `GET /api/session/list`,
-   `GET /chat/history`, `GET /api/feed`, `POST /fs/library`, `POST /fs/list`,
-   `POST /fs/stat`, `GET /fs/raw/<path>` and `GET /spaces/v2`. The first two read account metadata;
-   `/chat/history` reads conversations and `/api/feed` reads Feed items. The Feed request sends
+   `GET /chat/history`, `GET /chat/search`, `GET /api/feed`, `POST /fs/library`, `POST /fs/list`,
+   `POST /fs/stat`, `GET /fs/raw/<path>`, `GET /spaces/v2`, `GET /goals`, `GET /goals/<id>`,
+   `GET /tasks`, `GET /tasks/runs`, `GET /connectors`, `GET /connectors/<id>` and
+   `GET /connectors/<id>/accounts`. The first two read account metadata;
+   `/chat/history` reads conversations, `/chat/search` carries the words given to `musectl search` with
+   `--live`, and `/api/feed` reads Feed items. The Feed request sends
    `UTC` as the `timezone` parameter unless `--timezone` is given.
    Library and workspace commands send the selected view, page limit and offset, or the supplied
    workspace path. `library get` and `files get` also read file bytes into the chosen local output
    folder. No prompt or generated content is sent by these commands.
+4. With `--transport noise`, `voice tts` and `image t2i` also send `POST /chat/stream` inside that
+   channel. It carries the prompt text, a fixed id made from the account key (`node_id`) and, with
+   `--chat`, the id of the side chat. The result is then read through the history and file routes above.
 
 `musectl feed sync` uses the Noise transport and sends the request to `GET /api/feed` with the
 `timezone` parameter described above.
 
 `musectl voice list` uses the Noise transport on its first run and with `--refresh`, and sends
 `GET /api/voice/available-voices` with no parameters. Other runs send nothing.
+
+`musectl goals`, `musectl tasks` and `musectl connectors` use the Noise transport to read the
+account's goals, scheduled tasks, task runs, connectors and a connector's linked accounts. They send
+the id given on the command line, if any, and for `tasks runs` the limit. They print selected fields
+of the reply and store none of it on disk.
 
 `musectl library list`, `musectl library get`, `musectl files ls`, and `musectl files get` use the
 Noise transport. Listing sends a library preset and paging values, a workspace path, or the Spaces
@@ -229,7 +245,9 @@ is unknown to `musectl`. Prompts, uploaded attachments and generated results als
 account's `muse.ai` chat history.
 
 Apart from the weekly report described in [Weekly upload](#weekly-upload), `musectl` sends
-nothing to the `musectl` maintainers, GitHub or PyPI when commands run.
+nothing to the `musectl` maintainers, GitHub or PyPI when commands run. Only `musectl update`, when a
+person or script runs it, contacts PyPI, or the index `uv` is set to
+use, and Playwright's download server.
 
 ## Controlling run history
 
@@ -246,8 +264,8 @@ history, among them `history list`, `history clear` and `auth logout`, run as us
 
 `MUSECTL_HISTORY` controls only `history.db`. A prompt passed on the command line still stays
 in the shell's command history and is visible in operating system process lists while the
-command runs, whatever `MUSECTL_HISTORY` is set to. For `musectl voice tts`, `--text-file`
-avoids placing spoken text on the command line; the image and video commands accept prompts
+command runs, whatever `MUSECTL_HISTORY` is set to. For `musectl voice tts` and `musectl chat send`,
+`--text-file` avoids placing the text on the command line; the image and video commands accept prompts
 only as command-line arguments.
 
 ### Switch history off
@@ -472,7 +490,8 @@ and can be run again. A stored `MUSECTL_PROFILE` in `<home>/.env` that names the
 is removed.
 
 It keeps the other profiles, `.env`, `voices.json`, `custom-voices.json`, `telemetry.db`, `telemetry.off`, `locks/` and
-generated output files. It does not revoke the session on `muse.ai`: any copy of `session.json`
+generated output files. It does not revoke the session on `muse.ai`: on macOS and Linux, or under
+the same Windows user account, any copy of `session.json`
 made earlier may keep working until `muse.ai` ends the session.
 
 ## Documentation website

@@ -93,6 +93,15 @@ USAGE = Usage(
 )
 
 
+SAMPLE_MP3 = b"ID3\x03\x00\x00\x00\x00\x00\x00\xff\xe3\x14\xc0" + bytes(44)
+SAMPLE_PNG = (
+    b"\x89PNG\r\n\x1a\n"
+    b"\x00\x00\x00\rIHDR\x00\x00\x00\x10\x00\x00\x00\x09"
+    + bytes(9)
+    + b"\x00\x00\x00\x00IEND\xaeB`\x82"
+)
+
+
 class FakeGateway:
     """A ``MuseGateway`` that records calls and answers from its attributes."""
 
@@ -101,7 +110,7 @@ class FakeGateway:
         self.messages: list[ChatPrompt] = []
         self.logins: list[float] = []
         self.logged_in = True
-        self.media = b"ID3fake-mp3"
+        self.media = SAMPLE_MP3
         self.reply = ChatReply("Reply from Muse.")
         self.chat: ConversationId | None = None
         self.error: BaseException | MuseProblem | None = None
@@ -156,8 +165,10 @@ def _isolated_home(tmp_path_factory, monkeypatch, request):
     for name in ("MUSECTL_PROFILE", "MUSECTL_MAX_GENERATIONS", "MUSECTL_NO_SPEND"):
         monkeypatch.delenv(name, raising=False)
     from musectl import configurator
+    from musectl.adapters import dotenv_file
 
     configurator.use_profile(None)
+    dotenv_file.use(None)  # --env-file of an earlier test
 
 
 @pytest.fixture

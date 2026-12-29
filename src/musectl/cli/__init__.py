@@ -13,6 +13,7 @@ import asyncio
 import inspect
 import io
 import json
+import os
 import signal
 import sys
 import threading
@@ -24,10 +25,12 @@ from importlib.metadata import version
 from typing import Literal, NoReturn
 
 from musectl import configurator
+from musectl.application.ports import GenerationPort, MediaGeneratorPort, UsagePort
 from musectl.cli.advice import EXAMPLES, TRANSPORTS, advise
 from musectl.configurator import Deps as Deps  # every command module imports it here
 from musectl.domain.conversation import ChatChoice, ChatTarget, ConversationId
 from musectl.domain.generation_record import failure_body
+from musectl.domain.media import Generated, Turn
 from musectl.domain.problem import (
     MuseProblem,
     ProblemDetails,
@@ -35,12 +38,38 @@ from musectl.domain.problem import (
     invalid_input,
     unexpected,
 )
-from musectl.domain.transport import Capability, Transport, engines_for
+from musectl.domain.transport import Capability, Engine, Transport, engines_for
+from musectl.domain.usage import Usage
 
 
 def require_transport(deps: Deps, capability: Capability) -> None:
     """Refuse (exit 2) before anything is sent when ``--transport`` cannot run it."""
     engines_for(capability, Transport(deps.transport), source=transport_source(deps))
+
+
+@dataclass(frozen=True)
+class _Direct:
+    """``GenerationPort`` without a browser; the usage still comes from Settings."""
+
+    generator: MediaGeneratorPort
+    usage: UsagePort
+
+    async def generate(self, turn: Turn) -> Generated:
+        return await self.generator.generate(turn)
+
+    async def read_usage(self) -> Usage:
+        return await self.usage.read_usage()
+
+
+def generation_port(deps: Deps, capability: Capability) -> GenerationPort:
+    """What generates ``capability`` with the chosen transport, checked before a send."""
+    source = transport_source(deps)
+    engine = engines_for(capability, Transport(deps.transport), source=source)[0]
+    if engine is Engine.BROWSER:
+        return deps.gateway
+    if deps.generator is None:
+        raise invalid_input(f"this command does not support {source}")
+    return _Direct(deps.generator, deps.gateway)
 
 
 def transport_source(deps: Deps) -> str:
@@ -117,18 +146,23 @@ def build_parser() -> argparse.ArgumentParser:
     from musectl.cli import (
         auth,
         config,
+        connectors,
         conversations,
         credits,
+        demo,
         docs,
         feed,
         files,
+        goals,
         history,
         image,
         library,
         mcp,
         search,
         settings,
+        tasks,
         telemetry,
+        update,
         video,
         voice,
     )
@@ -154,13 +188,18 @@ def build_parser() -> argparse.ArgumentParser:
         voice,
         image,
         video,
+        demo,
         docs,
         feed,
         files,
         library,
+        goals,
+        tasks,
+        connectors,
         history,
         mcp,
         telemetry,
+        update,
     ):
         group.register(sub)
     _add_examples(parser, "")
@@ -314,13 +353,21 @@ def _chosen_transport(args: argparse.Namespace) -> str | None:
     )
 
 
-def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
-    """Run one command; ``deps`` may be a factory, called only if it is needed."""
-    # A saved path the console cannot encode must not fail a run already paid for.
+def _set_up_output() -> None:
+    """Make every text printable; on Windows, write UTF-8 to a file or a pipe."""
+    # PYTHONIOENCODING is encoding:errors, and the encoding may be missing.
+    chosen = os.environ.get("PYTHONIOENCODING", "").partition(":")[0]
+    chosen = chosen or os.environ.get("PYTHONUTF8")
     for stream in (sys.stdout, sys.stderr):
         if isinstance(stream, io.TextIOWrapper):
-            stream.reconfigure(errors="replace")
+            legacy = sys.platform == "win32" and not chosen and not stream.isatty()
+            # "replace": a saved path that cannot be encoded must not fail a paid run.
+            stream.reconfigure(encoding="utf-8" if legacy else None, errors="replace")
 
+
+def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
+    """Run one command; ``deps`` may be a factory, called only if it is needed."""
+    _set_up_output()
     if argv[:1] == ["documentation"]:
         argv = ["docs", *argv[1:]]
     parser = build_parser()
