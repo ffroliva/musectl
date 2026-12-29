@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `install.sh` (macOS, Linux) and `install.ps1` (Windows), served from the documentation site, install or
+  repair `musectl` and its Chromium in one command, and `uv` when it is missing.
+
 ## [0.5.0] - 2026-12-28
 
 ### Added
