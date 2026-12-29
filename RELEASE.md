@@ -149,14 +149,23 @@ Every publishing and attestation job is skipped when the repository is private.
     gh pr merge <number> --merge --delete-branch
     ```
 
-12. Back-merge `main` into `develop`. `develop` accepts changes only through pull requests, so
-    the back-merge is a pull request from `main` into `develop`, merged with a merge commit. A
-    squash would leave `main` outside the history of `develop`:
+12. Back-merge `main` into `develop`. From the moment the tag is pushed, every new run of the
+    required check on another pull request into `develop` fails until this is done; a result from
+    before the tag stays green. Afterwards, update the open pull requests from `develop`:
+    re-running their check tests the old merge commit. `develop` accepts changes only through
+    pull requests, so the back-merge is a pull request from `main` into `develop`, merged with a
+    merge commit. A squash would leave `main` outside the history of `develop`:
 
     ```bash
     gh pr create --base develop --head main --title "chore: back-merge main (vX.Y.Z) into develop"
     gh pr merge <number> --merge
     ```
+
+## If the workflow fails before the PyPI upload
+
+Nothing is published, but the tag stays, so the required check holds back `develop`. Merge the
+release branch into `develop` through a pull request with a merge commit, and leave `main` as it
+is. The correction then goes into `develop` and is released under the next version.
 
 ## If the workflow fails after the PyPI upload
 
