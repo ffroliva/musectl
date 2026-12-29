@@ -129,18 +129,20 @@ logging out its profile.
   the same as a shorter complete file.
 - **Workaround:** play or inspect the saved MP3 when the audio seems shorter than expected.
 
-## Mitigated
-
 ### The first connection after a pause can be refused
 
-- **Status:** Mitigated · **Affected:** commands over the Noise transport
+- **Status:** Open · **Affected:** commands over the Noise transport
 - **Issue:** none
 - **Cause:** unknown. The first connection after a pause sometimes ends as `network` at `/v1/noise`,
   and the next command works. One possible cause, not measured, is that the personal Muse computer
   is still waking. `musectl` tries again when Muse refuses the connection with HTTP status 502, 503
-  or 504, and the problem detail names the status of every refused connection. A connection that
+  or 504, and the problem detail names the last status that refused it. A connection that
   fails without an HTTP status is not tried again.
 - **Workaround:** run the command again.
+
+## Mitigated
+
+None.
 
 ## Resolved
 

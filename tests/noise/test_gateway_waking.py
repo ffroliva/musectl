@@ -123,8 +123,46 @@ def test_a_refusal_of_another_kind_ends_the_retries(fake_hatch) -> None:
     assert error.problem.type.endswith("#not-logged-in")
 
 
+@pytest.mark.parametrize("later", ["wake", "timeout", "socket"])
+def test_a_later_failure_still_names_the_refused_status(
+    fake_hatch, monkeypatch, later
+) -> None:
+    waking = _Waking(fake_hatch, 502, None)
+    refused = Endpoint("ws", "127.0.0.1:1")
+
+    async def dial(params, *, flow, locale, endpoint):
+        if waking.dials == 0:
+            if later == "wake":
+                waking.http._posts[_WAKE] = (500, None)
+            return await waking._dial(
+                params, flow=flow, locale=locale, endpoint=endpoint
+            )
+        waking.dials += 1
+        return await HatchConnection.open(
+            params,
+            flow=flow,
+            endpoint=refused if later == "socket" else fake_hatch.endpoint,
+            timeout_s=0 if later == "timeout" else 15,
+        )
+
+    monkeypatch.setattr(waking.gateway, "_open_connection", dial)
+    error = waking.read()
+    assert isinstance(error, NotSent)
+    assert error.problem.detail.startswith(
+        {
+            "wake": f"HTTP status 500 from Muse at {_WAKE}",
+            "timeout": "timeout while communicating with Muse at /v1/noise",
+            "socket": "unreachable while communicating with Muse at /v1/noise",
+        }[later]
+    )
+    assert error.problem.detail.endswith(
+        "; an earlier attempt was refused with HTTP status 502"
+    )
+    assert waking.dials == (1 if later == "wake" else 2)
+
+
 def test_the_time_limit_ends_a_retry_that_hangs(fake_hatch, monkeypatch) -> None:
-    monkeypatch.setattr(gateway_module, "_UPGRADE_LIMIT_S", 0, raising=False)
+    monkeypatch.setattr(gateway_module, "_UPGRADE_LIMIT_S", 0)
     waking = _Waking(fake_hatch, 502)
 
     async def boot_then_hang(_cookies):

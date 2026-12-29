@@ -231,7 +231,9 @@ the `settings` commands use the browser. A command that the chosen transport can
 0 to 0.6 s after the previous one ended. A read that Muse answers with HTTP status 503 is
 retried after 2, 5 and 15 s over the same connection, and no other request starts during that
 wait. A 429, at sign-in, when the connection opens or on a read, is not retried, and holds every
-later request back for 2 s. A command, or one MCP
+later request back for 2 s. A connection that Muse refuses with HTTP status 502, 503 or 504 is
+tried again after 2 s and then 3 s, after one more request to wake the Muse computer; that request
+and these attempts use none of the request budget. A command, or one MCP
 tool call, makes at most 500 requests, retries included. A 429 and a used-up request budget are
 [`rate-limited`](problems.md#rate-limited); a 503 that outlasts the retries
 is [`network`](problems.md#network).

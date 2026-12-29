@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
-from contextlib import AsyncExitStack, asynccontextmanager, contextmanager, suppress
+from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
 from contextvars import ContextVar
+from dataclasses import replace
 from typing import cast
 
 from musectl.adapters.noise.bootstrap import HatchBootstrap, UrllibBootstrap, bootstrap
@@ -168,7 +169,7 @@ class NoiseGateway:
                 raise
             refused = error
         attempts = 1
-        with suppress(TimeoutError):
+        try:
             async with asyncio.timeout_at(deadline):
                 boot = await self._bootstrap()  # wakes the VM, renews the admission
                 self._account_key = boot.account_key
@@ -181,6 +182,15 @@ class NoiseGateway:
                         if error.status not in _MAYBE_ASLEEP:
                             raise
                         refused = error
+        except TimeoutError:
+            pass  # the limit passed: report the refusal below
+        except MuseProblem as error:
+            detail = (
+                f"{error.problem.detail}; an earlier attempt was refused with "
+                f"HTTP status {refused.status}"
+            )
+            error.problem = replace(error.problem, detail=detail)
+            raise
         raise network.not_sent(
             f"{refused.problem.detail} (attempts: {attempts}); the Muse computer may "
             "still be waking, so run the command again"
