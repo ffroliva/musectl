@@ -6,6 +6,8 @@
 
 # musectl: Meta Muse CLI and MCP server for speech, images and video
 
+**English** | [Português (Brasil)](https://github.com/ffroliva/musectl/blob/develop/README.pt-BR.md) | [简体中文](https://github.com/ffroliva/musectl/blob/develop/README.zh-CN.md)
+
 > **`musectl` (short alias `mctl`) is an open-source command-line tool and MCP server for Meta Muse.** It produces speech (MP3), images (WebP) and video (MP4) with the user's own Muse account, from a terminal, a script or a coding agent, or through an MCP client. It generates through the [muse.ai](https://muse.ai) website in a headless Chromium, and reads chats, the Feed and the library over Muse's own encrypted connection (`hatch.metaaivm.com`). Install it with `uv tool install musectl`. It is an independent project, not affiliated with Meta.
 
 [![PyPI version](https://img.shields.io/pypi/v/musectl.svg)](https://pypi.org/project/musectl/)

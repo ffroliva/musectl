@@ -73,7 +73,7 @@ Every publishing and attestation job is skipped when the repository is private.
    - `version` in `plugins/musectl/.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`.
 3. Move the `[Unreleased]` entries in [CHANGELOG.md](CHANGELOG.md) to a dated release section.
    Update [KNOWN_ISSUES.md](KNOWN_ISSUES.md), marking each "Resolved, unreleased" entry
-   "Resolved in X.Y.Z", and any measured figures in [README.md](README.md).
+   "Resolved in X.Y.Z", and any measured figures in [README.md](README.md) and its two translations.
 4. When a user-visible claim changed (a length, a format, a command, a platform or a limit),
    refresh the descriptions that PyPI and the registries show. PyPI takes `README.md` and the
    `description` in `pyproject.toml`; the Official MCP Registry takes `server.json`; the bundle
@@ -105,7 +105,7 @@ Every publishing and attestation job is skipped when the repository is private.
    git add pyproject.toml uv.lock server.json mcpb/manifest.json mcpb/pyproject.toml \
      plugins/musectl/.claude-plugin/plugin.json .codex-plugin/plugin.json \
      .claude-plugin/marketplace.json \
-     CHANGELOG.md KNOWN_ISSUES.md README.md docs/LIVE_VERIFICATION_vX.Y.Z.md
+     CHANGELOG.md KNOWN_ISSUES.md README.md README.pt-BR.md README.zh-CN.md docs/LIVE_VERIFICATION_vX.Y.Z.md
    git commit -S -m "chore(release): vX.Y.Z"
    ```
 
