@@ -32,7 +32,6 @@ from musectl.adapters.browser.selectors import (
     COMPOSER,
     FILE_INPUT,
     HISTORY_DONE,
-    _unlink,
 )
 from musectl.adapters.session_store import NO_SESSION
 from musectl.domain.chat_send import ChatPrompt, ChatReply
@@ -42,6 +41,7 @@ from musectl.domain.conversation import (
     ConversationId,
     name_chat,
 )
+from musectl.domain.links import without_links
 from musectl.domain.media import MAX_BYTES, Generated, MediaKind, Turn
 from musectl.domain.problem import (
     PROBLEM_BASE,
@@ -173,7 +173,7 @@ class _Watch:
         if text != self.quiet_text:
             self.quiet_text, self.quiet_since = text, now
         elif text and now - self.quiet_since >= self.quiet_s:
-            raise no_media(_unlink(text)[:200])
+            raise no_media(without_links(text)[:200])
 
 
 def _side_chat(url: str, target: ChatTarget) -> ConversationId | None:
