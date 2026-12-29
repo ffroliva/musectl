@@ -171,8 +171,9 @@ reply, with links replaced by `[link]`. The prompt was sent, and musectl does no
 After such a reply the generation command reads the usage once, in the page already open, and
 appends the quota status to `detail`; `--cost` then reads the usage again, as it does after any run. A used-up quota is
 [`quota-exhausted`](#quota-exhausted) instead. A usage read that fails leaves `no-media` with no
-status. With `--transport noise` the usage is not read: `detail` carries no status, and a used-up quota
-stays `no-media`.
+status. With `--transport noise`, speech and image generation skip the usage read after a
+text reply. In that case a used-up quota can appear as `no-media`. Video generation over
+Noise waits for the clip and can end as [`generation-timeout`](#generation-timeout).
 
 Muse may have refused the prompt, or the quota may be used up. A refusal has no type of its own,
 because Muse words each one itself, with no marker in the page
@@ -198,7 +199,12 @@ top-up balance keeps generation going with the status `SUFFICIENT`
 out has not been observed: this second handling is tested only on a local page with invented replies and an
 invented status.
 
-With the same proof a run is refused before anything is sent; `detail` then says so. Usage is read
+With the same proof a run is refused before anything is sent. For
+[`video t2v` over Noise](USAGE.md#generating-without-a-browser), a recorded quota refusal
+for any media type blocks submission until the same profile records a successful video.
+That check reads local history and does not open the browser.
+
+For other generation commands, usage is read
 first with `--cost`, and when the last run in the history ended with `quota-exhausted`. Any other
 run is sent without a reading, which would add about 8 s to it. A reading
 that does not prove the quota used up never holds a run back, nor does one that fails, except with
@@ -208,13 +214,17 @@ so the next run is sent.
 ## capture-failed
 **Exit:** 43. Muse produced the result, but it could not be read from the page, written to disk
 (a partial file may remain), or verified on read-back because the saved file differs from the
-downloaded bytes (the saved file is kept). Check the muse.ai chat before running again; save it with `musectl chat media --since 2026-01-01T00:00:00+00:00`.
+downloaded bytes (the saved file is kept). For `video t2v` over Noise, a corrupt or incomplete
+MP4 also produces this error before any file is written. Check the muse.ai chat before running again.
+The command `musectl chat media --since 2026-01-01T00:00:00+00:00` retrieves available
+media without sending another prompt.
 
 ## output-mismatch
 **Exit:** 43. The result was saved, but it is not what was asked for: another file type, an
 incomplete file, or another aspect ratio. A file with a different requested suffix is saved under
 the suffix of its detected format, and an incomplete file keeps its detected format and suffix.
-`detail` names the saved file.
+`detail` names the saved file. For `video t2v` over Noise, a corrupt or incomplete MP4 instead
+produces [`capture-failed`](#capture-failed) with no saved file.
 
 ## browser-unavailable
 **Exit:** 24. Chromium could not be started or did not give a usable page. Install it with

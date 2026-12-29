@@ -161,9 +161,12 @@ the system code page, such as Python's `subprocess.run(..., text=True)`, reads a
 captures with `[Console]::OutputEncoding`: set that to UTF-8 when accents or emoji arrive wrong.
 
 **Checks.** The type and completeness of the saved file are checked (PNG, WebP, JPEG, MP4 and
-MP3), and an image or video asked for with `--aspect` must match that ratio within 2%. A mismatch
-or an incomplete file is [`output-mismatch`](problems.md#output-mismatch); the file is kept under
-its detected extension. After a file is created, it is hashed in pieces on read-back and compared
+MP3), and an image or video asked for with `--aspect` must match that ratio within 2%.
+For `video t2v` over Noise, a corrupt or incomplete MP4 triggers
+[`capture-failed`](problems.md#capture-failed) before any file is written. The clip may still
+be available in the Muse chat. Other format, completeness or aspect mismatches produce
+[`output-mismatch`](problems.md#output-mismatch) and keep the file under its detected extension.
+After a file is created, it is hashed in pieces on read-back and compared
 with the downloaded bytes: a mismatch keeps the file and ends as
 [`capture-failed`](problems.md#capture-failed), and a file that cannot be read back is kept with
 a warning on standard error.
@@ -211,7 +214,8 @@ the main chat for an unknown id, so the page address is checked after the chat l
 just before the prompt is sent. When a generation fails after its prompt may have been sent,
 the error detail ends with the side chat the prompt went to.
 
-**Cost readings.** Voice, image and video commands accept `--cost`. The command reads weekly
+**Cost readings.** Voice, image and video commands accept `--cost` except for
+`video t2v` over Noise. The command reads weekly
 usage before and after generation and reports `usage_before_percent` and `usage_after_percent`
 with `--json`. Readings are whole percentage points; 0 is a valid cost. If the first reading
 fails, no prompt is sent. If the second fails, the saved result remains successful and the
@@ -242,8 +246,9 @@ Noise transport fails before anything is sent with a `network` or `protocol-chan
 prints `noise transport unavailable (<slug>: <detail>); using the browser` on standard error and
 uses the browser. The detail names the HTTP status when Muse answered with one. A `rate-limited` problem ends the command instead: musectl does not go around a limit.
 An explicit `--transport` never falls back. Generation commands, `chat send`, `credits` and
-the `settings` commands use the browser. `voice tts` and `image t2i` also run with `--transport noise`,
-without a browser; see [Generating without a browser](#generating-without-a-browser). A command that the chosen transport cannot run exits 2. `search` (without `--live`) and `chat show
+the `settings` commands use the browser by default. `voice tts`, `image t2i` and `video t2v` also
+accept `--transport noise`. See [Generating without a browser](#generating-without-a-browser).
+A command that the chosen transport cannot run exits 2. `search` (without `--live`) and `chat show
 --cached` read only the local cache and refuse an explicit `--transport`; `feed show`, `history`,
 `config`, `telemetry` and `docs` read only local files and ignore it.
 
@@ -269,11 +274,11 @@ alone.
 
 ### Generating without a browser
 
-`musectl --transport noise voice tts` and `musectl --transport noise image t2i` send the prompt over the Noise
-transport and download the file Muse made. musectl takes the file that follows the prompt Muse
+`voice tts`, `image t2i` and `video t2v` with `--transport noise` use the saved sign-in to send
+the prompt and download the result. musectl takes the file that follows the prompt Muse
 accepted, before any later prompt in that chat.
 
-- `image i2i`, every `video` command and `--chat new` exit 2 with nothing sent.
+- `image i2i`, `video i2v`, `video r2v` and `--chat new` exit 2 with nothing sent.
 - When a prompt of the last 25 minutes in the chat has no file, the command exits 11 with
   `busy` and nothing sent: a late file does not say which prompt it belongs to. A recent text
   conversation in that chat has the same effect. Use the browser transport, or a side chat.
@@ -281,8 +286,23 @@ accepted, before any later prompt in that chat.
   `ambiguous-result`. The file stays in the chat.
 - The one image measured this way was a PNG, not a WebP. Give `--out-file` without a suffix, and the file gets
   the right one: a `.webp` name for a PNG saves the file as `.png` and exits 43.
-- A used-up quota is reported as `no-media`, because the usage is not read after a text reply.
-- `--cost` still reads the usage with the browser.
+- For speech and images, a text-only refusal can end as `no-media`. The browser still reads
+  usage with `--cost` or after a run recorded as `quota-exhausted`.
+
+**Text to video over Noise.** Live support is unverified. The command accepts the main chat
+or an existing side chat and rejects `--cost` before sending. It never opens Chromium.
+The download limit is 64 MiB. An image preview does not count as a clip. If a prompt in
+the same chat received only images in the last 25 minutes, the command exits with `busy`
+before sending. A preview can precede a late video. A text reply
+alone, including a limit notice, can end as `generation-timeout` after 20 minutes.
+The prompt has already been sent. The chat may contain the clip even if the download fails.
+
+The command requires readable history for the selected profile (`MUSECTL_HISTORY=store` or
+`redacted`). A recorded `quota-exhausted` for any media type blocks submission, even with
+`--repeat`. After the limit resets, a successful browser video run in the same profile clears
+the warning. That recovery requires Chromium. A usage check or a successful image or speech
+run does not clear it. Cleared history cannot show a previous refusal. This local check does
+not measure the current quota, which Muse enforces.
 
 ## `musectl auth`
 
@@ -940,6 +960,9 @@ musectl image i2i "Put the flag on the lighthouse" --ref lighthouse.png --ref fl
 image exits 2.
 
 ## `musectl video t2v`
+
+The browser is the default. [Text to video over Noise](#generating-without-a-browser)
+requires enabled history and has no live verification.
 
 Generates a video from a prompt and saves an MP4 with sound. There is no flag for duration,
 model or count. Without a length in the prompt, clips are usually 10 seconds long. A length in
