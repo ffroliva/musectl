@@ -209,7 +209,7 @@ class NoiseGateway:
         route = ROUTES[name]
         connection = self._session.get()
         if connection is not None and route.effect != Effect.READ:
-            raise unexpected(f"a read-only session cannot send {route.path}")
+            raise unexpected.not_sent(f"a read-only session cannot send {route.path}")
         retriable = route.effect == Effect.READ
         delays = iter(self._pacer.backoff_s)
         async with AsyncExitStack() as owned:
@@ -336,7 +336,7 @@ class NoiseGateway:
     async def write(self, name: str, *, suffix: str = "") -> None:
         """Send the change ``name`` once, without a body; the reply is not read.
 
-        ``NotSent`` only when no connection could be opened. The read path is not used: it
+        ``NotSent`` only when no connection could be opened, or inside a ``session()``. The read path is not used: it
         turns a ``protocol-changed`` reply to a change that was sent into ``NotSent``.
         """
         if ROUTES[name].effect != Effect.MUTATE:

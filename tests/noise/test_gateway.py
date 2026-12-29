@@ -806,6 +806,41 @@ def test_a_write_without_a_connection_is_not_sent(
     assert fake_hatch.received == []
 
 
+def test_a_write_inside_a_session_is_not_sent(fake_hatch) -> None:
+    from musectl.domain.problem import NotSent
+
+    gateway = _counting_gateway(fake_hatch, quiet_pacer())
+
+    async def write() -> None:
+        async with gateway.session():
+            await gateway.write("task_change", suffix="/frost%20a/pause")
+
+    pending = write()
+    with pytest.raises(NotSent) as raised:
+        asyncio.run(pending)
+    assert raised.value.problem.type.endswith("#unexpected")
+    assert fake_hatch.received == []
+
+
+def test_a_task_change_inside_a_session_is_never_called_unconfirmed(fake_hatch) -> None:
+    from musectl.account import AccountReader, set_task_enabled
+    from musectl.domain.problem import NotSent
+
+    listed = b'{"ok":true,"result":{"schedules":[{"id":"frost a","enabled":true}]}}'
+    fake_hatch.routes[("GET", "/tasks")] = lambda _: (200, listed)
+    gateway = _counting_gateway(fake_hatch, quiet_pacer())
+
+    async def change() -> None:
+        async with gateway.session():
+            reader = AccountReader(gateway)
+            await set_task_enabled(reader, "frost a", False, lambda _: None)
+
+    pending = change()
+    with pytest.raises(NotSent):
+        asyncio.run(pending)
+    assert [r.path for r in fake_hatch.received] == ["/tasks"]  # and no read-back
+
+
 @pytest.mark.parametrize("name", ["tasks", "ping", "stream"])
 def test_a_write_refuses_a_route_that_is_not_a_change(fake_hatch, name) -> None:
     opened: list[object] = []
