@@ -83,11 +83,11 @@ def test_a_refused_upgrade_wakes_once_more_and_connects(fake_hatch, status) -> N
     assert (waking.dials, waking.wakes) == (2, 2)
 
 
-def test_the_second_retry_connects_without_another_wake(fake_hatch) -> None:
+def test_every_retry_wakes_and_gets_a_fresh_admission(fake_hatch) -> None:
     clock = FakeClock()
     waking = _Waking(fake_hatch, 502, 502, None, pacer=clocked_pacer(clock))
     assert waking.read() is None
-    assert (waking.dials, waking.wakes) == (3, 2)
+    assert (waking.dials, waking.wakes) == (3, 3)
     assert clock.slept == [2.0, 3.0]
 
 
@@ -103,11 +103,11 @@ def test_three_refused_upgrades_stop_and_say_the_computer_may_be_waking(
 ) -> None:
     waking = _Waking(fake_hatch, 502, 502, 502, None)
     error = waking.read()
-    assert (waking.dials, waking.wakes) == (3, 2)
+    assert (waking.dials, waking.wakes) == (3, 3)
     assert isinstance(error, NotSent)
     assert error.problem.type.endswith("#network")
     assert "HTTP status 502" in error.problem.detail
-    assert "may still be waking, so run the command again" in error.problem.detail
+    assert error.problem.detail.endswith("the Muse computer may still be waking")
     printed = json.dumps(error.problem.to_dict())
     secrets = (VALID_ADMISSION, VALID_NOTARY, VALID_VIEWER_ID, "Rejected", "127.0.0.1")
     assert [text for text in secrets if text in printed] == []
@@ -185,6 +185,22 @@ def test_the_time_limit_ends_a_retry_that_hangs(fake_hatch, monkeypatch) -> None
     assert waking.dials == 1
     assert error is not None
     assert "HTTP status 502 (attempts: 1)" in error.problem.detail
+
+
+def test_the_time_limit_does_not_cut_an_attempt_that_has_started(
+    fake_hatch, monkeypatch
+) -> None:
+    monkeypatch.setattr(gateway_module, "_UPGRADE_LIMIT_S", 0.5)
+    waking = _Waking(fake_hatch, 502, None)
+
+    async def slow_second_dial(params, **options):
+        if waking.dials:
+            await asyncio.sleep(0.8)
+        return await waking._dial(params, **options)
+
+    monkeypatch.setattr(waking.gateway, "_open_connection", slow_second_dial)
+    assert waking.read() is None
+    assert waking.dials == 2
 
 
 @pytest.mark.parametrize("stopped_by", ["cancel", "timeout"])

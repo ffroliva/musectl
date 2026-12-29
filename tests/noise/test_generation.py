@@ -372,6 +372,23 @@ def test_an_unreadable_reply_before_the_send_counts_as_nothing_sent(fake_hatch) 
     assert slug(error) in NOTHING_SENT
 
 
+def test_an_upgrade_refused_after_the_send_is_not_unsent(fake_hatch) -> None:
+    chat = Chat(fake_hatch, OLD, ASKED)
+
+    def answer_then_refuse(_):
+        fake_hatch.upgrade_status = 502
+        return ndjson([{"message_id": "u1"}])
+
+    fake_hatch.routes[("POST", "/chat/stream")] = answer_then_refuse
+    boots: list[int] = []
+    with pytest.raises(MuseProblem) as error:
+        run(fake_hatch, boots=boots)
+    assert len(boots) > 3  # it was refused, and tried again
+    assert slug(error) not in NOTHING_SENT
+    assert not isinstance(error.value, NotSent)
+    assert len(chat.sent) == 1
+
+
 @pytest.mark.parametrize(
     "lost",
     [

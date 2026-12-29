@@ -72,10 +72,10 @@ _HATCH = Endpoint()
 _SPACES_QUERY = "?include_constructing=true"
 _TOO_MANY = 429
 _UNAVAILABLE = 503
-# Unmeasured: a third-party client reports 502 while the personal VM sleeps or restarts.
+# 502 was observed once, on the first connection after a pause (KNOWN_ISSUES.md).
 _MAYBE_ASLEEP = (502, 503, 504)
 _UPGRADE_DELAYS_S = (2.0, 3.0)  # one more attempt after each
-_UPGRADE_LIMIT_S = 20.0
+_UPGRADE_LIMIT_S = 20.0  # no attempt starts later than this after the first
 BootstrapFactory = Callable[[str], Awaitable[HatchBootstrap]]
 ConnectionFactory = Callable[..., Awaitable[HatchConnection]]
 
@@ -158,7 +158,7 @@ class NoiseGateway:
         )
 
     async def _upgrade(self, boot: HatchBootstrap) -> HatchConnection:
-        """Connect; if the VM may be asleep, wake it once more and try again.
+        """Connect; if the VM may be asleep, wake it again before each further attempt.
 
         Nothing is dispatched before the upgrade succeeds. The caller holds the pacer's
         turn, so the waits happen inside it.
@@ -172,18 +172,18 @@ class NoiseGateway:
             refused = error
         attempts = 1
         try:
-            async with asyncio.timeout_at(deadline):
-                boot = await self._bootstrap()  # wakes the VM, renews the admission
-                self._account_key = boot.account_key
-                for delay in _UPGRADE_DELAYS_S:
+            for delay in _UPGRADE_DELAYS_S:
+                async with asyncio.timeout_at(deadline):
+                    boot = await self._bootstrap()  # wakes the VM, renews the admission
+                    self._account_key = boot.account_key
                     await self._pacer.pause(delay)
-                    attempts += 1
-                    try:
-                        return await self._dial(boot)
-                    except UpgradeRefused as error:
-                        if error.status not in _MAYBE_ASLEEP:
-                            raise
-                        refused = error
+                attempts += 1
+                try:
+                    return await self._dial(boot)
+                except UpgradeRefused as error:
+                    if error.status not in _MAYBE_ASLEEP:
+                        raise
+                    refused = error
         except TimeoutError:
             pass  # the limit passed: report the refusal below
         except MuseProblem as error:
@@ -195,7 +195,7 @@ class NoiseGateway:
             raise
         raise network.not_sent(
             f"{refused.problem.detail} (attempts: {attempts}); the Muse computer may "
-            "still be waking, so run the command again"
+            "still be waking"
         )
 
     async def _open(self) -> HatchConnection:

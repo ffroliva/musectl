@@ -233,7 +233,7 @@ without a browser; see [Generating without a browser](#generating-without-a-brow
 retried after 2, 5 and 15 s over the same connection, and no other request starts during that
 wait. A 429, at sign-in, when the connection opens or on a read, is not retried, and holds every
 later request back for 2 s. A connection that Muse refuses with HTTP status 502, 503 or 504 is
-tried again after 2 s and then 3 s. Before the first of these waits, `musectl` repeats once the four
+tried again after 2 s and then 3 s. Before each of these waits, `musectl` repeats the four
 HTTPS requests that prepare a connection: the page, the sign-in check, the request to wake the Muse
 computer and the admission. These requests and attempts use none of the request budget. A command, or one MCP
 tool call, makes at most 500 requests, retries included. A 429 and a used-up request budget are
