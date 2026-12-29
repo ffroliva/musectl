@@ -76,7 +76,7 @@ class NoiseGenerator:
         if owes_a_file(page.messages, datetime.now(UTC), turn.kind):
             reason = "no file yet"
             if turn.kind is MediaKind.VIDEO:
-                reason = "no confirmed result yet (an image could be a preview)"
+                reason = "no confirmed result yet"
             raise busy.not_sent(
                 f"a prompt of the last 25 minutes in this chat has {reason}, so a "
                 "late file could be taken for this one; nothing was sent; "

@@ -18,11 +18,18 @@ def _has_result(answers: Sequence[Message], kind: MediaKind) -> bool:
     if kind is not MediaKind.VIDEO:
         return any(answer.media or answer.unknown_media for answer in answers)
     try:
-        return result_of(answers, kind) is not None
+        if result_of(answers, kind) is not None:
+            return True
     except MuseProblem as error:
         if not error.problem.type.endswith(f"#{ambiguous_result.slug}"):
             raise
         return False
+    # A finished image settles its prompt: no clip was seen after one (OKF-014).
+    return any(
+        answer.role is MessageRole.ASSISTANT
+        and any(link.kind == "image" and not link.missing for link in answer.media)
+        for answer in answers
+    )
 
 
 def owes_a_file(messages: Sequence[Message], now: datetime, kind: MediaKind) -> bool:

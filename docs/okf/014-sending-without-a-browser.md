@@ -32,6 +32,9 @@ read returns its bytes.
 
 * The entry does not name its prompt. A file that finishes late cannot be told from the file of a
   newer prompt.
+* In the 100 newest history events read on 2026-12-29, eight prompts were answered with a video. None of them
+  had an image entry before the video, and none of the three prompts answered with an image got a video later.
+* The entry's `reply_to_text` is not the text of its prompt.
 * A short text comes first for an image or a video, and its status is already `completed`: that status does not
   mean that the answer is finished.
 * The speech clip was an MP3, ready 23 s after the start of the command. The image was a PNG, ready after 33 s.

@@ -297,8 +297,9 @@ accepted, before any later prompt in that chat.
 **Text to video over Noise.** Live support is unverified. The command accepts the main chat
 or an existing side chat and rejects `--cost` before sending. It never opens Chromium.
 The download limit is 64 MiB. Each prompt in the same chat from the last 25 minutes must
-have one confirmed generated clip. Audio alone, an image preview, an attachment without a
-generated clip, a missing video or conflicting clips leave the prompt unresolved.
+have one confirmed generated clip or a finished image. Audio alone, a missing image, an
+attachment without a generated clip, a missing video or conflicting clips leave the prompt
+unresolved.
 The command then exits with `busy` before sending. An existing side chat can be used instead.
 A text reply alone, including a limit notice, can end as `generation-timeout` after 20 minutes.
 The prompt has already been sent. The chat may contain the clip even if the download fails.
