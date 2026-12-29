@@ -6,7 +6,7 @@
 
 [English](https://github.com/ffroliva/musectl/blob/develop/README.md) | [Português (Brasil)](https://github.com/ffroliva/musectl/blob/develop/README.pt-BR.md) | **简体中文**
 
-> **`musectl`（简称 `mctl`）是面向 Meta Muse 的开源命令行工具和 MCP 服务器。** 它使用用户自己的 Muse 账号，在终端、脚本、编程智能体或 MCP 客户端中生成语音（MP3）、图片（WebP）和视频（MP4）。本项目独立开发，与 Meta 没有关联。
+> **`musectl`（简称 `mctl`）是一个开源的本地命令行工具和 MCP 服务器，让外部智能体和脚本使用消费者 Muse 账号（muse.ai）生成语音、图片和视频。** 它不是 Meta 官方 API，不需要 Meta API 密钥，也不会把 MCP 工具加入 Muse：是 Claude Code、Codex 和其他 MCP 客户端调用 musectl，而不是相反。它使用用户自己的 Muse 账号生成语音（MP3）、图片（WebP）和视频（MP4）。本项目独立开发，与 Meta 没有关联。当前稳定版为 [0.5.0](https://github.com/ffroliva/musectl/releases/tag/v0.5.0)。
 
 [![PyPI version](https://img.shields.io/pypi/v/musectl.svg)](https://pypi.org/project/musectl/)
 [![Python versions](https://img.shields.io/pypi/pyversions/musectl.svg)](https://pypi.org/project/musectl/)
