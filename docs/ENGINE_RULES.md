@@ -15,12 +15,17 @@ Success is a read-back, not a click. The result row is unambiguously this run's 
 downloaded media is checked. Anything less is a typed problem, never exit 0.
 
 **Mechanism:** in the browser the whole prompt must match one new row of the chat; over Noise the
-result must follow the prompt whose id Muse returned, with no other prompt still owed a file. The downloaded bytes are
-checked for format and completeness (PNG chunks through `IEND`, WebP `RIFF` length and padded odd
+result must follow the prompt whose id Muse returned, with no other prompt still owed a file.
+For direct video, the same check applies to all replies to each recent prompt. Only one
+unambiguous generated clip clears `busy` for that prompt.
+The downloaded bytes are checked for format and completeness (PNG chunks through `IEND`, WebP `RIFF` length and padded odd
 chunks, JPEG segments and scans through `EOI`, MP4 boxes, and MP3 whole MPEG 1, 2 and 2.5 frames
 with any `Xing` or `Info` frame count and only ID3v1 or APE trailing tags), and each saved file is
 hashed in pieces on read-back to compare it with the downloaded bytes. For `video t2v` over Noise,
-an invalid or incomplete MP4 ends as `capture-failed` before any file is written. Other cut
+the MP4 checks require valid box boundaries at the top level and inside `moov` and `trak` boxes,
+dimensions and a nonempty `mdat` box.
+They do not establish whether the video plays. A failed check ends as `capture-failed`
+before any file is written. Other cut
 files keep their detected format and extension and end as `output-mismatch`. A read-back mismatch keeps the file
 and ends as `capture-failed`, and a file that cannot be read back is kept with a warning on
 standard error.

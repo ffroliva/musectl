@@ -214,8 +214,8 @@ so the next run is sent.
 ## capture-failed
 **Exit:** 43. Muse produced the result, but it could not be read from the page, written to disk
 (a partial file may remain), or verified on read-back because the saved file differs from the
-downloaded bytes (the saved file is kept). For `video t2v` over Noise, a corrupt or incomplete
-MP4 also produces this error before any file is written. Check the muse.ai chat before running again.
+downloaded bytes (the saved file is kept). For `video t2v` over Noise, a failed MP4 structure
+check also produces this error before any file is written. Check the muse.ai chat before running again.
 The command `musectl chat media --since 2026-01-01T00:00:00+00:00` retrieves available
 media without sending another prompt.
 
@@ -223,7 +223,7 @@ media without sending another prompt.
 **Exit:** 43. The result was saved, but it is not what was asked for: another file type, an
 incomplete file, or another aspect ratio. A file with a different requested suffix is saved under
 the suffix of its detected format, and an incomplete file keeps its detected format and suffix.
-`detail` names the saved file. For `video t2v` over Noise, a corrupt or incomplete MP4 instead
+`detail` names the saved file. For `video t2v` over Noise, a failed MP4 structure check instead
 produces [`capture-failed`](#capture-failed) with no saved file.
 
 ## browser-unavailable

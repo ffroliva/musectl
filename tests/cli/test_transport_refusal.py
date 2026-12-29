@@ -14,7 +14,7 @@ from musectl.domain.problem import (
     quota_exhausted,
 )
 from tests.adapters.fake_muse import make_vp8l
-from tests.cli.test_video import mp4
+from tests.cli.test_video import box, mp4
 from tests.conftest import SAMPLE_MP3
 
 BROWSER_ONLY = [
@@ -59,7 +59,7 @@ class Direct:
     [
         (["voice", "tts", "hello", "--voice", "Helio"], SAMPLE_MP3),
         (["image", "t2i", "a fox"], make_vp8l(1152, 648)),
-        (["video", "t2v", "a fox"], mp4(720, 1280)),
+        (["video", "t2v", "a fox"], mp4(720, 1280) + box(b"mdat", b"frame")),
     ],
     ids=["voice", "image", "video"],
 )
@@ -87,7 +87,7 @@ def test_noise_video_from_environment_preserves_aspect_and_result(
 ):
     monkeypatch.setenv("MUSECTL_TRANSPORT", "noise")
     monkeypatch.setattr(gateway, "read_usage", pytest.fail)
-    clip = mp4(720, 1280)
+    clip = mp4(720, 1280) + box(b"mdat", b"frame")
     direct = Direct(clip)
     target = tmp_path / "clip.mp4"
     argv = [

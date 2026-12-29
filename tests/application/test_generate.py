@@ -5,7 +5,7 @@ from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -999,10 +999,48 @@ IMAGE_RUN = RunStart("image t2i", MediaKind.IMAGE, "a fox", "cli")
 @pytest.fixture
 def direct_video(tmp_path: Path, gateway: FakeGateway):
     """Expose only the generator on the existing recording gateway."""
-    gateway.media = mp4(16, 9)
+    gateway.media = mp4(16, 9) + box(b"mdat", b"frame")
     port = SimpleNamespace(generate=gateway.generate)
     assert not isinstance(port, UsagePort)
     return partial(run_generate, tmp_path, port, MediaKind.VIDEO, run=VIDEO_RUN)
+
+
+@pytest.mark.parametrize(
+    "case", ["full", "before", "inside", "empty", "partial-header"]
+)
+def test_direct_video_checks_media_before_writing(case: str, gateway: FakeGateway):
+    clip = (
+        Path(__file__).parents[2] / "docs/assets/clips/paper-lantern.mp4"
+    ).read_bytes()
+    header = clip[: clip.index(b"mdat") - 4]
+    gateway.media = {
+        "full": clip,
+        "before": header,
+        "inside": clip[:-1],
+        "empty": header + box(b"mdat", b""),
+        "partial-header": clip + b"\x00\x00\x00\x08fre",
+    }[case]
+    output = Mock()
+    output.write.return_value = Path("clip.mp4")
+    output.suffix_mismatch.return_value = False
+    run = generate(
+        Turn("hello", MediaKind.VIDEO, 600),
+        gateway=Mock(spec_set=["generate"], generate=gateway.generate),
+        output=output,
+        lock=nullcontext,
+        history=MemoryHistory(),
+        run=VIDEO_RUN,
+    )
+    if case == "full":
+        asyncio.run(run)
+        output.write.assert_called_once_with(clip, "mp4")
+    else:
+        with pytest.raises(MuseProblem) as error:
+            asyncio.run(run)
+        assert error.value.problem.type.endswith("#capture-failed")
+        assert not isinstance(error.value, NotSent)
+        output.write.assert_not_called()
+    assert len(gateway.turns) == 1
 
 
 @pytest.mark.parametrize("policy", ["store", "redacted"])

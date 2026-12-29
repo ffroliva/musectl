@@ -30,6 +30,7 @@ from musectl.domain.usage import Usage
 from musectl.mcp.server import McpSettings, build_server
 from musectl.mcp.spend_tools import ASK_THE_PERSON
 from tests.cli.test_transport_refusal import Direct
+from tests.cli.test_video import box
 from tests.conftest import SAMPLE_MP3, SAMPLE_PNG, FakeGateway
 from tests.memory_history import MemoryHistory
 
@@ -69,7 +70,7 @@ def test_noise_video_uses_only_the_direct_engine(
     tmp_path: Path, deps: Deps, gateway: FakeGateway, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(gateway, "read_usage", pytest.fail)
-    direct = Direct(_mp4(16, 9))
+    direct = Direct(_mp4(16, 9) + box(b"mdat", b"frame"))
     server = _server(tmp_path, replace(deps, generator=direct, transport="noise"))
     result = _call(
         server, "musectl_generate_video", {"prompt": "fox", "chat": "side-1"}

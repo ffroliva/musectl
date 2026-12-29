@@ -135,9 +135,7 @@ async def _save(
     generated = await gateway.generate(turn)
     record.returned, record.chat = True, generated.chat
     data = generated.data
-    detected, info, complete = _inspect_result(turn.kind, data)
-    if not complete:
-        _check_incomplete_download(turn.kind, gateway)
+    detected, info, complete = _inspect_result(turn.kind, data, gateway)
     extension = extension_of(detected)
     path = output.write(data, extension)
     record.path, record.format, record.size = path, detected, len(data)
@@ -153,23 +151,20 @@ async def _save(
     return Artifact(path, detected, len(data), info, chat=generated.chat)
 
 
-def _check_incomplete_download(kind: MediaKind, gateway: MediaGeneratorPort) -> None:
-    """Only direct video rejects an incomplete download before writing it."""
-    if kind is MediaKind.VIDEO and not isinstance(gateway, UsagePort):
-        raise capture_failed(
-            "the prompt was sent but the downloaded video is not a complete MP4"
-        )
-
-
 def _inspect_result(
-    kind: MediaKind, data: bytes
+    kind: MediaKind, data: bytes, gateway: MediaGeneratorPort
 ) -> tuple[str | None, Info | None, bool]:
     if kind is MediaKind.AUDIO:
         detected = audio_format(data)
         return detected, None, detected == "mp3" and is_complete_mp3(data)
-    info = inspect(kind, data)
+    direct_video = kind is MediaKind.VIDEO and not isinstance(gateway, UsagePort)
+    info = inspect(kind, data, require_video_data=direct_video)
     if info is not None:
         return info.format, info, True
+    if direct_video:
+        raise capture_failed(
+            "the prompt was sent but the downloaded video is not a complete MP4"
+        )
     return media_format(kind, data), None, False
 
 

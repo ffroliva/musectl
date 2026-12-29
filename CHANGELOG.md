@@ -15,7 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `voice tts` and `image t2i` take `--transport noise` for prompt submission and file download.
   Attached pictures and `--chat new` still need the browser.
 - `video t2v` accepts `--transport noise` for text prompts with a saved sign-in and enabled
-  history. The browser remains the default. Live video generation over Noise is unverified.
+  history. It checks MP4 structure before saving. A video listed only as an attachment or marked missing
+  does not confirm a generated clip. The browser remains the default. Live video generation
+  over Noise is unverified.
 - `search --live` lets Muse search every chat, including chats that were never synced. It saves nothing.
 - `chat send` takes `--text-file FILE` instead of `TEXT`, and `--text-file -` reads standard input for
   `chat send` and `voice tts`. A byte order mark and the spaces and blank lines around the

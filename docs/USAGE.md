@@ -162,7 +162,10 @@ captures with `[Console]::OutputEncoding`: set that to UTF-8 when accents or emo
 
 **Checks.** The type and completeness of the saved file are checked (PNG, WebP, JPEG, MP4 and
 MP3), and an image or video asked for with `--aspect` must match that ratio within 2%.
-For `video t2v` over Noise, a corrupt or incomplete MP4 triggers
+For `video t2v` over Noise, musectl checks MP4 box boundaries at the top level and inside movie
+and track boxes. It requires video dimensions and a nonempty media data box (`mdat`).
+It does not decode the clip or verify playback.
+A failed structure check triggers
 [`capture-failed`](problems.md#capture-failed) before any file is written. The clip may still
 be available in the Muse chat. Other format, completeness or aspect mismatches produce
 [`output-mismatch`](problems.md#output-mismatch) and keep the file under its detected extension.
@@ -291,10 +294,11 @@ accepted, before any later prompt in that chat.
 
 **Text to video over Noise.** Live support is unverified. The command accepts the main chat
 or an existing side chat and rejects `--cost` before sending. It never opens Chromium.
-The download limit is 64 MiB. An image preview does not count as a clip. If a prompt in
-the same chat received only images in the last 25 minutes, the command exits with `busy`
-before sending. A preview can precede a late video. A text reply
-alone, including a limit notice, can end as `generation-timeout` after 20 minutes.
+The download limit is 64 MiB. Each prompt in the same chat from the last 25 minutes must
+have one confirmed generated clip. Audio alone, an image preview, an attachment without a
+generated clip, a missing video or conflicting clips leave the prompt unresolved.
+The command then exits with `busy` before sending. An existing side chat can be used instead.
+A text reply alone, including a limit notice, can end as `generation-timeout` after 20 minutes.
 The prompt has already been sent. The chat may contain the clip even if the download fails.
 
 The command requires readable history for the selected profile (`MUSECTL_HISTORY=store` or
