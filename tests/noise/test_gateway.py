@@ -718,3 +718,13 @@ def test_gateway_reads_the_voice_catalog(fake_hatch) -> None:
     )
     (voice,) = asyncio.run(gateway.voices())
     assert (voice.id, voice.name, voice.gender) == ("avocado_v2:a", "Aria", "")
+
+
+@pytest.mark.parametrize("name", ["stream", "fs_write"])
+def test_read_json_refuses_a_route_that_is_not_a_read(fake_hatch, name: str) -> None:
+    fake_hatch.reset()
+    read = _counting_gateway(fake_hatch, quiet_pacer()).read_json(name, {})
+    with pytest.raises(MuseProblem) as raised:
+        asyncio.run(read)
+    assert raised.value.problem.type.endswith("#unexpected")
+    assert fake_hatch.received == []

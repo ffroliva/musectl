@@ -325,6 +325,14 @@ class NoiseGateway:
     async def voices(self):
         return parse_voices(await self._request("voices"))
 
+    async def read_json(
+        self, name: str, params: Mapping[str, object] | None = None, *, suffix: str = ""
+    ) -> object:
+        """The JSON reply of a read route in ``ROUTES``, for a module that parses its own."""
+        if ROUTES[name].effect != Effect.READ:
+            raise unexpected(f"{ROUTES[name].path} is not a read")
+        return await self._request(name, params, suffix=suffix)
+
     async def list_library(
         self, view: LibraryView, limit: int, offset: int
     ) -> LibraryPage:
