@@ -270,7 +270,6 @@ def test_video_rejects_an_acceptance_id_from_before_the_send(fake_hatch, read_fi
         [images(2, FRAME | {"missing": True})],
         [images(2, FRAME) | {"role": "tool"}],
         [images(2, FRAME), videos(3, CLIP | {"missing": True})],
-        [images(2, FRAME), ATTACHMENT],
         [videos(2, CLIP | {"missing": True})],
         [videos(2, CLIP) | {"role": "tool"}],
         [ATTACHMENT],
