@@ -385,8 +385,9 @@ def _stand_in(
     )
     suffix = PurePath(target).suffix.lower()
     writes = _WRITES.get(path.partition(" ")[0])
-    if known and known[0] in ("--out", "--out-dir") and suffix in _FILE_SUFFIXES:
+    meant = known[0] if known else None
+    if meant in ("--out", "--out-dir") and suffix in _FILE_SUFFIXES:
         return ["--out-file"] if suffix == writes else []
-    if known[:1] == ["--out-file"] and suffix not in ("", writes):
+    if meant == "--out-file" and suffix not in ("", writes):
         return []
     return known
