@@ -379,13 +379,14 @@ def test_the_other_systems_run_the_same_shards_without_coverage() -> None:
 def test_the_first_run_follows_the_readme_with_the_built_wheel() -> None:
     job = _jobs().get("first-run", "")
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    browser = re.search(r"^uvx --from playwright\S+ .+$", readme, flags=re.MULTILINE)
-    assert browser
-    assert browser.group(0) in job
+    scripts = re.findall(r"^(?:curl|irm) \S*.*/(install\.\w+) \|", readme, re.MULTILINE)
+    assert scripts == ["install.sh", "install.ps1"]
+    for script in scripts:
+        assert job.count(f"docs/{script}") == 2, "install, then repair"
     assert "uv build --wheel" in job
     assert "chromium.launch(headless=True)" in job
-    # As the README installs it: a tool install, both command names, a clean cache.
-    assert 'uv tool install "$wheel"' in job
+    # The scripts install the wheel of this commit, not the release on PyPI.
+    assert job.count("MUSECTL_INSTALL_SPEC") == 2
     assert "enable-cache: false" in job
     assert "musectl --version" in job
     assert "mctl --version" in job
