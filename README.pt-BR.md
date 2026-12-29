@@ -6,7 +6,7 @@
 
 [English](https://github.com/ffroliva/musectl/blob/develop/README.md) | **Português (Brasil)** | [简体中文](https://github.com/ffroliva/musectl/blob/develop/README.zh-CN.md)
 
-> **`musectl` (nome curto: `mctl`) é uma ferramenta de linha de comando e um servidor MCP de código aberto para o Meta Muse.** Ele gera voz (MP3), imagens (WebP) e vídeo (MP4) com a conta Muse do próprio usuário, a partir de um terminal, de um script, de um agente de programação ou de um cliente MCP. É um projeto independente, sem vínculo com a Meta.
+> **`musectl` (nome curto: `mctl`) é uma ferramenta de linha de comando local e um servidor MCP de código aberto que permite a agentes externos e scripts gerar voz, imagens e vídeo com uma conta de consumidor do Muse (muse.ai).** Não é uma API oficial da Meta, não precisa de chave de API da Meta e não adiciona ferramentas MCP ao Muse: o Claude Code, o Codex e outros clientes MCP chamam o musectl, e não o contrário. Ele gera voz (MP3), imagens (WebP) e vídeo (MP4) com a conta Muse do próprio usuário. É um projeto independente, sem vínculo com a Meta. A versão estável atual é a [0.5.0](https://github.com/ffroliva/musectl/releases/tag/v0.5.0).
 
 [![PyPI version](https://img.shields.io/pypi/v/musectl.svg)](https://pypi.org/project/musectl/)
 [![Python versions](https://img.shields.io/pypi/pyversions/musectl.svg)](https://pypi.org/project/musectl/)
