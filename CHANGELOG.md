@@ -7,17 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0rc1] - 2026-12-28
+
+### Added
+
+- `musectl update` upgrades a copy installed with `uv tool install` and downloads the Chromium build that
+  the new version needs. It runs only when called; musectl never looks for a new version by itself.
+- `musectl demo voice|image|video` saves a bundled sample without an account, a browser or quota. The JSON
+  marks it with `"sample": true` and names the command that generated it. The image and the video are
+  smaller copies of what Muse returned.
+
+## [0.5.0] - 2026-12-28
+
 ### Added
 
 - Each GitHub Release attaches a CycloneDX SBOM of the run-time dependencies (`musectl.cdx.json`) and
   carries a build-provenance attestation for the Claude Desktop bundle `musectl.mcpb`.
 - The [Architecture](docs/ARCHITECTURE.md) page shows the components, the package imports, the sign-in,
   one generation and the states of a run as diagrams.
-- `musectl demo voice|image|video` saves a bundled sample without an account, a browser or quota. The JSON
-  marks it with `"sample": true` and names the command that generated it. The image and the video are
-  smaller copies of what Muse returned.
-- `musectl update` upgrades a copy installed with `uv tool install` and downloads the Chromium build that
-  the new version needs. It runs only when called; musectl never looks for a new version by itself.
 
 ### Changed
 
@@ -37,8 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On Windows, `session.json` is protected for the current user with the Windows Data Protection
   API (other programs running as that user can still read it); a plain-text file from an earlier
   release is still read and replaced with a protected one. On macOS and Linux, `session.json`
-  stays plain text with mode `0600`. An older `musectl` reading a Windows-protected file reports
-  that the session cannot be read; running `musectl auth login` replaces it.
+  stays plain text with mode `0600`. The change is one-way: any command that reads the session
+  protects it, and musectl 0.4.0 then stops with `unexpected`. Upgrade every installation that shares
+  the home folder, or run `musectl auth login` with the older version.
 - The package, MCP Registry and MCP page descriptions name Meta Muse, images, video and speech
   first, and the home page and Security page answer whether musectl is safe to use.
 - `llms.txt` names every command, among them `settings`, `voice custom`, `voice timings-model`,
@@ -56,8 +64,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The website passes automated WCAG 2.2 A to AAA checks in both colour schemes: code on the home
   page is readable in the dark scheme and wide tables scroll by keyboard. A page that fails these
   checks is no longer published.
-
-## [0.6.0rc1] - 2026-12-28
 
 ## [0.4.0] - 2026-12-24
 
@@ -430,7 +436,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`docs/okf/`).
 - A manual PyPI publish workflow that uploads the wheel through Trusted Publishing.
 
-[Unreleased]: https://github.com/ffroliva/musectl/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/ffroliva/musectl/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/ffroliva/musectl/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/ffroliva/musectl/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ffroliva/musectl/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ffroliva/musectl/releases/tag/v0.2.0
