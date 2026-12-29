@@ -11,11 +11,12 @@ dependencies are `cryptography`, `mcp`, Playwright and `websockets`.
 | `application` | The `generate` use case and the ports it needs, and the word timings use case with its aligner and sidecar ports | `domain` |
 | `adapters` | The muse.ai browser and Noise gateways, session store, lock, file output, run history, cache, telemetry | `domain`, `application` ports, Playwright, `cryptography`, `websockets`, SQLite, and `faster-whisper` when installed |
 | `configurator` | `Deps` and the functions that build every adapter | all of the above |
-| `cli` | Argument parsing, output, exit codes | `domain`, `application`, `configurator`, `mcp` |
+| `updates` | A self-contained module: the update use case, its port and its `uv` adapter | `domain` |
+| `cli` | Argument parsing, output, exit codes | `domain`, `application`, `configurator`, `updates`, `mcp` |
 | `mcp` | The MCP server and its tools | `cli`, `domain`, `application` ports, `configurator`, the `mcp` package |
 
 `configurator.py` is the composition root and the only module outside `adapters` that imports
-an adapter; `tests/test_configurator.py` enforces this. `default_deps()` builds the real
+one of them; `tests/test_configurator.py` enforces this. `default_deps()` builds the real
 gateway, lock, history and Noise ports into a `Deps`, which `cli` passes to each command, so
 tests can pass replacements. Offline commands, such as `config`, `docs`, `history` and
 `telemetry`, take their adapters from the configurator's functions. Each function imports its
@@ -31,6 +32,11 @@ them all, and `LocalCache` joins `CachePort` and `FeedCachePort`, for `Deps`.
 `navigation`, then `selectors`. `turn` and `settings` do not import each other; the gateway
 passes `turn` the function that reads the quota. `tests/adapters/test_browser_layers.py`
 enforces the order.
+
+`updates` is a module: a package that holds its use case, port and adapter together because no
+other package shares them. Its `__init__.py` lists the names that others may import, and the
+files that start with `_` are private. `tests/test_module_boundaries.py` enforces this for every
+package.
 
 ### Components
 
@@ -64,7 +70,7 @@ the source.
 ```mermaid
 flowchart TD
     accTitle: Imports between the packages of musectl
-    accDescr: The command line and the MCP server import the configurator, the application and the domain, and each other. The configurator imports the adapters. The adapters import the application and the domain. The application imports only the domain, which imports none of them.
+    accDescr: The command line and the MCP server import the configurator, the application and the domain, and each other. The configurator imports the adapters. The adapters import the application and the domain. The command line also imports the updates module, which imports only the domain. The application imports only the domain, which imports none of them.
     cli --> mcp
     mcp --> cli
     cli --> configurator
@@ -79,6 +85,8 @@ flowchart TD
     adapters --> application
     adapters --> domain
     application --> domain
+    cli --> updates
+    updates --> domain
 ```
 
 ## Folder layout
@@ -116,6 +124,10 @@ src/musectl/
 |   |-- output.py         FileOutput, and FolderOutput for downloads into a folder
 |   |-- history_sqlite.py SqliteHistory, the run history database
 |   `-- docs_pages.py     the pages `docs` reads
+|-- updates/
+|   |-- __init__.py       the public names: update and Updated
+|   |-- _update.py        the use case and the Installation port
+|   `-- _uv.py            an installation made with uv
 |-- configurator.py       Deps and the adapter factories, the composition root
 |-- cli/                  one module per command group
 `-- mcp/

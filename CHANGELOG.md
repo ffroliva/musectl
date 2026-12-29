@@ -17,6 +17,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   still need the browser.
 - `search --live` lets Muse search every chat, including chats that were never synced. It saves nothing.
 
+## [0.6.0rc1] - 2026-12-28
+
+### Added
+
+- `musectl update` upgrades a copy installed with `uv tool install` and downloads the Chromium build that
+  the new version needs. It runs only when called; musectl never looks for a new version by itself.
+
 ## [0.5.0] - 2026-12-28
 
 ### Added

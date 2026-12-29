@@ -51,6 +51,7 @@ LEAVES = {
     "telemetry show",
     "telemetry on",
     "telemetry off",
+    "update",
     "config set",
     "config get",
     "config unset",

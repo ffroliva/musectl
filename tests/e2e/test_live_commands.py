@@ -1058,3 +1058,53 @@ def test_no_spend_refuses_generation_with_repeat_flag_without_spending(
     )
     assert code == 2
     assert body["error"]["type"].endswith("#spend-limit")
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("update")
+def test_update_upgrades_an_older_release(tmp_path: Path) -> None:
+    """Upgrades 0.4.0 in temporary folders; the installed musectl is not touched."""
+    import subprocess
+
+    env = {
+        **os.environ,
+        "UV_TOOL_DIR": str(tmp_path / "tools"),
+        "UV_TOOL_BIN_DIR": str(tmp_path / "bin"),
+        "PLAYWRIGHT_BROWSERS_PATH": str(tmp_path / "browsers"),
+        "MUSECTL_HOME": str(tmp_path / "home"),
+    }
+    subprocess.run(["uv", "tool", "install", "musectl==0.4.0"], env=env, check=True)
+    tool = tmp_path / "tools" / "musectl"
+    # A pinned install stays pinned, so the older release drops its pin.
+    receipt = tool / "uv-receipt.toml"
+    pinned = receipt.read_text(encoding="utf-8")
+    assert ', specifier = "==0.4.0"' in pinned
+    receipt.write_text(pinned.replace(', specifier = "==0.4.0"', ""), encoding="utf-8")
+    # This checkout's code, started by the older install's short name: on Windows uv
+    # cannot replace a launcher that is running.
+    source = Path(__file__).resolve().parents[2] / "src"
+    done = subprocess.run(
+        [
+            shutil.which("mctl", path=env["UV_TOOL_BIN_DIR"]) or "mctl",
+            "update",
+            "--json",
+        ],
+        env={**env, "PYTHONPATH": str(source)},
+        stdout=subprocess.PIPE,
+        text=True,
+        check=True,
+    )
+    body = json.loads(done.stdout)
+    assert body["status"] == "ok"
+    assert body["from"] == "0.4.0"
+    assert body["to"] != "0.4.0"
+    assert body["updated"] is True
+    assert any((tmp_path / "browsers").glob("chromium-*"))
+    for name in ("mctl", "musectl"):
+        launcher = shutil.which(name, path=env["UV_TOOL_BIN_DIR"])
+        assert launcher, f"the update removed {name}"
+        shown = subprocess.run(
+            [launcher, "--version"], env=env, capture_output=True, text=True, check=True
+        )
+        assert shown.stdout.strip() == f"musectl {body['to']}"

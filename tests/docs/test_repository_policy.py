@@ -228,9 +228,11 @@ def test_security_safe_section_states_copied_session_scope_and_logout_limit() ->
 
 
 def test_security_page_documents_release_attestation_verification() -> None:
-    version = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"][
-        "version"
-    ]
+    # The newest final release: a version in development has no wheel to verify.
+    changelog = (ROOT / "CHANGELOG.md").read_text("utf-8")
+    released = re.search(r"^## \[(\d+\.\d+\.\d+)\]", changelog, re.MULTILINE)
+    assert released
+    version = released[1]
     workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text("utf-8")
     assert "attestations: true" in workflow
 

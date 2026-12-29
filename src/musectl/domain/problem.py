@@ -331,6 +331,15 @@ timings_unavailable = ProblemKind(
     False,
     "Install `musectl[timings]` and run `musectl voice timings-model`.",
 )
+update_failed = ProblemKind(
+    "update-failed",
+    "musectl could not be updated",
+    500,
+    1,
+    False,
+    "Close every running musectl, MCP servers included, then repeat "
+    "the `uv tool install` command of this copy, extras included, with `--reinstall`.",
+)
 
 ALL_KINDS: tuple[ProblemKind, ...] = (
     invalid_input,
@@ -360,4 +369,5 @@ ALL_KINDS: tuple[ProblemKind, ...] = (
     timings_failed,
     timings_model_download,
     timings_unavailable,
+    update_failed,
 )
