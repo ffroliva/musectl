@@ -53,6 +53,7 @@ class FakeHatch:
         self.corrupt_next = False
         self.oversize_next = False
         self.delay_s = 0.0
+        self.gap_s = 0.0  # before each event of a reply
         self.malformed_handshake = False
         self.unsolicited_stream_id: int | None = None
         self.reverse_responses = False
@@ -181,6 +182,8 @@ class FakeHatch:
                 return False
             return False
         for event in frames:
+            if self.gap_s:
+                await asyncio.sleep(self.gap_s)
             payload = encode_response_envelope(ServiceFrame(stream_id, event))
             for chunk in split_message(payload):
                 encrypted = cipher.encrypt(b"", chunk)
@@ -202,7 +205,7 @@ class FakeHatch:
         self.upgrade_status = None
         self.reset_on = self.close_after_request = None
         self.corrupt_next = self.oversize_next = False
-        self.delay_s = 0.0
+        self.delay_s = self.gap_s = 0.0
         self.malformed_handshake = False
         self.unsolicited_stream_id = None
         self.reverse_responses = False

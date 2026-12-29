@@ -97,11 +97,11 @@ class StreamHandle:
 
     async def next_event(self, timeout_s: float | None) -> AppResponse | BodyChunk:
         try:
-            item = (
-                await asyncio.wait_for(self._stream.queue.get(), timeout_s)
-                if timeout_s is not None
-                else await self._stream.queue.get()
-            )
+            if timeout_s is None or not self._stream.queue.empty():
+                # What has arrived is used, even when the limit has passed.
+                item = await self._stream.queue.get()
+            else:
+                item = await asyncio.wait_for(self._stream.queue.get(), timeout_s)
         except TimeoutError as error:
             raise self._conn._problem(
                 FailureKind.TIMEOUT, Stage.AWAITING_RESULT, self._stream.effect

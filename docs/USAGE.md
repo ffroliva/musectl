@@ -1115,6 +1115,7 @@ musectl config path
 | Sections of Settings, for each read by the `settings` commands | 30 s |
 | Sent prompt to appear in the chat | 30 s |
 | Attachments to upload | 120 s |
+| Answer over the Noise transport, complete (a file download: each part of it) | 60 s, plus 1 s for each 32 KiB received |
 | Speech result | 900 s |
 | Image result | 600 s |
 | Video result | 1200 s |
