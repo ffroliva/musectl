@@ -16,6 +16,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without starting a browser. The default stays the browser. Attached pictures, `--chat new` and video
   still need the browser.
 - `search --live` lets Muse search every chat, including chats that were never synced. It saves nothing.
+- `chat send` takes `--text-file FILE` instead of `TEXT`, and `--text-file -` reads standard input for
+  `chat send` and `voice tts`. A byte order mark and the spaces and blank lines around the
+  text are not part of it.
+
+### Changed
+
+- The spaces and blank lines around the text of a `voice tts --text-file` file are no longer part of it,
+  so a run that an earlier version recorded with that file is not recognised as a repeat.
+- On Windows, a program that decodes the piped plain output of `musectl` with the system code page reads
+  accents wrong, because that output is now UTF-8. `--json` output is ASCII only, and
+  `PYTHONIOENCODING` restores another encoding.
 
 ### Fixed
 
@@ -24,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The warning that `auth status` prints when it turns to the browser includes the problem detail.
 - An answer over the Noise transport that arrives in small parts can no longer hold a command without
   end: it must be complete within 60 seconds, plus one second for each 32 KiB received. File downloads keep the limit for each part.
+- On Windows, output that goes to a file or a pipe is UTF-8 instead of the legacy code page, which
+  turned emoji into `?`. `PYTHONIOENCODING` and `PYTHONUTF8` still decide when they are set.
 
 ## [0.6.0rc1] - 2026-12-28
 

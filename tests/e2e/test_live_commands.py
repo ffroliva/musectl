@@ -439,11 +439,14 @@ def test_voice_tts_live_file(
     if not has_live_session():
         pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
     target = tmp_path / "speech.mp3"
+    script = tmp_path / "script.txt"
+    script.write_text("A short live verification sample.\n", encoding="utf-8")
     code, body = invoke(
         [
             "voice",
             "tts",
-            "A short live verification sample.",
+            "--text-file",
+            str(script),
             "--voice",
             "Calming Shawl",
             "--out-file",
@@ -1045,12 +1048,13 @@ def test_chat_sync_all_live(capsys: pytest.CaptureFixture[str]) -> None:
 @pytest.mark.e2e
 @covers("chat send")
 @pytest.mark.usefixtures("signed_in")
-def test_chat_send_live(capsys: pytest.CaptureFixture[str]) -> None:
+def test_chat_send_live(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     if not has_live_session():
         pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
+    message = tmp_path / "message.txt"
+    message.write_text("Reply with one word.\nThe word is ok.\n", encoding="utf-8")
     code, body = invoke(
-        ["chat", "send", "Reply with the single word ok.", "--chat", "new"],
-        capsys,
+        ["chat", "send", "--text-file", str(message), "--chat", "new"], capsys
     )
     assert code == 0, body.get("error")
     assert body["status"] == "ok"

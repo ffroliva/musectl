@@ -33,6 +33,8 @@ Only Windows has been run against muse.ai. What has been run on macOS and Linux 
 | `MUSECTL_MCP_SPEND` | unset | Read by `mcp run`: only `true`, `1` or `yes` offers the [MCP](MCP.md#start) generation tools |
 | `MUSECTL_TELEMETRY` | unset | Set to `0`, `false`, `off` or `no` to disable local usage counters in `telemetry.db` and the weekly upload |
 | `DO_NOT_TRACK` | unset | Any non-empty value other than `0` disables local usage counters in `telemetry.db` and the weekly upload |
+| `PYTHONIOENCODING` | unset | Python's own variable, `encoding:errors`. On Windows, an encoding named here replaces the UTF-8 of [output to a file or a pipe](USAGE.md#common-behaviour) |
+| `PYTHONUTF8` | unset | Python's own variable. On Windows, any non-empty value leaves the encoding of output to a file or a pipe to Python |
 
 ## `.env` files
 
