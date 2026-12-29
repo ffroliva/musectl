@@ -1,8 +1,19 @@
 # MCP server
 
+musectl is an open-source local command-line tool and MCP server that lets external agents
+and scripts generate speech, images and video with a consumer Muse account
+(muse.ai). It is not an official Meta API, it needs no Meta API key, and it does not add
+MCP tools into Muse: Claude Code, Codex and other MCP clients call musectl, not the
+reverse. It is an independent project, not affiliated with Meta; see
+[Privacy](PRIVACY.md), [Security](SECURITY.md) and the
+[disclaimer](https://github.com/ffroliva/musectl/blob/main/DISCLAIMER.md). The
+[capability summary](CAPABILITIES.md) names the current stable release and the defaults
+below.
+
 `musectl mcp run` serves musectl's commands as tools to a Model Context Protocol (MCP)
 client, such as a desktop assistant or a coding agent. The server speaks MCP over stdin and
-stdout; the client starts it as a child process. The MCP Python SDK is a dependency of
+stdout; the client starts it as a child process. Canonical read-only-first guides:
+[Claude Code](CLAUDE_CODE.md) and [Codex](CODEX.md). The MCP Python SDK is a dependency of
 musectl, so the command works right after install. A client can also start the published
 package without an install, with `uvx musectl mcp run`; this needs
 [uv](https://docs.astral.sh/uv/).
@@ -98,6 +109,14 @@ env = { MUSECTL_MCP_SPEND = "true" }
 - **Smithery (`smithery.yaml`):** turn `acknowledgeSpending` on.
 - **Glama (`glama.json`):** the file declares no variable, so it is set in the environment of the
   hosted server. Whether `mcp-proxy` passes it on is not verified.
+
+A directory listing that shows the default schema shows the 12 read-only tools and no
+generation tool. The example paired with that schema must be read-only, for example asking
+the client to call `musectl_get_credits` or `musectl_docs`. A speech, image or video
+example belongs only to a listing that also shows the opt-in schema and names
+`MUSECTL_MCP_SPEND`. The [capability summary](CAPABILITIES.md) is the text a directory
+correction is prepared from; a correction is not claimed as applied until the listing
+itself shows it.
 
 No opt-in above has a live record: each path is unverified.
 
