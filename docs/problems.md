@@ -113,7 +113,11 @@ closed first. A visible chat alone does not confirm sign-in.
 **Exit:** 42. muse.ai could not be opened, it answered the page load of a generation command, of
 `credits`, of `settings` or of `auth status` over the browser with an HTTP 5xx status, or the upload of the
 attached files did not finish (too slow, or the browser failed while it ran); nothing was sent. Over the Noise transport, a read
-that Muse still answered with HTTP status 503 after the retries also ends with this problem.
+that Muse still answered with HTTP status 503 after the retries also ends with this problem. So does
+a connection that Muse refuses with HTTP status 502, 503 or 504: `musectl` asks Muse once more to wake
+the Muse computer and tries again, at most three attempts in all and no longer than 20 seconds from
+the first one. The detail then names the HTTP status and says that the Muse computer may still be
+waking; run the command again.
 
 ## rate-limited
 **Exit:** 42. muse.ai answered with HTTP status 429 the page load of a generation command, of

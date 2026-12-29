@@ -8,7 +8,7 @@ import logging
 import secrets
 import uuid
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Self
 from urllib.parse import urlencode
 
@@ -33,7 +33,7 @@ from musectl.adapters.noise.wire import (
     encode_request_envelope,
     split_message,
 )
-from musectl.domain.problem import MuseProblem
+from musectl.domain.problem import MuseProblem, NotSent, ProblemDetails
 
 _PATH = "/v1/noise"
 
@@ -43,6 +43,14 @@ class Endpoint:
     scheme: str = "wss"
     host: str = "hatch.metaaivm.com"
     path: str = _PATH
+
+
+class UpgradeRefused(NotSent):
+    """The service answered the WebSocket upgrade with an HTTP status, not a socket."""
+
+    def __init__(self, problem: ProblemDetails, status: int) -> None:
+        super().__init__(problem)
+        self.status = status
 
 
 def _receive_failure(error: Exception) -> FailureKind:
@@ -181,10 +189,19 @@ class HatchConnection:
                 FailureKind.INTERRUPTED, Stage.BEFORE_DISPATCH, Effect.READ, _PATH
             ) from None
         except Exception as error:  # noqa: BLE001 - transport and handshake failures are mapped without their messages
-            kind = _open_failure(error)
-            raise flow.problem(
-                kind, Stage.BEFORE_DISPATCH, Effect.READ, _PATH
-            ) from None
+            problem = flow.problem(
+                _open_failure(error), Stage.BEFORE_DISPATCH, Effect.READ, _PATH
+            )
+            # A proxy's refusal is another class, so the number is always the service's.
+            if isinstance(error, websockets.InvalidStatus) and isinstance(
+                problem, NotSent
+            ):
+                status = error.response.status_code
+                detail = f"{problem.problem.detail}: HTTP status {status}"
+                raise UpgradeRefused(
+                    replace(problem.problem, detail=detail), status
+                ) from None
+            raise problem from None
         finally:
             if ws is not None and not established:
                 with contextlib.suppress(Exception):

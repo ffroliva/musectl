@@ -131,7 +131,16 @@ logging out its profile.
 
 ## Mitigated
 
-None.
+### The first connection after a pause can be refused
+
+- **Status:** Mitigated · **Affected:** commands over the Noise transport
+- **Issue:** none
+- **Cause:** unknown. The first connection after a pause sometimes ends as `network` at `/v1/noise`,
+  and the next command works. One possible cause, not measured, is that the personal Muse computer
+  is still waking. `musectl` tries again when Muse refuses the connection with HTTP status 502, 503
+  or 504, and the problem detail names the status of every refused connection. A connection that
+  fails without an HTTP status is not tried again.
+- **Workaround:** run the command again.
 
 ## Resolved
 
