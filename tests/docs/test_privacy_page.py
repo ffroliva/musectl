@@ -246,6 +246,8 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
         "APPDATA",  # these three locate the client configuration of ``mcp setup``
         "XDG_CONFIG_HOME",
         "CODEX_HOME",
+        # Set, never read: Windows then finds no program in the current folder.
+        "NODEFAULTCURRENTDIRECTORYINEXEPATH",
     }
     for name in (
         "MUSECTL_MCP_SPEND",
@@ -671,6 +673,7 @@ def test_privacy_permission_modes_and_output_options_match_code(
             out_opts[path] = opts
     assert out_opts == {
         ("voice", "tts"): {"--out-file", "--out-dir"},
+        ("demo",): {"--out-file", "--out-dir"},
         ("image", "t2i"): {"--out-file", "--out-dir", "--out"},
         ("image", "i2i"): {"--out-file", "--out-dir", "--out"},
         ("video", "t2v"): {"--out-file", "--out-dir"},

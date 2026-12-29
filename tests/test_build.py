@@ -12,6 +12,8 @@ from typing import Any
 
 import pytest
 
+from musectl import demo
+
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED_SDIST_ONLY_INCLUDE = [
     "src",
@@ -58,6 +60,10 @@ def test_wheel_hook_runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
         str(index_md): "musectl/_docs/INDEX.md",
         str(usage_md): "musectl/_docs/USAGE.md",
         str(voice_list_md): "musectl/_docs/reference/voice-list.md",
+        **{
+            str(docs / "assets" / sample.file): f"musectl/_samples/{sample.file}"
+            for sample in demo.SAMPLES.values()
+        },
     }
 
     editable_data: dict[str, Any] = {"force_include": {}}

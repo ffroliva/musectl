@@ -58,6 +58,7 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--profile NAME] [
 |   |-- list    [--limit N] [--failed] [--json]
 |   |-- show    ID [--json]
 |   `-- clear   --yes [--json]
+|-- demo        voice|image|video [--out-dir DIR | --out-file FILE] [--json]
 |-- docs        [TOPIC | --search TERM] [--json]
 |-- config
 |   |-- list    [--show-origin] [--all] [--json]
@@ -68,11 +69,12 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--profile NAME] [
 |-- mcp
 |   |-- run     [--no-content-reads] [--no-spend] [--root DIR] [--max-generations N] [--json]
 |   `-- setup   --target claude-desktop|codex [--json]
-`-- telemetry
-    |-- status  [--json]
-    |-- show    [--weeks N] [--json]
-    |-- on      [--json]
-    `-- off     [--delete] [--json]
+|-- telemetry
+|   |-- status  [--json]
+|   |-- show    [--weeks N] [--json]
+|   |-- on      [--json]
+|   `-- off     [--delete] [--json]
+`-- update      [--json]
 ```
 
 Every command accepts `--help`; that of a subcommand shows an example. `musectl --version` prints the
@@ -896,6 +898,32 @@ musectl video r2v "The lighthouse at night" --ref lighthouse.png --ref flag.png
 
 **Output and exit codes:** as for `video t2v`.
 
+## `musectl demo`
+
+Saves a result that Muse made earlier and that ships with `musectl`: a voice clip, an image or a video.
+It needs no account, network or browser, and spends no quota.
+
+```sh
+musectl demo image
+musectl demo voice --out-file sample.mp3
+musectl demo video --out-dir samples --json
+```
+
+| Option | Meaning |
+|---|---|
+| `voice`, `image` or `video` | the media to save |
+| `--out-dir DIR` | directory to save in (default: the current one) |
+| `--out-file FILE` | exact file to write; an existing file is never overwritten |
+
+**Output:** the path, and the command that generated the sample. With `--json`: `status`, `path`,
+`bytes` and `format` as a generation reports them, `width`, `height` and `duration_seconds` for an
+image or a video, `"sample": true`, `command` and `reduced`. The image and the video are smaller
+copies of what Muse returned (`"reduced": true`), so their size and dimensions are not those of a
+generation. A sample has no `elapsed_seconds`, `chat` or
+`record`, because nothing was generated, and it does not enter the history.
+
+**Exit codes:** 0; 2 when the target cannot be written.
+
 ## `musectl docs`
 
 Prints these pages. They ship inside the package, so the command works offline. The long name
@@ -998,6 +1026,29 @@ musectl mcp setup --target codex --json
 
 **Exit codes:** 0 when the entry is added or already present; 2 for a configuration file that
 cannot be read, parsed or written.
+
+## `musectl update`
+
+Upgrades a copy installed with `uv tool install musectl` through `uv tool upgrade`, then downloads
+the Chromium build that the new version needs. It contacts PyPI, or the index `uv` is set to use, and
+Playwright's download server, sends nothing to muse.ai and needs no sign-in. `musectl` never looks for a new version by itself.
+
+Any other copy (pip, a checkout, a wheel file) is refused with exit 2 and is updated the way it was
+installed. A version pinned at install time, such as `musectl==0.5.0`, stays pinned. Close other
+running `musectl` processes first, MCP servers included. On Windows a copy in use is refused with
+exit 2 before anything is changed, `uvx musectl update` included; macOS and Linux do not check.
+
+```sh
+musectl update
+musectl update --json
+```
+
+**Output:** the versions before and after; the progress of both tools goes to stderr. On Windows that
+progress can hold `uv`'s error about the running `musectl.exe` although the update succeeds; the exit
+code decides. With `--json`: `status`, `from`, `to` and `updated`.
+
+**Exit codes:** 0, also when nothing newer was installed; 1 (`update-failed`); 2 for a copy that `uv`
+does not manage or, on Windows, that is in use; 24 when Chromium could not be downloaded.
 
 ## `musectl telemetry`
 
