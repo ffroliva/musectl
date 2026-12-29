@@ -73,7 +73,7 @@ Every publishing and attestation job is skipped when the repository is private.
    - `version` in `plugins/musectl/.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`.
 3. Move the `[Unreleased]` entries in [CHANGELOG.md](CHANGELOG.md) to a dated release section.
    Update [KNOWN_ISSUES.md](KNOWN_ISSUES.md), marking each "Resolved, unreleased" entry
-   "Resolved in X.Y.Z", and any measured figures in [README.md](README.md).
+   "Resolved in X.Y.Z", and any measured figures in [README.md](README.md) and its two translations.
 4. When a user-visible claim changed (a length, a format, a command, a platform or a limit),
    refresh the descriptions that PyPI and the registries show. PyPI takes `README.md` and the
    `description` in `pyproject.toml`; the Official MCP Registry takes `server.json`; the bundle
@@ -105,7 +105,7 @@ Every publishing and attestation job is skipped when the repository is private.
    git add pyproject.toml uv.lock server.json mcpb/manifest.json mcpb/pyproject.toml \
      plugins/musectl/.claude-plugin/plugin.json .codex-plugin/plugin.json \
      .claude-plugin/marketplace.json \
-     CHANGELOG.md KNOWN_ISSUES.md README.md docs/LIVE_VERIFICATION_vX.Y.Z.md
+     CHANGELOG.md KNOWN_ISSUES.md README.md README.pt-BR.md README.zh-CN.md docs/LIVE_VERIFICATION_vX.Y.Z.md
    git commit -S -m "chore(release): vX.Y.Z"
    ```
 
@@ -149,14 +149,23 @@ Every publishing and attestation job is skipped when the repository is private.
     gh pr merge <number> --merge --delete-branch
     ```
 
-12. Back-merge `main` into `develop`. `develop` accepts changes only through pull requests, so
-    the back-merge is a pull request from `main` into `develop`, merged with a merge commit. A
-    squash would leave `main` outside the history of `develop`:
+12. Back-merge `main` into `develop`. From the moment the tag is pushed, every new run of the
+    required check on another pull request into `develop` fails until this is done; a result from
+    before the tag stays green. Afterwards, update the open pull requests from `develop`:
+    re-running their check tests the old merge commit. `develop` accepts changes only through
+    pull requests, so the back-merge is a pull request from `main` into `develop`, merged with a
+    merge commit. A squash would leave `main` outside the history of `develop`:
 
     ```bash
     gh pr create --base develop --head main --title "chore: back-merge main (vX.Y.Z) into develop"
     gh pr merge <number> --merge
     ```
+
+## If the workflow fails before the PyPI upload
+
+Nothing is published, but the tag stays, so the required check holds back `develop`. Merge the
+release branch into `develop` through a pull request with a merge commit, and leave `main` as it
+is. The correction then goes into `develop` and is released under the next version.
 
 ## If the workflow fails after the PyPI upload
 

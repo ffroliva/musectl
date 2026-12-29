@@ -17,7 +17,7 @@ from musectl.cli import (
     Result,
     add_chat_option,
     add_repeat_option,
-    require_transport,
+    generation_port,
 )
 from musectl.cli.generation import run_start, saved, spend_guard
 from musectl.cli.voice_custom import add_custom
@@ -114,7 +114,7 @@ async def speak(
     source: Literal["cli", "mcp"],
     deps: Deps,
 ) -> Result:
-    require_transport(deps, Capability.GENERATE_AUDIO)
+    gateway = generation_port(deps, Capability.GENERATE_AUDIO)
     target = parse_chat_target(chat)
     if out_file is not None and out_dir is not None:
         raise invalid_input("--out-file and --out-dir cannot be used together")
@@ -152,7 +152,7 @@ async def speak(
     start = time.monotonic()
     artifact = await generate(
         request.turn(target),
-        gateway=deps.gateway,
+        gateway=gateway,
         output=output,
         lock=deps.lock,
         cost=cost,

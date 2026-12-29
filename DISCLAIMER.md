@@ -9,7 +9,7 @@
 The tool reaches Muse in two ways, and neither is a public, supported API:
 
 - **Browser transport.** Drives the `muse.ai` web page in Chromium (visible for `auth login`, which also checks cookies over HTTPS; headless for generation, `chat send`, `credits`, `settings` and as a fallback for `auth status`).
-- **Noise transport.** Bootstraps over HTTPS to `https://muse.ai` and opens an encrypted WebSocket (`wss://hatch.metaaivm.com/v1/noise`) for chat, Feed, voice catalog, library and workspace reads, and by default for `auth status`. Its HTTPS bootstrap and sign-in check requests to `muse.ai` send a fixed Chrome 134 `User-Agent` header (`Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36`), not a `musectl` `User-Agent`: a plain HTTPS request to `muse.ai` carrying `musectl`'s own `User-Agent` was answered with HTTP status 403 ([OKF-006](docs/okf/006-usage-and-token-balance.md)).
+- **Noise transport.** Bootstraps over HTTPS to `https://muse.ai` and opens an encrypted WebSocket (`wss://hatch.metaaivm.com/v1/noise`) for chat, Feed, voice catalog, library and workspace reads, by default for `auth status`, and with `--transport noise` for the prompts and results of `voice tts` and `image t2i`. Its HTTPS bootstrap and sign-in check requests to `muse.ai` send a fixed Chrome 134 `User-Agent` header (`Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36`), not a `musectl` `User-Agent`: a plain HTTPS request to `muse.ai` carrying `musectl`'s own `User-Agent` was answered with HTTP status 403 ([OKF-006](docs/okf/006-usage-and-token-balance.md)).
 
 Both surfaces are:
 
@@ -18,7 +18,7 @@ Both surfaces are:
 - **Subject to access controls.** Meta may limit, refuse or revoke access for any account.
 - **Without a service level.** There is no support recourse when either fails.
 
-`--transport auto|noise|browser`, or `MUSECTL_TRANSPORT`, selects the transport. Only `auth status` runs on either: with `auto` (the default), it tries the Noise transport first and falls back to the browser only when Noise fails before anything is sent (`network` or `protocol-changed`). Every other online command runs on one transport only and exits 2 with nothing sent if forced onto the other. An explicit `--transport` never falls back.
+`--transport auto|noise|browser`, or `MUSECTL_TRANSPORT`, selects the transport. Only `auth status`, `voice tts` and `image t2i` run on either. `voice tts` and `image t2i` use the browser unless `--transport noise` is given. `auth status` with `auto` (the default) tries the Noise transport first and falls back to the browser only when Noise fails before anything is sent (`network` or `protocol-changed`). Every other online command runs on one transport only and exits 2 with nothing sent if forced onto the other. An explicit `--transport` never falls back.
 
 ## Account responsibility
 

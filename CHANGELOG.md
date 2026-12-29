@@ -7,13 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `install.sh` (macOS, Linux) and `install.ps1` (Windows), served from the documentation site, install or
+  repair `musectl` and its Chromium in one command, and `uv` when it is missing.
+- Short READMEs in [Brazilian Portuguese](README.pt-BR.md) and [Simplified Chinese](README.zh-CN.md).
+- `voice tts` and `image t2i` take `--transport noise`, which sends the prompt and downloads the result
+  without starting a browser. The default stays the browser. Attached pictures, `--chat new` and video
+  still need the browser.
+- `search --live` lets Muse search every chat, including chats that were never synced. It saves nothing.
+- `goals list|show`, `tasks list|runs` and `connectors list|show` read the account's goals, scheduled tasks and connectors over the Noise transport. They change nothing. The field names were read from the live service on 2026-12-29; each command was run once against the live service that day, and the automated live tests have not been run.
+
 ## [0.6.0rc1] - 2026-12-28
 
 ### Added
 
 - `musectl update` upgrades a copy installed with `uv tool install` and downloads the Chromium build that
   the new version needs. It runs only when called; musectl never looks for a new version by itself.
-- `goals list|show`, `tasks list|runs` and `connectors list|show` read the account's goals, scheduled tasks and connectors over the Noise transport. They change nothing. The field names were read from the live service on 2026-12-29; each command was run once against the live service that day, and the automated live tests have not been run.
+- `musectl demo voice|image|video` saves a bundled sample without an account, a browser or quota. The JSON
+  marks it with `"sample": true` and names the command that generated it. The image and the video are
+  smaller copies of what Muse returned.
 
 ## [0.5.0] - 2026-12-28
 

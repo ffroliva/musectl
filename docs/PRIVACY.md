@@ -41,8 +41,8 @@ other entries, and stays until it is deleted by hand. A run killed mid-write can
 
 Output destination options are mutually exclusive per command:
 
-- `musectl voice tts`, `musectl video t2v`, `musectl video i2v` and `musectl video r2v` accept
-  `--out-dir` (directory) or `--out-file` (exact file path).
+- `musectl voice tts`, `musectl video t2v`, `musectl video i2v`, `musectl video r2v` and
+  `musectl demo` accept `--out-dir` (directory) or `--out-file` (exact file path).
 - `musectl image t2i` and `musectl image i2i` accept `--out-dir` (or its alias `--out`) or
   `--out-file`.
 - `musectl library get` and `musectl files get` accept `-o`/`--out` (default `musectl-output`).
@@ -141,6 +141,7 @@ These commands open no browser and make no network requests:
 
 - `musectl --help` and `musectl --version`
 - `musectl docs` (and `musectl documentation`)
+- `musectl demo`
 - `musectl history list` and `musectl history clear --yes`
 - `musectl voice custom create`, `musectl voice custom list` and `musectl voice custom delete`
 - `musectl telemetry status`, `musectl telemetry show`, `musectl telemetry on` and
@@ -166,10 +167,11 @@ It saves the browser state only after Muse accepts the cookies.
 
 ### Noise transport
 
-`musectl auth status` and the `musectl chat` read and sync commands (`list`, `show`, `sync`,
-`media`) use the Noise transport, as does `musectl auth login` after sign-in, to read the
-session list and identify the account (not with `--transport browser`); generation commands,
-`musectl chat send` and `musectl credits` use the browser. The Noise transport sends, in order:
+`musectl auth status`, `musectl search` with `--live` and the `musectl chat` read and sync commands
+(`list`, `show`, `sync`, `media`) use the Noise transport, as does `musectl auth login` after sign-in, to read the
+session list and identify the account (not with `--transport browser`). `musectl voice tts` and
+`musectl image t2i` use it with `--transport noise`; otherwise generation commands use the browser, as
+`musectl chat send` and `musectl credits` always do. The Noise transport sends, in order:
 
 1. Over HTTPS to `https://muse.ai`, with the cookie header built from `session.json`: `GET /`
    (the page that names the gateway and the virtual machine), then `POST /api/auth/check`,
@@ -180,15 +182,19 @@ session list and identify the account (not with `--transport browser`); generati
    and the virtual machine name are sent as query parameters of the WebSocket URL; the cookies
    are not sent to this host.
 3. Inside that channel, requests to the routes `POST /api/ping`, `GET /api/session/list`,
-   `GET /chat/history`, `GET /api/feed`, `POST /fs/library`, `POST /fs/list`,
+   `GET /chat/history`, `GET /chat/search`, `GET /api/feed`, `POST /fs/library`, `POST /fs/list`,
    `POST /fs/stat`, `GET /fs/raw/<path>`, `GET /spaces/v2`, `GET /goals`, `GET /goals/<id>`,
    `GET /tasks`, `GET /tasks/runs`, `GET /connectors`, `GET /connectors/<id>` and
    `GET /connectors/<id>/accounts`. The first two read account metadata;
-   `/chat/history` reads conversations and `/api/feed` reads Feed items. The Feed request sends
+   `/chat/history` reads conversations, `/chat/search` carries the words given to `musectl search` with
+   `--live`, and `/api/feed` reads Feed items. The Feed request sends
    `UTC` as the `timezone` parameter unless `--timezone` is given.
    Library and workspace commands send the selected view, page limit and offset, or the supplied
    workspace path. `library get` and `files get` also read file bytes into the chosen local output
    folder. No prompt or generated content is sent by these commands.
+4. With `--transport noise`, `voice tts` and `image t2i` also send `POST /chat/stream` inside that
+   channel. It carries the prompt text, a fixed id made from the account key (`node_id`) and, with
+   `--chat`, the id of the side chat. The result is then read through the history and file routes above.
 
 `musectl feed sync` uses the Noise transport and sends the request to `GET /api/feed` with the
 `timezone` parameter described above.

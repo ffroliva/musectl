@@ -61,6 +61,7 @@ EXEMPT = {
     "connectors show": "private account data; a tool for it needs its own opt-in",
     "mcp run": "the server itself",
     "mcp setup": "configures a client, not a tool for one",
+    "demo": "saves a bundled sample; an agent gets real results from the tools",
     "update": "replaces the running installation; a person or script runs it",
     "telemetry status": "local telemetry settings; not a Muse capability",
     "telemetry show": "local telemetry settings; not a Muse capability",
