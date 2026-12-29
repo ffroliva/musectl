@@ -286,8 +286,8 @@ jobs:
       - name: Coverage target
         run: uv run --frozen coverage report --fail-under=95 > /dev/null || echo "::warning::Coverage is below the 95% target"
 
-  # Not part of the required check: it does not wait for the quality gate, and the
-  # upload is the slowest step of the pipeline.
+  # A required check of its own: it runs beside the verdict, so the pipeline gets no
+  # longer. It fails when the quality gate fails, as a reliability issue in new code does.
   sonar:
     name: SonarQube Cloud
     needs: [tests]
@@ -311,6 +311,8 @@ jobs:
         # A pull request from a fork has no token.
         if: env.HAS_SONAR_TOKEN == 'true'
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        with:
+          args: -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=90
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: https://sonarcloud.io
