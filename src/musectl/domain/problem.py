@@ -45,9 +45,10 @@ class ProblemDetails:
 
 
 class MuseProblem(Exception):
-    def __init__(self, problem: ProblemDetails) -> None:
+    def __init__(self, problem: ProblemDetails, http_status: int | None = None) -> None:
         super().__init__(problem.detail)
         self.problem = problem
+        self.http_status = http_status  # of the reply that Muse refused with
         self.run: RunRecord | None = None  # the generation that ended with it
         self.chat: ConversationId | None = None  # the side chat its prompt went to
 

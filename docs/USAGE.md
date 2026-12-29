@@ -470,7 +470,9 @@ empty, or that holds `/`, `..` or a control character, is refused with `invalid-
 is sent.
 
 The names of the fields were read from the live Muse service on 2026-12-29
-([OKF-015](okf/015-account-reads.md)). The live tests of these commands have not been run.
+([OKF-015](okf/015-account-reads.md)). Each command was run
+once against the live service on 2026-12-29, before an id that Muse does not accept ended as
+`not-found`. The automated live tests have not been run.
 
 ## `musectl tasks`
 

@@ -70,7 +70,9 @@ class RpcResult:
 
     def ok(self, flow: Flow, route: Route) -> RpcResult:
         if not 200 <= self.status < 300:
-            raise flow.status_problem(self.status, route.effect, route.path)
+            refused = flow.status_problem(self.status, route.effect, route.path)
+            refused.http_status = self.status
+            raise refused
         return self
 
 

@@ -54,8 +54,7 @@ class AccountReader:
         return Goals(items, _flag(_part(_body(reply), "pagination"), "has_next_page"))
 
     async def goal(self, goal: ItemId) -> Goal:
-        body = _body(await self._source.read_json("goals", suffix=_segment(goal)))
-        return _goal(_object(body.get("goal")))
+        return _goal(_object(_body(await self._one("goals", goal)).get("goal")))
 
     async def tasks(self) -> tuple[Task, ...]:
         reply = await self._source.read_json("tasks")
@@ -77,10 +76,17 @@ class AccountReader:
         return tuple(_connector(e) for e in _entries(reply, "connectors"))
 
     async def connector(self, connector: ItemId) -> Connector:
-        suffix = _segment(connector)
-        return _connector(
-            _body(await self._source.read_json("connectors", suffix=suffix))
-        )
+        return _connector(_body(await self._one("connectors", connector)))
+
+    async def _one(self, name: str, item: ItemId) -> object:
+        """The reply for one id. Muse answers an id in a wrong form with status 400."""
+        try:
+            return await self._source.read_json(name, suffix=_segment(item))
+        except MuseProblem as error:
+            if error.http_status == 400:
+                detail = "Muse does not accept this id (HTTP status 400)"
+                raise not_found(detail) from error
+            raise
 
     async def connector_accounts(
         self, connector: ItemId

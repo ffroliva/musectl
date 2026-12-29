@@ -2653,6 +2653,44 @@ def test_goals_show_reads_one_goal(account_deps, capsys) -> None:
     assert error["type"].endswith("#not-found")
 
 
+@covers("goals show", "connectors show")
+@pytest.mark.parametrize("group", ["goals", "connectors"])
+def test_an_id_that_muse_does_not_accept_is_not_found(
+    account_deps, capsys, group
+) -> None:
+    deps, fake = account_deps
+    fake.routes[("GET", f"/{group}/shor")] = lambda _: (400, b"{}")
+    assert run([group, "show", "shor", "--json"], deps) == 2
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert error["type"].endswith("#not-found")
+    assert error["detail"] == "Muse does not accept this id (HTTP status 400)"
+    assert "`list` command" in error["remediation"]
+
+
+@covers("goals show")
+@pytest.mark.parametrize(
+    ("status", "slug"),
+    [(401, "not-logged-in"), (422, "protocol-changed"), (500, "network")],
+)
+def test_goals_show_keeps_the_meaning_of_another_status(
+    account_deps, capsys, status, slug
+) -> None:
+    deps, fake = account_deps
+    fake.routes[("GET", "/goals/shor")] = lambda _: (status, b"{}")
+    assert run(["goals", "show", "shor", "--json"], deps) != 0
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert error["type"].endswith(f"#{slug}")
+
+
+@covers("goals list")
+def test_a_refused_list_is_a_changed_protocol(account_deps, capsys) -> None:
+    deps, fake = account_deps
+    fake.routes[("GET", "/goals")] = lambda _: (400, b"{}")
+    assert run(["goals", "list", "--json"], deps) == 43
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert error["type"].endswith("#protocol-changed")
+
+
 @covers("tasks list")
 def test_tasks_list(account_deps, capsys) -> None:
     deps, _ = account_deps
@@ -2800,6 +2838,7 @@ def test_connectors_show_with_and_without_accounts(account_deps, capsys) -> None
         ((200, b'{"ok":true,"result":{"accounts":[]}}'), "none", [], False),
         ((200, b'{"ok":true,"result":{}}'), "could not be read", None, True),
         ((200, b"not JSON"), "could not be read", None, True),
+        ((400, b"{}"), "could not be read", None, True),
         ((500, b"{}"), "could not be read", None, True),
         ((502, b"{}"), "could not be read", None, True),
         ((503, b"{}"), "could not be read", None, True),
