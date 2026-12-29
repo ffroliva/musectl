@@ -161,6 +161,46 @@ PAGE_METADATA: dict[str, tuple[str, str]] = {
             "official Meta Model API with published pricing and when each tool fits better."
         ),
     ),
+    "CLAUDE_CODE.md": (
+        "musectl with Claude Code: read-only first - musectl",
+        (
+            "Add the unofficial musectl MCP server to Claude Code read-only, "
+            "withhold content reads, then opt in to Muse speech, image and "
+            "video generation explicitly."
+        ),
+    ),
+    "CODEX.md": (
+        "musectl with Codex: read-only first - musectl",
+        (
+            "Add the unofficial musectl MCP server to Codex read-only, "
+            "withhold content reads, then opt in to Muse speech, image and "
+            "video generation explicitly."
+        ),
+    ),
+    "CAPABILITIES.md": (
+        "Capability summary: stable release and defaults - musectl",
+        (
+            "Version-specific musectl capability summary: stable release, "
+            "canonical IDs, platform and client support, MCP defaults and "
+            "verification status."
+        ),
+    ),
+    "LIVE_VALIDATION_PLAN.md": (
+        "Live validation plan: closing verification gaps - musectl",
+        (
+            "Release-pinned plan for fresh sign-in, playable text-to-video, "
+            "quota before and after, Claude Code and Codex opt-in, and "
+            "macOS and Linux live operation."
+        ),
+    ),
+    "GEO_EVALUATION.md": (
+        "Search and AI-answer evaluation - musectl",
+        (
+            "How musectl discoverability is measured: fixed queries, "
+            "retrieval and identity metrics, synthetic results kept apart "
+            "from actual engine runs."
+        ),
+    ),
     "reference/voice-list.md": (
         "Voice list: Muse text to speech aliases and styles - musectl",
         (
