@@ -1468,6 +1468,31 @@ def test_mcp_run_serves_credits_from_the_page(
     assert answers[0].structured_content["resets_at"] == "2026-06-01T00:00:00+00:00"
 
 
+@covers("demo")
+def test_demo_saves_a_sample_without_a_gateway(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def no_deps() -> Deps:
+        raise AssertionError("demo needs no gateway")
+
+    argv = ["demo", "image", "--out-dir", str(tmp_path), "--json"]
+    assert run(argv, no_deps) == 0
+    body = json.loads(capsys.readouterr().out)
+    assert body["sample"] is True
+    assert Path(body["path"]).stat().st_size == body["bytes"]
+    assert body["width"] > body["height"] > 0
+    assert body["command"].startswith("musectl image t2i ")
+    assert body["reduced"] is True  # smaller than what Muse returns for the command
+
+    assert run(["demo", "voice", "--out-file", str(tmp_path / "a.wav")], no_deps) == 2
+    assert run(["demo", "voice", "--out-dir", str(tmp_path)], no_deps) == 0
+    voice = capsys.readouterr().out
+    assert "nothing was generated" in voice
+    assert "smaller" not in voice
+    assert run(["demo", "video", "--out-dir", str(tmp_path)], no_deps) == 0
+    assert "smaller copy" in capsys.readouterr().out
+
+
 @covers("update")
 def test_update_refuses_a_copy_that_uv_did_not_install(
     capsys: pytest.CaptureFixture[str],
