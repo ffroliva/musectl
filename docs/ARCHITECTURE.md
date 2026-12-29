@@ -10,8 +10,9 @@ dependencies are `cryptography`, `mcp`, Playwright and `websockets`.
 | `domain` | Requests, validation, problem types, file inspection, usage parsing, run records | standard library |
 | `application` | The `generate` use case and the ports it needs, and the word timings use case with its aligner and sidecar ports | `domain` |
 | `adapters` | The muse.ai browser and Noise gateways, session store, lock, file output, run history, cache, telemetry | `domain`, `application` ports, Playwright, `cryptography`, `websockets`, SQLite, and `faster-whisper` when installed |
+| `account` | A self-contained module: the reads of goals, scheduled tasks and connectors, their port and its reply parser | `domain` |
 | `configurator` | `Deps` and the functions that build every adapter | all of the above |
-| `cli` | Argument parsing, output, exit codes | `domain`, `application`, `configurator`, `mcp` |
+| `cli` | Argument parsing, output, exit codes | `domain`, `application`, `account`, `configurator`, `mcp` |
 | `mcp` | The MCP server and its tools | `cli`, `domain`, `application` ports, `configurator`, the `mcp` package |
 
 `configurator.py` is the composition root and the only module outside `adapters` that imports
@@ -64,21 +65,24 @@ the source.
 ```mermaid
 flowchart TD
     accTitle: Imports between the packages of musectl
-    accDescr: The command line and the MCP server import the configurator, the application and the domain, and each other. The configurator imports the adapters. The adapters import the application and the domain. The application imports only the domain, which imports none of them.
+    accDescr: The command line and the MCP server import the configurator, the application and the domain, and each other. The command line and the configurator import the account module, which imports only the domain. The configurator imports the adapters. The adapters import the application and the domain. The application imports only the domain, which imports none of them.
     cli --> mcp
     mcp --> cli
     cli --> configurator
     mcp --> configurator
     cli --> application
     mcp --> application
+    cli --> account
     cli --> domain
     mcp --> domain
+    configurator --> account
     configurator --> adapters
     configurator --> application
     configurator --> domain
     adapters --> application
     adapters --> domain
     application --> domain
+    account --> domain
 ```
 
 ## Folder layout
@@ -104,6 +108,7 @@ src/musectl/
 |   |-- conversations.py  listing, showing and syncing chats
 |   |-- chat_media.py     downloading the media of one chat
 |   `-- library.py        listing, resolving and saving library items
+|-- account/              goals, scheduled tasks and connectors; `_` files are private
 |-- adapters/
 |   |-- browser/          the page driver; each module imports only those below it
 |   |   |-- gateway.py    PlaywrightGateway and its time limits

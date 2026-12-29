@@ -115,6 +115,7 @@ class _Parser(argparse.ArgumentParser):
 def build_parser() -> argparse.ArgumentParser:
     """The whole command tree; imports no adapter."""
     from musectl.cli import (
+        account,
         auth,
         config,
         conversations,
@@ -158,6 +159,7 @@ def build_parser() -> argparse.ArgumentParser:
         feed,
         files,
         library,
+        account,
         history,
         mcp,
         telemetry,

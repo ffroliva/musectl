@@ -1029,3 +1029,99 @@ def test_no_spend_refuses_generation_with_repeat_flag_without_spending(
     )
     assert code == 2
     assert body["error"]["type"].endswith("#spend-limit")
+
+
+_GOAL = {"id", "title", "status", "summary", "description", "last_activity_at"}
+_TASK = {
+    "id",
+    "title",
+    "mode",
+    "enabled",
+    "pausable",
+    "schedule_key",
+    "cadence",
+    "timezone",
+    "next_run_at",
+}
+_RUN = {
+    "id",
+    "task_id",
+    "status",
+    "trigger_reason",
+    "scheduled_for",
+    "result_summary",
+    "error_text",
+}
+_CONNECTOR = {
+    "id",
+    "name",
+    "state",
+    "needs_reauth",
+    "supports_multiple_accounts",
+    "is_custom",
+    "management_kind",
+    "description",
+}
+
+
+def _live_items(
+    argv: list[str], key: str, fields: set[str], capsys: pytest.CaptureFixture[str]
+) -> list[dict[str, Any]]:
+    code, body = invoke(argv, capsys)
+    assert code == 0
+    assert set(body) - {"truncated"} == {key}
+    # Only field names are compared, so a failure prints no account data.
+    assert {name for item in body[key] for name in item} <= fields
+    return body[key]
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("goals list", "goals show")
+@pytest.mark.usefixtures("signed_in")
+def test_goals_live(capsys: pytest.CaptureFixture[str]) -> None:
+    goals = _live_items(["goals", "list"], "goals", _GOAL, capsys)
+    if not goals:
+        pytest.skip("the account has no goal")
+    code, shown = invoke(["goals", "show", goals[0]["id"]], capsys)
+    assert code == 0
+    assert set(shown) == _GOAL
+    same = shown["id"] == goals[0]["id"]
+    assert same
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("tasks list", "tasks runs")
+@pytest.mark.usefixtures("signed_in")
+def test_tasks_live(capsys: pytest.CaptureFixture[str]) -> None:
+    tasks = _live_items(["tasks", "list"], "tasks", _TASK, capsys)
+    runs = _live_items(["tasks", "runs", "--limit", "5"], "runs", _RUN, capsys)
+    count = len(runs)
+    assert count <= 5
+    if not tasks:
+        pytest.skip("the account has no scheduled task")
+    argv = ["tasks", "runs", "--task", tasks[0]["id"]]
+    own = _live_items(argv, "runs", _RUN, capsys)
+    filtered = all(run["task_id"] == tasks[0]["id"] for run in own)
+    assert filtered
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("connectors list", "connectors show")
+@pytest.mark.usefixtures("signed_in")
+def test_connectors_live(capsys: pytest.CaptureFixture[str]) -> None:
+    every = _live_items(["connectors", "list"], "connectors", _CONNECTOR, capsys)
+    argv = ["connectors", "list", "--connected"]
+    connected = _live_items(argv, "connectors", _CONNECTOR, capsys)
+    assert len(connected) <= len(every)
+    if not every:
+        pytest.skip("Muse lists no connector")
+    several = [c for c in every if c["supports_multiple_accounts"]]
+    for entry in [every[0], *several[:1]]:
+        code, shown = invoke(["connectors", "show", entry["id"]], capsys)
+        assert code == 0
+        assert set(shown) == _CONNECTOR | {"accounts"}
+        same = shown["id"] == entry["id"]
+        assert same

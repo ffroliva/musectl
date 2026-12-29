@@ -2516,3 +2516,249 @@ def test_settings_show_without_one_known_value_is_page_changed(
     assert body["error"]["type"].endswith("#page-changed")
     assert code == body["error"]["exit_code"]
     assert ["click", clicked] in gateway.events
+
+
+@pytest.fixture
+def account_deps() -> Iterator[tuple[Deps, Any]]:
+    """The real Noise gateway on a local server that holds invented account data."""
+    import threading
+    from contextlib import nullcontext
+
+    from musectl.account import AccountReader
+    from musectl.adapters.noise.bootstrap import HatchBootstrap
+    from musectl.adapters.noise.gateway import NoiseGateway
+    from musectl.adapters.noise.secret import Secret
+    from tests.conftest import FakeGateway
+    from tests.memory_history import MemoryHistory
+    from tests.noise.fake_hatch import FakeHatch
+    from tests.pacing import quiet_pacer
+
+    shed = {
+        "id": "shed",
+        "name": "Garden shed",
+        "state": "connected",
+        "needs_reauth": True,
+        "supports_multiple_accounts": True,
+    }
+    kiln = {"id": "kiln", "name": "Kiln", "supports_multiple_accounts": False}
+    replies: dict[str, object] = {
+        "/goals": {
+            "goals": [
+                {
+                    "goal_id": "goal a",
+                    "title": "Plant\n\u202ea \x1b[31mhedge",
+                    "status": "active",
+                    "summary": "Half done",
+                }
+            ],
+            "pagination": {"has_next_page": False},
+        },
+        "/goals/goal%20a": {
+            "goal": {
+                "goal_id": "goal a",
+                "title": "Plant a hedge",
+                "summary": "s" * 900 + " end",
+                "description": "Dig.\n" + "d" * 20_000 + " end",
+            }
+        },
+        "/tasks": {
+            "schedules": [
+                {
+                    "id": "frost",
+                    "title": "Frost check",
+                    "enabled": True,
+                    "next_run_at_utc": 1_800_000_000,
+                    "cadence": {"kind": "daily", "time": "09:00"},
+                    "timezone": "Europe/Oslo",
+                },
+                {
+                    "id": "water",
+                    "cadence": {"kind": "interval", "interval_seconds": 3600},
+                },
+                {"id": "moon", "cadence": {"kind": "lunar", "phase": "full"}},
+            ]
+        },
+        "/tasks/runs?limit=20": {
+            "runs": [{"run_id": "r2"}, {"run_id": "r1", "job_id": "frost"}]
+        },
+        "/tasks/runs?limit=5&job_id=frost": {
+            "runs": [{"run_id": "r1", "job_id": "frost", "status": "failed"}]
+        },
+        "/connectors": {"connectors": [shed, kiln]},
+        "/connectors/shed": shed,
+        "/connectors/shed/accounts": {
+            "accounts": [{"account_id": "north", "display_name": "North bed"}]
+        },
+        "/connectors/kiln": kiln,
+    }
+    fake = FakeHatch()
+    for path, reply in replies.items():
+        body = json.dumps({"ok": True, "result": reply}).encode()
+        fake.routes[("GET", path)] = lambda _, body=body: (200, body)
+    fake.routes[("GET", "/goals/gone")] = lambda _: (404, b"{}")
+
+    async def boot(_cookies: str) -> HatchBootstrap:
+        return HatchBootstrap(
+            Secret("vm"),
+            Secret(fake.url),
+            Secret("admission"),
+            None,
+            "en-US",
+            "account",
+        )
+
+    loop = asyncio.new_event_loop()
+    thread = threading.Thread(target=loop.run_forever, daemon=True)
+    thread.start()
+    asyncio.run_coroutine_threadsafe(fake.start(), loop).result(timeout=5)
+    gateway = NoiseGateway("opaque", boot, endpoint=fake.endpoint, pacer=quiet_pacer())
+    deps = Deps(
+        FakeGateway(), nullcontext, MemoryHistory(), account=AccountReader(gateway)
+    )
+    try:
+        yield deps, fake
+    finally:
+        asyncio.run_coroutine_threadsafe(fake.close(), loop).result(timeout=5)
+        loop.call_soon_threadsafe(loop.stop)
+        thread.join(timeout=5)
+        loop.close()
+
+
+@covers("goals list")
+def test_goals_list_prints_clean_text_and_json(account_deps, capsys) -> None:
+    deps, fake = account_deps
+    assert run(["goals", "list"], deps) == 0
+    assert capsys.readouterr().out == "goal a active Plant a hedge Half done\n"
+    assert run(["goals", "list", "--json"], deps) == 0
+    body = json.loads(capsys.readouterr().out)
+    assert body["truncated"] is False
+    (goal,) = body["goals"]
+    assert goal == {
+        "id": "goal a",
+        "title": "Plant\na hedge",
+        "status": "active",
+        "summary": "Half done",
+        "description": None,
+        "last_activity_at": None,
+    }
+    assert [(r.verb, r.path) for r in fake.received] == [("GET", "/goals")] * 2
+
+
+@covers("goals list")
+def test_goals_list_says_when_muse_holds_more(account_deps, capsys) -> None:
+    deps, fake = account_deps
+    more = {"goals": [{"goal_id": "one"}], "pagination": {"has_next_page": True}}
+    body = json.dumps({"ok": True, "result": more}).encode()
+    fake.routes[("GET", "/goals")] = lambda _: (200, body)
+    assert run(["goals", "list"], deps) == 0
+    assert capsys.readouterr().out == "one - - -\nMuse has more goals than this list.\n"
+    assert run(["goals", "list", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out)["truncated"] is True
+
+
+@covers("goals show")
+def test_goals_show_reads_one_goal(account_deps, capsys) -> None:
+    deps, fake = account_deps
+    assert run(["goals", "show", "goal a", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out)["title"] == "Plant a hedge"
+    assert run(["goals", "show", "goal a"], deps) == 0
+    text = capsys.readouterr().out
+    assert "title: Plant a hedge\nstatus: -\n" in text
+    assert f"summary: {'s' * 900} end\n" in text
+    assert f"description: Dig. {'d' * 20_000} end\n" in text
+    assert {r.path for r in fake.received} == {"/goals/goal%20a"}
+    assert run(["goals", "show", "gone", "--json"], deps) == 2
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert error["type"].endswith("#not-found")
+
+
+@covers("tasks list")
+def test_tasks_list(account_deps, capsys) -> None:
+    deps, _ = account_deps
+    assert run(["tasks", "list"], deps) == 0
+    assert capsys.readouterr().out == (
+        "frost enabled 2027-01-15T08:00:00+00:00 daily 09:00 Europe/Oslo Frost check\n"
+        "water - - every 3600 s - -\n"
+        "moon - - lunar - -\n"
+    )
+    assert run(["tasks", "list", "--json"], deps) == 0
+    task, _, moon = json.loads(capsys.readouterr().out)["tasks"]
+    assert task["cadence"] == {
+        "kind": "daily",
+        "interval_seconds": None,
+        "time": "09:00",
+    }
+    assert moon["cadence"]["kind"] == "lunar"
+    assert task["timezone"] == "Europe/Oslo"
+    assert task["next_run_at"] == "2027-01-15T08:00:00+00:00"
+    assert (task["enabled"], task["pausable"]) == (True, None)
+
+
+@covers("tasks runs")
+def test_tasks_runs_of_every_task_or_one(account_deps, capsys) -> None:
+    deps, fake = account_deps
+    assert run(["tasks", "runs", "--json"], deps) == 0
+    runs = json.loads(capsys.readouterr().out)["runs"]
+    assert [r["id"] for r in runs] == ["r2", "r1"]
+    assert run(["tasks", "runs", "--task", "frost", "--limit", "5"], deps) == 0
+    assert capsys.readouterr().out == "r1 failed - frost -\n"
+    sent = len(fake.received)
+    assert run(["tasks", "runs", "--limit", "0"], deps) == 2
+    assert len(fake.received) == sent
+
+
+@covers("connectors list")
+def test_connectors_list_all_or_connected(account_deps, capsys) -> None:
+    deps, _ = account_deps
+    assert run(["connectors", "list"], deps) == 0
+    assert capsys.readouterr().out == (
+        "shed connected Garden shed needs sign-in\nkiln - Kiln\n"
+    )
+    assert run(["connectors", "list", "--connected", "--json"], deps) == 0
+    (only,) = json.loads(capsys.readouterr().out)["connectors"]
+    assert only["id"] == "shed"
+
+
+@covers("connectors show")
+def test_connectors_show_with_and_without_accounts(account_deps, capsys) -> None:
+    deps, fake = account_deps
+    assert run(["connectors", "show", "shed", "--json"], deps) == 0
+    shed = json.loads(capsys.readouterr().out)
+    assert shed["accounts"] == [{"id": "north", "name": "North bed"}]
+    assert run(["connectors", "show", "shed"], deps) == 0
+    text = capsys.readouterr().out
+    assert "needs_reauth: yes\n" in text
+    assert text.endswith("accounts: north North bed\n")
+    assert run(["connectors", "show", "kiln", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out)["accounts"] is None
+    assert "/connectors/kiln/accounts" not in {r.path for r in fake.received}
+    fake.routes[("GET", "/connectors/shed/accounts")] = lambda _: (404, b"{}")
+    assert run(["connectors", "show", "shed", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out)["accounts"] is None
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["goals", "show", "../feed"],
+        ["tasks", "runs", "--task", ""],
+        ["connectors", "show", "a/b"],
+        ["--transport", "browser", "goals", "list"],
+        ["--transport", "browser", "tasks", "list"],
+        ["--transport", "browser", "connectors", "list"],
+    ],
+    ids=" ".join,
+)
+def test_account_reads_are_refused_with_nothing_sent(account_deps, argv) -> None:
+    deps, fake = account_deps
+    assert run(argv, deps) == 2
+    assert fake.received == []
+
+
+def test_debug_wire_never_prints_an_item_id(account_deps, capsys) -> None:
+    deps, _ = account_deps
+    assert run(["--debug-wire", "connectors", "show", "shed"], deps) == 0
+    err = capsys.readouterr().err
+    assert "<- 200 /connectors " in err
+    assert "shed" not in err
+    assert "north" not in err
