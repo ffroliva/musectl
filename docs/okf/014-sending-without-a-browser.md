@@ -38,9 +38,14 @@ read returns its bytes.
 
 ## The first connection after a pause
 
-The first connection after a pause failed several times, and the next one worked. In the one case where the
-status was recorded, after 25 minutes without a connection, the WebSocket upgrade was refused with HTTP
-status 502 after 2.9 s and accepted at 7.2 s. Nothing had been sent.
+The first connection after a pause failed several times, and the next one worked. In the two cases where the
+status was recorded, after at least 25 minutes without a connection, the WebSocket upgrade was refused with
+HTTP status 502 after 2.9 s and 3.2 s, and accepted at 7.2 s and 8.3 s. Nothing had been sent.
+
+## The size of the parts of an answer
+
+A large JSON answer arrives in parts of at most 16 KiB: 521,000 bytes of chat history came in 34 parts within
+0.8 s. The time limit of an answer therefore grows while a large answer arrives.
 
 ## Not observed
 

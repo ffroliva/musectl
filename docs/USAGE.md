@@ -571,7 +571,8 @@ The limits stated under [`musectl goals`](#musectl-goals) apply.
 
 `connectors list` prints the connectors that Muse lists for the account; `--connected` keeps those
 whose `state` is `connected`, and ends as
-[`protocol-changed`](problems.md#protocol-changed) when Muse gives no `state` for any of them. With `--json` it prints `{"connectors": [...]}`, where a connector has
+[`protocol-changed`](problems.md#protocol-changed) when none is
+`connected` and one has another `state` than `disconnected`, or none. With `--json` it prints `{"connectors": [...]}`, where a connector has
 `id`, `name`, `state`, `needs_reauth`, `supports_multiple_accounts`, `is_custom`, `management_kind` and
 `description`.
 
@@ -1256,7 +1257,8 @@ musectl config path
 | Sections of Settings, for each read by the `settings` commands | 30 s |
 | Sent prompt to appear in the chat | 30 s |
 | Attachments to upload | 120 s |
-| Answer over the Noise transport, complete (a file download: each part of it) | 60 s, plus 1 s for each 32 KiB received |
+| Answer over the Noise transport, complete | 60 s, plus 1 s for each 32 KiB received |
+| Each part of a file download over the Noise transport | 60 s |
 | Speech result | 900 s |
 | Image result | 600 s |
 | Video result | 1200 s |

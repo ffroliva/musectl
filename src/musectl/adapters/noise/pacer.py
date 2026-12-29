@@ -21,7 +21,7 @@ class Pacer:
     A command may make at most ``budget`` requests, retries included; ``run()`` gives
     the code inside it (one MCP tool call) a budget of its own. ``backoff_s`` holds the
     waits before each retry of a read answered with 503, which ``back_off`` imposes on
-    every caller; the first also follows a 429, which is not retried.
+    every caller; the first also follows a 429, and a 503 to a change: neither is retried.
     """
 
     def __init__(

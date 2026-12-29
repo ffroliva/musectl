@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The advice of `interrupted` and `write-unconfirmed` also covers a change to a scheduled task.
+- `voice tts` refuses a `TEXT` that is only `-`, and a text with a NUL character, with `invalid-input`.
 - The spaces and blank lines around the text of a `voice tts --text-file` file are no longer part of it,
   so a run that an earlier version recorded with that file is not recognised as a repeat.
 - On Windows, a program that decodes the piped plain output of `musectl` with the system code page reads

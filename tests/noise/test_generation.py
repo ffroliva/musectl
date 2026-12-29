@@ -210,6 +210,27 @@ def test_no_failure_after_the_send_repeats_it(
     assert len(chat.sent) == 1
 
 
+def test_a_stop_while_reconnecting_after_the_send_is_never_unsent(
+    fake_hatch, monkeypatch
+) -> None:
+    from musectl.domain.problem import interrupted
+
+    chat = Chat(fake_hatch, OLD, ASKED)
+    open_connection = NoiseGateway._open
+
+    async def stopped(self):
+        if chat.sent:
+            raise interrupted.not_sent("stopped")
+        return await open_connection(self)
+
+    monkeypatch.setattr(NoiseGateway, "_open", stopped)
+    with pytest.raises(MuseProblem) as error:
+        run(fake_hatch)
+    assert len(chat.sent) == 1
+    assert slug(error) == "interrupted"
+    assert not isinstance(error.value, NotSent)
+
+
 @pytest.mark.parametrize("fault", ["reset_on", "close_after_request"])
 def test_a_connection_lost_at_the_send_is_unconfirmed(fake_hatch, fault) -> None:
     chat = Chat(fake_hatch, OLD, ASKED)
