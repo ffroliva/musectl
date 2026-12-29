@@ -171,6 +171,32 @@ def test_logout_without_confirmation_removes_nothing(gateway, monkeypatch, argv,
     assert gateway.logged_in
 
 
+_QUESTION = "Delete profile work, with its session, history and cache? [y/N] "
+
+
+@pytest.mark.parametrize(
+    ("stdin", "asked", "detail"),
+    [
+        (
+            io.StringIO("y\n"),
+            "",
+            "auth logout deletes profile work, its history and cache; confirm with --yes",
+        ),
+        (_Terminal("n\n"), _QUESTION, "not confirmed; nothing was removed"),
+    ],
+    ids=["piped", "declined"],
+)
+def test_logout_says_what_it_would_delete(
+    gateway, monkeypatch, capsys, stdin, asked, detail
+):
+    _profile("work")
+    monkeypatch.setattr("sys.stdin", stdin)
+    assert run(["auth", "logout"], _deps(gateway, "work")) == 2
+    err = capsys.readouterr().err
+    assert err.startswith(asked + "{")
+    assert json.loads(err.removeprefix(asked))["detail"] == detail
+
+
 @pytest.mark.parametrize("answer", ["y\n", "YES\n"])
 def test_logout_asks_on_a_terminal(gateway, monkeypatch, capsys, answer):
     folder = _profile("work")
