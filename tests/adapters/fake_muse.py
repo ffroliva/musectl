@@ -331,7 +331,7 @@ class Fast(PlaywrightGateway):
     """Headless ``PlaywrightGateway`` with short timeouts for local tests."""
 
     # Roomy where the awaited thing appears, so a loaded machine does not flake.
-    load_timeout_s = 5.0
+    load_timeout_s = 15.0  # a new browser on a busy machine; the product allows 20
     accept_timeout_s = 5.0
     quiet_s = 0.3
     media_quiet_s = 3.0

@@ -9,11 +9,16 @@ from typing import Any, cast
 
 import pytest
 
+from musectl import configurator
 from tests.conftest import _isolated_home
 from tests.e2e.conftest import require_live_opt_in
 from tests.e2e.live_guard import live_skip_reason
 from tests.e2e.test_coverage_gate import covered_commands, missing_live_commands
-from tests.e2e.test_live_commands import isolated_session_home
+from tests.e2e.test_live_commands import (
+    isolated_session_home,
+    login_state,
+)
+from tests.e2e.test_live_commands import test_auth_login as login_case
 
 
 def test_live_guard_requires_explicit_opt_in() -> None:
@@ -59,6 +64,42 @@ def test_live_session_home_is_removed_after_fixture_teardown(
     with pytest.raises(StopIteration):
         next(fixture)
     assert not live_home.exists()
+
+
+def test_a_reused_session_is_a_copy_and_needs_no_login(
+    tmp_path: Path,
+    tmp_path_factory: pytest.TempPathFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    own = tmp_path / "own"
+    monkeypatch.setenv("MUSECTL_HOME", str(own))
+    session = configurator.profile_home() / "session.json"
+    session.parent.mkdir(parents=True)
+    session.write_bytes(b"fixture only")
+    monkeypatch.setenv("MUSECTL_LIVE_REUSE_SESSION", "1")
+    fixture = cast(Any, isolated_session_home).__wrapped__(tmp_path_factory)
+    next(fixture)
+    assert Path(os.environ["MUSECTL_HOME"]) != own
+    assert cast(Any, login_state).__wrapped__(None) == {"logged_in": True}
+    (configurator.profile_home() / "session.json").unlink()
+    with pytest.raises(StopIteration):
+        next(fixture)
+    assert session.read_bytes() == b"fixture only"
+    with pytest.raises(pytest.skip.Exception, match="reuses a saved session"):
+        login_case(cast(Any, None), {"logged_in": True})
+
+
+def test_reusing_a_session_that_does_not_exist_fails(
+    tmp_path: Path,
+    tmp_path_factory: pytest.TempPathFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("MUSECTL_HOME", str(tmp_path / "empty"))
+    monkeypatch.setenv("MUSECTL_LIVE_REUSE_SESSION", "1")
+    fixture = cast(Any, isolated_session_home).__wrapped__(tmp_path_factory)
+    with pytest.raises(pytest.fail.Exception, match="no saved session"):
+        next(fixture)
+    assert os.environ["MUSECTL_HOME"] == str(tmp_path / "empty")
 
 
 def test_opted_in_login_without_terminal_fails_with_run_instructions(
