@@ -8,7 +8,9 @@ description: Use when asked to make speech, an image or a video with Meta Muse, 
 The musectl MCP server drives the muse.ai chat in a headless browser. Its tools are named
 `musectl_*`; each returns the object that the matching command prints with `--json`.
 The same work runs from a terminal with the `musectl` command; see [In a terminal](#in-a-terminal).
-This skill describes musectl 0.6.0. `musectl --version` prints the installed version, and the
+This skill describes musectl 0.6.0rc1, the development version; the current stable release
+is named in the capability summary at https://ffroliva.github.io/musectl/capabilities/.
+`musectl --version` prints the installed version, and the
 documentation that `musectl_docs` returns always belongs to it.
 
 ## Before generating
