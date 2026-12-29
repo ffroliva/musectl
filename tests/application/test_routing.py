@@ -158,10 +158,13 @@ async def test_warn_called_once():
 
     async def attempt(engine):
         if engine == Engine.NOISE:
-            raise network.not_sent("x")
+            raise network.not_sent("HTTP status 502 from Muse at /v1/noise")
         return 1
 
     await run_with_fallback(
         Capability.SESSION_STATUS, Transport.AUTO, attempt, warnings.append
     )
-    assert warnings == ["noise transport unavailable (network); using the browser"]
+    detail = "HTTP status 502 from Muse at /v1/noise"
+    assert warnings == [
+        f"noise transport unavailable (network: {detail}); using the browser"
+    ]
