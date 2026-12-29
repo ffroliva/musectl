@@ -549,7 +549,8 @@ that Muse marks as not pausable.
 The change is sent at most once. musectl does not rely on Muse's reply to it: it reads the task list once
 more, and only the wanted state there counts as success. Anything else ends as
 [`write-unconfirmed`](problems.md#write-unconfirmed), because the change may have been applied;
-`musectl tasks list` shows the state. A connection that fails before the change is sent ends with its own
+`musectl tasks list` shows the state. An unconfirmed change may still take effect after a later
+command reported `already on` or `already paused`. A connection that fails before the change is sent ends with its own
 problem, such as `network`.
 
 With `--json` they print `{"task": {...}, "changed": ...}`. `changed` is `true` when the command sent a

@@ -292,6 +292,10 @@ class NoiseGateway:
                 if retriable and result.status == _TOO_MANY:
                     self._pacer.back_off(self._pacer.backoff_s[0])
                     raise rate_limited(f"Muse limited the requests at {route.path}")
+                if not retriable and result.status in (_TOO_MANY, _UNAVAILABLE):
+                    self._pacer.back_off(
+                        self._pacer.backoff_s[0]
+                    )  # the read-back waits
                 delay = next(delays, None)
                 if not retriable or result.status != _UNAVAILABLE or delay is None:
                     break
@@ -415,8 +419,9 @@ class NoiseGateway:
     async def write(self, name: str, *, suffix: str = "") -> None:
         """Send the change ``name`` once, without a body; the reply is not read.
 
-        ``NotSent`` only when no connection could be opened, or inside a ``session()``. The read path is not used: it
-        turns a ``protocol-changed`` reply to a change that was sent into ``NotSent``.
+        ``NotSent`` only when no connection could be opened, or inside a ``session()``. The
+        read path is not used: it turns a ``protocol-changed`` reply to a change that was
+        sent into ``NotSent``.
         """
         if ROUTES[name].effect != Effect.MUTATE:
             raise unexpected(f"{ROUTES[name].path} is not a change")

@@ -897,3 +897,22 @@ def test_an_unknown_search_reply_is_protocol_changed(fake_hatch, reply) -> None:
         asyncio.run(gateway.search(SearchQuery.parse("red fox"), 2))
     assert error.value.problem.type.endswith("#protocol-changed")
     assert "chat search" in error.value.problem.detail
+
+
+@pytest.mark.parametrize("status", [429, 503])
+def test_a_refused_change_is_sent_once_and_makes_the_next_request_wait(
+    fake_hatch, status
+) -> None:
+    from tests.pacing import FakeClock, clocked_pacer
+
+    clock = FakeClock()
+    sent = _replies(fake_hatch, _PAUSE, status)
+    _replies(fake_hatch, _SESSIONS, 200)
+    gateway = _counting_gateway(fake_hatch, clocked_pacer(clock))
+    with pytest.raises(MuseProblem) as raised:
+        _write(gateway)
+    assert raised.value.problem.type.endswith("#write-unconfirmed")
+    assert sent == [status]
+    assert clock.slept == []
+    assert asyncio.run(gateway.list_conversations(5)) == []
+    assert clock.slept == [pytest.approx(2.0)]
