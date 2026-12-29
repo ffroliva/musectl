@@ -29,6 +29,15 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--profile NAME] [
 |-- files
 |   |-- ls      [PATH] [--json]
 |   `-- get     PATH... [-o DIR] [--overwrite] [--json]
+|-- goals
+|   |-- list    [--json]
+|   `-- show    ID [--json]
+|-- tasks
+|   |-- list    [--json]
+|   `-- runs    [--task ID] [--limit N] [--json]
+|-- connectors
+|   |-- list    [--connected] [--json]
+|   `-- show    ID [--json]
 |-- search      TEXT [--chat ID|main] [--limit N] [--live] [--json]
 |-- credits     [--json]
 |-- settings
@@ -348,7 +357,8 @@ and refuses `--transport noise`.
 one of `TEXT` and [`--text-file FILE`](#text-from-a-file-or-a-pipe) is given. Empty
 text, lone surrogates, markdown links and HTML entities are refused before anything is sent.
 Blank lines, tabs and spaces at either end of `TEXT` are sent as given, and the message is confirmed by its
-exact text in the chat. Whether muse.ai shows such spacing unchanged is not observed; a message
+exact text in the chat. On 2026-12-29 a message with a
+blank line inside was confirmed; whether muse.ai shows spacing at either end unchanged is not observed; a message
 shown differently ends as `submit-unconfirmed` (exit 44) although it may have been sent. The
 message is sent once under the generation lock and never re-sent; it is not recorded in
 `history.db` or `cache.db`. The reply is complete once Muse is idle and the text has not changed
@@ -479,6 +489,76 @@ or `-`, with each segment no longer than 30 characters. The request carries `UTC
 musectl feed sync
 musectl feed show --since 2026-01-01 --limit 20
 ```
+
+## `musectl goals`
+
+`goals list` prints the goals that Muse keeps for the account, and `goals show ID` prints one of
+them. With `--json`, `goals list` prints `{"goals": [...], "truncated": ...}` and `goals show` prints
+one goal. A goal has `id`, `title`, `status`, `summary`, `description` and `last_activity_at`. The
+updates and linked items of a goal are not printed. `truncated` is `true` when Muse has more goals
+than the list, which the text output says as well; there is no option to read the rest.
+
+```sh
+musectl goals list
+musectl goals show GOAL_ID --json
+```
+
+The `goals`, `tasks` and `connectors` commands only read. They change nothing in Muse and run over the
+Noise transport only. They print selected fields of the reply and store none of it on disk. The MCP
+server does not offer them. A field that
+Muse's reply does not hold, or holds in another type, is `null` with `--json` and `-` in the text. A
+reply without its list, or with an entry without an id, ends as `protocol-changed`. An ID that is
+empty, or that holds `/`, `..` or a control character, is refused with `invalid-input` before anything
+is sent.
+
+The names of the fields were read from the live Muse service on 2026-12-29
+([OKF-015](okf/015-account-reads.md)). Each command was run
+once against the live service on 2026-12-29, before an id that Muse does not accept ended as
+`not-found`. The automated live tests of these commands passed on 2026-12-29.
+
+## `musectl tasks`
+
+`tasks list` prints the account's scheduled tasks. With `--json` it prints `{"tasks": [...]}`, where a
+task has `id`, `title`, `mode`, `enabled`, `pausable`, `schedule_key`, `cadence`, `timezone` and
+`next_run_at`. `cadence` has a `kind`, with `time` for the kind `daily` and `interval_seconds` for the
+kind `interval`; the text shows `daily 09:00` or `every 3600 s`, and any other kind by its name alone.
+
+`tasks runs` prints runs of the scheduled tasks, and can hold runs of a task that is no longer
+listed. `--task ID` asks for the runs of one task, and
+`--limit` accepts 1 to 100 (default 20). With `--json` it prints `{"runs": [...]}`, where a run has
+`id`, `task_id`, `status`, `trigger_reason`, `scheduled_for`, `result_summary` and `error_text`.
+`next_run_at` and `scheduled_for` are in UTC.
+
+```sh
+musectl tasks list
+musectl tasks runs --task TASK_ID --limit 5 --json
+```
+
+The limits stated under [`musectl goals`](#musectl-goals) apply.
+
+## `musectl connectors`
+
+`connectors list` prints the connectors that Muse lists for the account; `--connected` keeps those
+whose `state` is `connected`, and ends as
+[`protocol-changed`](problems.md#protocol-changed) when Muse gives no `state` for any of them. With `--json` it prints `{"connectors": [...]}`, where a connector has
+`id`, `name`, `state`, `needs_reauth`, `supports_multiple_accounts`, `is_custom`, `management_kind` and
+`description`.
+
+`connectors show ID` prints one connector and its `accounts`. The accounts are read, in a second
+request, unless Muse says that the connector supports a single one; each has `id`, `name`, `connected` and
+`needs_reauth`. `accounts` is `null` (`-` in the text) when the connector supports a single
+account, and `[]` (`none`) when the list is empty. When the request for the accounts
+fails with a network or server error or with status 404, or its reply has an unexpected form, the connector is still
+shown, the text says `accounts: could not be read`, and `accounts` is `null` with
+`accounts_unreadable` set to `true`. A missing sign-in, a busy service or a rate limit
+ends the command.
+
+```sh
+musectl connectors list --connected
+musectl connectors show CONNECTOR_ID --json
+```
+
+The limits stated under [`musectl goals`](#musectl-goals) apply.
 
 ## `musectl credits`
 

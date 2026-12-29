@@ -44,6 +44,10 @@ ROUTES: Mapping[str, Route] = {
     "fs_raw": Route("GET", "/fs/raw", Effect.READ, binary=True),
     "fs_export": Route("POST", "/fs/export", Effect.READ, binary=True),
     "idea_media": Route("GET", "/api/idea-cards/media", Effect.READ, binary=True),
+    "goals": Route("GET", "/goals", Effect.READ),
+    "tasks": Route("GET", "/tasks", Effect.READ),
+    "task_runs": Route("GET", "/tasks/runs", Effect.READ),
+    "connectors": Route("GET", "/connectors", Effect.READ),
     "fs_write": Route("POST", "/fs/write", Effect.MUTATE),
     "fs_mkdir": Route("POST", "/fs/mkdir", Effect.MUTATE),
     "fs_rename": Route("POST", "/fs/rename", Effect.MUTATE),
@@ -69,7 +73,9 @@ class RpcResult:
 
     def ok(self, flow: Flow, route: Route) -> RpcResult:
         if not 200 <= self.status < 300:
-            raise flow.status_problem(self.status, route.effect, route.path)
+            refused = flow.status_problem(self.status, route.effect, route.path)
+            refused.http_status = self.status
+            raise refused
         return self
 
 

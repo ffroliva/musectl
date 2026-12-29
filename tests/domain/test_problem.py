@@ -279,7 +279,7 @@ def test_problem_kinds_contract_and_frozen_objects():
             404,
             2,
             False,
-            "If the command named a conversation, check its id with `musectl chat list`; otherwise Muse may have moved a route, so report this with the detail.",
+            "If the command named an id, check it with the matching `list` command, such as `musectl chat list` for a conversation; otherwise Muse may have moved a route, so report this with the detail.",
         ),
         "write-unconfirmed": (
             "Muse did not confirm the change",

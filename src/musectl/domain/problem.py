@@ -45,9 +45,10 @@ class ProblemDetails:
 
 
 class MuseProblem(Exception):
-    def __init__(self, problem: ProblemDetails) -> None:
+    def __init__(self, problem: ProblemDetails, http_status: int | None = None) -> None:
         super().__init__(problem.detail)
         self.problem = problem
+        self.http_status = http_status  # of the reply that Muse refused with
         self.run: RunRecord | None = None  # the generation that ended with it
         self.chat: ConversationId | None = None  # the side chat its prompt went to
 
@@ -287,7 +288,7 @@ not_found = ProblemKind(
     404,
     2,
     False,
-    "If the command named a conversation, check its id with `musectl chat list`; otherwise Muse may have moved a route, so report this with the detail.",
+    "If the command named an id, check it with the matching `list` command, such as `musectl chat list` for a conversation; otherwise Muse may have moved a route, so report this with the detail.",
 )
 write_unconfirmed = ProblemKind(
     "write-unconfirmed",

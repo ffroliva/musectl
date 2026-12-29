@@ -115,7 +115,7 @@ def _one_request(connection: HatchConnection) -> Iterator[None]:
     except MuseProblem as error:
         if connection.broken or isinstance(error, RequestFailed):
             raise
-        raise RequestFailed(error.problem) from error
+        raise RequestFailed(error.problem, error.http_status) from error
 
 
 class NoiseGateway:
@@ -255,7 +255,7 @@ class NoiseGateway:
                 and slug in FALLBACK_SLUGS
                 and not isinstance(error, NotSent)
             ):
-                raise NotSent(error.problem) from error
+                raise NotSent(error.problem, error.http_status) from error
             raise
 
     async def _with_retries(
@@ -403,6 +403,14 @@ class NoiseGateway:
 
     async def voices(self):
         return parse_voices(await self._request("voices"))
+
+    async def read_json(
+        self, name: str, params: Mapping[str, object] | None = None, *, suffix: str = ""
+    ) -> object:
+        """The JSON reply of a read route in ``ROUTES``, for a module that parses its own."""
+        if ROUTES[name].effect != Effect.READ:
+            raise unexpected(f"{ROUTES[name].path} is not a read")
+        return await self._request(name, params, suffix=suffix)
 
     async def list_library(
         self, view: LibraryView, limit: int, offset: int
