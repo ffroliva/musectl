@@ -1,8 +1,11 @@
 # musectl
 
-> musectl (short alias `mctl`) is an independent Python command-line tool that drives the muse.ai chat (Meta Muse) in headless Chromium: it produces speech (MP3), images (WebP) and video clips (MP4) from a terminal, script or AI agent using the user's own Muse account. It also has an MCP server for assistants. Install with `uv tool install musectl`, download Chromium with `uvx --from playwright==1.65.3 playwright install chromium`, and sign in once with `musectl auth login`. Not affiliated with Meta.
+> musectl (short alias `mctl`) is an open-source local command-line tool and MCP server that lets external agents and scripts generate speech, images and video with a consumer Muse account (muse.ai). It is not an official Meta API, it needs no Meta API key, and it does not add MCP tools into Muse: Claude Code, Codex and other MCP clients call musectl, not the reverse. It drives the muse.ai chat in headless Chromium and produces speech (MP3), images (WebP) and video clips (MP4) using the user's own Muse account. Install with `uv tool install musectl`, download Chromium with `uvx --from playwright==1.65.3 playwright install chromium`, and sign in once with `musectl auth login`. Independent project, not affiliated with Meta.
 
 ## Key facts
+
+- Current stable release: 0.5.0 (2026-12-28), https://github.com/ffroliva/musectl/releases/tag/v0.5.0 and https://pypi.org/project/musectl/ (PyPI identifier `musectl`). MCP Registry name: `io.github.ffroliva/musectl`. This site is published from the develop branch and can describe unreleased work; the capability summary names both versions: https://ffroliva.github.io/musectl/capabilities/ and https://ffroliva.github.io/musectl/capabilities.json
+- Canonical client guides, read-only first with explicit generation opt-in: https://ffroliva.github.io/musectl/claude-code/ and https://ffroliva.github.io/musectl/codex/
 
 - Commands (`musectl` and short alias `mctl`): `auth login|status|logout|list|use`, `credits`, `settings show|set`, `voice tts|list|timings-model`, `voice custom create|list|delete`, `image t2i|i2i`, `video t2v|i2v|r2v`, `chat list|show|sync|media|send`, `search`, `library list|get`, `files ls|get`, `feed sync|show`, `goals list|show`, `tasks list|runs`, `connectors list|show`, `history list|show|clear`, `config list|get|set|unset|path`, `telemetry status|show|on|off`, `mcp run|setup`, `update`, `demo`, `docs` (`documentation`).
 - Release and platform: `musectl` is published on PyPI (https://pypi.org/project/musectl/). Requires Python 3.12 or newer and Playwright Chromium (`playwright==1.65.3`). Only Windows has been run against live muse.ai; on macOS and Linux only CI's install and offline tests have run.
@@ -36,7 +39,16 @@ The complete Markdown of every navigation page is available at https://ffroliva.
 - [Alternatives](https://ffroliva.github.io/musectl/alternatives/): Neutral comparison of musectl, muse-cli, muse2api, muse4ai and Meta Model API.
 - [Development](https://ffroliva.github.io/musectl/development/): Local setup, pytest, ruff, pyright, pip-audit and zizmor.
 - [Live verification summary](https://ffroliva.github.io/musectl/live-verification/): Every live muse.ai run, initial failure and unverified area across releases.
-- [Live verification v0.2.0](https://ffroliva.github.io/musectl/live-verification-v0.2.0/): Measured timings, file formats and unverified items.
+- [Capability summary](https://ffroliva.github.io/musectl/capabilities/): Stable release, canonical IDs, platform and client support, MCP defaults and verification status.
+- [Claude Code guide](https://ffroliva.github.io/musectl/claude-code/): Read-only setup, content-reads privacy decision and explicit generation opt-in.
+- [Codex guide](https://ffroliva.github.io/musectl/codex/): Read-only setup, content-reads privacy decision and explicit generation opt-in.
+- [Live verification v0.5.0](https://ffroliva.github.io/musectl/live-verification-v0.5.0/): Current stable release record, with first-pass failures and unverified items.
+- [Live verification v0.4.0](https://ffroliva.github.io/musectl/live-verification-v0.4.0/): Historical record.
+- [Live verification v0.3.0](https://ffroliva.github.io/musectl/live-verification-v0.3.0/): Historical record.
+- [Live verification v0.2.0](https://ffroliva.github.io/musectl/live-verification-v0.2.0/): Historical record; measured timings, file formats and unverified items.
+- [Live validation plan](https://ffroliva.github.io/musectl/live-validation-plan/): Release-pinned plan for closing the unverified paths.
+- [First run](https://ffroliva.github.io/musectl/first-run/): Historical macOS and Linux CI record; live operation unverified.
+- [Search and AI-answer evaluation](https://ffroliva.github.io/musectl/geo-evaluation/): Fixed query set and metrics; no actual engine run recorded yet.
 - [Voice list](https://ffroliva.github.io/musectl/reference/voice-list/): Voice aliases and styles for `musectl voice tts`.
 - [Voices](https://ffroliva.github.io/musectl/voices/): Voice examples, dialogue pairings and text choices for delivery.
 - [Observed knowledge facts](https://ffroliva.github.io/musectl/okf/): Recorded observations of live muse.ai behaviour.
