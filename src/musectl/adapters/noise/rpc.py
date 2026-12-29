@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass
@@ -109,8 +110,12 @@ async def _collect(
     response_headers: tuple[Header, ...] = ()
     chunks: list[bytes] = []
     total = 0
+    clock = asyncio.get_running_loop().time
+    deadline = clock() + timeout_s
     while True:
-        event = await handle.next_event(timeout_s)
+        # A large file may take long, so a binary route limits only the wait per event.
+        left = timeout_s if route.binary else deadline - clock()
+        event = await handle.next_event(left)
         if isinstance(event, AppResponse):
             status, response_headers = event.status, event.headers
             chunks.append(event.body)
