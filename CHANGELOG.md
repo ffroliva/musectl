@@ -7,8 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0rc1] - 2026-12-28
+
 ### Added
 
+- `musectl update` upgrades a copy installed with `uv tool install` and downloads the Chromium build that
+  the new version needs. It runs only when called; musectl never looks for a new version by itself.
 - `goals list|show`, `tasks list|runs` and `connectors list|show` read the account's goals, scheduled tasks and connectors over the Noise transport. They change nothing. The field names were read from the live service on 2026-12-29; the live tests of the commands have not been run.
 
 ## [0.5.0] - 2026-12-28

@@ -316,6 +316,14 @@ def test_problem_kinds_contract_and_frozen_objects():
             False,
             "Install `musectl[timings]` and run `musectl voice timings-model`.",
         ),
+        "update-failed": (
+            "musectl could not be updated",
+            500,
+            1,
+            False,
+            "Close every running musectl, MCP servers included, then repeat "
+            + "the `uv tool install` command of this copy, extras included, with `--reinstall`.",
+        ),
         "rate-limited": (
             "Muse limited the requests",
             429,

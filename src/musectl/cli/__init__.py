@@ -132,6 +132,7 @@ def build_parser() -> argparse.ArgumentParser:
         settings,
         tasks,
         telemetry,
+        update,
         video,
         voice,
     )
@@ -167,6 +168,7 @@ def build_parser() -> argparse.ArgumentParser:
         history,
         mcp,
         telemetry,
+        update,
     ):
         group.register(sub)
     _add_examples(parser, "")

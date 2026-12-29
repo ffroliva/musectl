@@ -165,8 +165,10 @@ def _isolated_home(tmp_path_factory, monkeypatch, request):
     for name in ("MUSECTL_PROFILE", "MUSECTL_MAX_GENERATIONS", "MUSECTL_NO_SPEND"):
         monkeypatch.delenv(name, raising=False)
     from musectl import configurator
+    from musectl.adapters import dotenv_file
 
     configurator.use_profile(None)
+    dotenv_file.use(None)  # --env-file of an earlier test
 
 
 @pytest.fixture

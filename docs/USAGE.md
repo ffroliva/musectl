@@ -77,11 +77,12 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--profile NAME] [
 |-- mcp
 |   |-- run     [--no-content-reads] [--no-spend] [--root DIR] [--max-generations N] [--json]
 |   `-- setup   --target claude-desktop|codex [--json]
-`-- telemetry
-    |-- status  [--json]
-    |-- show    [--weeks N] [--json]
-    |-- on      [--json]
-    `-- off     [--delete] [--json]
+|-- telemetry
+|   |-- status  [--json]
+|   |-- show    [--weeks N] [--json]
+|   |-- on      [--json]
+|   `-- off     [--delete] [--json]
+`-- update      [--json]
 ```
 
 Every command accepts `--help`; that of a subcommand shows an example. `musectl --version` prints the
@@ -1045,6 +1046,29 @@ musectl mcp setup --target codex --json
 
 **Exit codes:** 0 when the entry is added or already present; 2 for a configuration file that
 cannot be read, parsed or written.
+
+## `musectl update`
+
+Upgrades a copy installed with `uv tool install musectl` through `uv tool upgrade`, then downloads
+the Chromium build that the new version needs. It contacts PyPI, or the index `uv` is set to use, and
+Playwright's download server, sends nothing to muse.ai and needs no sign-in. `musectl` never looks for a new version by itself.
+
+Any other copy (pip, a checkout, a wheel file) is refused with exit 2 and is updated the way it was
+installed. A version pinned at install time, such as `musectl==0.5.0`, stays pinned. Close other
+running `musectl` processes first, MCP servers included. On Windows a copy in use is refused with
+exit 2 before anything is changed, `uvx musectl update` included; macOS and Linux do not check.
+
+```sh
+musectl update
+musectl update --json
+```
+
+**Output:** the versions before and after; the progress of both tools goes to stderr. On Windows that
+progress can hold `uv`'s error about the running `musectl.exe` although the update succeeds; the exit
+code decides. With `--json`: `status`, `from`, `to` and `updated`.
+
+**Exit codes:** 0, also when nothing newer was installed; 1 (`update-failed`); 2 for a copy that `uv`
+does not manage or, on Windows, that is in use; 24 when Chromium could not be downloaded.
 
 ## `musectl telemetry`
 
