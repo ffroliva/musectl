@@ -8,20 +8,21 @@ from itertools import takewhile
 
 from musectl.domain.conversation import MediaLink, Message, MessageRole
 from musectl.domain.media import MediaKind
-from musectl.domain.problem import ambiguous_result
+from musectl.domain.problem import MuseProblem, ambiguous_result
 
 # The slowest image or video seen in a chat's history came 20 minutes after its prompt.
 STILL_RUNNING = timedelta(minutes=25)
 
 
-def _has_result(answer: Message, kind: MediaKind) -> bool:
-    if kind is MediaKind.VIDEO:
-        # An image alone may be a preview of a clip still in progress.
-        return answer.role is MessageRole.ASSISTANT and any(
-            not link.missing and link.kind in ("audio", "video")
-            for link in answer.media
-        )
-    return bool(answer.media or answer.unknown_media)
+def _has_result(answers: Sequence[Message], kind: MediaKind) -> bool:
+    if kind is not MediaKind.VIDEO:
+        return any(answer.media or answer.unknown_media for answer in answers)
+    try:
+        return result_of(answers, kind) is not None
+    except MuseProblem as error:
+        if not error.problem.type.endswith(f"#{ambiguous_result.slug}"):
+            raise
+        return False
 
 
 def owes_a_file(messages: Sequence[Message], now: datetime, kind: MediaKind) -> bool:
@@ -33,7 +34,7 @@ def owes_a_file(messages: Sequence[Message], now: datetime, kind: MediaKind) -> 
         m.role is MessageRole.USER
         and m.created_at is not None
         and now - m.created_at <= STILL_RUNNING
-        and not any(_has_result(a, kind) for a in answers_to(messages, m.id))
+        and not _has_result(answers_to(messages, m.id), kind)
         for m in messages
     )
 
@@ -58,23 +59,21 @@ def answers_to(
     return tuple(m for m in answers if m.event_seq is not None)
 
 
-def _check_video(message: Message) -> None:
+def _valid_video_evidence(message: Message) -> bool:
     clips = [link for link in message.media if link.kind == "video"]
-    if (
+    return not (
         message.unknown_media
         or len(message.generated_videos) > 1
         or (clips and message.role is not MessageRole.ASSISTANT)
         or any(link.missing for link in clips)
         or tuple(link.source for link in clips) != message.generated_videos
-    ):
-        raise ambiguous_result("Muse did not identify a single generated video")
+    )
 
 
 def result_of(answers: Sequence[Message], kind: MediaKind) -> MediaLink | None:
     """The one file of ``kind`` in ``answers``; two different ones are ambiguous."""
-    if kind is MediaKind.VIDEO:
-        for message in answers:
-            _check_video(message)
+    if kind is MediaKind.VIDEO and not all(_valid_video_evidence(m) for m in answers):
+        raise ambiguous_result("Muse did not identify a single generated video")
     links = {
         link.source: link
         for message in answers

@@ -144,6 +144,20 @@ def videos(seq, *rows):
     return reply
 
 
+ATTACHMENT = event("v4", 4) | {"resources": [{"kind": "video", **CLIP}]}
+MISSING = videos(4, CLIP | {"missing": True})
+
+
+def test_a_generated_update_confirms_a_previously_missing_clip(fake_hatch, read_file):
+    old = [
+        event("u0", 1, "user", "draw", at=_now_ms()),
+        videos(2, {"path": "workspace/old.mp4"}),
+    ]
+    chat = Chat(fake_hatch, old, [*ASKED, MISSING, videos(4, CLIP)])
+    assert run(fake_hatch, VIDEO).data == b"workspace/new.mp4"
+    assert len(chat.sent) == 1
+
+
 def test_only_the_new_clip_after_a_long_preview_is_saved(fake_hatch, read_file):
     old = [OLD[0], videos(2, {"path": "workspace/old.mp4"})]
     old[1]["display_text"] = "You've reached your weekly video limit"
@@ -168,6 +182,10 @@ def test_only_the_new_clip_after_a_long_preview_is_saved(fake_hatch, read_file):
         [videos(4, CLIP), videos(5, {"path": "workspace/other.mp4"})],
         [event("a1", 4) | {"resources": [{"kind": "video", **CLIP}]}],
         [videos(4, CLIP) | {"role": "tool"}],
+        [MISSING, ATTACHMENT],
+        [ATTACHMENT, MISSING],
+        [videos(4, CLIP) | {"role": "tool"}, ATTACHMENT],
+        [videos(4, CLIP, CLIP | {"missing": True}), ATTACHMENT],
     ],
 )
 def test_video_ambiguous_or_unattributed_media_is_refused(
@@ -240,17 +258,24 @@ def test_video_rejects_an_acceptance_id_from_before_the_send(fake_hatch, read_fi
 
 
 @pytest.mark.parametrize(
-    "reply",
+    "replies",
     [
-        event("a0", 2)
-        | {"payload": {"chat_event_seq": 2, "image_path": "workspace/frame.png"}},
-        videos(2, CLIP | {"missing": True}),
-        videos(2, CLIP) | {"role": "tool"},
+        [
+            event("a0", 2)
+            | {"payload": {"chat_event_seq": 2, "image_path": "workspace/frame.png"}}
+        ],
+        [videos(2, CLIP | {"missing": True})],
+        [videos(2, CLIP) | {"role": "tool"}],
+        [ATTACHMENT],
+        [videos(2, CLIP, None)],
+        [videos(2, CLIP, CLIP | {"missing": True})],
+        [event("a0", 2, audio="preview.mp3")],
+        [videos(2, CLIP), videos(3, {"path": "workspace/second.mp4"})],
     ],
 )
-def test_recent_unconfirmed_media_blocks_direct_video(fake_hatch, read_file, reply):
+def test_recent_unconfirmed_media_blocks_direct_video(fake_hatch, read_file, replies):
     recent = event("u0", 1, "user", "draw", at=int(time.time() * 1000))
-    chat = Chat(fake_hatch, [recent, reply], [*ASKED, videos(4, CLIP)])
+    chat = Chat(fake_hatch, [recent, *replies], [*ASKED, videos(4, CLIP)])
     with pytest.raises(NotSent) as error:
         run(fake_hatch, VIDEO)
     assert slug(error) == "busy"
@@ -306,6 +331,13 @@ def test_two_files_are_ambiguous(fake_hatch, read_file) -> None:
     [
         ([event("u9", 3, "user", "draw", at=int(time.time() * 1000))], True),
         ([event("u9", 3, "user", "draw")], False),
+        (
+            [
+                event("u9", 3, "user", "say", at=int(time.time() * 1000)),
+                event("a9", 4, audio="prior.mp3"),
+            ],
+            False,
+        ),
     ],
 )
 def test_a_prompt_still_running_refuses_before_the_send(

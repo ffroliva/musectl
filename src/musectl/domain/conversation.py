@@ -88,8 +88,8 @@ class Message:
     # Position in the conversation (Muse's chat_event_seq): strictly increasing, with gaps.
     event_seq: int | None = None
     unknown_media: int = 0
-    # Generated video paths before merging duplicate links and attached resources.
-    generated_videos: tuple[str, ...] = ()
+    # Each generated video entry retains its confirmed assistant path or None if unconfirmed.
+    generated_videos: tuple[str | None, ...] = ()
 
 
 @dataclass(frozen=True)
