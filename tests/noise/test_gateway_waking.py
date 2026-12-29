@@ -9,7 +9,7 @@ import pytest
 
 from musectl.adapters.noise import gateway as gateway_module
 from musectl.adapters.noise.bootstrap import bootstrap
-from musectl.adapters.noise.connection import Endpoint, HatchConnection
+from musectl.adapters.noise.connection import HatchConnection
 from musectl.adapters.noise.gateway import NoiseGateway
 from musectl.adapters.noise.pacer import Pacer
 from musectl.domain.problem import MuseProblem, NotSent
@@ -24,6 +24,15 @@ from tests.pacing import FakeClock, clocked_pacer, quiet_pacer
 _WAKE = "/api/hatch/vm/wake"
 _SESSIONS = ("GET", "/api/session/list")
 _EMPTY = b'{"ok":true,"result":{"sessions":[]}}'
+
+
+def _refuse_sockets(monkeypatch) -> None:
+    """Fail the next dials as a closed port does, without the wait Windows adds."""
+
+    async def refuse(*_args, **_options):
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr(asyncio.BaseEventLoop, "create_connection", refuse)
 
 
 class _Waking:
@@ -128,7 +137,6 @@ def test_a_later_failure_still_names_the_refused_status(
     fake_hatch, monkeypatch, later
 ) -> None:
     waking = _Waking(fake_hatch, 502, None)
-    refused = Endpoint("ws", "127.0.0.1:1")
 
     async def dial(params, *, flow, locale, endpoint):
         if waking.dials == 0:
@@ -138,10 +146,12 @@ def test_a_later_failure_still_names_the_refused_status(
                 params, flow=flow, locale=locale, endpoint=endpoint
             )
         waking.dials += 1
+        if later == "socket":
+            _refuse_sockets(monkeypatch)
         return await HatchConnection.open(
             params,
             flow=flow,
-            endpoint=refused if later == "socket" else fake_hatch.endpoint,
+            endpoint=fake_hatch.endpoint,
             timeout_s=0 if later == "timeout" else 15,
         )
 
@@ -241,7 +251,8 @@ def test_a_failure_without_a_status_is_not_retried(
 ) -> None:
     waking = _Waking(fake_hatch, None, None)
     fake_hatch.malformed_handshake = failure == "handshake"
-    refused = Endpoint("ws", "127.0.0.1:1")
+    if failure == "socket":
+        _refuse_sockets(monkeypatch)
     dials: list[int] = []
 
     async def dial(params, *, flow, locale, endpoint):
@@ -249,7 +260,7 @@ def test_a_failure_without_a_status_is_not_retried(
         return await HatchConnection.open(
             params,
             flow=flow,
-            endpoint=refused if failure == "socket" else fake_hatch.endpoint,
+            endpoint=fake_hatch.endpoint,
             timeout_s=0 if failure == "timeout" else 15,
         )
 
