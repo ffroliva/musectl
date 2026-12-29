@@ -284,6 +284,16 @@ class CachePort(Protocol):
     def remember_primary(self, account_key: str, conversation: ConversationId) -> None:
         """Record the main chat's id; what is cached under it joins the main chat."""
 
+    def holds(self, account_key: str, conversation: ConversationId) -> bool:
+        """Whether anything of a side chat is cached, whatever the history policy."""
+        ...
+
+    def forget(
+        self, account_key: str, conversation: ConversationId, main: ConversationId
+    ) -> None:
+        """Delete what is cached of a chat other than ``main``, whatever the history policy."""
+        ...
+
     def purge(self, account_key: str | None = None) -> None:
         """Delete everything cached, or only ``account_key``'s."""
         ...
