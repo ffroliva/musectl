@@ -320,7 +320,10 @@ and refuses `--transport noise`.
 `chat send` accepts `--chat main|new|ID` (with the same semantics as the generation commands),
 `--timeout S` (positive seconds to wait for a complete reply, default 120) and `--json`. Exactly
 one of `TEXT` and [`--text-file FILE`](#text-from-a-file-or-a-pipe) is given. Empty
-text, lone surrogates, markdown links and HTML entities are refused before anything is sent. The
+text, lone surrogates, markdown links and HTML entities are refused before anything is sent.
+Blank lines, tabs and spaces at either end are sent as given, and the message is confirmed by its
+exact text in the chat. Whether muse.ai shows such spacing unchanged is not observed; a message
+shown differently ends as `submit-unconfirmed` (exit 44) although it may have been sent. The
 message is sent once under the generation lock and never re-sent; it is not recorded in
 `history.db` or `cache.db`. The reply is complete once Muse is idle and the text has not changed
 for 3 s; several reply rows of the turn are joined with a blank line. A timeout after submission
@@ -596,8 +599,9 @@ The script is checked before anything is sent. It is refused if it:
 UTF-8. A byte order mark and one final line end are dropped, and every line end becomes a line
 feed, so the checks, the duplicate guard and the history see the same text as a typed one. No
 text, two texts, a file that cannot be read, text that is not UTF-8, and `-` while standard input
-is a terminal are refused with [`invalid-input`](problems.md#invalid-input) (exit 2) before
-anything is sent.
+is a terminal, closed or missing are refused with [`invalid-input`](problems.md#invalid-input)
+(exit 2) before anything is sent. Windows PowerShell 5.1 pipes text as ASCII by default, which
+turns other characters into `?`: give a file name there, or set `$OutputEncoding` to UTF-8 first.
 
 ```sh
 cat question.txt | musectl chat send --text-file -

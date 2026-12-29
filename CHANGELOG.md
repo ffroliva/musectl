@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `chat send` takes `--text-file FILE` instead of `TEXT`, and `--text-file -` reads standard input for
   `chat send` and `voice tts`. A byte order mark and the final line end are not part of the text.
 
+### Changed
+
+- The final line end of a `voice tts --text-file` file is no longer part of the text, so a run that an
+  earlier version recorded with that file is not recognised as a repeat.
+
 ### Fixed
 
 - On Windows, output that goes to a file or a pipe is UTF-8 instead of the legacy code page, which
