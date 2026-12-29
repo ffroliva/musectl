@@ -22,6 +22,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An answer over the Noise transport that arrives in small parts can no longer hold a command without
   end: it must be complete within 60 seconds, plus one second for each 32 KiB received. File downloads keep the limit for each part.
 
+## [0.6.0rc1] - 2026-12-28
+
+### Added
+
+- `musectl update` upgrades a copy installed with `uv tool install` and downloads the Chromium build that
+  the new version needs. It runs only when called; musectl never looks for a new version by itself.
+- `musectl demo voice|image|video` saves a bundled sample without an account, a browser or quota. The JSON
+  marks it with `"sample": true` and names the command that generated it. The image and the video are
+  smaller copies of what Muse returned.
+
 ## [0.5.0] - 2026-12-28
 
 ### Added
