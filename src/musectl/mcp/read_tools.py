@@ -266,7 +266,9 @@ def _register_search(server: MCPServer, deps: Deps) -> None:
         text: str, chat: str | None = None, limit: int = 20
     ) -> CallToolResult:
         return await answer(
-            lambda: search._search(Namespace(text=text, chat=chat, limit=limit), deps),
+            lambda: search._search(
+                Namespace(text=text, chat=chat, limit=limit, live=False), deps
+            ),
             tool="musectl_search",
         )
 

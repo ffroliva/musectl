@@ -290,6 +290,7 @@
                 </div>
                 <button class="nb-copy-trigger" type="button" data-nb-copy-static="uv tool install musectl">Copy</button>
               </div>
+              <p class="nb-install-note">Needs <code>uv</code>, then Chromium. The <a href="#quick-start">quick start</a> installs all three with one command.</p>
 
               <div class="nb-cta-row">
                 <a class="nb-btn nb-btn-lime nb-btn-lg" href="#quick-start">
@@ -1046,34 +1047,29 @@
       <section class="nb-section nb-quickstart" id="quick-start" aria-labelledby="nb-qs-heading">
         <div class="nb-section-head">
           <h2 id="nb-qs-heading">Quick start</h2>
-          <p>Requires Python 3.12 or newer, <code>uv</code>, a Muse account and a display for the one-time sign-in. Only Windows has been run against muse.ai.</p>
+          <p>The installer adds <code>uv</code> when it is missing, then <code>musectl</code> and its Chromium. You need a Muse account and a display for the one-time sign-in. Only Windows has been run against muse.ai.</p>
         </div>
 
         <ol class="nb-steps">
           <li class="nb-step">
             <span class="nb-step-num">1</span>
             <div class="nb-step-body">
-              <h3>Install the CLI</h3>
+              <h3>Install</h3>
+              <p class="nb-step-note">macOS or Linux:</p>
               <div class="nb-step-cmd">
-                <code>uv tool install musectl</code>
-                <button type="button" class="nb-step-copy" data-nb-copy-static="uv tool install musectl">Copy</button>
+                <code>curl -fsSL https://ffroliva.github.io/musectl/install.sh | sh</code>
+                <button type="button" class="nb-step-copy" data-nb-copy-static="curl -fsSL https://ffroliva.github.io/musectl/install.sh | sh">Copy</button>
+              </div>
+              <p class="nb-step-note">Windows, in PowerShell:</p>
+              <div class="nb-step-cmd">
+                <code>irm https://ffroliva.github.io/musectl/install.ps1 | iex</code>
+                <button type="button" class="nb-step-copy" data-nb-copy-static="irm https://ffroliva.github.io/musectl/install.ps1 | iex">Copy</button>
               </div>
             </div>
           </li>
 
           <li class="nb-step">
             <span class="nb-step-num">2</span>
-            <div class="nb-step-body">
-              <h3>Download Playwright Chromium</h3>
-              <div class="nb-step-cmd">
-                <code>uvx --from playwright==1.65.3 playwright install chromium</code>
-                <button type="button" class="nb-step-copy" data-nb-copy-static="uvx --from playwright==1.65.3 playwright install chromium">Copy</button>
-              </div>
-            </div>
-          </li>
-
-          <li class="nb-step">
-            <span class="nb-step-num">3</span>
             <div class="nb-step-body">
               <h3>Sign in once</h3>
               <div class="nb-step-cmd">
@@ -1085,7 +1081,7 @@
           </li>
 
           <li class="nb-step">
-            <span class="nb-step-num">4</span>
+            <span class="nb-step-num">3</span>
             <div class="nb-step-body">
               <h3>Run a first command</h3>
               <div class="nb-step-cmd">
@@ -1243,7 +1239,7 @@
           </li>
           <li>
             <strong>Sent to Muse</strong>
-            <span>Apart from a weekly report of usage counters, sent only after <code>musectl telemetry on</code> (see the privacy page), <code>musectl</code> connects to <code>https://muse.ai</code> (in Chromium with the saved session, prompts and attached images, and over HTTPS for session checks and Noise bootstrap) and <code>wss://hatch.metaaivm.com/v1/noise</code> (for Noise reads of chats, Feed, voices, library and workspace files); the <code>muse.ai</code> page may load other hosts.</span>
+            <span>Apart from a weekly report of usage counters, sent only after <code>musectl telemetry on</code> (see the privacy page), <code>musectl</code> connects to <code>https://muse.ai</code> (in Chromium with the saved session, prompts and attached images, and over HTTPS for session checks and Noise bootstrap) and <code>wss://hatch.metaaivm.com/v1/noise</code> (for Noise reads of chats, Feed, voices, library and workspace files, and for the prompts and results of speech and images with <code>--transport noise</code>); the <code>muse.ai</code> page may load other hosts.</span>
           </li>
           <li>
             <strong>Logout</strong>

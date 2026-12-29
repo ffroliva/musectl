@@ -6,6 +6,8 @@
 
 # musectl: Meta Muse CLI and MCP server for speech, images and video
 
+**English** | [Português (Brasil)](https://github.com/ffroliva/musectl/blob/develop/README.pt-BR.md) | [简体中文](https://github.com/ffroliva/musectl/blob/develop/README.zh-CN.md)
+
 > **`musectl` (short alias `mctl`) is an open-source command-line tool and MCP server for Meta Muse.** It produces speech (MP3), images (WebP) and video (MP4) with the user's own Muse account, from a terminal, a script or a coding agent, or through an MCP client. It generates through the [muse.ai](https://muse.ai) website in a headless Chromium, and reads chats, the Feed and the library over Muse's own encrypted connection (`hatch.metaaivm.com`). Install it with `uv tool install musectl`. It is an independent project, not affiliated with Meta.
 
 [![PyPI version](https://img.shields.io/pypi/v/musectl.svg)](https://pypi.org/project/musectl/)
@@ -14,6 +16,11 @@
 [![Status: beta](https://img.shields.io/badge/status-beta-blue.svg)](https://github.com/ffroliva/musectl/blob/main/ROADMAP.md)
 
 The tool works on a signed-in Muse session, so Meta's terms apply to the account. Read the [DISCLAIMER](https://github.com/ffroliva/musectl/blob/main/DISCLAIMER.md) first.
+
+<p align="center">
+  <picture><source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/ffroliva/musectl/develop/docs/assets/examples-still.webp"><img src="https://raw.githubusercontent.com/ffroliva/musectl/develop/docs/assets/examples-motion.webp" alt="Three clips side by side: waves on a pebble beach at sunset, a paper lantern rising into the night, clouds over a mountain ridge" width="824"></picture><br>
+  Three clips made with <code>musectl video t2v</code>
+</p>
 
 ## musectl at a glance
 
@@ -67,9 +74,22 @@ The MCP server is listed on [Glama](https://glama.ai/mcp/servers/ffroliva/musect
 
 ## 60-second quick start
 
-**Before you install**, check for:
+One command installs `musectl` and its Chromium, and [`uv`](https://docs.astral.sh/uv/) when it is missing. Run it again to repair or upgrade; close every running `musectl` first, MCP servers included.
 
-- Python 3.12 or newer and [`uv`](https://docs.astral.sh/uv/getting-started/installation/);
+```bash
+# macOS and Linux
+curl -fsSL https://ffroliva.github.io/musectl/install.sh | sh
+```
+
+```powershell
+# Windows, in PowerShell
+irm https://ffroliva.github.io/musectl/install.ps1 | iex
+```
+
+The scripts are [install.sh](https://github.com/ffroliva/musectl/blob/develop/docs/install.sh) and [install.ps1](https://github.com/ffroliva/musectl/blob/develop/docs/install.ps1). They do not sign in or contact muse.ai. To install by hand, use step 1 below, which needs Python 3.12 or newer and `uv`.
+
+Using `musectl` also takes:
+
 - a Muse account that can use the muse.ai chat;
 - a display for the one-time sign-in.
 
@@ -80,7 +100,7 @@ first-run scope closed in [#39](https://github.com/ffroliva/musectl/issues/39) a
 sign-in, reads and generation against muse.ai remain unverified on macOS and Linux.
 
 ```bash
-# 1 · Install, then download the browser
+# 1 · Install by hand (skip this after the one-line installer)
 uv tool install musectl
 uvx --from playwright==1.65.3 playwright install chromium
 

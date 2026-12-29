@@ -25,7 +25,9 @@ from musectl.adapters.lock import FileLock
 from musectl.adapters.session_store import SessionStore
 from musectl.cli import Deps, run
 from musectl.configurator import default_deps
+from musectl.domain.conversation import MessageRole
 from musectl.domain.problem import not_logged_in
+from musectl.domain.search import SearchHit
 from tests.adapters.fake_muse import (
     AUTH_COOKIE_NAME,
     AUTH_COOKIE_VALUE,
@@ -1588,6 +1590,30 @@ def test_search_reads_only_the_cache(tmp_path: Path, capsys) -> None:
     hits = json.loads(capsys.readouterr().out)["hits"]
     assert [(h["conversation_id"], h["message_id"]) for h in hits] == [(None, "m2")]
     assert port.calls == seen
+
+
+@covers("search")
+def test_search_live_asks_muse_and_saves_nothing(tmp_path: Path, capsys) -> None:
+    deps, port = _noise_deps(tmp_path)
+    port.found = [
+        SearchHit("s-1", "Foxes", "m7", MessageRole.USER, None, "a fox", (), False)
+    ]
+    assert run(["search", "fox", "--live", "--limit", "3", "--json"], deps) == 0
+    (hit,) = json.loads(capsys.readouterr().out)["hits"]
+    assert (hit["conversation_id"], hit["snippet"]) == ("s-1", "a fox")
+    assert port.calls == [("search", "fox", 3)]
+    assert run(["search", "fox", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out) == {"hits": [], "cached_chats": 0}
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [["--chat", "main"], ["--limit", "0"], ["--transport", "browser"]],
+)
+def test_search_live_refuses_before_asking(tmp_path: Path, capsys, extra) -> None:
+    deps, port = _noise_deps(tmp_path)
+    assert run(["search", "fox", "--live", *extra, "--json"], deps) == 2
+    assert port.calls == []
 
 
 @covers("chat sync")

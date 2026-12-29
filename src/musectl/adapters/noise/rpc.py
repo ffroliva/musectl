@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncGenerator, Mapping
 from dataclasses import dataclass
 from urllib.parse import urlencode
 
@@ -33,6 +33,7 @@ ROUTES: Mapping[str, Route] = {
     "voices": Route("GET", "/api/voice/available-voices", Effect.READ),
     "spaces": Route("GET", "/spaces/v2", Effect.READ),
     "history": Route("GET", "/chat/history", Effect.READ),
+    "chat_search": Route("GET", "/chat/search", Effect.READ),
     "history_window": Route("GET", "/chat/history-window", Effect.READ),
     "subscribe": Route("POST", "/chat/subscribe", Effect.READ, stream=True),
     "stream": Route("POST", "/chat/stream", Effect.SPEND, stream=True),
@@ -136,30 +137,36 @@ async def follow(
     params: Mapping[str, object] | None = None,
     *,
     idle_timeout_s: float | None = None,
-) -> AsyncIterator[dict[str, object]]:
+) -> AsyncGenerator[dict[str, object]]:
     body = _json_body(conn, route, params)
     wire_trace.request(route.verb, route.path, params)
     handle = await conn.send(AppRequest(route.verb, route.path, (), body), route.effect)
-    buffer = bytearray()
-    while True:
-        event = await handle.next_event(idle_timeout_s)
-        data, ended = _stream_part(event, conn, route)
-        if len(buffer) + len(data) > REPLY_MAX:
-            raise conn._flow.problem(
-                FailureKind.MALFORMED, Stage.AWAITING_RESULT, route.effect, route.path
-            )
-        buffer.extend(data)
-        while b"\n" in buffer:
-            line, _, rest = buffer.partition(b"\n")
-            buffer = bytearray(rest)
-            if line:
-                wire_trace.response(route.path, "stream", bytes(line))
-                yield _json_line(bytes(line), conn, route)
-        if ended:
-            if buffer:
-                wire_trace.response(route.path, "stream", bytes(buffer))
-                yield _json_line(bytes(buffer), conn, route)
-            return
+    try:
+        buffer = bytearray()
+        while True:
+            event = await handle.next_event(idle_timeout_s)
+            data, ended = _stream_part(event, conn, route)
+            if len(buffer) + len(data) > REPLY_MAX:
+                raise conn._flow.problem(
+                    FailureKind.MALFORMED,
+                    Stage.AWAITING_RESULT,
+                    route.effect,
+                    route.path,
+                )
+            buffer.extend(data)
+            while b"\n" in buffer:
+                line, _, rest = buffer.partition(b"\n")
+                buffer = bytearray(rest)
+                if line:
+                    wire_trace.response(route.path, "stream", bytes(line))
+                    yield _json_line(bytes(line), conn, route)
+            if ended:
+                if buffer:
+                    wire_trace.response(route.path, "stream", bytes(buffer))
+                    yield _json_line(bytes(buffer), conn, route)
+                return
+    finally:
+        handle.discard()  # late frames must not fill the queues
 
 
 def _json_body(
