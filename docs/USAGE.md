@@ -35,8 +35,8 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--profile NAME] [
 |-- tasks
 |   |-- list    [--json]
 |   |-- runs    [--task ID] [--limit N] [--json]
-|   |-- pause   ID [-y | --yes] [--json]
-|   `-- resume  ID [-y | --yes] [--json]
+|   |-- pause   ID [--yes] [--json]
+|   `-- resume  ID [--yes] [--json]
 |-- connectors
 |   |-- list    [--connected] [--json]
 |   `-- show    ID [--json]
@@ -470,8 +470,8 @@ empty, or that holds `/`, `..` or a control character, is refused with `invalid-
 is sent.
 
 The names of the fields were read from the live Muse service on 2026-12-29
-([OKF-015](okf/015-account-reads.md)). Each command was run
-once against the live service on 2026-12-29, before an id that Muse does not accept ended as
+([OKF-015](okf/015-account-reads.md)). Each command that only reads was
+run once against the live service on 2026-12-29, before an id that Muse does not accept ended as
 `not-found`. The automated live tests have not been run.
 
 ## `musectl tasks`
