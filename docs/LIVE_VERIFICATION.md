@@ -2,7 +2,11 @@
 
 Every recorded run of `musectl` against the live muse.ai site, taken from the per-release
 verification records. Failures from the first pass are kept beside the passing counts, and
-untested environments are listed under **Not run**.
+untested environments are listed under **Not run**. The current stable release is
+[0.5.0](https://github.com/ffroliva/musectl/releases/tag/v0.5.0), installed from
+[PyPI](https://pypi.org/project/musectl/); the [capability summary](CAPABILITIES.md) names
+it beside the development version, and the [live validation plan](LIVE_VALIDATION_PLAN.md)
+states how the gaps below get closed.
 
 ## Release runs
 
