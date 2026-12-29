@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `install.sh` (macOS, Linux) and `install.ps1` (Windows), served from the documentation site, install or
+  repair `musectl` and its Chromium in one command, and `uv` when it is missing.
+- Short READMEs in [Brazilian Portuguese](README.pt-BR.md) and [Simplified Chinese](README.zh-CN.md).
+- `voice tts` and `image t2i` take `--transport noise`, which sends the prompt and downloads the result
+  without starting a browser. The default stays the browser. Attached pictures, `--chat new` and video
+  still need the browser.
+- `search --live` lets Muse search every chat, including chats that were never synced. It saves nothing.
+
 ### Fixed
 
 - A Noise connection that Muse refuses with HTTP status 502, 503 or 504 is tried again, at most three

@@ -2,3 +2,5 @@
 .githooks/* text eol=lf
 # A copy of a release file: no line-ending change, no diff, not counted as our code.
 website/vendor/** -text -diff linguist-vendored
+# Piped into sh, which a carriage return breaks.
+docs/install.sh text eol=lf

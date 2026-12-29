@@ -18,6 +18,7 @@ from musectl.adapters.noise.connection import (
 from musectl.adapters.noise.conversation_json import (
     history_query,
     parse_history,
+    parse_search,
     parse_sessions,
     primary_session,
 )
@@ -63,6 +64,7 @@ from musectl.domain.problem import (
     rate_limited,
     unexpected,
 )
+from musectl.domain.search import SearchHit, SearchQuery
 from musectl.domain.terminal import terminal_safe
 from musectl.domain.transport import FALLBACK_SLUGS
 
@@ -205,6 +207,14 @@ class NoiseGateway:
             if error.problem.type == PROBLEM_BASE + rate_limited.slug:
                 self._pacer.back_off(self._pacer.backoff_s[0])
             raise
+
+    async def connect(self) -> HatchConnection:
+        """A connection of its own, for the one request that is not a read."""
+        await self._pacer.wait_turn()
+        try:
+            return await self._open()
+        finally:
+            self._pacer.mark_done()
 
     async def _request(
         self,
@@ -373,6 +383,20 @@ class NoiseGateway:
             ),
             page.has_more,
         )
+
+    async def search(self, query: SearchQuery, limit: int) -> list[SearchHit]:
+        reply = await self._request(
+            "chat_search", {"query": query.text, "limit": str(limit)}
+        )
+        return [
+            replace(
+                hit,
+                conversation_title=terminal_safe(hit.conversation_title or "", 500)
+                or None,
+                snippet=terminal_safe(hit.snippet, len(hit.snippet)),
+            )
+            for hit in parse_search(reply)[:limit]
+        ]
 
     async def read_feed(self, timezone: str):
         return parse_feed(await self._request("feed", {"timezone": timezone}))

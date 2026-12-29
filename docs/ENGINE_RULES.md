@@ -14,7 +14,8 @@ repository's own files. They do not show how muse.ai behaves; the live verificat
 Success is a read-back, not a click. The result row is unambiguously this run's prompt, and the
 downloaded media is checked. Anything less is a typed problem, never exit 0.
 
-**Mechanism:** the whole prompt must match one new row of the chat, the downloaded bytes are
+**Mechanism:** in the browser the whole prompt must match one new row of the chat; over Noise the
+result must follow the prompt whose id Muse returned, with no other prompt still owed a file. The downloaded bytes are
 checked for format and completeness (PNG chunks through `IEND`, WebP `RIFF` length and padded odd
 chunks, JPEG segments and scans through `EOI`, MP4 boxes, and MP3 whole MPEG 1, 2 and 2.5 frames
 with any `Xing` or `Info` frame count and only ID3v1 or APE trailing tags), and each saved file is
@@ -27,6 +28,9 @@ standard error.
 - `tests/adapters/test_muse_web.py::test_a_lone_row_with_our_start_but_other_words_is_not_ours`
 - `tests/adapters/test_muse_web.py::test_ambiguous_prompt_is_not_taken`
 - `tests/adapters/test_muse_web.py::test_our_row_that_stays_busy_is_submit_unconfirmed`
+- `tests/noise/test_generation.py::test_a_file_after_a_later_prompt_is_not_ours`
+- `tests/noise/test_generation.py::test_an_older_prompt_still_running_refuses_before_the_send`
+- `tests/noise/test_generation.py::test_a_prompt_from_another_window_in_between_is_ambiguous`
 - `tests/integration/test_commands.py::test_foreign_result_is_not_saved`
 - `tests/integration/test_commands.py::test_settings_set_changes_one_setting_and_reads_it_back`
 - `tests/application/test_generate.py::test_unknown_bytes_never_take_requested_suffix`
@@ -58,6 +62,8 @@ nothing sent where no file was saved), naming the run id and `musectl history sh
 another take stays normal use.
 
 - `tests/adapters/test_muse_web.py::test_browser_error_after_enter_is_submit_unconfirmed_and_sent_once`
+- `tests/noise/test_generation.py::test_no_failure_after_the_send_repeats_it`
+- `tests/noise/test_generation.py::test_a_connection_that_cannot_open_after_the_send_is_not_unsent`
 - `tests/integration/test_commands.py::test_a_refusal_or_quota_reply_is_no_media_and_is_sent_once`
 - `tests/domain/test_problem.py::test_nothing_after_the_prompt_is_sent_is_retryable`
 - `tests/mcp/test_spend_tools.py::test_duplicate_prompt_within_window_refused`
@@ -147,6 +153,7 @@ work.
 - `tests/domain/test_problem.py::test_every_repair_names_a_command_that_exists`
 - `tests/noise/test_gateway.py::test_a_429_read_ends_as_rate_limited_without_a_further_request`
 - `tests/noise/test_gateway.py::test_a_rate_limited_write_is_not_retried`
+- `tests/noise/test_generation.py::test_a_limit_or_a_lost_session_stops_the_reads`
 - `tests/integration/test_commands.py::test_auth_login_stops_at_a_rate_limit`
 - `tests/integration/test_commands.py::test_a_text_reply_with_the_quota_used_up_is_quota_exhausted`
 - `tests/adapters/test_muse_web.py::test_a_failed_usage_read_leaves_no_media`
@@ -157,8 +164,8 @@ work.
 unobserved: without the notice of a media limit, `quota-exhausted` rests on the usage read after a
 text reply and is tested only on the local page. What muse.ai shows for a locked or limited
 account is unobserved too ([Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md)). A status 429 is read
-on the page load, on Settings, at sign-in and over Noise. One that arrives after a prompt is sent
-is not detected, and the run fails later for another reason, such as a timeout. No check tells whether a page labels a
+on the page load, on Settings, at sign-in and over Noise. In the browser, one that
+arrives after a prompt is sent is not detected, and the run fails later for another reason, such as a timeout. Over Noise the usage is not read after a text reply, so a used-up quota ends as `no-media`. No check tells whether a page labels a
 claim as measured, tested on the local page only, or unmeasured
 ([#45](https://github.com/ffroliva/musectl/issues/45)).
 

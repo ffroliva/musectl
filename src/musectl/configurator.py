@@ -23,6 +23,7 @@ from musectl.application.ports import (
     LibraryPort,
     LocalCache,
     Lock,
+    MediaGeneratorPort,
     MuseGateway,
     Output,
     SessionPort,
@@ -48,6 +49,7 @@ class Deps:
     # The Noise-transport ports; ``None`` where that transport is not wired in.
     conversations: ConversationPort | None = None
     session: SessionPort | None = None
+    generator: MediaGeneratorPort | None = None  # speech and images, no browser
     cache: Callable[[], LocalCache] | None = None
     transport: str = "auto"
     transport_flag: str | None = (
@@ -71,6 +73,7 @@ class Deps:
 def default_deps() -> Deps:
     from musectl.adapters.browser.gateway import PlaywrightGateway
     from musectl.adapters.noise.gateway import NoiseGateway
+    from musectl.adapters.noise.generation import NoiseGenerator
     from musectl.adapters.noise.pacer import Pacer
     from musectl.adapters.output import FolderOutput
     from musectl.adapters.profiles import profile_dir
@@ -101,6 +104,7 @@ def default_deps() -> Deps:
         library=noise,
         folder=lambda path, overwrite: FolderOutput(path, overwrite),
         session=noise,
+        generator=NoiseGenerator(noise),
         cache=lambda: cache(root),
         pacer=pacer,
         voices=noise,
