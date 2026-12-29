@@ -325,7 +325,7 @@ def _xing_frames(
     return int.from_bytes(data[pos + 8 : pos + 12], "big")
 
 
-def _boxes(data: bytes) -> Iterator[tuple[bytes, bytes]]:
+def _boxes(data: memoryview) -> Iterator[tuple[memoryview, memoryview]]:
     """(type, body) of each MP4 box; ValueError on a size that does not fit."""
     offset = 0
     while offset + 8 <= len(data):
@@ -346,7 +346,8 @@ def _mp4(data: bytes) -> Info | None:
     width = height = 0
     duration: float | None = None
     try:
-        for name, body in _moov_boxes(data):
+        # A view, so that the media data of a large video is not copied.
+        for name, body in _moov_boxes(memoryview(data)):
             if name == b"mvhd":
                 duration = _duration(body)
             elif name == b"trak" and not width:
@@ -356,13 +357,13 @@ def _mp4(data: bytes) -> Info | None:
     return _sized("mp4", width, height, duration)
 
 
-def _moov_boxes(data: bytes) -> Iterator[tuple[bytes, bytes]]:
+def _moov_boxes(data: memoryview) -> Iterator[tuple[memoryview, memoryview]]:
     for kind, body in _boxes(data):
         if kind == b"moov":
             yield from _boxes(body)
 
 
-def _trak_size(trak: bytes) -> tuple[int, int]:
+def _trak_size(trak: memoryview) -> tuple[int, int]:
     size = 0, 0
     for part, header in _boxes(trak):
         if part == b"tkhd":
@@ -370,7 +371,7 @@ def _trak_size(trak: bytes) -> tuple[int, int]:
     return size
 
 
-def _duration(mvhd: bytes) -> float | None:
+def _duration(mvhd: memoryview) -> float | None:
     start, size = (20, 8) if mvhd[:1] == b"\x01" else (12, 4)
     if len(mvhd) < start + 4 + size:
         return None
@@ -379,7 +380,7 @@ def _duration(mvhd: bytes) -> float | None:
     return ticks / timescale if timescale else None
 
 
-def _track_size(tkhd: bytes) -> tuple[int, int]:
+def _track_size(tkhd: memoryview) -> tuple[int, int]:
     """Width and height (16.16 fixed point); zeros if the box is short."""
     start = 88 if tkhd[:1] == b"\x01" else 76
     if len(tkhd) < start + 8:
