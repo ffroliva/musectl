@@ -25,6 +25,7 @@ from musectl.domain.problem import (
 from musectl.domain.transport import FALLBACK_SLUGS
 
 RUNS_MAX = 100
+_STATES = {"connected", "disconnected"}  # the observed ones, OKF-015
 _UNREADABLE = {*FALLBACK_SLUGS, not_found.slug}
 
 
@@ -73,8 +74,8 @@ async def list_connectors(
     found = await port.connectors()
     if not connected:
         return found
-    if found and all(c.state is None for c in found):
-        raise protocol_changed("Muse gives no state for any connector")
+    if found and _STATES.isdisjoint(c.state for c in found):
+        raise protocol_changed("Muse gives no known state for any connector")
     return tuple(c for c in found if c.state == "connected")
 
 

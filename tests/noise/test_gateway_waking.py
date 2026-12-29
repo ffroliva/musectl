@@ -48,6 +48,7 @@ class _Waking:
         self.http = FakeHttp()
         self.dials = 0
         self.received_at_dial: list[int] = []
+        self.admissions: list[str] = []
         self.gateway = NoiseGateway(
             "cookies", self._boot, self._dial, pacer=pacer or quiet_pacer()
         )
@@ -57,11 +58,14 @@ class _Waking:
         return sum(path == _WAKE for path, _ in self.http.post_calls)
 
     async def _boot(self, _cookies):
+        token = {"token": f"{VALID_ADMISSION}-{self.http.page_calls + 1}"}
+        self.http._posts["/api/hatch/token"] = (200, token)
         return await bootstrap(self.http)
 
     async def _dial(self, params, *, flow, locale, endpoint):
         self.fake_hatch.upgrade_status = self.statuses[self.dials]
         self.dials += 1
+        self.admissions.append(params["auth_token"].reveal())
         self.received_at_dial.append(len(self.fake_hatch.received))
         return await HatchConnection.open(
             params, flow=flow, locale=locale, endpoint=self.fake_hatch.endpoint
@@ -88,6 +92,7 @@ def test_every_retry_wakes_and_gets_a_fresh_admission(fake_hatch) -> None:
     waking = _Waking(fake_hatch, 502, 502, None, pacer=clocked_pacer(clock))
     assert waking.read() is None
     assert (waking.dials, waking.wakes) == (3, 3)
+    assert waking.admissions == [f"{VALID_ADMISSION}-{n}" for n in (1, 2, 3)]
     assert clock.slept == [2.0, 3.0]
 
 

@@ -540,7 +540,8 @@ The limits stated under [`musectl goals`](#musectl-goals) apply.
 
 `connectors list` prints the connectors that Muse lists for the account; `--connected` keeps those
 whose `state` is `connected`, and ends as
-[`protocol-changed`](problems.md#protocol-changed) when Muse gives no `state` for any of them. With `--json` it prints `{"connectors": [...]}`, where a connector has
+[`protocol-changed`](problems.md#protocol-changed) when no connector has the `state`
+`connected` or `disconnected`. With `--json` it prints `{"connectors": [...]}`, where a connector has
 `id`, `name`, `state`, `needs_reauth`, `supports_multiple_accounts`, `is_custom`, `management_kind` and
 `description`.
 
