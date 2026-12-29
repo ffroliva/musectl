@@ -23,7 +23,6 @@ from musectl.account._model import (
     TaskRun,
 )
 from musectl.domain.problem import (
-    PROBLEM_BASE,
     MuseProblem,
     not_found,
     protocol_changed,
@@ -84,14 +83,9 @@ class AccountReader:
 
     async def connector_accounts(
         self, connector: ItemId
-    ) -> tuple[ConnectorAccount, ...] | None:
+    ) -> tuple[ConnectorAccount, ...]:
         suffix = _segment(connector) + "/accounts"
-        try:
-            reply = await self._source.read_json("connectors", suffix=suffix)
-        except MuseProblem as error:
-            if error.problem.type == PROBLEM_BASE + not_found.slug:
-                return None
-            raise
+        reply = await self._source.read_json("connectors", suffix=suffix)
         return tuple(
             ConnectorAccount(
                 _id(e, "account_id"),

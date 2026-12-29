@@ -102,6 +102,6 @@ class ConnectorAccount:
 @dataclass(frozen=True)
 class ConnectorDetails:
     connector: Connector
-    # ``None``: Muse lists no separate accounts, or the list could not be read.
+    # ``None``: the connector holds a single account, or the list could not be read.
     accounts: tuple[ConnectorAccount, ...] | None
     accounts_unreadable: bool = False

@@ -52,8 +52,8 @@ Every reply is an object `{"ok": true, "result": {...}}`.
 - `tasks list` prints the kind alone for a cadence of another kind.
 - `goals show` and `connectors show` end as `not-found` when Muse answers the id with status 400 or
   404. Status 400 to any other read ends as `protocol-changed`.
-- `connectors show` reads the accounts only for a connector that supports several, and treats status
-  404 there as a connector without separate accounts.
+- `connectors show` reads the accounts unless `supports_multiple_accounts` is `false`, and reports
+  status 404 there as accounts that could not be read.
 
 ## Unknown
 

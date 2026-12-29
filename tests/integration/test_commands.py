@@ -2816,7 +2816,7 @@ def test_connectors_show_with_and_without_accounts(account_deps, capsys) -> None
 @pytest.mark.parametrize(
     ("reply", "text", "accounts", "unreadable"),
     [
-        ((404, b"{}"), "-", None, False),
+        ((404, b"{}"), "could not be read", None, True),
         ((200, b'{"ok":true,"result":{"accounts":[]}}'), "none", [], False),
         ((200, b'{"ok":true,"result":{}}'), "could not be read", None, True),
         ((200, b"not JSON"), "could not be read", None, True),

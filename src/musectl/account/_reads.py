@@ -15,10 +15,17 @@ from musectl.account._model import (
     Task,
     TaskRun,
 )
-from musectl.domain.problem import PROBLEM_BASE, MuseProblem, invalid_input
+from musectl.domain.problem import (
+    PROBLEM_BASE,
+    MuseProblem,
+    invalid_input,
+    not_found,
+    protocol_changed,
+)
 from musectl.domain.transport import FALLBACK_SLUGS
 
 RUNS_MAX = 100
+_UNREADABLE = {*FALLBACK_SLUGS, not_found.slug}
 
 
 class AccountPort(Protocol):
@@ -40,9 +47,7 @@ class AccountPort(Protocol):
 
     async def connector_accounts(
         self, connector: ItemId
-    ) -> tuple[ConnectorAccount, ...] | None:
-        """The linked accounts, or ``None`` when the connector has a single account."""
-        ...
+    ) -> tuple[ConnectorAccount, ...]: ...
 
     def session(self) -> AbstractAsyncContextManager[object]:
         """One connection for the reads made inside."""
@@ -66,11 +71,15 @@ async def list_connectors(
     port: AccountPort, *, connected: bool
 ) -> tuple[Connector, ...]:
     found = await port.connectors()
-    return tuple(c for c in found if not connected or c.state == "connected")
+    if not connected:
+        return found
+    if found and all(c.state is None for c in found):
+        raise protocol_changed("Muse gives no state for any connector")
+    return tuple(c for c in found if c.state == "connected")
 
 
 async def show_connector(port: AccountPort, connector: str) -> ConnectorDetails:
-    """The connector, and its accounts when it can hold several.
+    """The connector, and its accounts unless it holds a single one.
 
     A list of accounts that Muse cannot give, or gives in an unexpected form, does not
     hide the connector. A refusal, such as a rate limit, ends the command.
@@ -78,11 +87,11 @@ async def show_connector(port: AccountPort, connector: str) -> ConnectorDetails:
     wanted = ItemId.parse(connector)
     async with port.session():
         found = await port.connector(wanted)
-        if not found.supports_multiple_accounts:
+        if found.supports_multiple_accounts is False:
             return ConnectorDetails(found, None)
         try:
             return ConnectorDetails(found, await port.connector_accounts(wanted))
         except MuseProblem as error:
-            if error.problem.type.removeprefix(PROBLEM_BASE) not in FALLBACK_SLUGS:
+            if error.problem.type.removeprefix(PROBLEM_BASE) not in _UNREADABLE:
                 raise
             return ConnectorDetails(found, None, accounts_unreadable=True)

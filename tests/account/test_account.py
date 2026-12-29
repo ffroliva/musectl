@@ -336,6 +336,20 @@ def test_only_connected_connectors() -> None:
     assert [c.id for c in asyncio.run(list_connectors(reader, connected=True))] == ["a"]
 
 
+def test_connectors_that_all_lack_a_state_are_not_an_empty_list() -> None:
+    reply = {"connectors": [{"id": "a", "status": "connected"}, {"id": "b"}]}
+    reader = AccountReader(Source({("connectors", ""): reply}))
+    with pytest.raises(MuseProblem) as raised:
+        asyncio.run(list_connectors(reader, connected=True))
+    assert raised.value.problem.type.endswith("#protocol-changed")
+    assert len(asyncio.run(list_connectors(reader, connected=False))) == 2
+
+
+def test_an_account_without_connectors_has_none_connected() -> None:
+    reader = AccountReader(Source({("connectors", ""): {"connectors": []}}))
+    assert asyncio.run(list_connectors(reader, connected=True)) == ()
+
+
 def _connector(multiple: object, accounts: object = None) -> tuple[Source, Any]:
     source = Source(
         {
@@ -366,19 +380,21 @@ def test_accounts_are_read_over_the_same_session() -> None:
     assert (len(source.requests), source.sessions) == (2, 1)
 
 
-@pytest.mark.parametrize("multiple", [False, None, "yes", 1])
-def test_accounts_are_not_read_unless_there_can_be_several(multiple: object) -> None:
-    source, read = _connector(multiple)
+@pytest.mark.parametrize("multiple", [None, "yes", 1])
+def test_accounts_are_read_when_it_is_unknown_if_there_are_several(
+    multiple: object,
+) -> None:
+    _, read = _connector(multiple, {"accounts": [{"account_id": "one"}]})
+    shown = asyncio.run(read)
+    assert shown.accounts == (ConnectorAccount("one", None, None, None),)
+
+
+def test_accounts_are_not_read_for_a_connector_with_a_single_account() -> None:
+    source, read = _connector(False)
     shown = asyncio.run(read)
     assert (shown.connector.id, shown.accounts) == ("shed", None)
     assert shown.accounts_unreadable is False
     assert len(source.requests) == 1
-
-
-def test_a_missing_accounts_page_means_a_single_account() -> None:
-    _, read = _connector(True, not_found("HTTP status 404"))
-    shown = asyncio.run(read)
-    assert (shown.accounts, shown.accounts_unreadable) == (None, False)
 
 
 @pytest.mark.parametrize(
@@ -388,6 +404,7 @@ def test_a_missing_accounts_page_means_a_single_account() -> None:
         {"accounts": [{"display_name": "x"}]},
         protocol_changed("bad JSON"),
         network("HTTP status 500"),
+        not_found("HTTP status 404"),
     ],
 )
 def test_unreadable_accounts_keep_the_connector(reply: object) -> None:

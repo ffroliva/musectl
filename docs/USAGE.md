@@ -522,15 +522,16 @@ The limits stated under [`musectl goals`](#musectl-goals) apply.
 ## `musectl connectors`
 
 `connectors list` prints the connectors that Muse lists for the account; `--connected` keeps those
-whose `state` is `connected`. With `--json` it prints `{"connectors": [...]}`, where a connector has
+whose `state` is `connected`, and ends as
+[`protocol-changed`](problems.md#protocol-changed) when Muse gives no `state` for any of them. With `--json` it prints `{"connectors": [...]}`, where a connector has
 `id`, `name`, `state`, `needs_reauth`, `supports_multiple_accounts`, `is_custom`, `management_kind` and
 `description`.
 
 `connectors show ID` prints one connector and its `accounts`. The accounts are read, in a second
-request, only when the connector supports several; each has `id`, `name`, `connected` and
-`needs_reauth`. `accounts` is `null` (`-` in the text) when Muse lists no separate accounts for the
-connector, and `[]` (`none`) when the list is empty. When the request for the accounts
-fails with a network or server error, or its reply has an unexpected form, the connector is still
+request, unless Muse says that the connector supports a single one; each has `id`, `name`, `connected` and
+`needs_reauth`. `accounts` is `null` (`-` in the text) when the connector supports a single
+account, and `[]` (`none`) when the list is empty. When the request for the accounts
+fails with a network or server error or with status 404, or its reply has an unexpected form, the connector is still
 shown, the text says `accounts: could not be read`, and `accounts` is `null` with
 `accounts_unreadable` set to `true`. A missing sign-in, a busy service or a rate limit
 ends the command.
