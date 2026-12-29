@@ -254,6 +254,15 @@ The full list is in [KNOWN_ISSUES.md](https://github.com/ffroliva/musectl/blob/m
 
 **Beta.** On 2026-12-13, live runs of voice tts, image t2i and i2i, and video t2v, i2v and r2v each gave a new file of the requested kind 3 times out of 3. Plans for the unmeasured areas are in [ROADMAP.md](https://github.com/ffroliva/musectl/blob/main/ROADMAP.md).
 
+### Star history
+
+<!-- Keep `sealed_token`: GitHub restricts star data, and without the token star-history serves a
+     placeholder with HTTP 200. The token is sealed for star-history and safe in a public README. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=ffroliva/musectl&type=date&theme=dark&legend=top-left&sealed_token=7kTiE_HExjjY2aT7O-_hMxY_Mf6n-ET17mi_RXcRjCSS5rHSBDMd7xFYCzT_yaXhAXrgF8AGTQc6mny_qfuJc7473KGqb-5U41Dpu-tpZIS1IYl-xVQR9ziGJtL0KWQVyWZU1IoUmLWwo43PhgVTo4MJfmWOvluFJq2zlGxE_iLl9wMRgpwQaiC4ufOK" />
+  <img alt="Star history chart for ffroliva/musectl" src="https://api.star-history.com/chart?repos=ffroliva/musectl&type=date&legend=top-left&sealed_token=7kTiE_HExjjY2aT7O-_hMxY_Mf6n-ET17mi_RXcRjCSS5rHSBDMd7xFYCzT_yaXhAXrgF8AGTQc6mny_qfuJc7473KGqb-5U41Dpu-tpZIS1IYl-xVQR9ziGJtL0KWQVyWZU1IoUmLWwo43PhgVTo4MJfmWOvluFJq2zlGxE_iLl9wMRgpwQaiC4ufOK" />
+</picture>
+
 ## Legal
 
 Licensed under the [MIT License](https://github.com/ffroliva/musectl/blob/main/LICENSE). An independent project, not affiliated with or endorsed by Meta. Meta's terms govern the user's account and its generations. See the [DISCLAIMER](https://github.com/ffroliva/musectl/blob/main/DISCLAIMER.md) and the [third-party notices](https://github.com/ffroliva/musectl/blob/main/THIRD_PARTY_NOTICES.md).
