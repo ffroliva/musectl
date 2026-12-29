@@ -30,9 +30,12 @@ Every reply is an object `{"ok": true, "result": {...}}`.
 
 - The id of a goal is `goal_id`. Its times are ISO 8601 text.
 - `pagination` holds `has_next_page`, true or false.
-- A task's `title` can be `null`. `next_run_at_utc` and `scheduled_for_utc` are integers in seconds.
+- `GET /goals/<id>` answers an id in the right form that does not exist with HTTP status 404, and an id
+  in a wrong form, such as one character short, with 400. An unknown id gave 404 on
+  `GET /connectors/<id>` and on its `accounts` route.
+- A task's `title` can be `null`, and its `pausable` can be missing. `next_run_at_utc` and `scheduled_for_utc` are integers in seconds.
 - `GET /tasks/runs` accepts `limit` and `job_id`. With `job_id` every returned run had that id, and an
-  unknown id gave an empty list. The `job_id` of a run can name a task that `GET /tasks` no longer
+  unknown id gave an empty list. A `limit` of 100 was accepted and gave 100 runs. The `job_id` of a run can name a task that `GET /tasks` no longer
   lists.
 - A task's `cadence` is an object with a `kind`. Two kinds were seen: `interval` with an integer
   `interval_seconds`, and `daily` with a text `time`.
@@ -47,6 +50,8 @@ Every reply is an object `{"ok": true, "result": {...}}`.
 - `goals list` prints a note when `has_next_page` is `true`, and `truncated` holds its value with
   `--json`. musectl reads the first page only.
 - `tasks list` prints the kind alone for a cadence of another kind.
+- `goals show` and `connectors show` end as `not-found` when Muse answers the id with status 400 or
+  404. Status 400 to any other read ends as `protocol-changed`.
 - `connectors show` reads the accounts only for a connector that supports several, and treats status
   404 there as a connector without separate accounts.
 
@@ -55,4 +60,5 @@ Every reply is an object `{"ok": true, "result": {...}}`.
 - How the next page of goals is requested, and whether the other lists have pages.
 - Whether every connector with a single account answers the accounts route with status 404.
 - Other kinds of cadence, and the entries of `invalid` and `warnings`.
-- The largest `limit` that `GET /tasks/runs` accepts.
+- The largest `limit` that `GET /tasks/runs` accepts; 100 is the largest that was sent.
+- How `GET /connectors/<id>` answers an id in a wrong form.
