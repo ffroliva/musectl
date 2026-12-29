@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `install.sh` (macOS, Linux) and `install.ps1` (Windows), served from the documentation site, install or
+  repair `musectl` and its Chromium in one command, and `uv` when it is missing.
+- Short READMEs in [Brazilian Portuguese](README.pt-BR.md) and [Simplified Chinese](README.zh-CN.md).
+- `voice tts` and `image t2i` take `--transport noise`, which sends the prompt and downloads the result
+  without starting a browser. The default stays the browser. Attached pictures, `--chat new` and video
+  still need the browser.
+- `search --live` lets Muse search every chat, including chats that were never synced. It saves nothing.
 - `chat send` takes `--text-file FILE` instead of `TEXT`, and `--text-file -` reads standard input for
   `chat send` and `voice tts`. A byte order mark and the final line end are not part of the text.
 

@@ -554,7 +554,7 @@ def test_the_pages_on_transports_agree() -> None:
         ),
         "KNOWN_ISSUES.md": " ".join(
             _section(
-                ROOT / "KNOWN_ISSUES.md", "### Each command runs on one transport"
+                ROOT / "KNOWN_ISSUES.md", "### Most commands run on one transport"
             ).split()
         ),
     }
@@ -563,7 +563,7 @@ def test_the_pages_on_transports_agree() -> None:
         "noise transport",
         "wss://hatch.metaaivm.com/v1/noise",
         "chat send",
-        "only `auth status` runs on either",
+        "only `auth status`, `voice tts` and `image t2i` run on either",
     )
     missing = [
         (name, fact)
