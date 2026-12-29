@@ -136,6 +136,23 @@ def test_unreadable_text_is_refused(
     assert detail == "text file is unreadable or is not UTF-8"
 
 
+@both
+@pytest.mark.parametrize("closed", [True, False], ids=["closed", "missing"])
+def test_no_standard_input_is_refused(
+    command, closed, deps, gateway, capsys, monkeypatch
+) -> None:
+    _pipe(monkeypatch, b"Hello.")
+    if closed:
+        monkeypatch.undo()  # the replaced isatty would answer for the closed stream
+        stdin = io.TextIOWrapper(io.BytesIO(b"Hello."))
+        stdin.close()
+    else:
+        stdin = None  # Python's value when the program starts without one
+    monkeypatch.setattr(sys, "stdin", stdin)
+    detail = _refused([*command, "--text-file", "-"], deps, gateway, capsys)
+    assert detail == "text file is unreadable or is not UTF-8"
+
+
 @pytest.mark.parametrize("content", [b"", b"\n", b"fish &amp; chips"])
 def test_piped_chat_text_meets_the_checks_of_typed_text(
     content, deps, gateway, capsys, monkeypatch

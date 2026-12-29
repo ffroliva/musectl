@@ -30,7 +30,7 @@ def read_text(args: argparse.Namespace) -> str:
         return args.text
     try:
         text = _read_bytes(args.text_file).decode("utf-8-sig")
-    except (OSError, UnicodeError):
+    except (OSError, ValueError):  # a closed stream, or not UTF-8, is a ValueError
         raise invalid_input("text file is unreadable or is not UTF-8") from None
     return text.replace("\r\n", "\n").replace("\r", "\n").removesuffix("\n")
 
@@ -38,6 +38,8 @@ def read_text(args: argparse.Namespace) -> str:
 def _read_bytes(source: str) -> bytes:
     if source != _STDIN:
         return Path(source).read_bytes()
+    if sys.stdin is None:  # the program was started without one
+        raise OSError("no standard input")
     if sys.stdin.isatty():
         raise invalid_input(
             "--text-file - reads piped text, but standard input is a terminal"
