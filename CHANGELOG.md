@@ -11,7 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `install.sh` (macOS, Linux) and `install.ps1` (Windows), served from the documentation site, install or
   repair `musectl` and its Chromium in one command, and `uv` when it is missing.
-- The README shows a star history chart.
+- The README shows a star history chart and badges for downloads, the quality gate, coverage and Glama.
+- The package metadata lists Python 3.13 and 3.14 beside 3.12.
 - Short READMEs in [Brazilian Portuguese](README.pt-BR.md) and [Simplified Chinese](README.zh-CN.md).
 - `voice tts` and `image t2i` take `--transport noise`, which sends the prompt and downloads the result
   without starting a browser. The default stays the browser. Attached pictures, `--chat new` and video
