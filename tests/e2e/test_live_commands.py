@@ -972,6 +972,18 @@ def test_chat_show_live(capsys: pytest.CaptureFixture[str]) -> None:
 @pytest.mark.e2e_free
 @covers("search")
 @pytest.mark.usefixtures("signed_in")
+def test_search_live_on_muse(capsys: pytest.CaptureFixture[str]) -> None:
+    code = run(["search", "the", "--live", "--limit", "3", "--json"], default_deps)
+    hits = json.loads(capsys.readouterr().out)["hits"]
+    assert code == 0
+    assert 1 <= len(hits) <= 3
+    assert all(hit["conversation_id"] and hit["message_id"] for hit in hits)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("search")
+@pytest.mark.usefixtures("signed_in")
 def test_search_live(capsys: pytest.CaptureFixture[str]) -> None:
     code = run(["search", "the", "--limit", "5", "--json"], default_deps)
     body = json.loads(capsys.readouterr().out)

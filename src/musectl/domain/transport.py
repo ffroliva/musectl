@@ -22,6 +22,7 @@ class Capability(StrEnum):
     SESSION_STATUS = "session-status"
     LIST_CONVERSATIONS = "list-conversations"
     READ_TRANSCRIPT = "read-transcript"
+    SEARCH_CONVERSATIONS = "search-conversations"
     SYNC_CONVERSATION = "sync-conversation"
     LIST_LIBRARY = "list-library"
     READ_FEED = "read-feed"
@@ -48,6 +49,7 @@ CAPABILITY_TABLE: Mapping[Capability, tuple[Engine, ...]] = MappingProxyType(
             for c in (
                 Capability.LIST_CONVERSATIONS,
                 Capability.READ_TRANSCRIPT,
+                Capability.SEARCH_CONVERSATIONS,
                 Capability.SYNC_CONVERSATION,
                 Capability.LIST_LIBRARY,
                 Capability.READ_FEED,

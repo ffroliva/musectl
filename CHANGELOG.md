@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `voice tts` and `image t2i` take `--transport noise`, which sends the prompt and downloads the result
   without starting a browser. The default stays the browser. Attached pictures, `--chat new` and video
   still need the browser.
+- `search --live` lets Muse search every chat, including chats that were never synced. It saves nothing.
 
 ## [0.5.0] - 2026-12-28
 
