@@ -388,8 +388,8 @@ failed Muse connection are listed in [Error envelope reference](problems.md#exit
 ## `musectl search`
 
 Finds cached messages that hold every word of `TEXT`, best match first, and prints each with the
-matched words in square brackets. It reads only `cache.db`, which `musectl chat show` and
-`musectl chat sync` fill; it does not touch the network without `--live`, and never spends quota. Every character of
+matched words in square brackets. Without `--live` it reads only `cache.db`, which `musectl chat show` and
+`musectl chat sync` fill; it does not touch the network, and no search spends quota. Every character of
 `TEXT` is literal: quotes, `*`, `-`, `AND`, `NEAR` and `column:` act as plain words. A query made
 only of punctuation matches nothing; punctuation-only words are ignored. Matching ignores case and
 accents.
@@ -410,12 +410,14 @@ cache from an earlier version is opened, any command builds the search index onc
 SQLite has no usable FTS5 module, `search` fails with
 [`unexpected`](problems.md#unexpected) and every other command keeps working. With
 `MUSECTL_HISTORY=redacted` no message text is stored, and syncing or showing a cached conversation
-clears every stored message text of that conversation; with `MUSECTL_HISTORY=off`, `search` is
-refused.
+clears every stored message text of that conversation; with `MUSECTL_HISTORY=off`, `search`
+without `--live` is refused.
 
 With `--live`, `TEXT` is sent to Muse over the Noise transport, and Muse searches every chat, synced or
 not. Muse decides what matches and in which order; its snippet carries no brackets from musectl. Nothing is
 saved to the cache, `cached_chats` is left out, and `--chat` is refused. It is not offered over MCP.
+A match in the main chat carries the id of that chat, not `main` or `null`. When as many matches as
+`--limit` are printed, more may exist. Muse returned at most 100 when 200 were asked for.
 
 ```sh
 musectl search "red fox" --live

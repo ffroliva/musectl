@@ -1,4 +1,4 @@
-"""Search the cached conversations, with no network."""
+"""Search the cached conversations, or let Muse search every chat."""
 
 from __future__ import annotations
 

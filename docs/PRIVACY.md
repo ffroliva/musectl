@@ -166,8 +166,8 @@ It saves the browser state only after Muse accepts the cookies.
 
 ### Noise transport
 
-`musectl auth status` and the `musectl chat` read and sync commands (`list`, `show`, `sync`,
-`media`) use the Noise transport, as does `musectl auth login` after sign-in, to read the
+`musectl auth status`, `musectl search` with `--live` and the `musectl chat` read and sync commands
+(`list`, `show`, `sync`, `media`) use the Noise transport, as does `musectl auth login` after sign-in, to read the
 session list and identify the account (not with `--transport browser`); generation commands,
 `musectl chat send` and `musectl credits` use the browser. The Noise transport sends, in order:
 

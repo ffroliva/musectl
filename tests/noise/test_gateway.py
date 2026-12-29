@@ -765,3 +765,4 @@ def test_an_unknown_search_reply_is_protocol_changed(fake_hatch, reply) -> None:
     with pytest.raises(MuseProblem) as error:
         asyncio.run(gateway.search(SearchQuery.parse("red fox"), 2))
     assert error.value.problem.type.endswith("#protocol-changed")
+    assert "chat search" in error.value.problem.detail

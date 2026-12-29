@@ -265,28 +265,28 @@ def _normalise_media_source(raw: str) -> str | None:
     return source if source.startswith("workspace/") else None
 
 
-def _message(event: object) -> Message:
+def _message(event: object, route: str = _HISTORY) -> Message:
     if not isinstance(event, dict):
-        raise _shape(_HISTORY)
-    payload = _opt(event, "payload", dict, _HISTORY) or {}
-    role = _req(event, "role", str, _HISTORY)
+        raise _shape(route)
+    payload = _opt(event, "payload", dict, route) or {}
+    role = _req(event, "role", str, route)
     text = (
-        _opt(event, "display_text", str, _HISTORY)
-        or _opt(payload, "content", str, _HISTORY)
+        _opt(event, "display_text", str, route)
+        or _opt(payload, "content", str, route)
         or ""
     )
-    ready = _opt(event, "display_text_ready", bool, _HISTORY)
-    resources = _opt(event, "resources", list, _HISTORY) or []
+    ready = _opt(event, "display_text_ready", bool, route)
+    resources = _opt(event, "resources", list, route) or []
     media, unknown = _media({"resources": resources, "payload": payload})
     return Message(
-        id=_req(event, "message_id", str, _HISTORY),
+        id=_req(event, "message_id", str, route),
         role=MessageRole(role) if role in ("user", "assistant") else MessageRole.OTHER,
         text=text,
         media=media,
-        created_at=_time(event, "occurred_at_ms", _HISTORY),
+        created_at=_time(event, "occurred_at_ms", route),
         complete=True if ready is None else ready,
         # payload.chat_event_seq orders a conversation; the top-level seq does not.
-        event_seq=_opt(payload, "chat_event_seq", int, _HISTORY),
+        event_seq=_opt(payload, "chat_event_seq", int, route),
         unknown_media=unknown,
     )
 
@@ -337,7 +337,7 @@ def _search_hit(raw: object) -> SearchHit:
     if not isinstance(raw, dict):
         raise _shape(_SEARCH)
     session = _req(raw, "session", dict, _SEARCH)
-    message = _message(raw.get("chat_event"))
+    message = _message(raw.get("chat_event"), _SEARCH)
     return SearchHit(
         _req(session, "session_id", str, _SEARCH),
         _opt(session, "title", str, _SEARCH),
