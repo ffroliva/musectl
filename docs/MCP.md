@@ -111,7 +111,7 @@ env = { MUSECTL_MCP_SPEND = "true" }
   hosted server. Whether `mcp-proxy` passes it on is not verified.
 
 A directory listing that shows the default schema shows the 12 read-only tools and no
-generation tool. The example paired with that schema must be read-only, for example asking
+generation tool. The example paired with that schema must be a read-only example, for example asking
 the client to call `musectl_get_credits` or `musectl_docs`. A speech, image or video
 example belongs only to a listing that also shows the opt-in schema and names
 `MUSECTL_MCP_SPEND`. The [capability summary](CAPABILITIES.md) is the text a directory
