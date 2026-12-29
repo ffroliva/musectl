@@ -8,9 +8,11 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 
+from musectl.adapters.noise.rpc import RpcResult
 from musectl.domain.conversation import (
     ConversationId,
     ConversationSummary,
+    DeleteReply,
     MediaLink,
     Message,
     MessageRole,
@@ -128,6 +130,25 @@ def parse_sessions(payload: object) -> tuple[SessionRow, ...]:
 
     rows.sort(key=lambda r: (not r.is_primary, not r.pinned, stamp(r)))
     return tuple(rows)
+
+
+def parse_delete_reply(reply: RpcResult) -> DeleteReply:
+    """Read what Muse answered; an unreadable success is a changed protocol."""
+    accepted_status = 200 <= reply.status < 300
+    try:
+        payload = reply.json()
+    except MuseProblem:
+        if accepted_status:
+            raise
+        payload = None
+    ok = payload.get("ok") if isinstance(payload, dict) else None
+    if accepted_status and ok is True:
+        return DeleteReply.ACCEPTED
+    if accepted_status and ok is not False:
+        raise _shape("/session/delete")
+    error = payload.get("error") if isinstance(payload, dict) else None
+    code = error.get("code") if isinstance(error, dict) else None
+    return DeleteReply.CONFLICT if code == "conflict" else DeleteReply.REFUSED
 
 
 def primary_session(rows: Iterable[SessionRow]) -> ConversationId | None:

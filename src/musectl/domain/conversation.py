@@ -109,6 +109,14 @@ class ConversationRow:
     unread: int = 0
 
 
+class DeleteReply(StrEnum):
+    """What Muse answered to a request to delete a chat."""
+
+    ACCEPTED = "accepted"
+    CONFLICT = "conflict"  # an answer in the chat is still running
+    REFUSED = "refused"
+
+
 @dataclass(frozen=True)
 class Transcript:
     conversation: ConversationId | None

@@ -15,6 +15,7 @@ from musectl.domain.conversation import (
     ConversationRow,
     ConversationSummary,
     Cursor,
+    DeleteReply,
     SyncMark,
     Transcript,
 )
@@ -184,6 +185,14 @@ class ConversationPort(Protocol):
         ...
 
     async def list_conversations(self, limit: int) -> list[ConversationRow]: ...
+
+    async def all_conversations(self) -> list[ConversationRow]:
+        """Every chat, one of them the main chat; a list without exactly one is a problem."""
+        ...
+
+    async def delete_conversation(self, conversation: ConversationId) -> DeleteReply:
+        """Send the deletion once. Only ``NotSent`` says that nothing was sent."""
+        ...
 
     async def search(self, query: SearchQuery, limit: int) -> list[SearchHit]:
         """Muse's own search of every chat, in its order."""
