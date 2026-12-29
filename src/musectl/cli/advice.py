@@ -23,6 +23,7 @@ EXAMPLES = {
     "chat media": "musectl chat media --list --type image --json",
     "chat show": "musectl chat show --limit 10",
     "chat sync": "musectl chat sync --from-beginning",
+    "chat delete": "musectl chat delete CHAT_ID",
     "chat send": 'musectl chat send "What does Auto voice mean?"',
     "search": 'musectl search "red fox" --chat main --limit 5',
     "credits": "musectl credits --json",

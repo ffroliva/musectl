@@ -49,6 +49,7 @@ EXEMPT = {
     "auth use": "changes which account every later command uses; operator only",
     "history clear": "destructive, operator only",
     "chat sync": "writes the local cache; an operator command, not a Muse capability",
+    "chat delete": "deletes a chat for good; a person confirms each deletion",
     "chat send": "sends free text to an assistant with account powers; exposing it to an agent is a separate decision",
     "feed sync": "writes the local cache; an operator command, not a Muse capability",
     "library get": "downloads files; MCP exposes listing only",
