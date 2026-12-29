@@ -33,8 +33,8 @@
   },
   {
     "q": "Which platforms and release version are available?",
-    "a": "musectl requires Python 3.12 or newer and Playwright Chromium (playwright==1.65.3). It is published on PyPI as musectl, and only Windows has been run against live muse.ai; on macOS and Linux only CI's install and offline tests have run.",
-    "html": "<code>musectl</code> requires Python 3.12 or newer and Playwright Chromium (<code>playwright==1.65.3</code>). It is published on PyPI as <code>musectl</code>, and only Windows has been run against live muse.ai; on macOS and Linux only CI's install and offline tests have run."
+    "a": "The current stable release is musectl 0.5.0 on PyPI. It requires Python 3.12 or newer and Playwright Chromium (playwright==1.65.3), and only Windows has been run against live muse.ai; on macOS and Linux only CI's install and offline tests have run. This site is published from the develop branch and can describe unreleased work; the capability summary names both versions.",
+    "html": "The current stable release is <code>musectl</code> 0.5.0 on PyPI. It requires Python 3.12 or newer and Playwright Chromium (<code>playwright==1.65.3</code>), and only Windows has been run against live muse.ai; on macOS and Linux only CI's install and offline tests have run. This site is published from the develop branch and can describe unreleased work; the <a href=\"capabilities/\">capability summary</a> names both versions."
   }
 ] %}
 
@@ -104,7 +104,8 @@
         "@type": "SoftwareApplication",
         "name": "musectl",
         "alternateName": "mctl",
-        "description": "Independent command-line tool that drives the muse.ai chat (Meta Muse) in headless Chromium to generate speech (MP3), images (WebP) and video clips (MP4) from a terminal, script or AI agent on your own account. Includes an MCP server for assistants. Not affiliated with Meta.",
+        "description": "Unofficial open-source local command-line tool and MCP server that lets external agents generate speech (MP3), images (WebP) and video (MP4) with a consumer Muse account through the muse.ai chat in headless Chromium. Not an official Meta API, no API key, and not MCP tools added into Muse. Not affiliated with Meta.",
+        "softwareVersion": "0.5.0",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "Windows",
         "softwareRequirements": "Python 3.12 or newer, Playwright Chromium (playwright==1.65.3), a Muse account with chat access",
@@ -123,7 +124,8 @@
         "license": "https://opensource.org/license/mit",
         "sameAs": [
           "https://github.com/ffroliva/musectl",
-          "https://pypi.org/project/musectl/"
+          "https://pypi.org/project/musectl/",
+          "https://glama.ai/mcp/servers/ffroliva/musectl"
         ],
         "author": {
           "@type": "Person",
@@ -1263,7 +1265,7 @@
           <span class="nb-fmt-chip">Independent project</span>
         </div>
         <p>
-          <code>musectl</code> is an independent open-source CLI, not affiliated with, endorsed by or sponsored by Meta Platforms, Inc. It automates the muse.ai web page in headless Chromium with your own signed-in account: Meta's terms apply, every run spends your account's quota, and the local session folder <code>~/.musectl</code> (or <code>MUSECTL_HOME</code>) holds live cookies that must be kept private.
+          <code>musectl</code> is an independent open-source local CLI and MCP server for external agents, not affiliated with, endorsed by or sponsored by Meta Platforms, Inc. It is not an official Meta API and does not add MCP tools into Muse. It automates the muse.ai web page in headless Chromium with your own signed-in account: Meta's terms apply, every run spends your account's quota, and the local session folder <code>~/.musectl</code> (or <code>MUSECTL_HOME</code>) holds live cookies that must be kept private.
         </p>
         <div class="nb-band-actions">
           <a class="nb-btn" href="{{ 'authentication/' | url }}">Authentication</a>

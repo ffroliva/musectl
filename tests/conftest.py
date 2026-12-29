@@ -162,7 +162,12 @@ def _isolated_home(tmp_path_factory, monkeypatch, request):
     if request.node.get_closest_marker("e2e") is not None:
         return
     monkeypatch.setenv("MUSECTL_HOME", str(tmp_path_factory.mktemp("musectl") / "home"))
-    for name in ("MUSECTL_PROFILE", "MUSECTL_MAX_GENERATIONS", "MUSECTL_NO_SPEND"):
+    for name in (
+        "MUSECTL_PROFILE",
+        "MUSECTL_MAX_GENERATIONS",
+        "MUSECTL_NO_SPEND",
+        "MUSECTL_MCP_SPEND",
+    ):
         monkeypatch.delenv(name, raising=False)
     from musectl import configurator
     from musectl.adapters import dotenv_file

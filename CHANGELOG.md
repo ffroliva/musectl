@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A generated [capability summary](docs/CAPABILITIES.md) and `capabilities.json` name the current
+  stable release beside the development version, the canonical PyPI and MCP Registry identifiers,
+  platform and client support, MCP defaults and verification status, from the release artifacts.
+  Claude Code and Codex guides start read-only, historical live records link to the current stable
+  release, and a live validation plan and a search and AI-answer evaluation harness record what is
+  not yet verified or measured.
 - `install.sh` (macOS, Linux) and `install.ps1` (Windows), served from the documentation site, install or
   repair `musectl` and its Chromium in one command, and `uv` when it is missing.
 - Short READMEs in [Brazilian Portuguese](README.pt-BR.md) and [Simplified Chinese](README.zh-CN.md).

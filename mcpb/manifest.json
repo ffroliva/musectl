@@ -3,7 +3,7 @@
   "name": "musectl",
   "display_name": "musectl",
   "version": "0.6.0rc1",
-  "description": "Speech, images and video from Meta Muse, through the muse.ai chat in a headless browser.",
+  "description": "Unofficial local MCP server for external agents: speech, images and video from a consumer Meta Muse account through the muse.ai chat in a headless browser. Generation is off until the spending box is ticked.",
   "author": {
     "name": "Flavio Oliva",
     "url": "https://github.com/ffroliva"

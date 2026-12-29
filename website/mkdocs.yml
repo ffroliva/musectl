@@ -1,7 +1,8 @@
 site_name: musectl
 site_url: https://ffroliva.github.io/musectl/
 site_description: >-
-  musectl — speech, images and video from Meta Muse on the command line.
+  musectl: unofficial open-source local CLI and MCP server for Meta Muse
+  speech, images and video from external agents, on a consumer account.
 repo_url: https://github.com/ffroliva/musectl
 repo_name: ffroliva/musectl
 copyright: >-
@@ -84,6 +85,9 @@ nav:
       - Muse commands: USAGE.md
       - Recipes: RECIPES.md
       - MCP server: MCP.md
+      - Claude Code: CLAUDE_CODE.md
+      - Codex: CODEX.md
+      - Capability summary: CAPABILITIES.md
       - Error envelope: problems.md
   - Reference:
       - Voices: VOICES.md
@@ -100,6 +104,8 @@ nav:
       - Live verification v0.4.0: LIVE_VERIFICATION_v0.4.0.md
       - Live verification v0.3.0: LIVE_VERIFICATION_v0.3.0.md
       - Live verification v0.2.0: LIVE_VERIFICATION_v0.2.0.md
+      - Live validation plan: LIVE_VALIDATION_PLAN.md
+      - Search and AI-answer evaluation: GEO_EVALUATION.md
 
 plugins:
   - search

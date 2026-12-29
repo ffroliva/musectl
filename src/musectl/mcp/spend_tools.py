@@ -71,7 +71,8 @@ def register(server: MCPServer, deps: Deps, settings: McpSettings) -> None:
     @server.tool(
         name="musectl_voice_tts",
         description=(
-            "Generate speech and save an MP3 under the MCP root. A voice is a Muse voice "
+            "Generate speech and save an MP3 under the MCP root. Spends Muse quota. "
+            "A voice is a Muse voice "
             "or a custom voice made with `musectl voice custom create`. `chat` is main (default), "
             "new (a new side chat) or a conversation id. Never call again after "
             "a timeout; check `musectl_history` first."
@@ -112,7 +113,8 @@ def register(server: MCPServer, deps: Deps, settings: McpSettings) -> None:
     @server.tool(
         name="musectl_generate_image",
         description=(
-            "Generate an image, or edit reference images when refs are supplied. `chat` "
+            "Generate an image, or edit reference images when refs are supplied. "
+            "Spends Muse quota. `chat` "
             "is main (default), new (a new side chat) or a conversation id. Never "
             "call again after a timeout; check `musectl_history` first."
             f" {CONTENT_WARNING}"
@@ -153,7 +155,8 @@ def register(server: MCPServer, deps: Deps, settings: McpSettings) -> None:
     @server.tool(
         name="musectl_generate_video",
         description=(
-            "Generate video in t2v, i2v or r2v mode. `chat` is main (default), new (a "
+            "Generate video in t2v, i2v or r2v mode. Spends Muse quota. `chat` is "
+            "main (default), new (a "
             "new side chat) or a conversation id. Never call again after a timeout; "
             "check `musectl_history` first."
             f" {CONTENT_WARNING}"

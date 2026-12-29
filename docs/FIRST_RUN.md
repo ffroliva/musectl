@@ -1,5 +1,10 @@
 # First run on macOS and Linux
 
+> Historical record from 2026-12-19, source version 0.4.0rc1. The current stable
+> release is [0.5.0](https://github.com/ffroliva/musectl/releases/tag/v0.5.0) on
+> [PyPI](https://pypi.org/project/musectl/); live macOS and Linux operation is
+> still unverified, as the [capability summary](CAPABILITIES.md) states.
+
 What has been run on the platforms other than Windows. Live behaviour against muse.ai is recorded
 in the [live verification records](INDEX.md) and has been measured on Windows only. Issue
 [#39](https://github.com/ffroliva/musectl/issues/39) closed on the non-live CI verification

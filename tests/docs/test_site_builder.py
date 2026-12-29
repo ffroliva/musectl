@@ -363,6 +363,9 @@ def test_mkdocs_nav_grouped_into_start_use_reference() -> None:
         "      - Muse commands: USAGE.md",
         "      - Recipes: RECIPES.md",
         "      - MCP server: MCP.md",
+        "      - Claude Code: CLAUDE_CODE.md",
+        "      - Codex: CODEX.md",
+        "      - Capability summary: CAPABILITIES.md",
         "      - Error envelope: problems.md",
         "  - Reference:",
         "      - Voices: VOICES.md",
@@ -379,6 +382,8 @@ def test_mkdocs_nav_grouped_into_start_use_reference() -> None:
         "      - Live verification v0.4.0: LIVE_VERIFICATION_v0.4.0.md",
         "      - Live verification v0.3.0: LIVE_VERIFICATION_v0.3.0.md",
         "      - Live verification v0.2.0: LIVE_VERIFICATION_v0.2.0.md",
+        "      - Live validation plan: LIVE_VALIDATION_PLAN.md",
+        "      - Search and AI-answer evaluation: GEO_EVALUATION.md",
     ]
     assert [line for line in nav_section.splitlines() if line.strip()] == expected
 

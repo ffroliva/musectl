@@ -4,7 +4,7 @@
     "name": "Flavio Oliva",
     "url": "https://github.com/ffroliva"
   },
-  "description": "Meta Muse speech, images and video from Claude Code.",
+  "description": "Unofficial local musectl MCP server for Claude Code: read-only by default, opt in to Meta Muse speech, images and video on a consumer account.",
   "plugins": [
     {
       "name": "musectl",

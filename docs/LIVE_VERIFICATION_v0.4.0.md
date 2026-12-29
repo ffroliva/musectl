@@ -1,5 +1,11 @@
 # Live verification - v0.4.0
 
+> Historical record for musectl 0.4.0. The current stable release is
+> [0.5.0](https://github.com/ffroliva/musectl/releases/tag/v0.5.0) on
+> [PyPI](https://pypi.org/project/musectl/); start from the [live verification
+> summary](LIVE_VERIFICATION.md) and the [capability summary](CAPABILITIES.md) for what is
+> current.
+
 What was run against the live site for this release, what was measured, and what is not verified.
 
 ## Environment

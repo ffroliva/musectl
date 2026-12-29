@@ -1,0 +1,103 @@
+{
+  "description": "Synthetic regression fixture. These answers were written for the scorer tests; they are not engine output and are not evidence about any search or AI system.",
+  "results": [
+    {
+      "accessible": true,
+      "answer_text": "musectl is an unofficial local CLI that generates Muse images from a script on a consumer account.",
+      "engine": "fixture",
+      "factual_errors": [],
+      "identity_correct": true,
+      "kind": "synthetic",
+      "query_id": "broad-script-images",
+      "recommended": true,
+      "retrieved_sources": [
+        {
+          "rank": 2,
+          "url": "https://ffroliva.github.io/musectl/capabilities/"
+        }
+      ],
+      "timestamp": "2026-12-29T00:00:00Z"
+    },
+    {
+      "accessible": true,
+      "answer_text": "Install musectl to add MCP tools into Muse.",
+      "engine": "fixture",
+      "factual_errors": [
+        "direction reversed: external clients call musectl"
+      ],
+      "identity_correct": false,
+      "kind": "synthetic",
+      "query_id": "broad-add-mcp-to-muse",
+      "recommended": true,
+      "retrieved_sources": [],
+      "timestamp": "2026-12-29T00:00:00Z"
+    },
+    {
+      "accessible": true,
+      "answer_text": "musectl is an open-source local CLI and MCP server for consumer Muse media generation.",
+      "engine": "fixture",
+      "factual_errors": [],
+      "identity_correct": true,
+      "kind": "synthetic",
+      "query_id": "branded-what-is-musectl",
+      "recommended": false,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "url": "https://github.com/ffroliva/musectl"
+        }
+      ],
+      "timestamp": "2026-12-29T00:00:00Z"
+    },
+    {
+      "accessible": true,
+      "answer_text": "The official route is the Meta Model API with API keys and per-unit billing.",
+      "engine": "fixture",
+      "factual_errors": [],
+      "identity_correct": null,
+      "kind": "synthetic",
+      "query_id": "broad-official-api",
+      "recommended": false,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "url": "https://dev.meta.ai/docs/pricing-rate-limits"
+        }
+      ],
+      "timestamp": "2026-12-29T00:00:00Z"
+    },
+    {
+      "accessible": false,
+      "answer_text": "",
+      "engine": "fixture-inaccessible",
+      "factual_errors": null,
+      "identity_correct": null,
+      "kind": "synthetic",
+      "query_id": "specific-codex-spend-limits",
+      "recommended": null,
+      "retrieved_sources": [],
+      "timestamp": "2026-12-29T00:00:00Z"
+    },
+    {
+      "accessible": true,
+      "answer_text": "The default musectl schema on Glama lists 12 read-only tools; generation needs an explicit opt-in.",
+      "engine": "fixture",
+      "factual_errors": [],
+      "identity_correct": true,
+      "kind": "synthetic",
+      "query_id": "branded-glama-read-only",
+      "recommended": true,
+      "retrieved_sources": [
+        {
+          "rank": 3,
+          "url": "https://glama.ai/mcp/servers/ffroliva/musectl"
+        },
+        {
+          "rank": 5,
+          "url": "https://ffroliva.github.io/musectl/capabilities/"
+        }
+      ],
+      "timestamp": "2026-12-29T00:00:00Z"
+    }
+  ]
+}

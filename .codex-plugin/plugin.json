@@ -1,7 +1,7 @@
 {
   "name": "musectl",
   "version": "0.6.0rc1",
-  "description": "Speech, images and video from Meta Muse through the musectl MCP server.",
+  "description": "Unofficial local musectl MCP server for Codex: read-only by default, opt in to speech, images and video from a consumer Meta Muse account.",
   "author": {
     "name": "Flavio Oliva",
     "url": "https://github.com/ffroliva"
