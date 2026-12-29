@@ -46,7 +46,7 @@ login` also requires `-s`, a terminal and a person. The coverage gate in `tests/
 guard unit checks in `tests/docs/` are local tests and do not contact muse.ai.
 Live tests use one isolated `MUSECTL_HOME` for the session so auth actions do not change the
 regular session. Collection orders login first and logout last, independent of file order.
-Session-dependent cases require successful login in the same run and skip with a reason
+Session-dependent cases require successful login in the same run, or a reused session, and skip with a reason
 when login is absent or fails. The free selection therefore does not report these cases
 as signed-in passes. Full live runs use serial execution (no xdist workers). Error paths marked `e2e_free` do not generate media or spend quota; generation markers identify voice,
 image and video tests that can spend quota. The live coverage gate fails if a CLI leaf command
@@ -128,11 +128,16 @@ uv run pytest --cov -n 4
 uv run pytest tests/integration -q
 uv run pytest --collect-only -m e2e
 MUSECTL_LIVE=1 uv run pytest -m e2e -s
+MUSECTL_LIVE=1 MUSECTL_LIVE_REUSE_SESSION=1 uv run pytest -m e2e -s
 uv run pytest tests/e2e/test_coverage_gate.py tests/docs/test_live_guard.py -q
 uv run pytest tests/docs -q
 ```
 
-The live run requires `MUSECTL_LIVE=1` and spends quota for generation tests.
+The live run requires `MUSECTL_LIVE=1` and spends quota for generation tests. With
+`MUSECTL_LIVE_REUSE_SESSION=1` it starts from a copy of the session of the profile in use, so nobody
+signs in: the `auth login` case is skipped, and logout removes only the copy. A change to the sign-in
+needs a run without it. A run that is killed can leave its temporary home, with a session in it, in the
+pytest temporary folder; delete that folder.
 
 The test of the real word-timing recogniser is skipped unless the `timings` extra is installed and
 `MUSECTL_TEST_TIMINGS_MODEL` names a folder that holds the pinned model.
