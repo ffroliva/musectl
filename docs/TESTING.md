@@ -49,7 +49,10 @@ regular session. Collection orders login first and logout last, independent of f
 Session-dependent cases require successful login in the same run, or a reused session, and skip with a reason
 when login is absent or fails. The free selection therefore does not report these cases
 as signed-in passes. Full live runs use serial execution (no xdist workers). Error paths marked `e2e_free` do not generate media or spend quota; generation markers identify voice,
-image and video tests that can spend quota. The live coverage gate fails if a CLI leaf command
+image and video tests that can spend quota. The direct video case,
+`test_video_t2v_live_without_a_browser`, also requires `MUSECTL_LIVE_NOISE_VIDEO=1`.
+It permits a single submission and fails if the browser gateway starts Playwright.
+The live coverage gate fails if a CLI leaf command
 has no corresponding live test.
 
 - **Proves:** the command works against the live site at the time and on the account recorded.
@@ -69,21 +72,22 @@ uv run pytest --collect-only -m e2e
 
 The pull-request pipeline in `.github/workflows/ci.yml` is bounded at five minutes. Every job has a
 timeout, and the longest chain is a test shard, at two minutes, then the required check or the
-SonarQube Cloud job, at three. A job that exceeds its limit is cancelled, and the run fails.
+SonarQube Cloud job, at three. A pull request starts few enough jobs for the account to run them at
+the same time: a job that waits for a runner delays the result more than a longer job does. A job
+that exceeds its limit is cancelled, and the run fails.
 
 | Job | What it runs |
 |---|---|
 | Lint and types | `ruff check`, `ruff format --check` and `pyright` |
 | Tests (browser-1 to browser-3) | `tests/adapters/` and `tests/integration/`, a third each |
-| Tests (site-1 to site-4) | `tests/docs/test_site_builder.py`, a quarter each |
-| Tests (docs-1 to docs-3) | The other tests in `tests/docs/`, a third each |
-| Tests (cli) | `tests/cli/`, with no browser installed |
-| Tests (mcp) | `tests/mcp/`, with no browser installed |
-| Tests (core-1, core-2) | Every other test, with no browser installed, half each |
-| Tests (system, shard) | The same fourteen shards on Windows, joined by macOS on pushes to `main`, scheduled runs and manual runs, without coverage data |
+| Tests (site-1, site-2) | `tests/docs/test_site_builder.py`, half each |
+| Tests (docs) | The other tests in `tests/docs/` |
+| Tests (core) | Every other test, with no browser installed |
+| Tests (system, shard) | On Windows, joined by macOS on pushes to `main`, scheduled runs and manual runs, without coverage data: the tests outside `tests/docs/`, in seven shards |
+| Tests (system, site or docs shard) | `tests/docs/` on the same systems, in seven shards. A pull request skips them and runs these tests on Ubuntu only; a push to `develop` or `main` runs them, so a fault that only these systems show appears after the merge. The required check does not wait for them |
 | First run (system) | The wheel of this commit in an isolated environment: the README browser install, a headless launch, `--version` and `docs`, on Windows and Ubuntu, joined by macOS on pushes to `main`, scheduled runs and manual runs |
-| Lint, types and tests | The required check: it fails unless every job above succeeds, then combines the data of the fourteen Ubuntu shards, fails under 90 % coverage and warns under 95 % |
-| SonarQube Cloud | Sends the combined coverage to SonarQube Cloud when a token is available. It is not a required check: it does not wait for the quality gate, and a failed upload does not block a merge |
+| Lint, types and tests | The required check: it fails unless every job above that a pull request runs succeeds, then combines the data of the seven Ubuntu shards, fails under 90 % coverage and warns under 95 % |
+| SonarQube Cloud | Sends the combined coverage to SonarQube Cloud when a token is available. It waits for the quality gate and fails with it, so a reliability, security or maintainability issue in new code blocks a merge into `develop`. A pull request from a fork has no token and is not analysed |
 | Secrets, dependencies and workflows | The secret scan, `pip-audit` and `zizmor` |
 | Dependency review | Pull requests, while the repository is public |
 

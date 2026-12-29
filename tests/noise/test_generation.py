@@ -6,6 +6,7 @@ import asyncio
 import json
 import time
 from itertools import count
+from pathlib import Path
 
 import pytest
 
@@ -24,6 +25,7 @@ from musectl.domain.problem import (
     network,
     not_logged_in,
     protocol_changed,
+    quota_exhausted,
 )
 from tests.noise.fake_hatch import ndjson
 from tests.pacing import quiet_pacer
@@ -132,6 +134,170 @@ def test_the_file_after_the_accepted_prompt_is_returned(fake_hatch, read_file) -
     assert "session_id" not in body
 
 
+VIDEO = Turn("private clip", MediaKind.VIDEO, 300.0)
+CLIP = {"path": "sandbox:/workspace/new.mp4"}
+
+
+def videos(seq, *rows):
+    reply = event(f"v{seq}", seq)
+    reply["payload"]["data"] = {"videos": list(rows)}
+    return reply
+
+
+ATTACHMENT = event("v4", 4) | {"resources": [{"kind": "video", **CLIP}]}
+MISSING = videos(4, CLIP | {"missing": True})
+
+
+def test_a_generated_update_confirms_a_previously_missing_clip(fake_hatch, read_file):
+    old = [
+        event("u0", 1, "user", "draw", at=_now_ms()),
+        videos(2, {"path": "workspace/old.mp4"}),
+    ]
+    chat = Chat(fake_hatch, old, [*ASKED, MISSING, videos(4, CLIP)])
+    assert run(fake_hatch, VIDEO).data == b"workspace/new.mp4"
+    assert len(chat.sent) == 1
+
+
+def test_only_the_new_clip_after_a_long_preview_is_saved(fake_hatch, read_file):
+    old = [OLD[0], videos(2, {"path": "workspace/old.mp4"})]
+    old[1]["display_text"] = "You've reached your weekly video limit"
+    preview = event("a1", 4, text="preparing")
+    preview["payload"]["data"] = {
+        "images": [{"path": "workspace/preview.png"}],
+        "videos": [],
+    }
+    waiting = [*old, ASKED[-1], preview]
+    done = [*waiting, videos(5, CLIP)]
+    chat = Chat(fake_hatch, old, *[waiting] * 40, done)  # 200 s on the fake clock
+    assert run(fake_hatch, VIDEO).data == b"workspace/new.mp4"
+    assert len(chat.sent) == 1
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        [videos(4, CLIP, CLIP)],
+        [videos(4, CLIP, None)],
+        [videos(4, CLIP, {"path": "workspace/lost.mp4", "missing": True})],
+        [videos(4, CLIP), videos(5, {"path": "workspace/other.mp4"})],
+        [event("a1", 4) | {"resources": [{"kind": "video", **CLIP}]}],
+        [videos(4, CLIP) | {"role": "tool"}],
+        [MISSING, ATTACHMENT],
+        [ATTACHMENT, MISSING],
+        [videos(4, CLIP) | {"role": "tool"}, ATTACHMENT],
+        [videos(4, CLIP, CLIP | {"missing": True}), ATTACHMENT],
+    ],
+)
+def test_video_ambiguous_or_unattributed_media_is_refused(
+    fake_hatch, read_file, answers
+):
+    chat = Chat(fake_hatch, OLD, [*ASKED, *answers])
+    with pytest.raises(MuseProblem) as error:
+        run(fake_hatch, VIDEO)
+    assert slug(error) == "ambiguous-result"
+    assert not isinstance(error.value, NotSent)
+    assert len(chat.sent) == 1
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        [
+            event(
+                "a1",
+                4,
+                text="You've reached your weekly video limit https://muse.ai/private",
+            )
+        ],
+        [event("u2", 4, "user", "other"), videos(5, CLIP)],
+        [
+            event("a1", 4)
+            | {"payload": {"chat_event_seq": 4, "image_path": "workspace/frame.png"}}
+        ],
+    ],
+)
+def test_video_without_its_own_clip_times_out(fake_hatch, read_file, answers):
+    chat = Chat(fake_hatch, OLD, [*ASKED, *answers])
+    with pytest.raises(MuseProblem) as error:
+        run(fake_hatch, VIDEO)
+    assert slug(error) == "generation-timeout"
+    detail = error.value.problem.detail
+    assert "was sent" in detail
+    assert "check the chat" in detail
+    assert "private" not in detail
+    assert len(chat.sent) == 1
+
+
+def test_video_quota_failure_after_acceptance_is_final(fake_hatch):
+    chat = Chat(fake_hatch, OLD, ASKED)
+    failure = quota_exhausted.not_sent("limit")
+    with pytest.raises(MuseProblem) as error:
+        run(fake_hatch, VIDEO, lost=failure)
+    assert slug(error) == "quota-exhausted"
+    assert not isinstance(error.value, NotSent)
+    assert len(chat.sent) == 1
+
+
+@pytest.mark.parametrize("history", [OLD, [*OLD, event("u1", 3)]])
+def test_video_requires_the_accepted_user_message(fake_hatch, read_file, history):
+    chat = Chat(fake_hatch, OLD, [*history, videos(4, CLIP)])
+    with pytest.raises(MuseProblem) as error:
+        run(fake_hatch, VIDEO)
+    assert slug(error) == "generation-timeout"
+    assert len(chat.sent) == 1
+
+
+def test_video_rejects_an_acceptance_id_from_before_the_send(fake_hatch, read_file):
+    old = [OLD[0], videos(2, CLIP)]
+    chat = Chat(fake_hatch, old, ack=({"message_id": "u0"},))
+    with pytest.raises(MuseProblem) as error:
+        run(fake_hatch, VIDEO)
+    assert slug(error) == "ambiguous-result"
+    assert not isinstance(error.value, NotSent)
+    assert len(chat.sent) == 1
+
+
+@pytest.mark.parametrize(
+    "replies",
+    [
+        [
+            event("a0", 2)
+            | {"payload": {"chat_event_seq": 2, "image_path": "workspace/frame.png"}}
+        ],
+        [videos(2, CLIP | {"missing": True})],
+        [videos(2, CLIP) | {"role": "tool"}],
+        [ATTACHMENT],
+        [videos(2, CLIP, None)],
+        [videos(2, CLIP, CLIP | {"missing": True})],
+        [event("a0", 2, audio="preview.mp3")],
+        [videos(2, CLIP), videos(3, {"path": "workspace/second.mp4"})],
+    ],
+)
+def test_recent_unconfirmed_media_blocks_direct_video(fake_hatch, read_file, replies):
+    recent = event("u0", 1, "user", "draw", at=int(time.time() * 1000))
+    chat = Chat(fake_hatch, [recent, *replies], [*ASKED, videos(4, CLIP)])
+    with pytest.raises(NotSent) as error:
+        run(fake_hatch, VIDEO)
+    assert slug(error) == "busy"
+    assert chat.sent == []
+
+
+def test_oversized_clip_can_be_recovered_without_resubmission(fake_hatch, monkeypatch):
+    chat = Chat(fake_hatch, OLD, [*ASKED, videos(4, CLIP)])
+
+    async def too_large(_self, _ref, limit):
+        assert limit == 64 * 1024 * 1024
+        raise invalid_input("too large")
+
+    monkeypatch.setattr(NoiseGateway, "read_bytes", too_large)
+    with pytest.raises(MuseProblem) as error:
+        run(fake_hatch, VIDEO)
+    assert slug(error) == "capture-failed"
+    assert "files get workspace/new.mp4" in error.value.problem.detail
+    assert not isinstance(error.value, NotSent)
+    assert len(chat.sent) == 1
+
+
 def test_a_side_chat_is_named_in_the_send_and_the_result(fake_hatch, read_file) -> None:
     chat = Chat(fake_hatch, OLD, [*ASKED, event("a1", 4, audio="new.mp3")])
     side = ConversationId("side-1")
@@ -165,6 +331,13 @@ def test_two_files_are_ambiguous(fake_hatch, read_file) -> None:
     [
         ([event("u9", 3, "user", "draw", at=int(time.time() * 1000))], True),
         ([event("u9", 3, "user", "draw")], False),
+        (
+            [
+                event("u9", 3, "user", "say", at=int(time.time() * 1000)),
+                event("a9", 4, audio="prior.mp3"),
+            ],
+            False,
+        ),
     ],
 )
 def test_a_prompt_still_running_refuses_before_the_send(
@@ -245,7 +418,7 @@ def test_a_connection_lost_at_the_send_is_unconfirmed(fake_hatch, fault) -> None
 @pytest.mark.parametrize(
     "turn",
     [
-        Turn("x", MediaKind.VIDEO, 300.0),
+        Turn("x", MediaKind.VIDEO, 300.0, files=(Path("frame.png"),)),
         Turn("x", MediaKind.IMAGE, 300.0, chat=ChatChoice.NEW),
     ],
 )

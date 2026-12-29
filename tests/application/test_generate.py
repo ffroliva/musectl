@@ -1,17 +1,22 @@
 import asyncio
 from contextlib import nullcontext
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
+from types import SimpleNamespace
 from typing import cast
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from musectl.adapters.history_sqlite import SqliteHistory
 from musectl.adapters.output import FileOutput
 from musectl.application.generate import Artifact, generate
-from musectl.application.ports import MuseGateway
+from musectl.application.ports import History, MuseGateway, UsagePort
 from musectl.domain.conversation import ChatChoice, ConversationId
 from musectl.domain.generation_record import generation_record
-from musectl.domain.history import RunOutcome, RunStart
+from musectl.domain.guards import SpendGuard
+from musectl.domain.history import OutcomeStatus, PromptPolicy, RunOutcome, RunStart
 from musectl.domain.inspect import Info
 from musectl.domain.media import Generated, MediaKind, Turn
 from musectl.domain.problem import (
@@ -19,10 +24,11 @@ from musectl.domain.problem import (
     NotSent,
     capture_failed,
     invalid_input,
+    quota_exhausted,
     usage_unavailable,
 )
 from musectl.domain.usage import Usage
-from tests.conftest import SAMPLE_MP3
+from tests.conftest import SAMPLE_MP3, FakeGateway
 from tests.memory_history import MemoryHistory
 
 
@@ -660,7 +666,9 @@ def mp4(width: int, height: int) -> bytes:
     return box(b"ftyp", b"isom") + box(b"moov", trak)
 
 
-def run_generate(tmp_path: Path, gateway, kind: MediaKind, aspect: str | None = None):
+def run_generate(
+    tmp_path: Path, gateway, kind: MediaKind, aspect: str | None = None, **kwargs
+):
     return asyncio.run(
         generate(
             Turn("hello", kind, 600),
@@ -668,6 +676,7 @@ def run_generate(tmp_path: Path, gateway, kind: MediaKind, aspect: str | None = 
             output=FileOutput(None, tmp_path, "clip"),
             lock=nullcontext,
             aspect=aspect,
+            **kwargs,
         )
     )
 
@@ -809,12 +818,16 @@ def _generate_with_usage(tmp_path, gateway, reading, *, cost=False, history=None
     return len(readings), problem
 
 
-def _history_ending_with(problem_type: str | None) -> MemoryHistory:
-    history = MemoryHistory()
+def _record(
+    history: History,
+    run: RunStart,
+    status: OutcomeStatus = "ok",
+    problem_type: str | None = None,
+) -> None:
     history.finish(
-        history.start(RUN),
+        history.start(run),
         RunOutcome(
-            "fail" if problem_type else "ok",
+            status,
             problem_type,
             None,
             None,
@@ -823,11 +836,16 @@ def _history_ending_with(problem_type: str | None) -> MemoryHistory:
             None,
             None,
             None,
-            1.0,
+            1,
             None,
             None,
         ),
     )
+
+
+def _history_ending_with(problem_type: str | None) -> MemoryHistory:
+    history = MemoryHistory()
+    _record(history, RUN, "fail" if problem_type else "ok", problem_type)
     return history
 
 
@@ -972,3 +990,232 @@ def test_cut_image_with_other_requested_suffix_uses_detected_extension(
     assert (tmp_path / "x.png").read_bytes() == gateway.media
     assert not (tmp_path / "x.bin").exists()
     assert not (tmp_path / "x.webp").exists()
+
+
+VIDEO_RUN = RunStart("video t2v", MediaKind.VIDEO, "hello", "cli")
+IMAGE_RUN = RunStart("image t2i", MediaKind.IMAGE, "a fox", "cli")
+
+
+@pytest.fixture
+def direct_video(tmp_path: Path, gateway: FakeGateway):
+    """Expose only the generator on the existing recording gateway."""
+    gateway.media = mp4(16, 9) + box(b"mdat", b"frame")
+    port = SimpleNamespace(generate=gateway.generate)
+    assert not isinstance(port, UsagePort)
+    return partial(run_generate, tmp_path, port, MediaKind.VIDEO, run=VIDEO_RUN)
+
+
+@pytest.mark.parametrize(
+    "case", ["full", "before", "inside", "empty", "partial-header"]
+)
+def test_direct_video_checks_media_before_writing(case: str, gateway: FakeGateway):
+    clip = (
+        Path(__file__).parents[2] / "docs/assets/clips/paper-lantern.mp4"
+    ).read_bytes()
+    header = clip[: clip.index(b"mdat") - 4]
+    gateway.media = {
+        "full": clip,
+        "before": header,
+        "inside": clip[:-1],
+        "empty": header + box(b"mdat", b""),
+        "partial-header": clip + b"\x00\x00\x00\x08fre",
+    }[case]
+    output = Mock()
+    output.write.return_value = Path("clip.mp4")
+    output.suffix_mismatch.return_value = False
+    run = generate(
+        Turn("hello", MediaKind.VIDEO, 600),
+        gateway=Mock(spec_set=["generate"], generate=gateway.generate),
+        output=output,
+        lock=nullcontext,
+        history=MemoryHistory(),
+        run=VIDEO_RUN,
+    )
+    if case == "full":
+        asyncio.run(run)
+        output.write.assert_called_once_with(clip, "mp4")
+    else:
+        with pytest.raises(MuseProblem) as error:
+            asyncio.run(run)
+        assert error.value.problem.type.endswith("#capture-failed")
+        assert not isinstance(error.value, NotSent)
+        output.write.assert_not_called()
+    assert len(gateway.turns) == 1
+
+
+@pytest.mark.parametrize("policy", ["store", "redacted"])
+def test_direct_video_with_empty_history(direct_video, gateway, policy: PromptPolicy):
+    history = MemoryHistory(policy)
+    artifact = direct_video(history=history)
+    assert artifact.path.read_bytes() == gateway.media
+    assert artifact.usage_before is None
+    assert artifact.usage_after is None
+    assert len(gateway.turns) == 1
+    [saved] = history.runs(10, False)
+    assert saved.status == "ok"
+    assert saved.command == "video t2v"
+
+
+@pytest.mark.parametrize("backend", ["memory", "sqlite"])
+def test_direct_video_waits_for_a_video_success_after_a_limit(
+    tmp_path: Path, direct_video, gateway, backend: str
+) -> None:
+    history = (
+        SqliteHistory(tmp_path / "history.db", "store")
+        if backend == "sqlite"
+        else MemoryHistory()
+    )
+    _record(history, IMAGE_RUN, "fail", quota_exhausted.slug)
+    _record(history, VIDEO_RUN, "fail", "generation-timeout")
+    _record(history, VIDEO_RUN, "interrupted", "interrupted")
+    history.start(VIDEO_RUN)
+    _record(history, IMAGE_RUN)
+    before = history.runs(20, False)
+
+    with pytest.raises(NotSent) as exc:
+        direct_video(history=history)
+    problem = exc.value.problem
+    assert problem.type.endswith("#quota-exhausted")
+    assert problem.exit_code == 47
+    assert not problem.retryable
+    assert "unknown" in problem.detail.lower()
+    assert "nothing was sent" in problem.detail.lower()
+    assert "browser" in problem.remediation.lower()
+    assert "same profile" in problem.remediation.lower()
+    assert "chromium" in problem.remediation.lower()
+    assert "--repeat" in problem.remediation
+    assert gateway.turns == []
+    assert exc.value.run is None
+    assert history.runs(20, False) == before
+
+    _record(history, VIDEO_RUN)
+    assert direct_video(history=history).path.is_file()
+    assert len(gateway.turns) == 1
+
+
+def test_repeat_cannot_bypass_video_quota(direct_video, gateway):
+    history = MemoryHistory()
+    _record(history, VIDEO_RUN, "fail", quota_exhausted.slug)
+    guard = SpendGuard(repeat=True)
+    with pytest.raises(NotSent) as exc:
+        direct_video(history=history, guard=guard)
+    assert exc.value.problem.type.endswith("#quota-exhausted")
+    assert gateway.turns == []
+    assert len(history.runs(10, False)) == 1
+
+
+def test_direct_video_persists_and_honours_a_new_limit(direct_video, gateway):
+    history = MemoryHistory()
+    _record(history, VIDEO_RUN)
+    gateway.error = quota_exhausted("weekly video limit reached")
+    with pytest.raises(MuseProblem) as first:
+        direct_video(history=history)
+    assert first.value.problem.type.endswith("#quota-exhausted")
+    assert len(gateway.turns) == 1
+    assert history.runs(1, False)[0].problem_type == quota_exhausted.slug
+
+    gateway.error = None
+    with pytest.raises(NotSent) as second:
+        direct_video(history=history)
+    assert second.value.problem.type.endswith("#quota-exhausted")
+    assert len(gateway.turns) == 1
+    assert len(history.runs(10, False)) == 2
+
+
+@pytest.mark.parametrize(
+    ("policy", "run", "cost"),
+    [
+        (None, VIDEO_RUN, False),
+        ("store", None, False),
+        ("off", VIDEO_RUN, False),
+        ("store", VIDEO_RUN, True),
+    ],
+    ids=["no-history", "no-run", "off", "cost"],
+)
+def test_direct_video_refuses_missing_history_or_cost(
+    direct_video, gateway, policy: PromptPolicy | None, run: RunStart | None, cost: bool
+) -> None:
+    history = MemoryHistory(policy) if policy else None
+    with pytest.raises(NotSent) as exc:
+        direct_video(history=history, run=run, cost=cost)
+    assert exc.value.problem.type.endswith("#invalid-input")
+    assert exc.value.problem.exit_code == 2
+    assert gateway.turns == []
+    if history is not None:
+        assert history.runs(10, False) == []
+
+
+@pytest.mark.parametrize("policy", ["off", "store"])
+def test_direct_video_refuses_disabled_or_corrupt_sqlite(
+    tmp_path: Path, direct_video, gateway, policy: PromptPolicy
+) -> None:
+    path = tmp_path / "history.db"
+    if policy == "store":
+        path.write_text("not sqlite")
+    history = SqliteHistory(path, policy)
+    with pytest.raises(NotSent) as exc:
+        direct_video(history=history)
+    assert exc.value.problem.type.endswith("#invalid-input")
+    assert exc.value.problem.exit_code == 2
+    assert gateway.turns == []
+    if policy == "store":
+        assert "could not be read" in exc.value.problem.detail
+    else:
+        assert not path.exists()
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (asyncio.CancelledError(), asyncio.CancelledError),
+        (capture_failed("download failed"), MuseProblem),
+        (RuntimeError("transport broke"), RuntimeError),
+        (None, MuseProblem),
+    ],
+    ids=["cancelled", "capture", "transport", "invalid-mp4"],
+)
+def test_direct_video_failure_closes_one_run_without_usage_or_fallback(
+    tmp_path: Path,
+    direct_video,
+    gateway,
+    error: BaseException | None,
+    expected: type[BaseException],
+) -> None:
+    history = MemoryHistory()
+    gateway.error = error
+    if error is None:
+        gateway.media = b"not-an-mp4"
+    with pytest.raises(expected) as exc:
+        direct_video(history=history)
+    assert len(gateway.turns) == 1
+    [record] = history.runs(10, True)
+    if error is None:
+        assert isinstance(exc.value, MuseProblem)
+        assert exc.value.problem.type.endswith("#capture-failed")
+        assert record.problem_type == "capture-failed"
+        assert record.path is None
+        assert not list(tmp_path.iterdir())
+    if expected is asyncio.CancelledError:
+        assert record.status == "interrupted"
+        assert record.problem_type == "interrupted"
+    else:
+        assert record.status == "fail"
+    assert record.usage_before is None
+    assert record.usage_after is None
+
+
+def test_usage_capable_video_port_keeps_existing_usage_flow(
+    tmp_path: Path, gateway: FakeGateway
+) -> None:
+    assert isinstance(gateway, UsagePort)
+    history = MemoryHistory()
+    _record(history, IMAGE_RUN, "fail", quota_exhausted.slug)
+    gateway.media = mp4(16, 9)
+    read_usage = AsyncMock(return_value=ROOM)
+    gateway.read_usage = read_usage
+    artifact = run_generate(
+        tmp_path, gateway, MediaKind.VIDEO, history=history, run=VIDEO_RUN
+    )
+    read_usage.assert_awaited_once_with()
+    assert len(gateway.turns) == 1
+    assert artifact.path.is_file()

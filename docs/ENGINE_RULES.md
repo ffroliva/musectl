@@ -15,15 +15,22 @@ Success is a read-back, not a click. The result row is unambiguously this run's 
 downloaded media is checked. Anything less is a typed problem, never exit 0.
 
 **Mechanism:** in the browser the whole prompt must match one new row of the chat; over Noise the
-result must follow the prompt whose id Muse returned, with no other prompt still owed a file. The downloaded bytes are
-checked for format and completeness (PNG chunks through `IEND`, WebP `RIFF` length and padded odd
+result must follow the prompt whose id Muse returned, with no other prompt still owed a file.
+For direct video, the same check applies to all replies to each recent prompt. Only one
+unambiguous generated clip clears `busy` for that prompt.
+The downloaded bytes are checked for format and completeness (PNG chunks through `IEND`, WebP `RIFF` length and padded odd
 chunks, JPEG segments and scans through `EOI`, MP4 boxes, and MP3 whole MPEG 1, 2 and 2.5 frames
 with any `Xing` or `Info` frame count and only ID3v1 or APE trailing tags), and each saved file is
-hashed in pieces on read-back to compare it with the downloaded bytes. A cut file keeps its
-detected format and extension and ends as `output-mismatch`; a read-back mismatch keeps the file
+hashed in pieces on read-back to compare it with the downloaded bytes. For `video t2v` over Noise,
+the MP4 checks require valid box boundaries at the top level and inside `moov` and `trak` boxes,
+dimensions and a nonempty `mdat` box.
+They do not establish whether the video plays. A failed check ends as `capture-failed`
+before any file is written. Other cut
+files keep their detected format and extension and end as `output-mismatch`. A read-back mismatch keeps the file
 and ends as `capture-failed`, and a file that cannot be read back is kept with a warning on
 standard error.
 
+- `tests/cli/test_transport_refusal.py::test_direct_video_failure_never_writes_invalid_bytes`
 - `tests/adapters/test_muse_web.py::test_shortened_foreign_prefix_is_not_taken_for_a_prompt_of_766`
 - `tests/adapters/test_muse_web.py::test_a_lone_row_with_our_start_but_other_words_is_not_ours`
 - `tests/adapters/test_muse_web.py::test_ambiguous_prompt_is_not_taken`
@@ -165,7 +172,10 @@ unobserved: without the notice of a media limit, `quota-exhausted` rests on the 
 text reply and is tested only on the local page. What muse.ai shows for a locked or limited
 account is unobserved too ([Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md)). A status 429 is read
 on the page load, on Settings, at sign-in and over Noise. In the browser, one that
-arrives after a prompt is sent is not detected, and the run fails later for another reason, such as a timeout. Over Noise the usage is not read after a text reply, so a used-up quota ends as `no-media`. No check tells whether a page labels a
+arrives after a prompt is sent is not detected, and the run fails later for another reason, such as a timeout.
+Over Noise, a text-only reply does not trigger a usage check. Speech and image generation
+can end as `no-media`. Direct video waits for the clip until the deadline and then reports
+`generation-timeout`, even if the text mentions a quota limit. No check tells whether a page labels a
 claim as measured, tested on the local page only, or unmeasured
 ([#45](https://github.com/ffroliva/musectl/issues/45)).
 

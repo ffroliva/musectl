@@ -169,8 +169,9 @@ It saves the browser state only after Muse accepts the cookies.
 
 `musectl auth status`, `musectl search` with `--live` and the `musectl chat` read and sync commands
 (`list`, `show`, `sync`, `media`) use the Noise transport, as does `musectl auth login` after sign-in, to read the
-session list and identify the account (not with `--transport browser`). `musectl voice tts` and
-`musectl image t2i` use it with `--transport noise`; otherwise generation commands use the browser, as
+session list and identify the account (not with `--transport browser`). With `--transport noise`,
+`musectl voice tts`, `musectl image t2i` and `musectl video t2v` submit prompts and download
+results over Noise. Generation uses the browser by default, as
 `musectl chat send` and `musectl credits` always do. The Noise transport sends, in order:
 
 1. Over HTTPS to `https://muse.ai`, with the cookie header built from `session.json`: `GET /`
@@ -192,7 +193,7 @@ session list and identify the account (not with `--transport browser`). `musectl
    Library and workspace commands send the selected view, page limit and offset, or the supplied
    workspace path. `library get` and `files get` also read file bytes into the chosen local output
    folder. No prompt or generated content is sent by these commands.
-4. With `--transport noise`, `voice tts` and `image t2i` also send `POST /chat/stream` inside that
+4. With `--transport noise`, `voice tts`, `image t2i` and `video t2v` send `POST /chat/stream` inside that
    channel. It carries the prompt text, a fixed id made from the account key (`node_id`) and, with
    `--chat`, the id of the side chat. The result is then read through the history and file routes above.
 
