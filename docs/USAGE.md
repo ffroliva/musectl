@@ -144,7 +144,9 @@ when a PNG arrives; the picture is saved in both cases.
 **Output encoding.** On Windows, standard output and standard error are UTF-8 without a byte
 order mark when they go to a file or a pipe, unless `PYTHONIOENCODING` names an encoding or
 `PYTHONUTF8` is set. A terminal keeps its own encoding. A character that the encoding in use
-does not have is printed as `?` and does not fail the command. PowerShell decodes the output that it
+does not have is printed as `?` and does not fail the command. A program that decodes the output with
+the system code page, such as Python's `subprocess.run(..., text=True)`, reads accents wrong: use
+`--json`, which is ASCII only, or set `PYTHONIOENCODING`. PowerShell decodes the output that it
 captures with `[Console]::OutputEncoding`: set that to UTF-8 when accents or emoji arrive wrong.
 
 **Checks.** The type and completeness of the saved file are checked (PNG, WebP, JPEG, MP4 and
@@ -340,7 +342,7 @@ and refuses `--transport noise`.
 `--timeout S` (positive seconds to wait for a complete reply, default 120) and `--json`. Exactly
 one of `TEXT` and [`--text-file FILE`](#text-from-a-file-or-a-pipe) is given. Empty
 text, lone surrogates, markdown links and HTML entities are refused before anything is sent.
-Blank lines, tabs and spaces at either end are sent as given, and the message is confirmed by its
+Blank lines, tabs and spaces at either end of `TEXT` are sent as given, and the message is confirmed by its
 exact text in the chat. Whether muse.ai shows such spacing unchanged is not observed; a message
 shown differently ends as `submit-unconfirmed` (exit 44) although it may have been sent. The
 message is sent once under the generation lock and never re-sent; it is not recorded in
@@ -623,10 +625,10 @@ The script is checked before anything is sent. It is refused if it:
 
 `musectl voice tts` and `musectl chat send` take `--text-file FILE` instead of `TEXT`.
 `--text-file -` reads standard input; `--text-file ./-` reads a file with that name. The text is
-UTF-8. A byte order mark and one final line end are dropped, and every line end becomes a line
-feed, so the checks, the duplicate guard and the history see the same text as a typed one. No
-text, two texts, a file that cannot be read, text that is not UTF-8, and `-` while standard input
-is a terminal, closed or missing are refused with [`invalid-input`](problems.md#invalid-input)
+UTF-8. A byte order mark and the spaces and blank lines around the text are dropped, and every
+line end becomes a line feed, so the checks, the duplicate guard and the history see the same text as a typed one. No
+text, two texts, a `TEXT` that is only `-`, a file that cannot be read, text that is not UTF-8 or
+holds a NUL character, and `--text-file -` while standard input is a terminal, closed or missing are refused with [`invalid-input`](problems.md#invalid-input)
 (exit 2) before anything is sent. Windows PowerShell 5.1 pipes text as ASCII by default, which
 turns other characters into `?`: give a file name there, or set `$OutputEncoding` to UTF-8 first.
 On Windows, a command that waits for piped text stops only when the pipe closes; nothing is sent.

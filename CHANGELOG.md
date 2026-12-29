@@ -17,12 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   still need the browser.
 - `search --live` lets Muse search every chat, including chats that were never synced. It saves nothing.
 - `chat send` takes `--text-file FILE` instead of `TEXT`, and `--text-file -` reads standard input for
-  `chat send` and `voice tts`. A byte order mark and the final line end are not part of the text.
+  `chat send` and `voice tts`. A byte order mark and the spaces and blank lines around the
+  text are not part of it.
 
 ### Changed
 
-- The final line end of a `voice tts --text-file` file is no longer part of the text, so a run that an
-  earlier version recorded with that file is not recognised as a repeat.
+- The spaces and blank lines around the text of a `voice tts --text-file` file are no longer part of it,
+  so a run that an earlier version recorded with that file is not recognised as a repeat.
+- On Windows, a program that decodes the piped plain output of `musectl` with the system code page reads
+  accents wrong, because that output is now UTF-8. `--json` output is ASCII only, and
+  `PYTHONIOENCODING` restores another encoding.
 
 ### Fixed
 

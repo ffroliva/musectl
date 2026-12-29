@@ -46,8 +46,9 @@ def _refused(argv, deps, gateway, capsys) -> str:
         b"Caf\xc3\xa9 au lait.\r\nTwo lines.\r\n",
         b"\xef\xbb\xbfCaf\xc3\xa9 au lait.\nTwo lines.\n",
         b"Caf\xc3\xa9 au lait.\rTwo lines.\r",
+        b"\n Caf\xc3\xa9 au lait.\nTwo lines. \r\n\r\n",
     ],
-    ids=["plain", "crlf", "bom", "cr"],
+    ids=["plain", "crlf", "bom", "cr", "outer-space"],
 )
 def test_a_file_or_piped_text_is_the_same_as_typed_text(
     command, source, content, deps, gateway, capsys, tmp_path, monkeypatch
@@ -137,13 +138,26 @@ def test_unreadable_text_is_refused(
 
 
 @both
+def test_text_with_a_nul_character_is_refused(
+    command, deps, gateway, capsys, monkeypatch
+) -> None:
+    _pipe(monkeypatch, "Hello there.".encode("utf-16-le"))  # valid UTF-8 too
+    detail = _refused([*command, "--text-file", "-"], deps, gateway, capsys)
+    assert detail == "text file is unreadable or is not UTF-8"
+
+
+@both
+def test_a_bare_dash_is_not_sent_as_the_text(command, deps, gateway, capsys) -> None:
+    detail = _refused([*command, "-"], deps, gateway, capsys)
+    assert "--text-file -" in detail
+
+
+@both
 @pytest.mark.parametrize("closed", [True, False], ids=["closed", "missing"])
 def test_no_standard_input_is_refused(
     command, closed, deps, gateway, capsys, monkeypatch
 ) -> None:
-    _pipe(monkeypatch, b"Hello.")
     if closed:
-        monkeypatch.undo()  # the replaced isatty would answer for the closed stream
         stdin = io.TextIOWrapper(io.BytesIO(b"Hello."))
         stdin.close()
     else:

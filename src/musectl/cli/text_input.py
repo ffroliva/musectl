@@ -23,16 +23,20 @@ def add_text_options(parser: argparse.ArgumentParser, what: str) -> None:
 
 
 def read_text(args: argparse.Namespace) -> str:
-    """The text as if it were typed: no byte order mark, no final line end."""
+    """``TEXT`` as given; a file or a pipe without what surrounds its text."""
     if (args.text is None) == (args.text_file is None):
         raise invalid_input("provide exactly one of TEXT or --text-file")
+    if args.text == _STDIN:
+        raise invalid_input("TEXT is only -; --text-file - reads standard input")
     if args.text is not None:
         return args.text
     try:
         text = _read_bytes(args.text_file).decode("utf-8-sig")
+        if "\0" in text:
+            raise ValueError("UTF-16 without a byte order mark is valid UTF-8")
     except (OSError, ValueError):  # a closed stream, or not UTF-8, is a ValueError
         raise invalid_input("text file is unreadable or is not UTF-8") from None
-    return text.replace("\r\n", "\n").replace("\r", "\n").removesuffix("\n")
+    return text.replace("\r\n", "\n").replace("\r", "\n").strip()
 
 
 def _read_bytes(source: str) -> bytes:
