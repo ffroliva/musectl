@@ -1,5 +1,6 @@
 """``TEXT`` and ``--text-file`` of ``chat send`` and ``voice tts``."""
 
+import asyncio
 import io
 import json
 import sys
@@ -71,6 +72,33 @@ def test_a_file_named_dash_is_read_by_its_path(
     _pipe(monkeypatch, b"From the pipe.")
     assert run([*CHAT, "--text-file", "./-"], deps) == 0
     assert gateway.messages[0].text == "From the file."
+
+
+class _WatchedPipe(io.BytesIO):
+    """Notes whether an event loop runs while it is read."""
+
+    in_loop: bool | None = None
+
+    def read(self, size: int | None = -1, /) -> bytes:
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            self.in_loop = False
+        else:
+            self.in_loop = True
+        return super().read(size)
+
+
+@both
+def test_a_pipe_is_read_before_the_event_loop_starts(
+    command, deps, gateway, monkeypatch
+) -> None:
+    # In a running loop a stop signal would wait until the other program ends.
+    pipe = _WatchedPipe(b"Hello.")
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(pipe))
+    assert run([*command, "--text-file", "-"], deps) == 0
+    assert _sent(command, deps, gateway) == "Hello."
+    assert pipe.in_loop is False
 
 
 @both

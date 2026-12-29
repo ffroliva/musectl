@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import sys
 import time
+from collections.abc import Coroutine
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Literal
@@ -495,17 +496,22 @@ async def _sync_all(args: argparse.Namespace, deps: Deps) -> Result:
     return Result(data, text, transport="noise")
 
 
-async def _send(args: argparse.Namespace, deps: Deps) -> Result:
+def _send(args: argparse.Namespace, deps: Deps) -> Coroutine[object, object, Result]:
+    # Not async: in the event loop a stop signal waits until the read of a pipe ends.
     require_transport(deps, Capability.SEND_MESSAGE)
     target = parse_chat_target(args.chat)
     prompt = ChatPrompt(read_text(args), target, args.timeout)
     # Whether a message uses quota is not measured, so no-spend mode refuses it too.
     no_spend = parse_no_spend(configurator.resolve_setting("MUSECTL_NO_SPEND"))
     check_pre_lock(SpendGuard(no_spend=no_spend), history_off=False)
+    return _deliver(prompt, deps, as_json=args.json)
+
+
+async def _deliver(prompt: ChatPrompt, deps: Deps, *, as_json: bool) -> Result:
     started = time.monotonic()
     reply = await send_message(prompt, gateway=deps.gateway, lock=deps.lock)
     elapsed_seconds = time.monotonic() - started
-    chat, chat_line = chat_report(target, reply.chat)
+    chat, chat_line = chat_report(prompt.chat, reply.chat)
     data: dict[str, object] = {
         "status": "ok",
         "reply": reply.text,
@@ -513,7 +519,7 @@ async def _send(args: argparse.Namespace, deps: Deps) -> Result:
         "media": reply.media,
         "elapsed_seconds": elapsed_seconds,
     }
-    if not args.json and reply.media:
+    if not as_json and reply.media:
         print(_MEDIA_NOT_DOWNLOADED, file=sys.stderr)
     safe = terminal_safe(reply.text, max_len=len(reply.text))
     text = safe + chat_line if safe else chat_line.lstrip("\n")

@@ -6,6 +6,7 @@ import argparse
 import sys
 import time
 import uuid
+from collections.abc import Coroutine
 from pathlib import Path
 from typing import Literal
 
@@ -72,10 +73,11 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     add_custom(commands)
 
 
-async def _tts(args: argparse.Namespace, deps: Deps) -> Result:
+def _tts(args: argparse.Namespace, deps: Deps) -> Coroutine[object, object, Result]:
+    # Not async: in the event loop a stop signal waits until the read of a pipe ends.
     text = read_text(args)
     speakers = tuple(parse_speaker(value) for value in args.speaker)
-    return await speak(
+    return speak(
         text,
         voice=args.voice,
         speakers=speakers,
