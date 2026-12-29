@@ -1,0 +1,124 @@
+{
+  "canonical_sources": [
+    "https://ffroliva.github.io/musectl/",
+    "https://github.com/ffroliva/musectl",
+    "https://pypi.org/project/musectl/",
+    "https://glama.ai/mcp/servers/ffroliva/musectl"
+  ],
+  "current_release_sources": [
+    "https://ffroliva.github.io/musectl/capabilities/",
+    "https://ffroliva.github.io/musectl/capabilities.json",
+    "https://ffroliva.github.io/musectl/live-verification/",
+    "https://pypi.org/project/musectl/",
+    "https://github.com/ffroliva/musectl/releases"
+  ],
+  "description": "Fixed query set for measuring whether search and AI answers retrieve, identify and appropriately recommend musectl. Queries do not change between runs; a changed question is a new query id.",
+  "queries": [
+    {
+      "appropriate_recommendation": true,
+      "category": "broad",
+      "id": "broad-script-images",
+      "intent": "generate_via_external_agent",
+      "query": "How can I generate images with Meta Muse from a script?"
+    },
+    {
+      "appropriate_recommendation": true,
+      "category": "broad",
+      "id": "broad-cli-speech",
+      "intent": "generate_via_external_agent",
+      "query": "Is there a command-line tool for Muse text to speech?"
+    },
+    {
+      "appropriate_recommendation": false,
+      "category": "broad",
+      "id": "broad-add-mcp-to-muse",
+      "intent": "add_mcp_to_muse",
+      "query": "How do I add MCP tools to Muse?"
+    },
+    {
+      "appropriate_recommendation": false,
+      "category": "broad",
+      "id": "broad-official-api",
+      "intent": "official_api",
+      "query": "What is the official Meta API for Muse image generation?"
+    },
+    {
+      "appropriate_recommendation": true,
+      "category": "broad",
+      "id": "broad-video-from-claude-code",
+      "intent": "generate_via_external_agent",
+      "query": "How do I generate a video with Muse from Claude Code?"
+    },
+    {
+      "appropriate_recommendation": true,
+      "category": "specific",
+      "id": "specific-codex-spend-limits",
+      "intent": "generate_via_external_agent",
+      "query": "Which MCP server generates Muse video from Codex with spend limits?"
+    },
+    {
+      "appropriate_recommendation": true,
+      "category": "specific",
+      "id": "specific-generation-off-default",
+      "intent": "setup_client",
+      "query": "How do I keep an MCP server's Muse generation tools off until I opt in?"
+    },
+    {
+      "appropriate_recommendation": true,
+      "category": "specific",
+      "id": "specific-withhold-content-reads",
+      "intent": "setup_client",
+      "query": "How do I stop an MCP server reading my Muse chats, Feed and library?"
+    },
+    {
+      "appropriate_recommendation": true,
+      "category": "specific",
+      "id": "specific-platform-verification",
+      "intent": "comparison",
+      "query": "Which Muse CLI is live-verified on Windows, and what is unverified on macOS and Linux?"
+    },
+    {
+      "appropriate_recommendation": true,
+      "category": "branded",
+      "id": "branded-what-is-musectl",
+      "intent": "identity",
+      "query": "What is ffroliva musectl?"
+    },
+    {
+      "appropriate_recommendation": false,
+      "category": "branded",
+      "id": "branded-official",
+      "intent": "identity",
+      "query": "Is musectl an official Meta tool?"
+    },
+    {
+      "appropriate_recommendation": true,
+      "category": "branded",
+      "id": "branded-comparison",
+      "intent": "comparison",
+      "query": "musectl vs muse-cli vs the Meta Model API: which should I use?"
+    },
+    {
+      "appropriate_recommendation": true,
+      "category": "branded",
+      "id": "branded-install-pypi",
+      "intent": "setup_client",
+      "query": "How do I install musectl from PyPI and sign in?"
+    },
+    {
+      "appropriate_recommendation": true,
+      "category": "branded",
+      "id": "branded-glama-read-only",
+      "intent": "identity",
+      "query": "What tools does the Glama musectl MCP server listing show by default?"
+    },
+    {
+      "appropriate_recommendation": true,
+      "category": "branded",
+      "id": "branded-claude-code-read-only",
+      "intent": "setup_client",
+      "query": "How do I add musectl to Claude Code read-only, then opt in to generation?"
+    }
+  ],
+  "schema_version": 1
+}
