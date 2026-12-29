@@ -141,6 +141,11 @@ when a PNG arrives; the picture is saved in both cases.
 `"status": "ok"`, or `{"status": "fail", "error": {...}}` on failure; see
 [Error envelope reference](problems.md).
 
+**Output encoding.** On Windows, standard output and standard error are UTF-8 without a byte
+order mark when they go to a file or a pipe, unless `PYTHONIOENCODING` names an encoding or
+`PYTHONUTF8` is set. A terminal keeps its own encoding. A character that the encoding in use
+does not have is printed as `?` and does not fail the command.
+
 **Checks.** The type and completeness of the saved file are checked (PNG, WebP, JPEG, MP4 and
 MP3), and an image or video asked for with `--aspect` must match that ratio within 2%. A mismatch
 or an incomplete file is [`output-mismatch`](problems.md#output-mismatch); the file is kept under
