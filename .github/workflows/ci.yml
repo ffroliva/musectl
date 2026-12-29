@@ -175,8 +175,10 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         # Saving the cache after the tests takes longer (22 s on macOS) than installing.
+        # uv's own folder is on another drive on Windows, where it must copy every package.
         with:
           enable-cache: false
+          cache-local-path: ${{ runner.temp }}/uv-cache
           python-version: "3.12"
       - if: matrix.browser
         run: uv run --frozen playwright install --only-shell chromium

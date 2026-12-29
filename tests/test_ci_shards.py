@@ -137,6 +137,13 @@ def test_the_windows_shards_report_the_time_of_each_test() -> None:
         assert bool(SLICE_REPORT.fullmatch(f"junit-{name}.xml")) is (name in sliced)
 
 
+def test_uv_keeps_its_files_on_the_drive_of_the_project() -> None:
+    # On Windows the default is another drive: uv then copies every file instead of
+    # linking it, and the packages take 18 to 28 s of a two-minute job instead of 4 s.
+    job = _jobs()["tests-os"]
+    assert "\n          cache-local-path: ${{ runner.temp }}/uv-cache\n" in job
+
+
 def test_no_workflow_expression_reaches_a_shell_script() -> None:
     for text in (WORKFLOW, SHARD_TIMES.read_text(encoding="utf-8")):
         blocks = _run_blocks(text)
