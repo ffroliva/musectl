@@ -68,3 +68,13 @@ def test_a_crashed_pause_is_followed_by_a_resume() -> None:
     with pytest.raises(pytest.fail.Exception, match="may still be paused"):
         pause_and_resume(run, "secret-id", muse.wait)
     assert muse.on is True
+
+
+def test_already_on_after_a_confirmed_pause_never_passes() -> None:
+    """The list can show the old state again, so `resume` sends nothing and exits 0."""
+
+    def run(argv: list[str]) -> tuple[int, dict[str, Any]]:
+        return 0, {"changed": argv[1] == "pause"}
+
+    with pytest.raises(pytest.fail.Exception, match="may still be paused"):
+        pause_and_resume(run, "secret-id", lambda: None)
