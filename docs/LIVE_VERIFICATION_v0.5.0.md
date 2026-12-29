@@ -1,5 +1,11 @@
 # Live verification - v0.5.0
 
+> Record for musectl 0.5.0, the current stable release on
+> [PyPI](https://pypi.org/project/musectl/). Later development work is not covered here; the
+> [live verification summary](LIVE_VERIFICATION.md) and the [capability
+> summary](CAPABILITIES.md) name what is current, and the [live validation
+> plan](LIVE_VALIDATION_PLAN.md) covers the gaps below.
+
 What was run against the live site for this release, what was measured, and what is not verified.
 
 ## Environment
