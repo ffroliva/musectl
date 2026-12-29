@@ -2,15 +2,17 @@ import os
 import sqlite3
 import subprocess
 import sys
+from contextlib import closing, nullcontext
 from dataclasses import replace
 from pathlib import Path
-from typing import Literal
 
 import pytest
 
 from musectl.adapters import history_sqlite
 from musectl.adapters.history_sqlite import SqliteHistory, history_policy
 from musectl.domain.history import (
+    OutcomeStatus,
+    PromptPolicy,
     Reference,
     RunOutcome,
     RunStart,
@@ -18,7 +20,7 @@ from musectl.domain.history import (
     prompt_hash,
 )
 from musectl.domain.media import MediaKind
-from musectl.domain.problem import MuseProblem
+from musectl.domain.problem import MuseProblem, NotSent, quota_exhausted
 from tests.memory_history import MemoryHistory
 
 
@@ -27,7 +29,7 @@ def _run(prompt="a prompt"):
 
 
 def _outcome(
-    status: Literal["ok", "fail"] = "ok",
+    status: OutcomeStatus = "ok",
     problem_type: str | None = None,
     detail: str | None = "done",
 ):
@@ -371,3 +373,107 @@ def test_migration_refuses_a_version_that_became_newer(tmp_path):
             history_sqlite._migrate(connection)
     finally:
         connection.close()
+
+
+_IMAGE = RunStart("image t2i", MediaKind.IMAGE, "a fox", "cli")
+_VIDEO = RunStart("video t2v", MediaKind.VIDEO, "a fox", "cli")
+_VOICE = RunStart("voice tts", MediaKind.AUDIO, "hello", "cli")
+
+
+@pytest.mark.parametrize("backend", ["sqlite", "memory"])
+@pytest.mark.parametrize("policy", ["store", "redacted"])
+@pytest.mark.parametrize("clear_cmd", ["video t2v", "video i2v", "video r2v"])
+def test_only_a_successful_video_clears_a_recorded_limit(
+    tmp_path: Path, backend: str, policy: PromptPolicy, clear_cmd: str
+) -> None:
+    store = (
+        SqliteHistory(tmp_path / "history.db", policy)
+        if backend == "sqlite"
+        else MemoryHistory(policy)
+    )
+    assert not store.video_quota_blocked()
+
+    quota_id = store.start(_IMAGE)
+    assert quota_id is not None
+    store.finish(quota_id, _outcome("fail", quota_exhausted.slug))
+    assert store.video_quota_blocked()
+    row = store.get(quota_id)
+    assert row is not None
+    assert row.command == "image t2i"
+    assert row.problem_type == quota_exhausted.slug
+    if policy == "redacted":
+        assert row.prompt is None
+        assert row.detail is None
+
+    store.finish(store.start(_VIDEO), _outcome("fail", "generation-timeout"))
+    assert store.video_quota_blocked()
+    store.finish(store.start(_VIDEO), _outcome("interrupted", "interrupted"))
+    assert store.video_quota_blocked()
+    assert store.start(_VIDEO) is not None
+    assert store.video_quota_blocked()
+    for other in (_IMAGE, _VOICE):
+        store.finish(store.start(other), _outcome())
+        assert store.video_quota_blocked()
+
+    success_id = store.start(replace(_VIDEO, command=clear_cmd))
+    assert success_id is not None
+    store.finish(success_id, _outcome())
+    assert not store.video_quota_blocked()
+    row = store.get(success_id)
+    assert row is not None
+    assert row.command == clear_cmd
+    assert row.problem_type is None
+
+    store.finish(store.start(_VOICE), _outcome("fail", quota_exhausted.slug))
+    assert store.video_quota_blocked()
+
+
+def test_sqlite_video_quota_check_leaves_a_running_video_open(tmp_path: Path) -> None:
+    path = tmp_path / "history.db"
+    store = SqliteHistory(path, "store", run_lock=nullcontext)
+    store.finish(store.start(_IMAGE), _outcome("fail", quota_exhausted.slug))
+    open_id = store.start(_VIDEO)
+    assert open_id is not None
+    assert store.video_quota_blocked()
+
+    with closing(sqlite3.connect(path)) as connection:
+        status = connection.execute(
+            "SELECT status FROM runs WHERE id = ?", (open_id,)
+        ).fetchone()[0]
+    assert status == "running"
+
+
+@pytest.mark.parametrize("backend", ["memory", "sqlite", "corrupt"])
+def test_video_quota_check_rejects_disabled_history_before_reading(
+    tmp_path: Path, backend: str
+) -> None:
+    path = tmp_path / "history.db"
+    if backend == "corrupt":
+        path.write_text("not sqlite")
+    store = MemoryHistory("off") if backend == "memory" else SqliteHistory(path, "off")
+    with pytest.raises(NotSent) as exc:
+        store.video_quota_blocked()
+    assert exc.value.problem.type.endswith("#invalid-input")
+    assert exc.value.problem.exit_code == 2
+    assert "MUSECTL_HISTORY" in exc.value.problem.detail
+    if backend != "corrupt":
+        assert not path.exists()
+
+
+@pytest.mark.parametrize("damage", ["corrupt", "newer"])
+def test_video_quota_check_propagates_sqlite_read_failure(
+    tmp_path: Path, damage: str
+) -> None:
+    path = tmp_path / "history.db"
+    if damage == "corrupt":
+        path.write_text("not sqlite")
+    else:
+        with closing(sqlite3.connect(path)) as connection:
+            connection.execute("PRAGMA user_version = 3")
+    history = SqliteHistory(path, "store")
+    with pytest.raises(NotSent) as exc:
+        history.video_quota_blocked()
+    assert exc.value.problem.type.endswith("#invalid-input")
+    assert exc.value.problem.exit_code == 2
+    if damage == "newer":
+        assert "3" in exc.value.problem.detail

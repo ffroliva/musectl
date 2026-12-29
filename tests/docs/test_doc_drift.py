@@ -563,7 +563,7 @@ def test_the_pages_on_transports_agree() -> None:
         "noise transport",
         "wss://hatch.metaaivm.com/v1/noise",
         "chat send",
-        "only `auth status`, `voice tts` and `image t2i` run on either",
+        "only `auth status`, `voice tts`, `image t2i` and `video t2v` run on either",
     )
     missing = [
         (name, fact)

@@ -178,6 +178,21 @@ def test_mp4_keeps_first_sized_track_and_skips_non_tkhd_boxes():
     second = box(b"trak", tkhd(1280, 720))
     data = mp4(mvhd(1000, 2000), first, second)
     assert inspect(VIDEO, data) == Info("mp4", 640, 360, 2.0)
+    assert inspect(VIDEO, data, require_video_data=True) == Info("mp4", 640, 360, 2.0)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        mp4(box(b"trak", tkhd(640, 360)), b"partial"),
+        mp4(box(b"trak", tkhd(640, 360) + b"partial")),
+        mp4(box(b"trak", tkhd(640, 360)), box(b"trak", tkhd(320, 180) + b"partial")),
+    ],
+    ids=["moov", "first-track", "later-track"],
+)
+def test_only_direct_video_refuses_partial_nested_box_headers(data):
+    assert inspect(VIDEO, data) == Info("mp4", 640, 360, None)
+    assert inspect(VIDEO, data, require_video_data=True) is None
 
 
 @pytest.mark.parametrize(

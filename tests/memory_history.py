@@ -13,6 +13,9 @@ from musectl.domain.history import (
     RunStart,
     completed,
 )
+from musectl.domain.problem import invalid_input, quota_exhausted
+
+_VIDEO_COMMANDS = frozenset({"video t2v", "video i2v", "video r2v"})
 
 _OPEN = RunOutcome(
     "ok", None, None, None, None, None, None, None, None, 0.0, None, None
@@ -76,3 +79,17 @@ class MemoryHistory(History):
         count = len(self._records)
         self._records.clear()
         return count
+
+    def video_quota_blocked(self) -> bool:
+        if self.policy == "off":
+            raise invalid_input.refused(
+                "direct video requires run history, but MUSECTL_HISTORY is off; "
+                "nothing was sent",
+                remediation="Set MUSECTL_HISTORY to store or redacted.",
+            )
+        for row in reversed(self._records):
+            if row.problem_type == quota_exhausted.slug:
+                return True
+            if row.status == "ok" and row.command in _VIDEO_COMMANDS:
+                return False
+        return False

@@ -21,7 +21,7 @@ from musectl.domain.history import (
     RunStatus,
     prompt_hash,
 )
-from musectl.domain.problem import MuseProblem, invalid_input
+from musectl.domain.problem import MuseProblem, invalid_input, quota_exhausted
 from musectl.domain.settings import SETTINGS
 
 _SCHEMA = """CREATE TABLE IF NOT EXISTS runs (
@@ -295,6 +295,28 @@ class SqliteHistory(History):
             ),
             settle=False,
         )
+
+    def video_quota_blocked(self) -> bool:
+        """Whether this profile's latest quota failure has no later video success.
+
+        Profile-local guard only; makes no claim about current server quota.
+        Refuses ``off`` policy via ``invalid_input`` before reading storage.
+        """
+        self.check()
+        if self.policy == "off":
+            raise invalid_input.refused(
+                "direct video requires run history, but MUSECTL_HISTORY is off; "
+                "nothing was sent",
+                remediation="Set MUSECTL_HISTORY to store or redacted.",
+            )
+        rows = self._read(
+            "WHERE problem_type = ? "
+            "OR (status = 'ok' AND command IN ('video t2v','video i2v','video r2v')) "
+            "ORDER BY id DESC LIMIT 1",
+            (quota_exhausted.slug,),
+            settle=False,
+        )
+        return bool(rows and rows[0].problem_type == quota_exhausted.slug)
 
     def clear(self) -> int:
         if self.policy == "off" and not self.path.exists():

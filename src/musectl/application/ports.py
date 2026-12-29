@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from contextlib import AbstractAsyncContextManager, AbstractContextManager
 from datetime import datetime
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from musectl.domain.account_settings import AccountSettings, SettingChange
 from musectl.domain.chat_send import ChatPrompt, ChatReply
@@ -58,6 +58,7 @@ class AuthPort(SessionPort, Protocol):
         ...
 
 
+@runtime_checkable
 class UsagePort(Protocol):
     async def read_usage(self) -> Usage: ...
 
@@ -162,6 +163,13 @@ class History(Protocol):
         ...
 
     def clear(self) -> int: ...
+
+    def video_quota_blocked(self) -> bool:
+        """A recorded quota failure without a later video success in this profile.
+
+        Disabled history raises ``invalid_input`` before any read.
+        """
+        ...
 
 
 class ConversationPort(Protocol):

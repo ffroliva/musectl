@@ -49,7 +49,10 @@ regular session. Collection orders login first and logout last, independent of f
 Session-dependent cases require successful login in the same run, or a reused session, and skip with a reason
 when login is absent or fails. The free selection therefore does not report these cases
 as signed-in passes. Full live runs use serial execution (no xdist workers). Error paths marked `e2e_free` do not generate media or spend quota; generation markers identify voice,
-image and video tests that can spend quota. The live coverage gate fails if a CLI leaf command
+image and video tests that can spend quota. The direct video case,
+`test_video_t2v_live_without_a_browser`, also requires `MUSECTL_LIVE_NOISE_VIDEO=1`.
+It permits a single submission and fails if the browser gateway starts Playwright.
+The live coverage gate fails if a CLI leaf command
 has no corresponding live test.
 
 - **Proves:** the command works against the live site at the time and on the account recorded.

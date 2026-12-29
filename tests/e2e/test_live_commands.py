@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,10 @@ from typing import Any
 import pytest
 
 from musectl import configurator
+from musectl.adapters.noise.connection import HatchConnection, StreamHandle
+from musectl.adapters.noise.mapping import Effect
+from musectl.adapters.noise.wire import AppRequest
+from musectl.adapters.profiles import profile_dir
 from musectl.adapters.session_store import SESSION_DOMAINS, keep_session_domains
 from musectl.cli import run
 from musectl.configurator import default_deps
@@ -33,22 +38,24 @@ def isolated_session_home(
     tmp_path_factory: pytest.TempPathFactory,
 ) -> Iterator[None]:
     """Keep live auth commands away from the owner's normal session."""
-    old_home = os.environ.get("MUSECTL_HOME")
-    saved = configurator.profile_home() / "session.json"
-    if reuses_session() and not saved.is_file():
-        pytest.fail("no saved session to reuse; run musectl auth login", pytrace=False)
     live_home = tmp_path_factory.mktemp("musectl-live-home")
-    os.environ["MUSECTL_HOME"] = str(live_home)
-    if reuses_session():
-        # A copy: logout and the other cases never touch the saved session.
-        configurator.profile_home().mkdir(parents=True, exist_ok=True)
-        shutil.copy2(saved, configurator.profile_home())
-    yield
-    if old_home is None:
-        os.environ.pop("MUSECTL_HOME", None)
-    else:
-        os.environ["MUSECTL_HOME"] = old_home
-    shutil.rmtree(live_home, ignore_errors=True)
+    try:
+        if reuses_session():
+            # Resolve the name before switching to the empty home.
+            name = configurator.profile()
+            saved = profile_dir(configurator.home(), name) / "session.json"
+            if not saved.is_file():
+                pytest.fail(
+                    "no saved session to reuse; run musectl auth login", pytrace=False
+                )
+            target = profile_dir(live_home, name)
+            target.mkdir()
+            shutil.copy2(saved, target)
+        with pytest.MonkeyPatch.context() as env:
+            env.setenv("MUSECTL_HOME", str(live_home))
+            yield
+    finally:
+        shutil.rmtree(live_home, ignore_errors=True)
 
 
 @pytest.fixture(scope="session")
@@ -614,6 +621,54 @@ def test_video_t2v_live_file(
     assert body["path"] == str(target)
     data = target.read_bytes()
     assert data[4:8] == b"ftyp"
+    assert body["bytes"] == len(data)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_video
+@pytest.mark.skipif(
+    os.environ.get("MUSECTL_LIVE_NOISE_VIDEO") != "1",
+    reason="direct video requires a separate quota opt-in",
+)
+@pytest.mark.usefixtures("signed_in")
+@covers("video t2v")
+def test_video_t2v_live_without_a_browser(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_browser() -> None:
+        pytest.fail("direct video attempted to start Playwright")
+
+    send = HatchConnection.send
+    sent = False
+
+    async def send_once(
+        connection: HatchConnection, request: AppRequest, effect: Effect
+    ) -> StreamHandle:
+        nonlocal sent
+        if effect is Effect.SPEND:
+            if sent:
+                pytest.fail("direct video attempted a second submission")
+            sent = True
+        return await send(connection, request, effect)
+
+    monkeypatch.setattr(
+        "musectl.adapters.browser.navigation.async_playwright", no_browser
+    )
+    monkeypatch.setattr(HatchConnection, "send", send_once)
+    target = tmp_path / "direct.mp4"
+    prompt = f"A toy sailboat with a flag numbered {uuid.uuid4().hex[:8]} on a pond"
+    code, body = invoke(
+        ["--transport", "noise", "video", "t2v", prompt, "--out-file", str(target)],
+        capsys,
+    )
+    assert code == 0
+    assert sent
+    assert body["status"] == "ok"
+    assert body["path"] == str(target)
+    data = target.read_bytes()
+    info = inspect(MediaKind.VIDEO, data)
+    assert info is not None
+    assert body["format"] == info.format == "mp4"
     assert body["bytes"] == len(data)
 
 

@@ -39,7 +39,6 @@ from musectl.domain.conversation import (
     ConversationId,
     ConversationRow,
     ConversationSummary,
-    Message,
     Transcript,
 )
 from musectl.domain.library import (
@@ -369,16 +368,7 @@ class NoiseGateway:
         return Transcript(
             transcript.conversation,
             tuple(
-                Message(
-                    message.id,
-                    message.role,
-                    terminal_safe(message.text, len(message.text)),
-                    message.media,
-                    message.created_at,
-                    message.complete,
-                    message.event_seq,
-                    message.unknown_media,
-                )
+                replace(message, text=terminal_safe(message.text, len(message.text)))
                 for message in transcript.messages
             ),
             page.has_more,
