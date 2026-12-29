@@ -41,8 +41,8 @@ other entries, and stays until it is deleted by hand. A run killed mid-write can
 
 Output destination options are mutually exclusive per command:
 
-- `musectl voice tts`, `musectl video t2v`, `musectl video i2v` and `musectl video r2v` accept
-  `--out-dir` (directory) or `--out-file` (exact file path).
+- `musectl voice tts`, `musectl video t2v`, `musectl video i2v`, `musectl video r2v` and
+  `musectl demo` accept `--out-dir` (directory) or `--out-file` (exact file path).
 - `musectl image t2i` and `musectl image i2i` accept `--out-dir` (or its alias `--out`) or
   `--out-file`.
 - `musectl library get` and `musectl files get` accept `-o`/`--out` (default `musectl-output`).
@@ -141,6 +141,7 @@ These commands open no browser and make no network requests:
 
 - `musectl --help` and `musectl --version`
 - `musectl docs` (and `musectl documentation`)
+- `musectl demo`
 - `musectl history list` and `musectl history clear --yes`
 - `musectl voice custom create`, `musectl voice custom list` and `musectl voice custom delete`
 - `musectl telemetry status`, `musectl telemetry show`, `musectl telemetry on` and
@@ -237,7 +238,9 @@ is unknown to `musectl`. Prompts, uploaded attachments and generated results als
 account's `muse.ai` chat history.
 
 Apart from the weekly report described in [Weekly upload](#weekly-upload), `musectl` sends
-nothing to the `musectl` maintainers, GitHub or PyPI when commands run.
+nothing to the `musectl` maintainers, GitHub or PyPI when commands run. Only `musectl update`, when a
+person or script runs it, contacts PyPI, or the index `uv` is set to
+use, and Playwright's download server.
 
 ## Controlling run history
 

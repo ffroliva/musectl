@@ -248,6 +248,8 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
         "CODEX_HOME",
         "PYTHONIOENCODING",  # these two choose the encoding of the output
         "PYTHONUTF8",
+        # Set, never read: Windows then finds no program in the current folder.
+        "NODEFAULTCURRENTDIRECTORYINEXEPATH",
     }
     configuration = (DOCS / "CONFIGURATION.md").read_text(encoding="utf-8")
     assert "| `PYTHONIOENCODING` |" in configuration
@@ -676,6 +678,7 @@ def test_privacy_permission_modes_and_output_options_match_code(
             out_opts[path] = opts
     assert out_opts == {
         ("voice", "tts"): {"--out-file", "--out-dir"},
+        ("demo",): {"--out-file", "--out-dir"},
         ("image", "t2i"): {"--out-file", "--out-dir", "--out"},
         ("image", "i2i"): {"--out-file", "--out-dir", "--out"},
         ("video", "t2v"): {"--out-file", "--out-dir"},

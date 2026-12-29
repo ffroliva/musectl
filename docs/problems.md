@@ -274,3 +274,9 @@ have its pinned size and SHA-256. No partial file is kept. Run the command again
 **Exit:** 2. The optional `musectl[timings]` extra does not load, or a file of the pinned model is
 missing or has the wrong size. Install the extra and run `musectl voice timings-model`. Nothing
 was sent.
+
+## update-failed
+**Exit:** 1. `musectl update` did not leave a newer, working copy: `uv` failed, or the upgraded
+copy does not start. A running `musectl`, an MCP server included, can hold files that `uv` must
+replace. Close them and repeat the `uv tool install` command of this copy with `--reinstall`, extras such
+as `musectl[timings]` included.
