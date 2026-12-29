@@ -435,6 +435,8 @@ class Turns(Navigation):
             )
         except PlaywrightError as exc:
             raise capture_failed(f"the {kind} could not be read") from exc
+        except MemoryError as exc:
+            raise capture_failed(f"not enough memory to read the {kind}") from exc
         if b64 == "!ambiguous":
             raise ambiguous_result("the turn, card or media source became ambiguous")
         if not b64:
@@ -450,7 +452,10 @@ class Turns(Navigation):
                 else "the media source was refused"
             )
             raise capture_failed(detail)
-        data = base64.b64decode(b64)
+        try:
+            data = base64.b64decode(b64)
+        except MemoryError as exc:
+            raise capture_failed(f"not enough memory to read the {kind}") from exc
         if len(data) > MAX_BYTES[kind]:
             raise capture_failed("the decoded media is larger than the allowed limit")
         return data

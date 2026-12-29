@@ -884,6 +884,30 @@ def test_capture_refuses_oversized_blob(muse, store, monkeypatch):
     assert "the media is larger than" in problem.detail
 
 
+@pytest.mark.parametrize("step", ["evaluate", "b64decode"])
+def test_too_little_memory_for_a_video_is_capture_failed(
+    muse, store, monkeypatch, step
+):
+    gw = gateway(muse, store, "deadcard", Short)
+
+    def no_memory(*_: object) -> bytes:
+        raise MemoryError
+
+    class Page:
+        async def evaluate(self, script: str, args: list[Any]) -> str:
+            if step == "evaluate":
+                no_memory()
+            return "AAAA"
+
+    if step == "b64decode":
+        monkeypatch.setattr(turn.base64, "b64decode", no_memory)
+    problem = problem_of(
+        lambda: run(gw._capture(cast(Any, Page()), MediaKind.VIDEO, []))
+    )
+    assert slug(problem) == "capture-failed"
+    assert "not enough memory" in problem.detail
+
+
 def test_decoded_length_over_cap_refused(muse, store, monkeypatch):
     monkeypatch.setitem(turn.MAX_BYTES, MediaKind.AUDIO, 1024)
     gw = gateway(muse, store, "deadcard", Short)

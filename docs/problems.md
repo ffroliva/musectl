@@ -208,7 +208,9 @@ so the next run is sent.
 ## capture-failed
 **Exit:** 43. Muse produced the result, but it could not be read from the page, written to disk
 (a partial file may remain), or verified on read-back because the saved file differs from the
-downloaded bytes (the saved file is kept). Check the muse.ai chat before running again; save it with `musectl chat media --since 2026-01-01T00:00:00+00:00`.
+downloaded bytes (the saved file is kept). A generated video larger than 128 MiB, or an image or
+speech file larger than 16 MiB, is not read from the page and ends the same way, and so
+does a file that the memory of the computer cannot hold. Check the muse.ai chat before running again; save it with `musectl chat media --since 2026-01-01T00:00:00+00:00`.
 
 ## output-mismatch
 **Exit:** 43. The result was saved, but it is not what was asked for: another file type, an

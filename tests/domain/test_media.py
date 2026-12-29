@@ -52,7 +52,7 @@ def test_media_kind_limits_and_frozen_turn():
     assert MAX_BYTES == {
         MediaKind.AUDIO: 16 * 1024 * 1024,
         MediaKind.IMAGE: 16 * 1024 * 1024,
-        MediaKind.VIDEO: 64 * 1024 * 1024,
+        MediaKind.VIDEO: 128 * 1024 * 1024,
     }
     turn = Turn("p", MediaKind.AUDIO, 10.0)
     with pytest.raises(FrozenInstanceError):

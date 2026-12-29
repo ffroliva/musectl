@@ -1,3 +1,4 @@
+import tracemalloc
 from dataclasses import FrozenInstanceError
 from pathlib import Path
 
@@ -103,6 +104,18 @@ def test_image_size_comes_from_the_header(data, format):
 @pytest.mark.parametrize("version", [0, 1])
 def test_video_size_and_duration_come_from_the_movie_boxes(version):
     assert inspect(VIDEO, movie(version=version)) == Info("mp4", 720, 1280, 5.5)
+
+
+def test_the_media_data_of_a_video_is_not_copied():
+    data = FTYP + box(b"mdat", bytes(8 << 20)) + movie()[len(FTYP) :]
+    tracemalloc.start()
+    try:
+        info = inspect(VIDEO, data)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert info == Info("mp4", 720, 1280, 5.5)
+    assert peak < 1 << 20
 
 
 def test_64_bit_and_open_ended_box_sizes_are_read():

@@ -40,6 +40,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On Windows, output that goes to a file or a pipe is UTF-8 instead of the legacy code page, which
   turned emoji into `?`. `PYTHONIOENCODING` and `PYTHONUTF8` still decide when they are set.
 
+### Fixed
+
+- A generated video of up to 128 MiB is saved; the limit was 64 MiB, which a clip of about 40 seconds
+  would exceed.
+
 ## [0.6.0rc1] - 2026-12-28
 
 ### Added
