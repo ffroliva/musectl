@@ -16,6 +16,7 @@ from musectl import configurator
 from musectl.adapters.noise.connection import HatchConnection, StreamHandle
 from musectl.adapters.noise.mapping import Effect
 from musectl.adapters.noise.wire import AppRequest
+from musectl.adapters.profiles import profile_dir
 from musectl.adapters.session_store import SESSION_DOMAINS, keep_session_domains
 from musectl.cli import run
 from musectl.configurator import default_deps
@@ -37,22 +38,24 @@ def isolated_session_home(
     tmp_path_factory: pytest.TempPathFactory,
 ) -> Iterator[None]:
     """Keep live auth commands away from the owner's normal session."""
-    old_home = os.environ.get("MUSECTL_HOME")
-    saved = configurator.profile_home() / "session.json"
-    if reuses_session() and not saved.is_file():
-        pytest.fail("no saved session to reuse; run musectl auth login", pytrace=False)
     live_home = tmp_path_factory.mktemp("musectl-live-home")
-    os.environ["MUSECTL_HOME"] = str(live_home)
-    if reuses_session():
-        # A copy: logout and the other cases never touch the saved session.
-        configurator.profile_home().mkdir(parents=True, exist_ok=True)
-        shutil.copy2(saved, configurator.profile_home())
-    yield
-    if old_home is None:
-        os.environ.pop("MUSECTL_HOME", None)
-    else:
-        os.environ["MUSECTL_HOME"] = old_home
-    shutil.rmtree(live_home, ignore_errors=True)
+    try:
+        if reuses_session():
+            # Resolve the name before switching to the empty home.
+            name = configurator.profile()
+            saved = profile_dir(configurator.home(), name) / "session.json"
+            if not saved.is_file():
+                pytest.fail(
+                    "no saved session to reuse; run musectl auth login", pytrace=False
+                )
+            target = profile_dir(live_home, name)
+            target.mkdir()
+            shutil.copy2(saved, target)
+        with pytest.MonkeyPatch.context() as env:
+            env.setenv("MUSECTL_HOME", str(live_home))
+            yield
+    finally:
+        shutil.rmtree(live_home, ignore_errors=True)
 
 
 @pytest.fixture(scope="session")
