@@ -7,23 +7,31 @@ import time
 import uuid
 from collections.abc import Awaitable, Callable
 from contextlib import aclosing
-from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from musectl.adapters.noise.connection import HatchConnection
 from musectl.adapters.noise.gateway import NoiseGateway
 from musectl.adapters.noise.generation._match import (
     answers_to,
+    before,
+    owes_a_file,
     result_of,
-    unfinished,
 )
 from musectl.adapters.noise.rpc import ROUTES, follow
-from musectl.domain.conversation import ChatChoice, ConversationId, MediaLink, Message
+from musectl.domain.conversation import (
+    ChatChoice,
+    ConversationId,
+    MediaLink,
+    Message,
+    name_chat,
+)
+from musectl.domain.history import NOTHING_SENT
 from musectl.domain.library import WorkspaceFile, WorkspacePath
 from musectl.domain.links import without_links
 from musectl.domain.media import MAX_BYTES, Generated, MediaKind, Turn
 from musectl.domain.problem import (
     MuseProblem,
+    ambiguous_result,
     busy,
     capture_failed,
     generation_timeout,
@@ -32,20 +40,12 @@ from musectl.domain.problem import (
     submit_unconfirmed,
 )
 
-_PAGE = 20  # messages per history read; one prompt and its answer are two to four
-
-
-@dataclass(frozen=True)
-class Waits:
-    """Seconds; tests shorten them."""
-
-    accept: float = 30.0  # until Muse names the accepted prompt
-    poll: float = 3.0
-    audio_quiet: float = 30.0  # a text-only answer unchanged this long is final
-    media_quiet: float = 180.0  # Muse may still be drawing
-
-    def quiet(self, kind: MediaKind) -> float:
-        return self.audio_quiet if kind is MediaKind.AUDIO else self.media_quiet
+_PAGE = 100  # messages per history read; more than 25 minutes of prompts
+_ACCEPT_S = 30.0  # until Muse names the accepted prompt
+_POLL_S = 3.0
+_REPEATED = {"network", "protocol-changed"}  # a later read may work
+_QUIET_S = 180.0  # a text-only answer unchanged this long is final
+_DOWNLOAD_S = 60.0  # at least this long to read a finished file
 
 
 class NoiseGenerator:
@@ -57,12 +57,10 @@ class NoiseGenerator:
     def __init__(
         self,
         gateway: NoiseGateway,
-        waits: Waits | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._gateway = gateway
-        self._waits = waits or Waits()
         self._sleep = sleep
         self._clock = clock
 
@@ -72,19 +70,23 @@ class NoiseGenerator:
                 "attached files, video and --chat new need --transport browser"
             )
         chat = turn.chat if isinstance(turn.chat, ConversationId) else None
-        before = await self._gateway.transcript(chat, _PAGE)
-        if unfinished(before.messages, datetime.now(UTC)):
+        page = await self._gateway.transcript(chat, _PAGE)
+        if owes_a_file(page.messages, datetime.now(UTC)):
             raise busy.not_sent(
-                "the newest prompt in this chat has no file yet, so a late file could "
-                "be taken for this one; nothing was sent"
+                "a prompt of the last 25 minutes in this chat has no file yet, so a "
+                "late file could be taken for this one; nothing was sent"
             )
         node = str(uuid.uuid5(uuid.NAMESPACE_URL, await self._gateway.account_key()))
         connection = await self._gateway.connect()
         async with connection:  # open until the end, as the page keeps it
             until = self._clock() + turn.deadline_s
             accepted = await self._send(connection, turn.prompt, node, chat)
-            link = await self._await_file(accepted, turn.kind, chat, until)
-            return Generated(await self._download(link, turn.kind), chat)
+            try:
+                link = await self._await_file(accepted, turn.kind, chat, until)
+                return Generated(await self._download(link, turn.kind, until), chat)
+            except MuseProblem as error:
+                name_chat(error, turn.chat, chat)
+                raise
 
     async def _send(
         self,
@@ -102,7 +104,7 @@ class NoiseGenerator:
         if chat is not None:
             body["session_id"] = chat.value
         try:
-            async with asyncio.timeout(self._waits.accept):
+            async with asyncio.timeout(_ACCEPT_S):
                 async with aclosing(
                     follow(connection, ROUTES["stream"], body)
                 ) as lines:
@@ -124,27 +126,67 @@ class NoiseGenerator:
     ) -> MediaLink:
         seen: tuple[Message, ...] = ()
         since = self._clock()
-        while self._clock() < until:
-            await self._sleep(self._waits.poll)
-            try:
-                page = await self._gateway.transcript(chat, _PAGE)
-            except MuseProblem:  # a read: the next one may work, until the deadline
-                continue
-            answers = answers_to(page.messages, accepted)
+
+        async def look() -> MediaLink | None:
+            nonlocal seen, since
+            messages = (await self._gateway.transcript(chat, _PAGE)).messages
+            answers = answers_to(messages, accepted)
             if link := result_of(answers, kind):
+                if owes_a_file(before(messages, accepted), datetime.now(UTC)):
+                    raise ambiguous_result(
+                        "another prompt was sent to this chat at the same time"
+                    )
                 return link
             if answers != seen:
                 seen, since = answers, self._clock()
-            elif answers and self._clock() - since >= self._waits.quiet(kind):
-                raise no_media(without_links(answers[-1].text)[:200])
-        raise generation_timeout(f"no {kind} file before the deadline")
+            said = next((m.text for m in reversed(answers) if m.text.strip()), "")
+            if said and self._clock() - since >= _QUIET_S:
+                raise no_media(without_links(said)[:200])
+            return None
 
-    async def _download(self, link: MediaLink, kind: MediaKind) -> bytes:
+        return await self._read_until(until, look, f"no {kind} file")
+
+    async def _download(self, link: MediaLink, kind: MediaKind, until: float) -> bytes:
         ref = WorkspaceFile(WorkspacePath.parse(link.source))
+        until = max(until, self._clock() + _DOWNLOAD_S)
         try:
-            return await self._gateway.read_bytes(ref, MAX_BYTES[kind])
+            return await self._read_until(
+                until,
+                lambda: self._gateway.read_bytes(ref, MAX_BYTES[kind]),
+                "not read",
+            )
         except MuseProblem as error:
-            raise capture_failed(f"the {kind} could not be read") from error
+            raise capture_failed(
+                f"the {kind} is ready but could not be read; "
+                f"fetch it with: musectl files get {ref.path.text}"
+            ) from error
+
+    async def _read_until[T](
+        self, until: float, read: Callable[[], Awaitable[T | None]], missing: str
+    ) -> T:
+        """Repeat ``read`` over one connection, opened again when it breaks.
+
+        The prompt is out, so no problem that means "nothing was sent" may leave here.
+        """
+        failed = ""
+        while self._clock() < until:
+            try:
+                async with self._gateway.session():
+                    while self._clock() < until:
+                        if (found := await read()) is not None:
+                            return found
+                        await self._sleep(_POLL_S)
+            except MuseProblem as error:
+                slug = error.problem.type.rsplit("#", 1)[-1]
+                failed = f"; the last read failed ({slug})"
+                if slug not in _REPEATED:
+                    if slug not in NOTHING_SENT:
+                        raise
+                    raise generation_timeout(
+                        f"{missing}: the prompt was sent, then reading stopped ({slug})"
+                    ) from error
+            await self._sleep(_POLL_S)
+        raise generation_timeout(f"{missing} before the deadline{failed}")
 
 
 def _accepted_id(line: dict[str, object]) -> str | None:

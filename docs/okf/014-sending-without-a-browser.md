@@ -34,7 +34,7 @@ read returns its bytes.
   newer prompt.
 * A short text comes first for an image or a video, and its status is already `completed`: that status does not
   mean that the answer is finished.
-* The speech clip was ready 23 s after the start of the command, the image 33 s after it.
+* The speech clip was an MP3, ready 23 s after the start of the command. The image was a PNG, ready after 33 s.
 
 ## Not observed
 

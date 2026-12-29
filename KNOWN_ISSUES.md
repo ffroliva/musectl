@@ -43,7 +43,7 @@ Living list of behaviour that is broken, surprising or limited by design, with w
 
 - **Status:** Open · **Affected:** concurrent submissions to the same chat
 - **Issue:** none
-- **Cause:** With the browser transport, a single new row with the same complete prompt does not identify the sending tab. If only the other tab's matching row is visible at capture time, its result can be selected.
+- **Cause:** With the browser transport, a single new row with the same complete prompt does not identify the sending tab. If only the other tab's matching row is visible at capture time, its result can be selected. With `--transport noise`, Muse names the accepted prompt, but not the prompt of a file: when another prompt of the same chat may still owe a file, the command refuses before sending (`busy`) or ends as `ambiguous-result`. A second, late file of an earlier prompt that already has one is not recognised and can be taken for the new one.
 - **Workaround:** Avoid concurrent submissions to the same chat. If the command reports [`submit-unconfirmed`](docs/problems.md#submit-unconfirmed) or [`ambiguous-result`](docs/problems.md#ambiguous-result), check the chat before submitting again.
 
 ### A dropped attachment is reported as `page-changed`
@@ -97,7 +97,7 @@ Living list of behaviour that is broken, surprising or limited by design, with w
   used in local tests with Spanish and Japanese labels. Their placement on signed-in
   submit, stop, attachment and settings controls remains unverified.
 
-### Each command runs on one transport
+### Most commands run on one transport
 
 - **Status:** Open · **Affected:** `--transport` and `MUSECTL_TRANSPORT`
 - **Issue:** none

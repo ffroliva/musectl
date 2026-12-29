@@ -15,8 +15,16 @@ from musectl.adapters.noise.gateway import NoiseGateway
 from musectl.adapters.noise.generation import NoiseGenerator
 from musectl.adapters.noise.secret import Secret
 from musectl.domain.conversation import ChatChoice, ConversationId
+from musectl.domain.history import NOTHING_SENT
 from musectl.domain.media import MediaKind, Turn
-from musectl.domain.problem import MuseProblem, NotSent
+from musectl.domain.problem import (
+    MuseProblem,
+    NotSent,
+    invalid_input,
+    network,
+    not_logged_in,
+    protocol_changed,
+)
 from tests.noise.fake_hatch import ndjson
 from tests.pacing import quiet_pacer
 
@@ -49,7 +57,7 @@ class Chat:
         self.fake, self.steps = fake, list(steps)
         fake.routes[("POST", "/chat/stream")] = lambda _: ndjson(list(ack))
         for query in ("", "&session_id=side-1"):
-            path = f"/chat/history?limit=20&max_bytes=4000000&transcript_mode=messages{query}"
+            path = f"/chat/history?limit=100&max_bytes=4000000&transcript_mode=messages{query}"
             fake.routes[("GET", path)] = self._history
         fake.routes[("GET", "/api/fs/raw/workspace/new.mp3")] = lambda _: (200, MP3)
         self.stat = lambda _: (
@@ -74,8 +82,13 @@ class Chat:
         ]
 
 
-def run(fake, turn=None, **stat):
+def run(fake, turn=None, boots=None, lost=None):
+    boots = [] if boots is None else boots
+
     async def boot(_):
+        boots.append(1)
+        if lost is not None and len(boots) > 2:  # everything after the send
+            raise lost
         return HatchBootstrap(
             Secret("vm"), Secret(fake.url), Secret("a"), None, "en-US", "acct"
         )
@@ -221,3 +234,138 @@ def test_what_needs_the_browser_is_refused_unsent(fake_hatch, turn) -> None:
         run(fake_hatch, turn)
     assert slug(error) == "invalid-input"
     assert fake_hatch.received == chat.sent == []
+
+
+def _now_ms(minutes_ago: float = 0.0) -> int:
+    return int((time.time() - minutes_ago * 60) * 1000)
+
+
+def test_an_older_prompt_still_running_refuses_before_the_send(fake_hatch) -> None:
+    busy = [
+        *OLD,
+        event("ua", 3, "user", "first", at=_now_ms(10)),
+        event("ub", 4, "user", "second", at=_now_ms(5)),
+        event("b1", 5, audio="b.mp3", at=_now_ms(4)),
+    ]
+    chat = Chat(fake_hatch, busy)
+    with pytest.raises(NotSent) as error:
+        run(fake_hatch)
+    assert slug(error) == "busy"
+    assert chat.sent == []
+
+
+def test_a_prompt_from_another_window_in_between_is_ambiguous(
+    fake_hatch, read_file
+) -> None:
+    raced = [
+        *OLD,
+        event("other", 3, "user", "theirs", at=_now_ms()),
+        event("u1", 4, "user", "new", at=_now_ms()),
+        event("a1", 5, audio="theirs.mp3", at=_now_ms()),
+    ]
+    Chat(fake_hatch, OLD, raced)
+    with pytest.raises(MuseProblem) as error:
+        run(fake_hatch)
+    assert slug(error) == "ambiguous-result"
+
+
+def test_a_message_without_a_sequence_number_is_not_an_answer(
+    fake_hatch, read_file
+) -> None:
+    stray = event("s1", 0, audio="stray.mp3")
+    del stray["payload"]["chat_event_seq"]
+    Chat(fake_hatch, OLD, [*ASKED, stray])
+    with pytest.raises(MuseProblem) as error:
+        run(fake_hatch)
+    assert slug(error) == "generation-timeout"
+
+
+def test_an_empty_answer_does_not_end_the_wait(fake_hatch, read_file) -> None:
+    waiting = [*ASKED, event("t1", 4)]
+    done = [*waiting, event("a1", 5, audio="new.mp3")]
+    Chat(fake_hatch, OLD, *[waiting] * 12, done)
+    assert run(fake_hatch, Turn("x", MediaKind.AUDIO, 900.0)).data
+
+
+@pytest.mark.parametrize("status", [429, 401])
+def test_a_limit_or_a_lost_session_stops_the_reads(fake_hatch, status) -> None:
+    chat = Chat(fake_hatch, OLD, status)
+    with pytest.raises(MuseProblem) as error:
+        run(fake_hatch)
+    reads = [r for r in fake_hatch.received if r.path.startswith("/chat/history")]
+    assert len(reads) == 2
+    assert slug(error) not in NOTHING_SENT
+    assert "was sent" in error.value.problem.detail
+    assert len(chat.sent) == 1
+
+
+def test_the_reads_while_waiting_share_one_connection(fake_hatch, read_file) -> None:
+    Chat(fake_hatch, OLD, *[ASKED] * 8, [*ASKED, event("a1", 4, audio="new.mp3")])
+    boots: list[int] = []
+    run(fake_hatch, boots=boots)
+    assert len(boots) <= 4  # the first read, the account key, the send, the wait
+
+
+def test_a_download_that_fails_once_is_read_again(fake_hatch, monkeypatch) -> None:
+    Chat(fake_hatch, OLD, [*ASKED, event("a1", 4, audio="new.mp3")])
+    tries: list[str] = []
+
+    async def read_bytes(_self, ref, _max):
+        tries.append(ref.path.text)
+        if len(tries) == 1:
+            raise network("cut")
+        return MP3
+
+    monkeypatch.setattr(NoiseGateway, "read_bytes", read_bytes)
+    assert run(fake_hatch).data == MP3
+    assert len(tries) == 2
+
+
+def test_a_file_that_cannot_be_read_is_named(fake_hatch, monkeypatch) -> None:
+    Chat(fake_hatch, OLD, [*ASKED, event("a1", 4, audio="new.mp3")])
+
+    async def read_bytes(_self, _ref, _max):
+        raise invalid_input("too large")
+
+    monkeypatch.setattr(NoiseGateway, "read_bytes", read_bytes)
+    with pytest.raises(MuseProblem) as error:
+        run(fake_hatch)
+    assert slug(error) == "capture-failed"
+    assert "workspace/new.mp3" in error.value.problem.detail
+
+
+def test_a_failure_in_a_side_chat_names_it(fake_hatch) -> None:
+    Chat(fake_hatch, OLD, ASKED)
+    side = ConversationId("side-1")
+    with pytest.raises(MuseProblem) as error:
+        run(fake_hatch, Turn("x", MediaKind.AUDIO, 60.0, chat=side))
+    assert "side-1" in json.dumps(error.value.problem.to_dict())
+
+
+def test_an_unreadable_reply_before_the_send_counts_as_nothing_sent(fake_hatch) -> None:
+    chat = Chat(fake_hatch, 500)
+    with pytest.raises(MuseProblem) as error:
+        run(fake_hatch)
+    assert chat.sent == []
+    assert slug(error) in NOTHING_SENT
+
+
+@pytest.mark.parametrize(
+    "lost",
+    [
+        protocol_changed.not_sent("changed page"),
+        network.not_sent("unreachable"),
+        not_logged_in.not_sent("signed out"),
+    ],
+)
+def test_a_connection_that_cannot_open_after_the_send_is_not_unsent(
+    fake_hatch, lost
+) -> None:
+    chat = Chat(fake_hatch, OLD, ASKED)
+    boots: list[int] = []
+    with pytest.raises(MuseProblem) as error:
+        run(fake_hatch, boots=boots, lost=lost)
+    assert len(boots) > 2
+    assert slug(error) not in NOTHING_SENT
+    assert not isinstance(error.value, NotSent)
+    assert len(chat.sent) == 1

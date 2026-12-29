@@ -252,9 +252,14 @@ transport and download the file Muse made. musectl takes the file that follows t
 accepted, before any later prompt in that chat.
 
 - `image i2i`, every `video` command and `--chat new` exit 2 with nothing sent.
-- When the newest prompt of the chat is less than 25 minutes old and has no file, the command exits 11
-  with `busy` and nothing sent: a late file does not say which prompt it belongs to. A recent text
+- When a prompt of the last 25 minutes in the chat has no file, the command exits 11 with
+  `busy` and nothing sent: a late file does not say which prompt it belongs to. A recent text
   conversation in that chat has the same effect. Use the browser transport, or a side chat.
+- When another window sends a prompt to the same chat at the same moment, the command can end as
+  `ambiguous-result`. The file stays in the chat.
+- The one image measured this way was a PNG, not a WebP. Give `--out-file` without a suffix, and the file gets
+  the right one: a `.webp` name for a PNG saves the file as `.png` and exits 43.
+- A used-up quota is reported as `no-media`, because the usage is not read after a text reply.
 - `--cost` still reads the usage with the browser.
 
 ## `musectl auth`
