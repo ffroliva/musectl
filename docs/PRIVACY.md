@@ -181,7 +181,9 @@ session list and identify the account (not with `--transport browser`); generati
    are not sent to this host.
 3. Inside that channel, requests to the routes `POST /api/ping`, `GET /api/session/list`,
    `GET /chat/history`, `GET /api/feed`, `POST /fs/library`, `POST /fs/list`,
-   `POST /fs/stat`, `GET /fs/raw/<path>` and `GET /spaces/v2`. The first two read account metadata;
+   `POST /fs/stat`, `GET /fs/raw/<path>`, `GET /spaces/v2`, `GET /goals`, `GET /goals/<id>`,
+   `GET /tasks`, `GET /tasks/runs`, `GET /connectors`, `GET /connectors/<id>` and
+   `GET /connectors/<id>/accounts`. The first two read account metadata;
    `/chat/history` reads conversations and `/api/feed` reads Feed items. The Feed request sends
    `UTC` as the `timezone` parameter unless `--timezone` is given.
    Library and workspace commands send the selected view, page limit and offset, or the supplied
@@ -193,6 +195,11 @@ session list and identify the account (not with `--transport browser`); generati
 
 `musectl voice list` uses the Noise transport on its first run and with `--refresh`, and sends
 `GET /api/voice/available-voices` with no parameters. Other runs send nothing.
+
+`musectl goals`, `musectl tasks` and `musectl connectors` use the Noise transport to read the
+account's goals, scheduled tasks, task runs, connectors and the ids and names of a connector's linked
+accounts. They send the id given on the command line, if any, and for `tasks runs` the limit. They
+print the reply and store nothing on disk.
 
 `musectl library list`, `musectl library get`, `musectl files ls`, and `musectl files get` use the
 Noise transport. Listing sends a library preset and paging values, a workspace path, or the Spaces

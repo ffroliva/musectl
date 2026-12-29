@@ -1,0 +1,54 @@
+---
+type: Observation
+title: "OKF-015: Goals, scheduled tasks and connectors"
+description: "Observed key names of the muse.ai replies for goals, scheduled tasks, task runs and connectors, read over the Noise transport by the goals, tasks and connectors commands."
+tags: [account]
+verified:
+  - { by: "process:live-observation", at: 2026-12-29 }
+---
+
+# OKF-015: Goals, scheduled tasks and connectors
+
+**Status:** Verified for the key names and value types below; see [Unknown](#unknown) for the rest
+**Date:** 2026-12-29
+**Method:** one read of each route over the Noise transport on one account. Only key names, value
+types and the words of `status`, `mode`, `state` and similar fields were kept.
+
+## Finding
+
+Every reply is an object `{"ok": true, "result": {...}}`.
+
+| Route | `result` holds | Keys that musectl reads |
+|---|---|---|
+| `GET /goals` | `goals`, `warnings`, `pagination` | `goal_id`, `title`, `status`, `summary`, `description`, `last_activity_at` |
+| `GET /goals/<id>` | `goal`, `updates`, `associations` | the same keys, inside `goal` |
+| `GET /tasks` | `schedules`, `invalid` | `id`, `title`, `mode`, `enabled`, `pausable`, `schedule_key`, `cadence`, `timezone`, `next_run_at_utc` |
+| `GET /tasks/runs` | `runs` | `run_id`, `job_id`, `status`, `trigger_reason`, `scheduled_for_utc`, `result_summary`, `error_text` |
+| `GET /connectors` | `connectors` | `id`, `name`, `description`, `state`, `needs_reauth`, `supports_multiple_accounts`, `is_custom`, `management_kind` |
+| `GET /connectors/<id>` | the connector itself | the same keys |
+| `GET /connectors/<id>/accounts` | `accounts` | see [Unknown](#unknown) |
+
+- A goal has no `subtitle` and no `id`; its id is `goal_id`. Its times are ISO 8601 text.
+- `pagination` holds `has_next_page`, which was `false`.
+- A task's `title` can be `null`. `next_run_at_utc` and `scheduled_for_utc` are integers.
+- A task's `cadence` is an object with a `kind`. Two kinds were seen: `interval` with an integer
+  `interval_seconds`, and `daily` with a text `time`.
+- The `state` of a connector was `connected` or `disconnected`.
+- `accounts` is an empty list for a connector that supports several accounts and has none. For a
+  connector that supports a single account the route answers with HTTP status 404.
+
+## Consequences
+
+- `goals list` prints a note when `has_next_page` is `true`, and `truncated` holds its value with
+  `--json`. musectl reads the first page only.
+- `tasks list` prints the kind alone for a cadence of another kind.
+- `connectors show` reads the accounts only for a connector that supports several, and treats status
+  404 there as a connector without separate accounts.
+
+## Unknown
+
+- The keys of an entry in `accounts`: the list was empty. musectl expects `account_id` and
+  `display_name`, and ends as `protocol-changed` when `account_id` is absent.
+- How the next page of goals is requested, and whether the other lists have pages.
+- Other kinds of cadence, and the entries of `invalid` and `warnings`.
+- The largest `limit` that `GET /tasks/runs` accepts.
