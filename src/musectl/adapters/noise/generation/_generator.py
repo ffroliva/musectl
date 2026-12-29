@@ -32,6 +32,7 @@ from musectl.domain.links import without_links
 from musectl.domain.media import MAX_BYTES, Generated, MediaKind, Turn
 from musectl.domain.problem import (
     MuseProblem,
+    NotSent,
     ambiguous_result,
     busy,
     capture_failed,
@@ -185,6 +186,8 @@ class NoiseGenerator:
                 failed = f"; the last read failed ({slug})"
                 if slug not in _REPEATED:
                     if slug not in NOTHING_SENT:
+                        if isinstance(error, NotSent):
+                            raise MuseProblem(error.problem) from error
                         raise
                     raise generation_timeout(
                         f"{missing}: the prompt was sent, then reading stopped ({slug})"

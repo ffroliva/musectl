@@ -336,9 +336,10 @@ def test_only_connected_connectors() -> None:
     assert [c.id for c in asyncio.run(list_connectors(reader, connected=True))] == ["a"]
 
 
+@pytest.mark.parametrize("other", [{}, {"state": "disconnected"}])
 @pytest.mark.parametrize("changed", [{"status": "connected"}, {"state": "linked"}])
-def test_connectors_without_a_known_state_are_not_an_empty_list(changed) -> None:
-    reply = {"connectors": [{"id": "a", **changed}, {"id": "b"}]}
+def test_connectors_without_a_known_state_are_not_an_empty_list(changed, other) -> None:
+    reply = {"connectors": [{"id": "a", **changed}, {"id": "b", **other}]}
     reader = AccountReader(Source({("connectors", ""): reply}))
     with pytest.raises(MuseProblem) as raised:
         asyncio.run(list_connectors(reader, connected=True))

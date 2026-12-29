@@ -74,9 +74,10 @@ async def list_connectors(
     found = await port.connectors()
     if not connected:
         return found
-    if found and _STATES.isdisjoint(c.state for c in found):
-        raise protocol_changed("Muse gives no known state for any connector")
-    return tuple(c for c in found if c.state == "connected")
+    kept = tuple(c for c in found if c.state == "connected")
+    if not kept and any(c.state not in _STATES for c in found):
+        raise protocol_changed("Muse gives a connector no known state")
+    return kept
 
 
 async def show_connector(port: AccountPort, connector: str) -> ConnectorDetails:
