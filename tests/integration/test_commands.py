@@ -1597,8 +1597,7 @@ def test_chat_sync_all_copies_every_chat(tmp_path: Path, capsys) -> None:
     assert len(port.calls) == calls
 
 
-def test_commands_use_real_noise_gateway(tmp_path: Path, capsys) -> None:
-    import threading
+def test_commands_use_real_noise_gateway(tmp_path: Path, capsys, fake_hatch) -> None:
     from contextlib import nullcontext
 
     from musectl.adapters.noise.bootstrap import HatchBootstrap
@@ -1607,14 +1606,10 @@ def test_commands_use_real_noise_gateway(tmp_path: Path, capsys) -> None:
     from musectl.adapters.sqlite import CacheStore
     from tests.conftest import FakeGateway
     from tests.memory_history import MemoryHistory
-    from tests.noise.fake_hatch import FakeHatch
     from tests.pacing import quiet_pacer
 
-    fake = FakeHatch()
-    loop = asyncio.new_event_loop()
-    thread = threading.Thread(target=loop.run_forever, daemon=True)
-    thread.start()
-    asyncio.run_coroutine_threadsafe(fake.start(), loop).result(timeout=5)
+    fake = fake_hatch
+    fake.reset()
     sid = "session-1"
     fake.routes[("POST", "/api/ping")] = lambda _: (200, b'{"ok":true}')
     fake.routes[("GET", "/api/session/list")] = lambda _: (
@@ -1675,42 +1670,31 @@ def test_commands_use_real_noise_gateway(tmp_path: Path, capsys) -> None:
         session=gateway,
         cache=lambda: cache,
     )
-    try:
-        assert run(["--transport", "noise", "auth", "status", "--json"], deps) == 0
-        assert json.loads(capsys.readouterr().out)["transport"] == "noise"
-        assert run(["--transport", "noise", "chat", "list", "--json"], deps) == 0
-        assert (
-            json.loads(capsys.readouterr().out)["conversations"][0]["title"] == "Main"
-        )
-        assert run(["--transport", "noise", "chat", "show", sid, "--json"], deps) == 0
-        assert json.loads(capsys.readouterr().out)["messages"][0]["text"] == "hello"
-        assert run(["--transport", "noise", "chat", "show", sid], deps) == 0
-        assert (
-            "\x1b" not in capsys.readouterr().out
-        )  # a server-sent id cannot reach the terminal raw
-        assert run(["--transport", "noise", "chat", "sync", sid, "--json"], deps) == 0
-        assert json.loads(capsys.readouterr().out)["messages_saved"] == 1
-        fake.routes[("POST", "/api/ping")] = lambda _: (503, b"unavailable")
-        assert run(["auth", "status", "--json"], deps) == 0
-        fallback = capsys.readouterr()
-        assert (
-            fallback.err == "noise transport unavailable (network); using the browser\n"
-        )
-        assert json.loads(fallback.out)["transport"] == "browser"
-        assert run(["--transport", "noise", "auth", "status", "--json"], deps) == 42
-        explicit = json.loads(capsys.readouterr().out)
-        assert explicit["error"]["type"].endswith("#network")
-    finally:
-        asyncio.run_coroutine_threadsafe(fake.close(), loop).result(timeout=5)
-        loop.call_soon_threadsafe(loop.stop)
-        thread.join(timeout=5)
-        loop.close()
+    assert run(["--transport", "noise", "auth", "status", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out)["transport"] == "noise"
+    assert run(["--transport", "noise", "chat", "list", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out)["conversations"][0]["title"] == "Main"
+    assert run(["--transport", "noise", "chat", "show", sid, "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out)["messages"][0]["text"] == "hello"
+    assert run(["--transport", "noise", "chat", "show", sid], deps) == 0
+    assert (
+        "\x1b" not in capsys.readouterr().out
+    )  # a server-sent id cannot reach the terminal raw
+    assert run(["--transport", "noise", "chat", "sync", sid, "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out)["messages_saved"] == 1
+    fake.routes[("POST", "/api/ping")] = lambda _: (503, b"unavailable")
+    assert run(["auth", "status", "--json"], deps) == 0
+    fallback = capsys.readouterr()
+    assert fallback.err == "noise transport unavailable (network); using the browser\n"
+    assert json.loads(fallback.out)["transport"] == "browser"
+    assert run(["--transport", "noise", "auth", "status", "--json"], deps) == 42
+    explicit = json.loads(capsys.readouterr().out)
+    assert explicit["error"]["type"].endswith("#network")
 
 
 def test_debug_wire_prints_only_the_shape_of_the_traffic(
-    tmp_path: Path, capsys
+    tmp_path: Path, capsys, fake_hatch
 ) -> None:
-    import threading
     from contextlib import nullcontext
 
     from musectl.adapters.noise.bootstrap import HatchBootstrap
@@ -1719,14 +1703,10 @@ def test_debug_wire_prints_only_the_shape_of_the_traffic(
     from musectl.adapters.sqlite import CacheStore
     from tests.conftest import FakeGateway
     from tests.memory_history import MemoryHistory
-    from tests.noise.fake_hatch import FakeHatch
     from tests.pacing import quiet_pacer
 
-    fake = FakeHatch()
-    loop = asyncio.new_event_loop()
-    thread = threading.Thread(target=loop.run_forever, daemon=True)
-    thread.start()
-    asyncio.run_coroutine_threadsafe(fake.start(), loop).result(timeout=5)
+    fake = fake_hatch
+    fake.reset()
     fake.routes[("POST", "/api/ping")] = lambda _: (200, b'{"ok":true}')
     listing = {
         "ok": True,
@@ -1769,26 +1749,18 @@ def test_debug_wire_prints_only_the_shape_of_the_traffic(
         session=gateway,
         cache=lambda: cache,
     )
-    try:
-        assert (
-            run(
-                ["--debug-wire", "--transport", "noise", "chat", "list", "--json"], deps
-            )
-            == 0
-        )
-        captured = capsys.readouterr()
-        assert json.loads(captured.out)["conversations"][0]["title"] == "Main"
-        assert "<- 200 /api/session/list" in captured.err
-        assert '"sessions":[{' in captured.err
-        for private in ("session-1", "Main", "vm-token", "admission-token"):
-            assert private not in captured.err
-        assert run(["--transport", "noise", "chat", "list", "--json"], deps) == 0
-        assert capsys.readouterr().err == ""
-    finally:
-        asyncio.run_coroutine_threadsafe(fake.close(), loop).result(timeout=5)
-        loop.call_soon_threadsafe(loop.stop)
-        thread.join(timeout=5)
-        loop.close()
+    assert (
+        run(["--debug-wire", "--transport", "noise", "chat", "list", "--json"], deps)
+        == 0
+    )
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["conversations"][0]["title"] == "Main"
+    assert "<- 200 /api/session/list" in captured.err
+    assert '"sessions":[{' in captured.err
+    for private in ("session-1", "Main", "vm-token", "admission-token"):
+        assert private not in captured.err
+    assert run(["--transport", "noise", "chat", "list", "--json"], deps) == 0
+    assert capsys.readouterr().err == ""
 
 
 @covers("library list", "library get", "files ls", "files get")
@@ -2519,9 +2491,8 @@ def test_settings_show_without_one_known_value_is_page_changed(
 
 
 @pytest.fixture
-def account_deps() -> Iterator[tuple[Deps, Any]]:
+def account_deps(fake_hatch) -> tuple[Deps, Any]:
     """The real Noise gateway on a local server that holds invented account data."""
-    import threading
     from contextlib import nullcontext
 
     from musectl.account import AccountReader
@@ -2530,7 +2501,6 @@ def account_deps() -> Iterator[tuple[Deps, Any]]:
     from musectl.adapters.noise.secret import Secret
     from tests.conftest import FakeGateway
     from tests.memory_history import MemoryHistory
-    from tests.noise.fake_hatch import FakeHatch
     from tests.pacing import quiet_pacer
 
     shed = {
@@ -2591,7 +2561,8 @@ def account_deps() -> Iterator[tuple[Deps, Any]]:
         },
         "/connectors/kiln": kiln,
     }
-    fake = FakeHatch()
+    fake = fake_hatch
+    fake.reset()
     for path, reply in replies.items():
         body = json.dumps({"ok": True, "result": reply}).encode()
         fake.routes[("GET", path)] = lambda _, body=body: (200, body)
@@ -2607,21 +2578,11 @@ def account_deps() -> Iterator[tuple[Deps, Any]]:
             "account",
         )
 
-    loop = asyncio.new_event_loop()
-    thread = threading.Thread(target=loop.run_forever, daemon=True)
-    thread.start()
-    asyncio.run_coroutine_threadsafe(fake.start(), loop).result(timeout=5)
     gateway = NoiseGateway("opaque", boot, endpoint=fake.endpoint, pacer=quiet_pacer())
     deps = Deps(
         FakeGateway(), nullcontext, MemoryHistory(), account=AccountReader(gateway)
     )
-    try:
-        yield deps, fake
-    finally:
-        asyncio.run_coroutine_threadsafe(fake.close(), loop).result(timeout=5)
-        loop.call_soon_threadsafe(loop.stop)
-        thread.join(timeout=5)
-        loop.close()
+    return deps, fake
 
 
 @covers("goals list")
