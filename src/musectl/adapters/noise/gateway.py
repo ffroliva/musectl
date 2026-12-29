@@ -102,7 +102,7 @@ def _one_request(connection: HatchConnection) -> Iterator[None]:
     except MuseProblem as error:
         if connection.broken or isinstance(error, RequestFailed):
             raise
-        raise RequestFailed(error.problem) from error
+        raise RequestFailed(error.problem, error.http_status) from error
 
 
 class NoiseGateway:
@@ -190,7 +190,7 @@ class NoiseGateway:
                 and slug in FALLBACK_SLUGS
                 and not isinstance(error, NotSent)
             ):
-                raise NotSent(error.problem) from error
+                raise NotSent(error.problem, error.http_status) from error
             raise
 
     async def _with_retries(
