@@ -554,7 +554,9 @@ async def _delete(args: argparse.Namespace, deps: Deps) -> Result:
     chat = _conversation(args)
     if chat is None:
         raise invalid_input("the main chat cannot be deleted")
-    port = _port(deps, Capability.DELETE_CONVERSATION)
+    require_transport(deps, Capability.DELETE_CONVERSATION)
+    if deps.chat_delete is None:
+        raise invalid_input(_NEEDS_NOISE)
     cache = _cache(deps, required=True)
     assert cache is not None  # noqa: S101 - required above
     name = chat.value
@@ -585,7 +587,12 @@ async def _delete(args: argparse.Namespace, deps: Deps) -> Result:
         )
 
     done = await delete_conversation(
-        port, cache, chat, confirm=ask_chat, confirm_copy=ask_copy, lock=deps.lock
+        deps.chat_delete,
+        cache,
+        chat,
+        confirm=ask_chat,
+        confirm_copy=ask_copy,
+        lock=deps.lock,
     )
     if not done.deleted:
         text = f"Local copy of {name} deleted; Muse does not list this chat."

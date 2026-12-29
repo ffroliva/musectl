@@ -101,7 +101,8 @@ the muse.ai page.
 
 ## busy
 **Exit:** 11. Another `musectl` generation holds the lock, or the muse.ai chat is still
-working on an earlier request. Nothing was sent. `auth logout` also reports it when the session or
+working on an earlier request. Nothing was sent. `chat delete` also reports it when Muse answers that a reply
+in the chat is still running; the chat was not deleted. `auth logout` also reports it when the session or
 login profile cannot be removed, for example while its browser is still open. `telemetry on`
 reports it when another `musectl` process holds `telemetry.db`; it then changes nothing.
 
@@ -234,7 +235,7 @@ also ends here.
 
 ## interrupted
 **Exit:** 130. The command was interrupted (`Ctrl+C`) before it finished. If the command changes
-something in Muse, the change may have been applied; check it before running again, a task with `musectl tasks list`. If the command was a
+something in Muse, the change may have been applied; check it before running again, a task with `musectl tasks list` or a chat with `musectl chat list`. If the command was a
 generation, the prompt may have been sent; check the muse.ai chat, or list the result with `musectl chat media --list --since 2026-01-01T00:00:00+00:00`, before running again.
 
 ## unexpected
@@ -268,10 +269,12 @@ changes it; an agent reports the refusal and stops. The limit is one of these:
 **Exit:** 2. The conversation, file or item does not exist. If the command named an id, check it with the matching `list` command: `musectl chat list` for a conversation, also one named with `--chat`, `musectl goals list`, `musectl tasks list` or `musectl connectors list`; otherwise Muse may have moved a route, so report this with the detail.
 
 ## write-unconfirmed
-**Exit:** 44. Muse did not confirm the change. The change may have been applied. Check it before running again: `musectl settings show` for an account setting, `musectl tasks list` for a task, or the muse.ai Library for a file.
+**Exit:** 44. Muse did not confirm the change. The change may have been applied. Check it before running again: `musectl settings show` for an account setting, `musectl tasks list` for a task, `musectl chat list` for a chat, or the muse.ai Library for a file.
 `settings set` reports it when a new browser does not show the new value; it never clicks again.
 `tasks pause` and `tasks resume` report it when the task list read after the change does not show the wanted
 state, or cannot be read; they never send the change again.
+`chat delete` reports it when the chat list read afterwards does not prove the deletion; it keeps the local
+copy and never sends the deletion again.
 
 ## timings-unmatched
 **Exit:** 43. The audio was saved, but fewer than half of the script's words matched the

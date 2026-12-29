@@ -2915,6 +2915,90 @@ def test_tasks_pause_trusts_the_read_back_and_not_the_reply(
     assert [r.verb for r in fake.received] == ["GET", "POST", "GET"]
 
 
+@pytest.fixture
+def side_chat(account_deps, tmp_path):
+    """The real gateway and cache; ``listed`` empties when the local server deletes the chat."""
+    from dataclasses import replace
+
+    from musectl.adapters.sqlite import CacheStore
+
+    deps, fake = account_deps
+    assert deps.account is not None
+    listed = ["s-side"]
+
+    def sessions(_: object) -> tuple[int, bytes]:
+        rows = [
+            {
+                "session_id": name,
+                "title": name,
+                "updated_at_ms": 1_767_225_600_000,
+                "is_primary": name == "s-main",
+                "is_thread": name != "s-main",
+                "archived": False,
+                "pinned": False,
+                "unread_count": 0,
+            }
+            for name in ["s-main", *listed]
+        ]
+        return 200, json.dumps({"ok": True, "result": {"sessions": rows}}).encode()
+
+    fake.routes[("GET", "/api/session/list")] = sessions
+    store = CacheStore(tmp_path / "cache.db", "store")
+    noise: Any = deps.account
+    gateway = noise._source
+    deps = replace(
+        deps, conversations=gateway, chat_delete=gateway, cache=lambda: store
+    )
+    return deps, fake, listed
+
+
+@covers("chat delete")
+def test_chat_delete_sends_one_deletion_and_removes_the_copy(side_chat, capsys) -> None:
+    deps, fake, listed = side_chat
+
+    def delete(_: object) -> tuple[int, bytes]:
+        listed.clear()
+        return 200, b'{"ok":true}'
+
+    fake.routes[("POST", "/session/delete")] = delete
+    assert run(["chat", "list", "--json"], deps) == 0  # stores the title
+    capsys.readouterr()
+    fake.received.clear()
+    argv = ["chat", "delete", "s-side", "--yes", "--json"]
+    assert run(argv, deps) == 0
+    body = json.loads(capsys.readouterr().out)
+    assert (body["deleted"], body["local_copy"]) == (True, "removed")
+    assert [(r.verb, r.path) for r in fake.received] == [
+        ("GET", "/api/session/list"),
+        ("GET", "/api/session/list"),
+        ("POST", "/session/delete"),
+        ("GET", "/api/session/list"),
+    ]
+    assert run(["chat", "list", "--cached", "--json"], deps) == 0
+    assert "s-side" not in capsys.readouterr().out
+    assert run(argv, deps) == 2  # neither Muse nor the cache has it now
+    assert json.loads(capsys.readouterr().out)["error"]["type"].endswith("#not-found")
+
+
+@covers("chat delete")
+@pytest.mark.parametrize(
+    ("status", "reply", "code"),
+    [
+        (200, b'{"ok":false,"error":{"code":"conflict"}}', 11),
+        (409, b'{"ok":false,"error":{"code":"conflict"}}', 11),
+        (200, b'{"ok":true}', 44),
+        (500, b"", 44),
+    ],
+)
+def test_chat_delete_never_claims_a_chat_that_is_still_listed(
+    side_chat, capsys, status, reply, code
+) -> None:
+    deps, fake, _ = side_chat
+    fake.routes[("POST", "/session/delete")] = lambda _: (status, reply)
+    assert run(["chat", "delete", "s-side", "--yes"], deps) == code
+    assert [r.verb for r in fake.received].count("POST") == 1
+
+
 @covers("connectors list")
 def test_connectors_list_all_or_connected(account_deps, capsys) -> None:
     deps, _ = account_deps

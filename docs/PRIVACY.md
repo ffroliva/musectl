@@ -17,7 +17,7 @@ chosen for each command.
 | `profile_<name>/` | home folder | One folder per profile; two profiles may hold one Muse account. It holds that profile's `session.json`, sign-in profile, `history.db`, `cache.db`, `account`, `generate.lock` and `login.lock`; the rows below marked "profile folder" are in it | `musectl auth login`, and any command on a home made before profiles |
 | `session.json` | profile folder | Playwright browser storage state limited to `muse.ai` (cookies whose domain is `muse.ai` or a subdomain of it, and the origin storage of origins on those hosts); protected with the Windows Data Protection API for the current user on Windows (other programs running as that user can still read it) and stored as plain text on macOS and Linux | `musectl auth login` |
 | `account` | profile folder | 16 hexadecimal characters: a truncated SHA-256 of the id of the account's main chat, used to tell profiles of one account apart; no chat id, name or address | `musectl auth login` |
-| `locks/<account>.lock` | home folder | OS handle lock that allows one generation at a time per Muse account, named after `account` | Generation commands, `musectl chat send`, `musectl auth logout` |
+| `locks/<account>.lock` | home folder | OS handle lock that allows one generation at a time per Muse account, named after `account` | Generation commands, `musectl chat send`, `musectl chat delete`, `musectl auth logout` |
 | `musectl-profile-*/` | profile folder | Temporary Chromium browser profile used for interactive sign-in; deleted when the sign-in browser closes | `musectl auth login` |
 | `.env` | home folder; also the working directory with `--local` | Settings written by the user (`MUSECTL_TRANSPORT`, `MUSECTL_HISTORY`, `MUSECTL_HOME`, `MUSECTL_PROFILE`); no credentials | `musectl config set`, `musectl config unset` |
 | `history.db` | profile folder | SQLite database of generation runs, including prompt text by default | Generation commands, `musectl history list` (when not `off`), `musectl history clear --yes` |
@@ -27,7 +27,7 @@ chosen for each command.
 | `telemetry.off` | home folder | Empty opt-out sentinel file that keeps local telemetry disabled even if `telemetry.db` is deleted | `musectl telemetry off` |
 | `voices.json` | home folder | Muse's voice catalog (ids, names, genders, accents, tones, descriptions) and the time it was read; no account data | `musectl voice list` |
 | `custom-voices.json` | home folder | The voices the user named: name, Muse voice, speed and style text; no account data | `musectl voice custom create`, `musectl voice custom delete` |
-| `generate.lock` | profile folder | OS handle lock that allows one generation at a time per profile | Generation commands, `musectl chat send`, `musectl auth logout` |
+| `generate.lock` | profile folder | OS handle lock that allows one generation at a time per profile | Generation commands, `musectl chat send`, `musectl chat delete`, `musectl auth logout` |
 | `login.lock` | profile folder | OS handle lock that allows one sign-in at a time; holds no account data | `musectl auth login`, `musectl auth logout` |
 | `muse-<subcommand>-<8 hex>.<ext>` or a safe title-based name | current directory or chosen output path | Generated media or downloaded library/workspace files | Generation, `musectl library get` and `musectl files get` |
 
@@ -209,6 +209,15 @@ the id given on the command line, if any, and for `tasks runs` the limit. They p
 of the reply and store none of it on disk. `musectl tasks pause` and `musectl tasks resume` also send
 the id in one `POST` request without a body, and read the task list before and after it. The question
 that they ask at a terminal shows the title of the task.
+
+`musectl chat delete` uses the Noise transport to read the whole chat list before and after one
+`POST /session/delete` request, which carries the id of the chat. At a terminal it shows the title and
+the last update of the chat. It then deletes the chat's messages, title, position and search words from
+this profile's `cache.db`, whatever `MUSECTL_HISTORY` is set to. It does not delete the generation history
+(`history.db`), which holds the prompts and file paths of generations, the files already downloaded, or the
+copy in another profile. A `chat sync` or `chat show` that runs at the same time can write the copy back;
+running the command again removes it. Any program that can run commands, an AI agent included, can
+delete a chat with `--yes`.
 
 `musectl library list`, `musectl library get`, `musectl files ls`, and `musectl files get` use the
 Noise transport. Listing sends a library preset and paging values, a workspace path, or the Spaces

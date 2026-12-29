@@ -65,7 +65,7 @@ def chats() -> Chats:
 
 @pytest.fixture
 def chat_deps(deps, chats):
-    return replace(deps, conversations=chats, cache=lambda: chats)
+    return replace(deps, chat_delete=chats, cache=lambda: chats)
 
 
 def test_a_typed_yes_deletes_after_a_question_that_cannot_be_imitated(

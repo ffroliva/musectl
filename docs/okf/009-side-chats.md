@@ -68,4 +68,8 @@ another id, or a second match, is still reported as `ambiguous-result`.
 ## Unknown
 
 - Whether a side chat with no prompt is kept.
-- How side chats are renamed or deleted.
+- How side chats are renamed.
+- Whether a deletion works as the page's scripts describe it, and what happens to the chat's files. The
+  scripts, read on 2026-12-29, send `POST /session/delete` with `{"method": "/api/session/delete",
+  "session_id": "<id>"}`, offer it for side chats only, and treat the error code `conflict` as a reply that is
+  still running. No deletion has been observed.

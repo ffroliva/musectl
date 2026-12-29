@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 
-from musectl.application.ports import CachePort, ConversationPort, Lock
+from musectl.application.ports import CachePort, ChatDeletePort, Lock
 from musectl.domain.conversation import ConversationId, ConversationSummary, DeleteReply
 from musectl.domain.problem import (
     MuseProblem,
@@ -38,7 +38,7 @@ class _Listing:
 
 
 async def delete_conversation(
-    port: ConversationPort,
+    port: ChatDeletePort,
     cache: CachePort,
     chat: ConversationId,
     *,
@@ -71,7 +71,7 @@ async def delete_conversation(
         return Deletion(True, _forget(cache, asked, chat))
 
 
-async def _read(port: ConversationPort, chat: ConversationId) -> _Listing:
+async def _read(port: ChatDeletePort, chat: ConversationId) -> _Listing:
     rows = await port.all_conversations()
     main = next(row.summary.id for row in rows if row.primary)
     assert main is not None  # noqa: S101  a listed chat has an id
@@ -79,9 +79,7 @@ async def _read(port: ConversationPort, chat: ConversationId) -> _Listing:
     return _Listing(await port.account_key(), main, found)
 
 
-async def _delete(
-    port: ConversationPort, asked: _Listing, chat: ConversationId
-) -> None:
+async def _delete(port: ChatDeletePort, asked: _Listing, chat: ConversationId) -> None:
     """Send the deletion once; return only when the next list proves it."""
     reply, failure = None, ""
     try:

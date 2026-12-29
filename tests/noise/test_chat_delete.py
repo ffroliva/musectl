@@ -54,7 +54,9 @@ def test_the_complete_list_goes_beyond_the_highest_limit(fake_hatch):
     gateway = _counting_gateway(fake_hatch, quiet_pacer())
     rows = asyncio.run(gateway.all_conversations())
     assert len(rows) == 251
-    assert [row.summary.id.value for row in rows if row.primary] == ["m"]
+    assert [row.summary.id for row in rows if row.primary] == [
+        ConversationId.parse("m")
+    ]
 
 
 @pytest.mark.parametrize("primaries", [0, 2])
