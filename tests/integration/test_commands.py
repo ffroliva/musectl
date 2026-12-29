@@ -1756,8 +1756,9 @@ def test_commands_use_real_noise_gateway(tmp_path: Path, capsys) -> None:
         fake.routes[("POST", "/api/ping")] = lambda _: (503, b"unavailable")
         assert run(["auth", "status", "--json"], deps) == 0
         fallback = capsys.readouterr()
-        assert (
-            fallback.err == "noise transport unavailable (network); using the browser\n"
+        assert fallback.err == (
+            "noise transport unavailable (network: HTTP status 503 from Muse at "
+            "/api/ping); using the browser\n"
         )
         assert json.loads(fallback.out)["transport"] == "browser"
         assert run(["--transport", "noise", "auth", "status", "--json"], deps) == 42

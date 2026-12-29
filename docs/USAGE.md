@@ -222,8 +222,8 @@ It is off by default and leaves stdout and `--json` output unchanged.
 reached: `auto` (the default), `noise` or `browser`; the flag wins over the variable. With `auto`,
 `auth status` uses the Noise transport when it is available and the browser otherwise; when the
 Noise transport fails before anything is sent with a `network` or `protocol-changed` problem, it
-prints `noise transport unavailable (<slug>); using the browser` on standard error and uses the
-browser. A `rate-limited` problem ends the command instead: musectl does not go around a limit.
+prints `noise transport unavailable (<slug>: <detail>); using the browser` on standard error and
+uses the browser. The detail names the HTTP status when Muse answered with one. A `rate-limited` problem ends the command instead: musectl does not go around a limit.
 An explicit `--transport` never falls back. Generation commands, `chat send`, `credits` and
 the `settings` commands use the browser. `voice tts` and `image t2i` also run with `--transport noise`,
 without a browser; see [Generating without a browser](#generating-without-a-browser). A command that the chosen transport cannot run exits 2. `search` (without `--live`) and `chat show
@@ -234,7 +234,10 @@ without a browser; see [Generating without a browser](#generating-without-a-brow
 0 to 0.6 s after the previous one ended. A read that Muse answers with HTTP status 503 is
 retried after 2, 5 and 15 s over the same connection, and no other request starts during that
 wait. A 429, at sign-in, when the connection opens or on a read, is not retried, and holds every
-later request back for 2 s. A command, or one MCP
+later request back for 2 s. A connection that Muse refuses with HTTP status 502, 503 or 504 is
+tried again after 2 s and then 3 s. Before each of these waits, `musectl` repeats the four
+HTTPS requests that prepare a connection: the page, the sign-in check, the request to wake the Muse
+computer and the admission. These requests and attempts use none of the request budget. A command, or one MCP
 tool call, makes at most 500 requests, retries included. A 429 and a used-up request budget are
 [`rate-limited`](problems.md#rate-limited); a 503 that outlasts the retries
 is [`network`](problems.md#network).

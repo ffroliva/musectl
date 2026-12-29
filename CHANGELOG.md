@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   still need the browser.
 - `search --live` lets Muse search every chat, including chats that were never synced. It saves nothing.
 
+### Fixed
+
+- A Noise connection that Muse refuses with HTTP status 502, 503 or 504 is tried again, at most three
+  attempts in all, before any request is sent; a refused connection names its HTTP status.
+- The warning that `auth status` prints when it turns to the browser includes the problem detail.
+
 ## [0.6.0rc1] - 2026-12-28
 
 ### Added
