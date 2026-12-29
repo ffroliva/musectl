@@ -314,7 +314,7 @@ def _repair_out(
     name, equals, value = token.partition("=")
     suffix = PurePath(target).suffix.lower()
     if suffix in _FILE_SUFFIXES:
-        if suffix != _WRITES.get(path.split()[0]):
+        if suffix != _WRITES.get(path.partition(" ")[0]):
             return [token] if equals or not rest else [token, rest.pop(0)]
         return [f"--out-file={value}"] if equals else ["--out-file", rest.pop(0)]
     if name != "--out":
@@ -384,7 +384,7 @@ def _stand_in(
         ]
     )
     suffix = PurePath(target).suffix.lower()
-    writes = _WRITES.get(path.split()[0])
+    writes = _WRITES.get(path.partition(" ")[0])
     if known and known[0] in ("--out", "--out-dir") and suffix in _FILE_SUFFIXES:
         return ["--out-file"] if suffix == writes else []
     if known[:1] == ["--out-file"] and suffix not in ("", writes):
