@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import shlex
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -74,14 +75,15 @@ class NoiseGenerator:
         if owes_a_file(page.messages, datetime.now(UTC)):
             raise busy.not_sent(
                 "a prompt of the last 25 minutes in this chat has no file yet, so a "
-                "late file could be taken for this one; nothing was sent"
+                "late file could be taken for this one; nothing was sent; "
+                "use --transport browser or a side chat (--chat ID)"
             )
         node = str(uuid.uuid5(uuid.NAMESPACE_URL, await self._gateway.account_key()))
         connection = await self._gateway.connect()
         async with connection:  # open until the end, as the page keeps it
             until = self._clock() + turn.deadline_s
-            accepted = await self._send(connection, turn.prompt, node, chat)
             try:
+                accepted = await self._send(connection, turn.prompt, node, chat)
                 link = await self._await_file(accepted, turn.kind, chat, until)
                 return Generated(await self._download(link, turn.kind, until), chat)
             except MuseProblem as error:
@@ -158,7 +160,7 @@ class NoiseGenerator:
         except MuseProblem as error:
             raise capture_failed(
                 f"the {kind} is ready but could not be read; "
-                f"fetch it with: musectl files get {ref.path.text}"
+                f"fetch it with: musectl files get {shlex.quote(ref.path.text)}"
             ) from error
 
     async def _read_until[T](
@@ -173,7 +175,9 @@ class NoiseGenerator:
             try:
                 async with self._gateway.session():
                     while self._clock() < until:
-                        if (found := await read()) is not None:
+                        found = await read()
+                        failed = ""
+                        if found is not None:
                             return found
                         await self._sleep(_POLL_S)
             except MuseProblem as error:

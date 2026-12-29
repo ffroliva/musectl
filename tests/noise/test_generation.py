@@ -334,12 +334,34 @@ def test_a_file_that_cannot_be_read_is_named(fake_hatch, monkeypatch) -> None:
     assert "workspace/new.mp3" in error.value.problem.detail
 
 
-def test_a_failure_in_a_side_chat_names_it(fake_hatch) -> None:
-    Chat(fake_hatch, OLD, ASKED)
+@pytest.mark.parametrize("ack", [{"message_id": "u1"}, {"other": 1}])
+def test_a_failure_in_a_side_chat_names_it(fake_hatch, ack) -> None:
+    Chat(fake_hatch, OLD, ASKED, ack=(ack,))
     side = ConversationId("side-1")
     with pytest.raises(MuseProblem) as error:
         run(fake_hatch, Turn("x", MediaKind.AUDIO, 60.0, chat=side))
     assert "side-1" in json.dumps(error.value.problem.to_dict())
+
+
+def test_a_read_that_works_again_clears_the_reason(fake_hatch) -> None:
+    Chat(fake_hatch, OLD, 500, ASKED)
+    with pytest.raises(MuseProblem) as error:
+        run(fake_hatch)
+    assert slug(error) == "generation-timeout"
+    assert "last read failed" not in error.value.problem.detail
+
+
+def test_the_suggested_download_command_is_quoted(fake_hatch, monkeypatch) -> None:
+    name = "my clip; echo hi.mp3"
+    Chat(fake_hatch, OLD, [*ASKED, event("a1", 4, audio=name)])
+
+    async def read_bytes(_self, _ref, _max):
+        raise invalid_input("too large")
+
+    monkeypatch.setattr(NoiseGateway, "read_bytes", read_bytes)
+    with pytest.raises(MuseProblem) as error:
+        run(fake_hatch)
+    assert f"files get 'workspace/{name}'" in error.value.problem.detail
 
 
 def test_an_unreadable_reply_before_the_send_counts_as_nothing_sent(fake_hatch) -> None:
