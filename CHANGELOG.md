@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `voice tts` and `image t2i` take `--transport noise`, which sends the prompt and downloads the result
+  without starting a browser. The default stays the browser. Attached pictures, `--chat new` and video
+  still need the browser.
+
 ## [0.5.0] - 2026-12-28
 
 ### Added

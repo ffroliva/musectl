@@ -1,0 +1,43 @@
+---
+type: Observation
+title: "OKF-014: Sending a prompt without a browser"
+description: "Observed muse.ai chat stream request, the ids in its reply, and how a finished file appears in the chat history, used by --transport noise."
+tags: [chat, noise]
+verified:
+  - { by: "process:live-observation", at: 2026-12-29 }
+---
+
+# OKF-014: Sending a prompt without a browser
+
+**Status:** Verified for speech and one image prompt
+**Date:** 2026-12-28 and 2026-12-29
+**Method:** the scripts muse.ai loads, read-only history requests (key names, counts and order only),
+and one paid prompt each for speech and an image.
+
+## The request
+
+`POST /chat/stream` over the Noise connection takes `items` (`{"type": "text", "text": ...}`), `node_id`
+(an id of the device), `capabilities` (what the page can draw; an empty list is accepted) and, for a
+side chat, `session_id`.
+
+The first line of the reply holds `channel`, `is_thread`, `message_id`, `reply_to_message_id` and
+`session_id`. The page takes `reply_to_message_id`, or else `message_id`, as the id of the accepted
+prompt. In both paid runs that id was the prompt's `message_id` in the history.
+
+## The result
+
+The history lists a finished file as an entry of its own after its prompt. Of the 28
+prompts read, 23 were followed by one file, one by two and four by none. The entry names the file as `sandbox:/workspace/...`; the workspace
+read returns its bytes.
+
+* The entry does not name its prompt. A file that finishes late cannot be told from the file of a
+  newer prompt.
+* A short text comes first for an image or a video, and its status is already `completed`: that status does not
+  mean that the answer is finished.
+* The speech clip was ready 23 s after the start of the command, the image 33 s after it.
+
+## Not observed
+
+* A prompt with attached pictures, a new side chat, or a video sent this way.
+* The state Muse reports while it still works on an earlier prompt.
+* The first connection after a pause failed in three cases and the next one worked. The cause is unknown.
