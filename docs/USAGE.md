@@ -493,9 +493,12 @@ musectl tasks runs --task TASK_ID --limit 5 --json
 ```
 
 `tasks pause ID` turns a scheduled task off in Muse, and `tasks resume ID` turns it on again. Both read
-the task list first and ask for confirmation at a terminal; `--yes` skips the question. With `--json`, or
+the task list first and ask for confirmation at a terminal, with the task's title in quotes on the line
+above the question; `--yes` skips the question. With `--json`, or
 without a terminal, a change without `--yes` is refused with `invalid-input` and no change is sent. A
-task that is already in the wanted state is reported as such: nothing is asked and no change is sent. An
+task that is already in the wanted state is reported as `already on` or `already paused`: nothing is
+asked and no change is sent. This is what Muse's list shows at that moment; whether the list can lag
+behind a recent change is unknown. An
 ID that is not in the list ends as `not-found`, and `pause` is refused with `invalid-input` for a task
 that Muse marks as not pausable.
 
