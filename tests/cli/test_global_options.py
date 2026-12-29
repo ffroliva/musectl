@@ -41,6 +41,8 @@ _REQUIRED: dict[tuple[str, ...], list[str]] = {
     ("mcp", "setup"): ["--target", "claude-desktop"],
     ("library", "get"): ["workspace/a.png"],
     ("files", "get"): ["workspace/a.txt"],
+    ("goals", "show"): ["goal-1"],
+    ("connectors", "show"): ["shed"],
 }
 LEAVES = list(_leaves(build_parser()))
 
