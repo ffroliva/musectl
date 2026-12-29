@@ -562,8 +562,8 @@ musectl tasks pause TASK_ID
 musectl tasks resume TASK_ID --yes --json
 ```
 
-`tasks pause` and `tasks resume` have not been run against the live Muse service, and no observation
-confirms the route that they use ([OKF-015](okf/015-account-reads.md#unknown)).
+One `tasks pause` and one `tasks resume` of the same task were run against the live Muse service on
+2026-12-29. Both were confirmed by the task list ([OKF-015](okf/015-account-reads.md#changes)).
 
 The limits stated under [`musectl goals`](#musectl-goals) apply.
 

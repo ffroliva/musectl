@@ -55,16 +55,21 @@ Every reply is an object `{"ok": true, "result": {...}}`.
 - `connectors show` reads the accounts unless `supports_multiple_accounts` is `false`, and reports
   status 404 there as accounts that could not be read.
 
-- `tasks pause` and `tasks resume` send `POST /api/tasks/<id>/pause` or `/resume` without a body. The route
-  is an assumption (see [Unknown](#unknown)), so they accept only the state that `GET /tasks` shows
-  afterwards.
+- `tasks pause` and `tasks resume` send `POST /api/tasks/<id>/pause` or `/resume` without a body, and
+  accept only the state that `GET /tasks` shows afterwards.
 - A task without `pausable` can be paused; only the value `false` refuses `tasks pause`.
+
+## Changes
+
+One task was paused and resumed on 2026-12-29 with `POST /api/tasks/<id>/pause` and `/resume`, where `<id>`
+is the `id` of `GET /tasks`. Each request was sent once. The next read of `GET /tasks` showed `enabled` as
+`false` after the pause and `true` after the resume. Afterwards every field that musectl prints for the task
+was as before.
 
 ## Unknown
 
-- Whether `POST /api/tasks/<id>/pause` and `/resume` exist, what they answer, and whether their `<id>` is
-  the `id` of `GET /tasks`. No request was sent to them.
-- How soon `GET /tasks` shows a change of `enabled`, and the `pausable` of a paused task.
+- What `POST /api/tasks/<id>/pause` and `/resume` answer: the reply is not read.
+- Whether `GET /tasks` can lag behind a change of `enabled`, and the `pausable` of a paused task.
 - How the next page of goals is requested, and whether the other lists have pages.
 - Whether every connector with a single account answers the accounts route with status 404.
 - Other kinds of cadence, and the entries of `invalid` and `warnings`.
