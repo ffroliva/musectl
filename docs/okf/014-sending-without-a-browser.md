@@ -36,8 +36,13 @@ read returns its bytes.
   mean that the answer is finished.
 * The speech clip was an MP3, ready 23 s after the start of the command. The image was a PNG, ready after 33 s.
 
+## The first connection after a pause
+
+The first connection after a pause failed several times, and the next one worked. In the one case where the
+status was recorded, after 25 minutes without a connection, the WebSocket upgrade was refused with HTTP
+status 502 after 2.9 s and accepted at 7.2 s. Nothing had been sent.
+
 ## Not observed
 
 * A prompt with attached pictures, a new side chat, or a video sent this way.
 * The state Muse reports while it still works on an earlier prompt.
-* The first connection after a pause failed in three cases and the next one worked. The cause is unknown.
