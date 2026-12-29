@@ -72,7 +72,7 @@ _HATCH = Endpoint()
 _SPACES_QUERY = "?include_constructing=true"
 _TOO_MANY = 429
 _UNAVAILABLE = 503
-# 502 was observed once, on the first connection after a pause (KNOWN_ISSUES.md).
+# 502 was observed twice, on the first connection after a pause (KNOWN_ISSUES.md).
 _MAYBE_ASLEEP = (502, 503, 504)
 _UPGRADE_DELAYS_S = (2.0, 3.0)  # one more attempt after each
 _UPGRADE_LIMIT_S = 20.0  # no attempt starts later than this after the first

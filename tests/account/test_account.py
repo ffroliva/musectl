@@ -329,15 +329,17 @@ def test_task_runs_are_limited_and_filtered_by_task() -> None:
 def test_only_connected_connectors() -> None:
     entries = [
         {"id": "a", "state": "connected"},
-        {"id": "b", "state": "not_connected"},
+        {"id": "b", "state": "disconnected"},
         {"id": "c"},
     ]
     reader = AccountReader(Source({("connectors", ""): {"connectors": entries}}))
     assert [c.id for c in asyncio.run(list_connectors(reader, connected=True))] == ["a"]
 
 
-def test_connectors_that_all_lack_a_state_are_not_an_empty_list() -> None:
-    reply = {"connectors": [{"id": "a", "status": "connected"}, {"id": "b"}]}
+@pytest.mark.parametrize("other", [{}, {"state": "disconnected"}])
+@pytest.mark.parametrize("changed", [{"status": "connected"}, {"state": "linked"}])
+def test_connectors_without_a_known_state_are_not_an_empty_list(changed, other) -> None:
+    reply = {"connectors": [{"id": "a", **changed}, {"id": "b", **other}]}
     reader = AccountReader(Source({("connectors", ""): reply}))
     with pytest.raises(MuseProblem) as raised:
         asyncio.run(list_connectors(reader, connected=True))
@@ -345,8 +347,9 @@ def test_connectors_that_all_lack_a_state_are_not_an_empty_list() -> None:
     assert len(asyncio.run(list_connectors(reader, connected=False))) == 2
 
 
-def test_an_account_without_connectors_has_none_connected() -> None:
-    reader = AccountReader(Source({("connectors", ""): {"connectors": []}}))
+@pytest.mark.parametrize("entries", [[], [{"id": "a", "state": "disconnected"}]])
+def test_an_account_can_have_no_connected_connector(entries) -> None:
+    reader = AccountReader(Source({("connectors", ""): {"connectors": entries}}))
     assert asyncio.run(list_connectors(reader, connected=True)) == ()
 
 
