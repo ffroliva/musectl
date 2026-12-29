@@ -31,5 +31,8 @@ async def run_with_fallback[T](
                 or index + 1 >= len(engines)
             ):
                 raise
-            warn(f"noise transport unavailable ({slug}); using the browser")
+            warn(
+                f"noise transport unavailable ({slug}: {exc.problem.detail}); "
+                "using the browser"
+            )
     raise AssertionError("engine list is empty")

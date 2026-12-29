@@ -30,6 +30,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A Noise connection that Muse refuses with HTTP status 502, 503 or 504 is tried again, at most three
+  attempts in all, before any request is sent; a refused connection names its HTTP status.
+- The warning that `auth status` prints when it turns to the browser includes the problem detail.
+- An answer over the Noise transport that arrives in small parts can no longer hold a command without
+  end: it must be complete within 60 seconds, plus one second for each 32 KiB received. File downloads keep the limit for each part.
 - On Windows, output that goes to a file or a pipe is UTF-8 instead of the legacy code page, which
   turned emoji into `?`. `PYTHONIOENCODING` and `PYTHONUTF8` still decide when they are set.
 
