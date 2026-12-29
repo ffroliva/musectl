@@ -25,7 +25,9 @@ from musectl.adapters.lock import FileLock
 from musectl.adapters.session_store import SessionStore
 from musectl.cli import Deps, run
 from musectl.configurator import default_deps
+from musectl.domain.conversation import MessageRole
 from musectl.domain.problem import not_logged_in
+from musectl.domain.search import SearchHit
 from tests.adapters.fake_muse import (
     AUTH_COOKIE_NAME,
     AUTH_COOKIE_VALUE,
@@ -1466,6 +1468,31 @@ def test_mcp_run_serves_credits_from_the_page(
     assert answers[0].structured_content["resets_at"] == "2026-06-01T00:00:00+00:00"
 
 
+@covers("demo")
+def test_demo_saves_a_sample_without_a_gateway(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def no_deps() -> Deps:
+        raise AssertionError("demo needs no gateway")
+
+    argv = ["demo", "image", "--out-dir", str(tmp_path), "--json"]
+    assert run(argv, no_deps) == 0
+    body = json.loads(capsys.readouterr().out)
+    assert body["sample"] is True
+    assert Path(body["path"]).stat().st_size == body["bytes"]
+    assert body["width"] > body["height"] > 0
+    assert body["command"].startswith("musectl image t2i ")
+    assert body["reduced"] is True  # smaller than what Muse returns for the command
+
+    assert run(["demo", "voice", "--out-file", str(tmp_path / "a.wav")], no_deps) == 2
+    assert run(["demo", "voice", "--out-dir", str(tmp_path)], no_deps) == 0
+    voice = capsys.readouterr().out
+    assert "nothing was generated" in voice
+    assert "smaller" not in voice
+    assert run(["demo", "video", "--out-dir", str(tmp_path)], no_deps) == 0
+    assert "smaller copy" in capsys.readouterr().out
+
+
 @covers("update")
 def test_update_refuses_a_copy_that_uv_did_not_install(
     capsys: pytest.CaptureFixture[str],
@@ -1588,6 +1615,30 @@ def test_search_reads_only_the_cache(tmp_path: Path, capsys) -> None:
     hits = json.loads(capsys.readouterr().out)["hits"]
     assert [(h["conversation_id"], h["message_id"]) for h in hits] == [(None, "m2")]
     assert port.calls == seen
+
+
+@covers("search")
+def test_search_live_asks_muse_and_saves_nothing(tmp_path: Path, capsys) -> None:
+    deps, port = _noise_deps(tmp_path)
+    port.found = [
+        SearchHit("s-1", "Foxes", "m7", MessageRole.USER, None, "a fox", (), False)
+    ]
+    assert run(["search", "fox", "--live", "--limit", "3", "--json"], deps) == 0
+    (hit,) = json.loads(capsys.readouterr().out)["hits"]
+    assert (hit["conversation_id"], hit["snippet"]) == ("s-1", "a fox")
+    assert port.calls == [("search", "fox", 3)]
+    assert run(["search", "fox", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out) == {"hits": [], "cached_chats": 0}
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [["--chat", "main"], ["--limit", "0"], ["--transport", "browser"]],
+)
+def test_search_live_refuses_before_asking(tmp_path: Path, capsys, extra) -> None:
+    deps, port = _noise_deps(tmp_path)
+    assert run(["search", "fox", "--live", *extra, "--json"], deps) == 2
+    assert port.calls == []
 
 
 @covers("chat sync")

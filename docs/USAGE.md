@@ -40,7 +40,7 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--profile NAME] [
 |-- connectors
 |   |-- list    [--connected] [--json]
 |   `-- show    ID [--json]
-|-- search      TEXT [--chat ID|main] [--limit N] [--json]
+|-- search      TEXT [--chat ID|main] [--limit N] [--live] [--json]
 |-- credits     [--json]
 |-- settings
 |   |-- show    [--json]
@@ -69,6 +69,7 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--profile NAME] [
 |   |-- list    [--limit N] [--failed] [--json]
 |   |-- show    ID [--json]
 |   `-- clear   --yes [--json]
+|-- demo        voice|image|video [--out-dir DIR | --out-file FILE] [--json]
 |-- docs        [TOPIC | --search TERM] [--json]
 |-- config
 |   |-- list    [--show-origin] [--all] [--json]
@@ -235,7 +236,8 @@ Noise transport fails before anything is sent with a `network` or `protocol-chan
 prints `noise transport unavailable (<slug>); using the browser` on standard error and uses the
 browser. A `rate-limited` problem ends the command instead: musectl does not go around a limit.
 An explicit `--transport` never falls back. Generation commands, `chat send`, `credits` and
-the `settings` commands use the browser. A command that the chosen transport cannot run exits 2. `search` and `chat show
+the `settings` commands use the browser. `voice tts` and `image t2i` also run with `--transport noise`,
+without a browser; see [Generating without a browser](#generating-without-a-browser). A command that the chosen transport cannot run exits 2. `search` (without `--live`) and `chat show
 --cached` read only the local cache and refuse an explicit `--transport`; `feed show`, `history`,
 `config`, `telemetry` and `docs` read only local files and ignore it.
 
@@ -255,6 +257,23 @@ problem types share an exit code: in particular, exit code 43 covers `page-chang
 `timings-unmatched` and `timings-failed`, which differ in whether a prompt was sent or a file was
 saved. Scripts read the problem `type` from the error object rather than relying on the exit code
 alone.
+
+### Generating without a browser
+
+`musectl --transport noise voice tts` and `musectl --transport noise image t2i` send the prompt over the Noise
+transport and download the file Muse made. musectl takes the file that follows the prompt Muse
+accepted, before any later prompt in that chat.
+
+- `image i2i`, every `video` command and `--chat new` exit 2 with nothing sent.
+- When a prompt of the last 25 minutes in the chat has no file, the command exits 11 with
+  `busy` and nothing sent: a late file does not say which prompt it belongs to. A recent text
+  conversation in that chat has the same effect. Use the browser transport, or a side chat.
+- When another window sends a prompt to the same chat at the same moment, the command can end as
+  `ambiguous-result`. The file stays in the chat.
+- The one image measured this way was a PNG, not a WebP. Give `--out-file` without a suffix, and the file gets
+  the right one: a `.webp` name for a PNG saves the file as `.png` and exits 43.
+- A used-up quota is reported as `no-media`, because the usage is not read after a text reply.
+- `--cost` still reads the usage with the browser.
 
 ## `musectl auth`
 
@@ -400,8 +419,8 @@ failed Muse connection are listed in [Error envelope reference](problems.md#exit
 ## `musectl search`
 
 Finds cached messages that hold every word of `TEXT`, best match first, and prints each with the
-matched words in square brackets. It reads only `cache.db`, which `musectl chat show` and
-`musectl chat sync` fill; it never touches the network and spends no quota. Every character of
+matched words in square brackets. Without `--live` it reads only `cache.db`, which `musectl chat show` and
+`musectl chat sync` fill; it does not touch the network, and no search spends quota. Every character of
 `TEXT` is literal: quotes, `*`, `-`, `AND`, `NEAR` and `column:` act as plain words. A query made
 only of punctuation matches nothing; punctuation-only words are ignored. Matching ignores case and
 accents.
@@ -410,6 +429,7 @@ accents.
 |---|---|
 | `--chat ID\|main` | searches only one conversation; `main` is the main chat |
 | `--limit N` | maximum matches, 1 to 200 (default 20) |
+| `--live` | lets Muse search every chat instead of the cache; see below |
 | `--json` | prints `hits` (`conversation_id`, `conversation_title`, `message_id`, `role`, `created_at`, `snippet`, `media_kinds`, `removed`) and `cached_chats` |
 
 Text output is one line per match: conversation (`main` for the main chat), message id, role, time,
@@ -421,10 +441,17 @@ cache from an earlier version is opened, any command builds the search index onc
 SQLite has no usable FTS5 module, `search` fails with
 [`unexpected`](problems.md#unexpected) and every other command keeps working. With
 `MUSECTL_HISTORY=redacted` no message text is stored, and syncing or showing a cached conversation
-clears every stored message text of that conversation; with `MUSECTL_HISTORY=off`, `search` is
-refused.
+clears every stored message text of that conversation; with `MUSECTL_HISTORY=off`, `search`
+without `--live` is refused.
+
+With `--live`, `TEXT` is sent to Muse over the Noise transport, and Muse searches every chat, synced or
+not. Muse decides what matches and in which order; its snippet carries no brackets from musectl. Nothing is
+saved to the cache, `cached_chats` is left out, and `--chat` is refused. It is not offered over MCP.
+A match in the main chat carries the id of that chat, not `main` or `null`. When as many matches as
+`--limit` are printed, more may exist. Muse returned at most 100 when 200 were asked for.
 
 ```sh
+musectl search "red fox" --live
 musectl search "red fox" --chat main --limit 5
 musectl search invoice --json
 ```
@@ -975,6 +1002,32 @@ musectl video r2v "The lighthouse at night" --ref lighthouse.png --ref flag.png
 ```
 
 **Output and exit codes:** as for `video t2v`.
+
+## `musectl demo`
+
+Saves a result that Muse made earlier and that ships with `musectl`: a voice clip, an image or a video.
+It needs no account, network or browser, and spends no quota.
+
+```sh
+musectl demo image
+musectl demo voice --out-file sample.mp3
+musectl demo video --out-dir samples --json
+```
+
+| Option | Meaning |
+|---|---|
+| `voice`, `image` or `video` | the media to save |
+| `--out-dir DIR` | directory to save in (default: the current one) |
+| `--out-file FILE` | exact file to write; an existing file is never overwritten |
+
+**Output:** the path, and the command that generated the sample. With `--json`: `status`, `path`,
+`bytes` and `format` as a generation reports them, `width`, `height` and `duration_seconds` for an
+image or a video, `"sample": true`, `command` and `reduced`. The image and the video are smaller
+copies of what Muse returned (`"reduced": true`), so their size and dimensions are not those of a
+generation. A sample has no `elapsed_seconds`, `chat` or
+`record`, because nothing was generated, and it does not enter the history.
+
+**Exit codes:** 0; 2 when the target cannot be written.
 
 ## `musectl docs`
 

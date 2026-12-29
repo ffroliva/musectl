@@ -6,11 +6,13 @@ import json
 import pytest
 
 from musectl.adapters.noise.bootstrap import HatchBootstrap
+from musectl.adapters.noise.connection import HatchConnection
 from musectl.adapters.noise.gateway import NoiseGateway
 from musectl.adapters.noise.secret import Secret
 from musectl.adapters.noise.wire import Header
 from musectl.domain.conversation import ConversationId
 from musectl.domain.problem import MuseProblem
+from musectl.domain.search import SearchQuery
 from tests.pacing import quiet_pacer
 
 
@@ -849,3 +851,49 @@ def test_a_write_refuses_a_route_that_is_not_a_change(fake_hatch, name) -> None:
         _write(gateway, name)
     assert raised.value.problem.type.endswith("#unexpected")
     assert opened == []
+
+
+def _search_gateway(fake, reply: object) -> NoiseGateway:
+    fake.routes[("GET", "/chat/search?query=red+fox&limit=2")] = lambda _: (
+        200,
+        json.dumps(reply).encode(),
+    )
+
+    async def boot(_):
+        return HatchBootstrap(
+            Secret("vm"), Secret(fake.url), Secret("a"), None, "en-US", "acct"
+        )
+
+    async def connect(params, *, flow, locale, endpoint):
+        return await HatchConnection.open(
+            params, flow=flow, locale=locale, endpoint=fake.endpoint
+        )
+
+    return NoiseGateway("cookies", boot, connect, pacer=quiet_pacer())
+
+
+def test_search_asks_muse_and_cleans_its_text(fake_hatch) -> None:
+    hit = {
+        "session": {"session_id": "s-1", "title": "Fo\x1b[31mxes"},
+        "snippet": "a red\x1b[2J fox",
+        "chat_event": {
+            "message_id": "m7",
+            "role": "user",
+            "display_text": "a red fox",
+            "occurred_at_ms": 1_760_000_000_000,
+            "payload": {"chat_event_seq": 4},
+        },
+    }
+    gateway = _search_gateway(fake_hatch, {"has_more": True, "hits": [hit] * 3})
+    found = asyncio.run(gateway.search(SearchQuery.parse("red fox"), 2))
+    assert [(h.conversation_id, h.message_id) for h in found] == [("s-1", "m7")] * 2
+    assert "\x1b" not in found[0].snippet + (found[0].conversation_title or "")
+
+
+@pytest.mark.parametrize("reply", [[], {}, {"hits": [1]}, {"hits": [{"session": {}}]}])
+def test_an_unknown_search_reply_is_protocol_changed(fake_hatch, reply) -> None:
+    gateway = _search_gateway(fake_hatch, reply)
+    with pytest.raises(MuseProblem) as error:
+        asyncio.run(gateway.search(SearchQuery.parse("red fox"), 2))
+    assert error.value.problem.type.endswith("#protocol-changed")
+    assert "chat search" in error.value.problem.detail

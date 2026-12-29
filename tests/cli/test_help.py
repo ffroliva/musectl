@@ -35,6 +35,7 @@ LEAVES = {
     "video t2v",
     "video i2v",
     "video r2v",
+    "demo",
     "docs",
     "history list",
     "history show",

@@ -1029,7 +1029,7 @@ def test_copy_buttons_burst_confetti_for_install_and_emoji_elsewhere(
             return page.evaluate("() => window.nbBursts")
 
         page.goto(f"{site_origin}/")
-        install = burst('.nb-step-copy[data-nb-copy-static="uv tool install musectl"]')
+        install = burst('.nb-step-copy[data-nb-copy-static*="/install."]')
         step = burst('.nb-step-copy[data-nb-copy-static="musectl auth login"]')
         again = burst('.nb-step-copy[data-nb-copy-static="musectl auth login"]')
         page.goto(f"{site_origin}/voices/")

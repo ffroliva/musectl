@@ -24,10 +24,12 @@ from importlib.metadata import version
 from typing import Literal, NoReturn
 
 from musectl import configurator
+from musectl.application.ports import GenerationPort, MediaGeneratorPort, UsagePort
 from musectl.cli.advice import EXAMPLES, TRANSPORTS, advise
 from musectl.configurator import Deps as Deps  # every command module imports it here
 from musectl.domain.conversation import ChatChoice, ChatTarget, ConversationId
 from musectl.domain.generation_record import failure_body
+from musectl.domain.media import Generated, Turn
 from musectl.domain.problem import (
     MuseProblem,
     ProblemDetails,
@@ -35,7 +37,8 @@ from musectl.domain.problem import (
     invalid_input,
     unexpected,
 )
-from musectl.domain.transport import Capability, Transport, engines_for
+from musectl.domain.transport import Capability, Engine, Transport, engines_for
+from musectl.domain.usage import Usage
 
 
 def require_transport(deps: Deps, capability: Capability) -> None:
@@ -54,6 +57,31 @@ def confirm(
     print(f"{question} [y/N] ", end="", file=sys.stderr, flush=True)
     if sys.stdin.readline().strip().lower() not in {"y", "yes"}:
         raise invalid_input.not_sent(declined)
+
+
+@dataclass(frozen=True)
+class _Direct:
+    """``GenerationPort`` without a browser; the usage still comes from Settings."""
+
+    generator: MediaGeneratorPort
+    usage: UsagePort
+
+    async def generate(self, turn: Turn) -> Generated:
+        return await self.generator.generate(turn)
+
+    async def read_usage(self) -> Usage:
+        return await self.usage.read_usage()
+
+
+def generation_port(deps: Deps, capability: Capability) -> GenerationPort:
+    """What generates ``capability`` with the chosen transport, checked before a send."""
+    source = transport_source(deps)
+    engine = engines_for(capability, Transport(deps.transport), source=source)[0]
+    if engine is Engine.BROWSER:
+        return deps.gateway
+    if deps.generator is None:
+        raise invalid_input(f"this command does not support {source}")
+    return _Direct(deps.generator, deps.gateway)
 
 
 def transport_source(deps: Deps) -> str:
@@ -133,6 +161,7 @@ def build_parser() -> argparse.ArgumentParser:
         connectors,
         conversations,
         credits,
+        demo,
         docs,
         feed,
         files,
@@ -171,6 +200,7 @@ def build_parser() -> argparse.ArgumentParser:
         voice,
         image,
         video,
+        demo,
         docs,
         feed,
         files,
