@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - An answer over the Noise transport that arrives in small parts can no longer hold a command without
-  end: it must be complete within 60 seconds. File downloads keep the limit for each part.
+  end: it must be complete within 60 seconds, plus one second for each 32 KiB received. File downloads keep the limit for each part.
 
 ## [0.5.0] - 2026-12-28
 

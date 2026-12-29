@@ -114,7 +114,7 @@ closed first. A visible chat alone does not confirm sign-in.
 `credits`, of `settings` or of `auth status` over the browser with an HTTP 5xx status, or the upload of the
 attached files did not finish (too slow, or the browser failed while it ran); nothing was sent. Over the Noise transport, a read
 that Muse still answered with HTTP status 503 after the retries also ends with this problem. So does a
-read whose answer is not complete within 60 seconds; it is not repeated.
+read whose answer is not complete within 60 seconds, plus one second for each 32 KiB received; it is not repeated.
 
 ## rate-limited
 **Exit:** 42. muse.ai answered with HTTP status 429 the page load of a generation command, of

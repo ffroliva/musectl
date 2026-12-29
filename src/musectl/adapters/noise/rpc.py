@@ -50,6 +50,8 @@ ROUTES: Mapping[str, Route] = {
     "fs_delete": Route("POST", "/fs/delete", Effect.MUTATE),
 }
 
+_MIN_RATE = 32 * 1024  # bytes per second
+
 
 @dataclass(frozen=True)
 class RpcResult:
@@ -115,7 +117,8 @@ async def _collect(
     deadline = clock() + timeout_s
     while True:
         # A large file may take long, so a binary route limits only the wait per event.
-        left = timeout_s if route.binary else deadline - clock()
+        # Any other answer earns time as it arrives: a slow link passes, a trickle ends.
+        left = timeout_s if route.binary else deadline + total / _MIN_RATE - clock()
         event = await handle.next_event(left)
         if isinstance(event, AppResponse):
             status, response_headers = event.status, event.headers

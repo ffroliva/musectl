@@ -168,6 +168,38 @@ def test_a_trickled_json_reply_ends_at_the_total_limit(fake_hatch, name, slug) -
     assert len(fake_hatch.received) == 1
 
 
+def test_a_large_reply_on_a_slow_connection_is_read_to_its_end(fake_hatch) -> None:
+    fake_hatch.gap_s = 0.05
+    route = ROUTES["sessions"]
+    fake_hatch.routes[(route.verb, route.path)] = lambda _: [bytes(8 * 1024)] * 12
+
+    async def run() -> RpcResult:
+        from musectl.adapters.noise.connection import HatchConnection
+
+        async with await HatchConnection.open(
+            {}, flow=Flow(), endpoint=fake_hatch.endpoint
+        ) as conn:
+            return await call(conn, route, timeout_s=0.3)
+
+    assert len(asyncio.run(run()).body) == 96 * 1024
+
+
+def test_a_reply_that_arrived_before_the_limit_is_not_lost() -> None:
+    from musectl.adapters.noise.connection import (
+        HatchConnection,
+        StreamHandle,
+        _Stream,
+    )
+
+    async def run() -> object:
+        stream = _Stream(Effect.READ)
+        stream.queue.put_nowait(BodyChunk(b"done", True))
+        handle = StreamHandle(cast(HatchConnection, None), 1, stream)
+        return await handle.next_event(-0.1)
+
+    assert asyncio.run(run()) == BodyChunk(b"done", True)
+
+
 def test_a_trickled_file_is_read_to_its_end(fake_hatch) -> None:
     outcome = _trickled(fake_hatch, ROUTES["fs_raw"])
     assert isinstance(outcome, RpcResult)
