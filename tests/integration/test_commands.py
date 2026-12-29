@@ -2719,6 +2719,9 @@ def test_connectors_show_with_and_without_accounts(account_deps, capsys) -> None
         ((200, b'{"ok":true,"result":{"accounts":[]}}'), "none", [], False),
         ((200, b'{"ok":true,"result":{}}'), "could not be read", None, True),
         ((200, b"not JSON"), "could not be read", None, True),
+        ((500, b"{}"), "could not be read", None, True),
+        ((502, b"{}"), "could not be read", None, True),
+        ((503, b"{}"), "could not be read", None, True),
     ],
 )
 def test_connectors_show_tells_no_accounts_from_unreadable_ones(
@@ -2734,6 +2737,26 @@ def test_connectors_show_tells_no_accounts_from_unreadable_ones(
     body = json.loads(capsys.readouterr().out)
     assert (body["id"], body["accounts"]) == ("shed", accounts)
     assert body["accounts_unreadable"] is unreadable
+
+
+@covers("connectors show")
+@pytest.mark.parametrize(
+    ("status", "slug"),
+    [
+        (401, "not-logged-in"),
+        (403, "not-logged-in"),
+        (409, "busy"),
+        (429, "rate-limited"),
+    ],
+)
+def test_connectors_show_reports_a_refused_accounts_read(
+    account_deps, capsys, status, slug
+) -> None:
+    deps, fake = account_deps
+    fake.routes[("GET", "/connectors/shed/accounts")] = lambda _: (status, b"{}")
+    assert run(["connectors", "show", "shed", "--json"], deps) != 0
+    body = json.loads(capsys.readouterr().out)
+    assert body["error"]["type"].endswith(f"#{slug}")
 
 
 @pytest.mark.parametrize(

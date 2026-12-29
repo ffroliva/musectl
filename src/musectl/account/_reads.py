@@ -15,12 +15,8 @@ from musectl.account._model import (
     Task,
     TaskRun,
 )
-from musectl.domain.problem import (
-    PROBLEM_BASE,
-    MuseProblem,
-    invalid_input,
-    protocol_changed,
-)
+from musectl.domain.problem import PROBLEM_BASE, MuseProblem, invalid_input
+from musectl.domain.transport import FALLBACK_SLUGS
 
 RUNS_MAX = 100
 
@@ -76,7 +72,8 @@ async def list_connectors(
 async def show_connector(port: AccountPort, connector: str) -> ConnectorDetails:
     """The connector, and its accounts when it can hold several.
 
-    A list of accounts in an unexpected form does not hide the connector.
+    A list of accounts that Muse cannot give, or gives in an unexpected form, does not
+    hide the connector. A refusal, such as a rate limit, ends the command.
     """
     wanted = ItemId.parse(connector)
     async with port.session():
@@ -86,6 +83,6 @@ async def show_connector(port: AccountPort, connector: str) -> ConnectorDetails:
         try:
             return ConnectorDetails(found, await port.connector_accounts(wanted))
         except MuseProblem as error:
-            if error.problem.type != PROBLEM_BASE + protocol_changed.slug:
+            if error.problem.type.removeprefix(PROBLEM_BASE) not in FALLBACK_SLUGS:
                 raise
             return ConnectorDetails(found, None, accounts_unreadable=True)

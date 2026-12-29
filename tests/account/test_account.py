@@ -24,7 +24,13 @@ from musectl.account import (
     show_connector,
     show_goal,
 )
-from musectl.domain.problem import MuseProblem, network, not_found, protocol_changed
+from musectl.domain.problem import (
+    MuseProblem,
+    network,
+    not_found,
+    protocol_changed,
+    rate_limited,
+)
 
 
 class Source:
@@ -376,7 +382,13 @@ def test_a_missing_accounts_page_means_a_single_account() -> None:
 
 
 @pytest.mark.parametrize(
-    "reply", [{}, {"accounts": [{"display_name": "x"}]}, protocol_changed("bad JSON")]
+    "reply",
+    [
+        {},
+        {"accounts": [{"display_name": "x"}]},
+        protocol_changed("bad JSON"),
+        network("HTTP status 500"),
+    ],
 )
 def test_unreadable_accounts_keep_the_connector(reply: object) -> None:
     _, read = _connector(True, reply)
@@ -386,10 +398,10 @@ def test_unreadable_accounts_keep_the_connector(reply: object) -> None:
 
 
 def test_another_failure_of_the_accounts_read_is_a_failure() -> None:
-    _, read = _connector(True, network("down"))
+    _, read = _connector(True, rate_limited("HTTP status 429"))
     with pytest.raises(MuseProblem) as raised:
         asyncio.run(read)
-    assert raised.value.problem.type.endswith("#network")
+    assert raised.value.problem.type.endswith("#rate-limited")
 
 
 def test_a_connector_that_does_not_exist_is_a_failure() -> None:
