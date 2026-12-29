@@ -278,7 +278,7 @@ two of `\` and `/`) and an `out_file` that names the root itself. Reference file
 readable images. The root
 folder is created only when a tool writes a file. With `MUSECTL_HISTORY=off`, recent run hashes
 remain in memory for the life of the server, so duplicate checks still apply without creating
-`history.db`.
+`history.db`. [Generation over Noise](USAGE.md#generating-without-a-browser) refuses that setting.
 
 `musectl_docs`, `musectl_history`, `musectl_search` and `musectl_show_feed` work offline, as do
 `musectl_list_conversations` and `musectl_show_transcript` with `cached: true`.

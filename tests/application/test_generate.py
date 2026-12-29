@@ -20,6 +20,7 @@ from musectl.domain.history import OutcomeStatus, PromptPolicy, RunOutcome, RunS
 from musectl.domain.inspect import Info
 from musectl.domain.media import Generated, MediaKind, Turn
 from musectl.domain.problem import (
+    LimitRefused,
     MuseProblem,
     NotSent,
     capture_failed,
@@ -147,6 +148,8 @@ def test_history_write_failure_refuses_before_send(
             )
         )
     assert exc.value.problem.exit_code == 2
+    # Generation over Noise refuses `off`, so the advice names its condition.
+    assert "off with `--transport browser`" in exc.value.problem.remediation
     assert gateway.turns == []
     assert not list(tmp_path.iterdir())
     assert capsys.readouterr().err == ""
@@ -996,13 +999,33 @@ VIDEO_RUN = RunStart("video t2v", MediaKind.VIDEO, "hello", "cli")
 IMAGE_RUN = RunStart("image t2i", MediaKind.IMAGE, "a fox", "cli")
 
 
+RUNS = {run.kind: run for run in (RUN, IMAGE_RUN, VIDEO_RUN)}
+MEDIA = {
+    MediaKind.AUDIO: SAMPLE_MP3,
+    MediaKind.IMAGE: png(16, 9),
+    MediaKind.VIDEO: mp4(16, 9) + box(b"mdat", b"frame"),
+}
+
+
+NAMES = {
+    MediaKind.AUDIO: "speech",
+    MediaKind.IMAGE: "image",
+    MediaKind.VIDEO: "video",
+}
+
+
+@pytest.fixture(params=MediaKind)
+def kind(request: pytest.FixtureRequest) -> MediaKind:
+    return request.param
+
+
 @pytest.fixture
-def direct_video(tmp_path: Path, gateway: FakeGateway):
+def direct_run(tmp_path: Path, gateway: FakeGateway, kind: MediaKind):
     """Expose only the generator on the existing recording gateway."""
-    gateway.media = mp4(16, 9) + box(b"mdat", b"frame")
+    gateway.media = MEDIA[kind]
     port = SimpleNamespace(generate=gateway.generate)
     assert not isinstance(port, UsagePort)
-    return partial(run_generate, tmp_path, port, MediaKind.VIDEO, run=VIDEO_RUN)
+    return partial(run_generate, tmp_path, port, kind, run=RUNS[kind])
 
 
 @pytest.mark.parametrize(
@@ -1044,36 +1067,39 @@ def test_direct_video_checks_media_before_writing(case: str, gateway: FakeGatewa
 
 
 @pytest.mark.parametrize("policy", ["store", "redacted"])
-def test_direct_video_with_empty_history(direct_video, gateway, policy: PromptPolicy):
+def test_direct_run_with_empty_history(direct_run, gateway, kind, policy: PromptPolicy):
     history = MemoryHistory(policy)
-    artifact = direct_video(history=history)
+    artifact = direct_run(history=history)
     assert artifact.path.read_bytes() == gateway.media
     assert artifact.usage_before is None
     assert artifact.usage_after is None
     assert len(gateway.turns) == 1
     [saved] = history.runs(10, False)
     assert saved.status == "ok"
-    assert saved.command == "video t2v"
+    assert saved.command == RUNS[kind].command
 
 
 @pytest.mark.parametrize("backend", ["memory", "sqlite"])
-def test_direct_video_waits_for_a_video_success_after_a_limit(
-    tmp_path: Path, direct_video, gateway, backend: str
+def test_direct_run_waits_for_a_success_of_its_kind_after_a_limit(
+    tmp_path: Path, direct_run, gateway, kind: MediaKind, backend: str
 ) -> None:
     history = (
         SqliteHistory(tmp_path / "history.db", "store")
         if backend == "sqlite"
         else MemoryHistory()
     )
-    _record(history, IMAGE_RUN, "fail", quota_exhausted.slug)
-    _record(history, VIDEO_RUN, "fail", "generation-timeout")
-    _record(history, VIDEO_RUN, "interrupted", "interrupted")
-    history.start(VIDEO_RUN)
-    _record(history, IMAGE_RUN)
+    own = RUNS[kind]
+    others = [run for run in RUNS.values() if run is not own]
+    _record(history, others[0], "fail", quota_exhausted.slug)
+    _record(history, own, "fail", "generation-timeout")
+    _record(history, own, "interrupted", "interrupted")
+    history.start(own)
+    for other in others:
+        _record(history, other)
     before = history.runs(20, False)
 
     with pytest.raises(NotSent) as exc:
-        direct_video(history=history)
+        direct_run(history=history)
     problem = exc.value.problem
     assert problem.type.endswith("#quota-exhausted")
     assert problem.exit_code == 47
@@ -1084,82 +1110,93 @@ def test_direct_video_waits_for_a_video_success_after_a_limit(
     assert "same profile" in problem.remediation.lower()
     assert "chromium" in problem.remediation.lower()
     assert "--repeat" in problem.remediation
+    assert NAMES[kind] in problem.detail
+    assert NAMES[kind] in problem.remediation
     assert gateway.turns == []
     assert exc.value.run is None
     assert history.runs(20, False) == before
 
-    _record(history, VIDEO_RUN)
-    assert direct_video(history=history).path.is_file()
+    _record(history, own)
+    assert direct_run(history=history).path.is_file()
     assert len(gateway.turns) == 1
 
 
-def test_repeat_cannot_bypass_video_quota(direct_video, gateway):
+def test_repeat_cannot_bypass_a_recorded_limit(direct_run, gateway):
     history = MemoryHistory()
     _record(history, VIDEO_RUN, "fail", quota_exhausted.slug)
     guard = SpendGuard(repeat=True)
     with pytest.raises(NotSent) as exc:
-        direct_video(history=history, guard=guard)
+        direct_run(history=history, guard=guard)
     assert exc.value.problem.type.endswith("#quota-exhausted")
     assert gateway.turns == []
     assert len(history.runs(10, False)) == 1
 
 
-def test_direct_video_persists_and_honours_a_new_limit(direct_video, gateway):
+def test_direct_run_persists_and_honours_a_new_limit(
+    direct_run, gateway, kind: MediaKind
+) -> None:
     history = MemoryHistory()
-    _record(history, VIDEO_RUN)
+    _record(history, RUNS[kind])
     gateway.error = quota_exhausted("weekly video limit reached")
     with pytest.raises(MuseProblem) as first:
-        direct_video(history=history)
+        direct_run(history=history)
     assert first.value.problem.type.endswith("#quota-exhausted")
     assert len(gateway.turns) == 1
     assert history.runs(1, False)[0].problem_type == quota_exhausted.slug
 
     gateway.error = None
     with pytest.raises(NotSent) as second:
-        direct_video(history=history)
+        direct_run(history=history)
     assert second.value.problem.type.endswith("#quota-exhausted")
     assert len(gateway.turns) == 1
     assert len(history.runs(10, False)) == 2
 
 
 @pytest.mark.parametrize(
-    ("policy", "run", "cost"),
+    ("policy", "with_run", "cost"),
     [
-        (None, VIDEO_RUN, False),
-        ("store", None, False),
-        ("off", VIDEO_RUN, False),
-        ("store", VIDEO_RUN, True),
+        (None, True, False),
+        ("store", False, False),
+        ("off", True, False),
+        ("store", True, True),
     ],
     ids=["no-history", "no-run", "off", "cost"],
 )
-def test_direct_video_refuses_missing_history_or_cost(
-    direct_video, gateway, policy: PromptPolicy | None, run: RunStart | None, cost: bool
+def test_direct_run_refuses_missing_history_or_cost(
+    direct_run,
+    gateway,
+    kind: MediaKind,
+    policy: PromptPolicy | None,
+    with_run: bool,
+    cost: bool,
 ) -> None:
     history = MemoryHistory(policy) if policy else None
     with pytest.raises(NotSent) as exc:
-        direct_video(history=history, run=run, cost=cost)
+        direct_run(history=history, run=RUNS[kind] if with_run else None, cost=cost)
     assert exc.value.problem.type.endswith("#invalid-input")
     assert exc.value.problem.exit_code == 2
+    assert isinstance(exc.value, LimitRefused) is not cost
     assert gateway.turns == []
     if history is not None:
         assert history.runs(10, False) == []
 
 
 @pytest.mark.parametrize("policy", ["off", "store"])
-def test_direct_video_refuses_disabled_or_corrupt_sqlite(
-    tmp_path: Path, direct_video, gateway, policy: PromptPolicy
+def test_direct_run_refuses_disabled_or_corrupt_sqlite(
+    tmp_path: Path, direct_run, gateway, policy: PromptPolicy
 ) -> None:
     path = tmp_path / "history.db"
     if policy == "store":
         path.write_text("not sqlite")
     history = SqliteHistory(path, policy)
     with pytest.raises(NotSent) as exc:
-        direct_video(history=history)
+        direct_run(history=history)
     assert exc.value.problem.type.endswith("#invalid-input")
     assert exc.value.problem.exit_code == 2
     assert gateway.turns == []
     if policy == "store":
         assert "could not be read" in exc.value.problem.detail
+        assert str(tmp_path) not in exc.value.problem.detail
     else:
         assert not path.exists()
 
@@ -1174,9 +1211,10 @@ def test_direct_video_refuses_disabled_or_corrupt_sqlite(
     ],
     ids=["cancelled", "capture", "transport", "invalid-mp4"],
 )
+@pytest.mark.parametrize("kind", [MediaKind.VIDEO])
 def test_direct_video_failure_closes_one_run_without_usage_or_fallback(
     tmp_path: Path,
-    direct_video,
+    direct_run,
     gateway,
     error: BaseException | None,
     expected: type[BaseException],
@@ -1186,7 +1224,7 @@ def test_direct_video_failure_closes_one_run_without_usage_or_fallback(
     if error is None:
         gateway.media = b"not-an-mp4"
     with pytest.raises(expected) as exc:
-        direct_video(history=history)
+        direct_run(history=history)
     assert len(gateway.turns) == 1
     [record] = history.runs(10, True)
     if error is None:

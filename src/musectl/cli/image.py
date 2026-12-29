@@ -15,6 +15,7 @@ from musectl.cli import (
     Result,
     add_chat_option,
     add_repeat_option,
+    check_direct,
     generation_port,
 )
 from musectl.cli.generation import run_start, saved, spend_guard
@@ -115,6 +116,13 @@ async def make_image(
         raise invalid_input(f"unsupported image command: {command}")
     if out_file is not None and out_dir is not None:
         raise invalid_input("--out-file and --out-dir cannot be used together")
+    check_direct(
+        deps,
+        Capability.GENERATE_IMAGE,
+        attachments=bool(refs),
+        cost=cost,
+        chat=chat,
+    )
     mode = "edit" if command == "i2i" else "text"
     images = tuple(map(read_image, refs))
     request = MediaRequest(MediaKind.IMAGE, prompt, mode, aspect, images)

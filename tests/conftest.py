@@ -179,3 +179,32 @@ def gateway() -> FakeGateway:
 @pytest.fixture
 def deps(gateway: FakeGateway) -> Deps:
     return Deps(gateway, nullcontext, MemoryHistory())
+
+
+class Locks:
+    """The generation lock, counting how often it is taken."""
+
+    def __init__(self) -> None:
+        self.taken = 0
+
+    def __call__(self) -> nullcontext[None]:
+        self.taken += 1
+        return nullcontext()
+
+
+@pytest.fixture
+def locks() -> Locks:
+    return Locks()
+
+
+@pytest.fixture
+def usage_reads(gateway: FakeGateway, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The usage reads the browser was asked for: a failure raised there is swallowed."""
+    reads: list[str] = []
+
+    async def read_usage() -> Usage:
+        reads.append("read")
+        return USAGE
+
+    monkeypatch.setattr(gateway, "read_usage", read_usage)
+    return reads

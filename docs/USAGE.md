@@ -202,7 +202,8 @@ every profile that holds the same account before sending. A profile whose accoun
 - **No record, no send:** a run that cannot be recorded in the history is refused with
   [`invalid-input`](problems.md#invalid-input) (exit 2) before sending, with or without a spend
   cap. Run the command again when no other musectl runs, upgrade musectl when a newer version wrote
-  the history file, clear the history, or set `MUSECTL_HISTORY=off`. A history of another profile
+  the history file, clear the history, or set `MUSECTL_HISTORY=off`, which only the browser
+  transport accepts. A history of another profile
   of the account that cannot be read stops the run too, and the refusal names that profile.
 - **No-spend mode:** when `MUSECTL_NO_SPEND` is `true`, `1` or `yes` (in any case), every
   generation command, MCP generation tool and `chat send` is refused with [`spend-limit`](problems.md#spend-limit) (exit 2) before
@@ -219,8 +220,8 @@ the main chat for an unknown id, so the page address is checked after the chat l
 just before the prompt is sent. When a generation fails after its prompt may have been sent,
 the error detail ends with the side chat the prompt went to.
 
-**Cost readings.** Voice, image and video commands accept `--cost` except for
-`video t2v` over Noise. The command reads weekly
+**Cost readings.** Voice, image and video commands accept `--cost` with the browser transport.
+Generation over Noise refuses it with exit 2. The command reads weekly
 usage before and after generation and reports `usage_before_percent` and `usage_after_percent`
 with `--json`. Readings are whole percentage points; 0 is a valid cost. If the first reading
 fails, no prompt is sent. If the second fails, the saved result remains successful and the
@@ -281,9 +282,12 @@ alone.
 
 `voice tts`, `image t2i` and `video t2v` with `--transport noise` use the saved sign-in to send
 the prompt and download the result. musectl takes the file that follows the prompt Muse
-accepted, before any later prompt in that chat.
+accepted, before any later prompt in that chat. `MUSECTL_TRANSPORT=noise` counts as the same
+explicit choice as the flag, for the MCP tools as well. Generation over Noise never opens
+Chromium and never falls back to it.
 
-- `image i2i`, `video i2v`, `video r2v` and `--chat new` exit 2 with nothing sent.
+- `image i2i`, `video i2v`, `video r2v`, `--chat new` and `--cost` exit 2 with nothing sent and
+  no input picture read. `voice tts --timings` runs as with the browser.
 - When a prompt of the last 25 minutes in the chat has no file, the command exits 11 with
   `busy` and nothing sent: a late file does not say which prompt it belongs to. A recent text
   conversation in that chat has the same effect. Use the browser transport, or a side chat.
@@ -291,24 +295,33 @@ accepted, before any later prompt in that chat.
   `ambiguous-result`. The file stays in the chat.
 - The one image measured this way was a PNG, not a WebP. Give `--out-file` without a suffix, and the file gets
   the right one: a `.webp` name for a PNG saves the file as `.png` and exits 43.
-- For speech and images, a text-only refusal can end as `no-media`. The browser still reads
-  usage with `--cost` or after a run recorded as `quota-exhausted`.
+- For speech and images, a text-only refusal can end as `no-media`, with no usage reading.
+
+**History and limits over Noise.** Without the browser there is no usage reading, so the run
+history of the selected profile is the only sign of a limit. Every generation over Noise needs a
+readable history (`MUSECTL_HISTORY=store` or `redacted`) and is refused with
+[`invalid-input`](problems.md#invalid-input) otherwise. `redacted` keeps no prompt text and no
+error detail; it keeps the prompt hash, command, kind, times, outcome, file path, options and
+side chat id ([Privacy](PRIVACY.md#what-run-history-records)). With `MUSECTL_HISTORY=off`,
+generation needs the browser transport, which is the default.
+
+A recorded `quota-exhausted` of any kind, speech, image or video, blocks all three over Noise,
+with [`quota-exhausted`](problems.md#quota-exhausted) (exit 47) and nothing sent, even with
+`--repeat`. A video limit therefore blocks speech too, although the speech limit may not be
+reached. Each kind is released by its own later success: after the limit resets, a successful
+`voice tts --transport browser` in the same profile releases speech, and images and video stay
+blocked until theirs. A limit recorded by an earlier version counts as well. That recovery
+requires Chromium: where it cannot run, generation over Noise can stay blocked. A usage check, a
+timeout or a success of another kind releases nothing. This local check does not measure the
+current quota, which Muse enforces, and nothing is retried automatically.
 
 **Text to video over Noise.** Live support is unverified. The command accepts the main chat
-or an existing side chat and rejects `--cost` before sending. It never opens Chromium.
-The download limit is 64 MiB. Each prompt in the same chat from the last 25 minutes must
+or an existing side chat. The download limit is 64 MiB. Each prompt in the same chat from the last 25 minutes must
 have one confirmed generated clip. Audio alone, an image preview, an attachment without a
 generated clip, a missing video or conflicting clips leave the prompt unresolved.
 The command then exits with `busy` before sending. An existing side chat can be used instead.
 A text reply alone, including a limit notice, can end as `generation-timeout` after 20 minutes.
 The prompt has already been sent. The chat may contain the clip even if the download fails.
-
-The command requires readable history for the selected profile (`MUSECTL_HISTORY=store` or
-`redacted`). A recorded `quota-exhausted` for any media type blocks submission, even with
-`--repeat`. After the limit resets, a successful browser video run in the same profile clears
-the warning. That recovery requires Chromium. A usage check or a successful image or speech
-run does not clear it. Cleared history cannot show a previous refusal. This local check does
-not measure the current quota, which Muse enforces.
 
 ## `musectl auth`
 

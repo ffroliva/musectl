@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from collections.abc import Callable
 from contextlib import nullcontext
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -16,7 +17,7 @@ from mcp.server import MCPServer
 from mcp.types import CallToolResult
 
 from musectl.adapters.history_sqlite import SqliteHistory
-from musectl.cli import Deps
+from musectl.cli import Deps, run
 from musectl.domain.conversation import ChatChoice, ConversationId
 from musectl.domain.history import RunOutcome, RunStart
 from musectl.domain.media import Generated, MediaKind
@@ -29,9 +30,9 @@ from musectl.domain.problem import (
 from musectl.domain.usage import Usage
 from musectl.mcp.server import McpSettings, build_server
 from musectl.mcp.spend_tools import ASK_THE_PERSON
-from tests.cli.test_transport_refusal import Direct
+from tests.cli.test_transport_refusal import Direct, record_limit
 from tests.cli.test_video import box
-from tests.conftest import SAMPLE_MP3, SAMPLE_PNG, FakeGateway
+from tests.conftest import SAMPLE_MP3, SAMPLE_PNG, FakeGateway, Locks
 from tests.memory_history import MemoryHistory
 
 SPEND_NAMES = {"musectl_voice_tts", "musectl_generate_image", "musectl_generate_video"}
@@ -81,23 +82,190 @@ def test_noise_video_uses_only_the_direct_engine(
     assert gateway.turns == []
 
 
-@pytest.mark.parametrize(
-    "options", [{"cost": True}, {"chat": "new"}, {"mode": "i2v", "refs": ["frame.png"]}]
+every_tool = pytest.mark.parametrize(
+    ("tool", "arguments", "media"),
+    [
+        ("musectl_voice_tts", {"text": "fox", "voice": "Helio"}, SAMPLE_MP3),
+        ("musectl_generate_image", {"prompt": "fox"}, SAMPLE_PNG),
+        (
+            "musectl_generate_video",
+            {"prompt": "fox"},
+            _mp4(16, 9) + box(b"mdat", b"frame"),
+        ),
+    ],
+    ids=["voice", "image", "video"],
 )
-def test_noise_video_refuses_browser_options(
+
+
+@pytest.fixture(params=["flag", "environment"])
+def serve(
+    request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Callable[..., MCPServer]:
+    """The server that ``musectl mcp run`` starts for a transport."""
+    monkeypatch.setenv("MUSECTL_MCP_SPEND", "1")
+
+    def start(deps: Deps, transport: str = "noise") -> MCPServer:
+        served: list[MCPServer] = []
+
+        async def serve_stdio(server: MCPServer) -> None:
+            served.append(server)
+
+        monkeypatch.setattr("musectl.mcp.server.serve_stdio", serve_stdio)
+        options: list[str] = []
+        if request.param == "flag":
+            options = ["--transport", transport]
+        else:
+            monkeypatch.setenv("MUSECTL_TRANSPORT", transport)
+        argv = [*options, "mcp", "run", "--root", str(tmp_path / "root")]
+        assert run([*argv, "--max-generations", "1"], deps) == 0
+        return served[0]
+
+    return start
+
+
+@every_tool
+def test_noise_tools_refuse_cost_then_send_without_the_browser(
     tmp_path: Path,
     deps: Deps,
     gateway: FakeGateway,
-    monkeypatch: pytest.MonkeyPatch,
+    usage_reads: list[str],
+    locks: Locks,
+    serve: Callable[..., MCPServer],
+    tool: str,
+    arguments: dict[str, Any],
+    media: bytes,
+) -> None:
+    direct = Direct(media)
+    server = serve(replace(deps, generator=direct, lock=locks))
+    refused = _error(_call(server, tool, {**arguments, "cost": True}))
+    assert refused["type"].endswith("#invalid-input")
+    assert "--cost" in refused["detail"]
+    assert direct.turns == deps.history.runs(1, False) == []
+    assert locks.taken == 0
+    # The refusal neither used the one generation allowed nor counts as a duplicate.
+    assert not _call(server, tool, arguments).is_error
+    assert len(direct.turns) == locks.taken == 1
+    assert gateway.turns == usage_reads == []
+
+
+@every_tool
+def test_noise_tools_stop_at_a_recorded_limit(
+    tmp_path: Path,
+    deps: Deps,
+    gateway: FakeGateway,
+    usage_reads: list[str],
+    serve: Callable[..., MCPServer],
+    tool: str,
+    arguments: dict[str, Any],
+    media: bytes,
+) -> None:
+    direct = Direct(media)
+    record_limit(deps.history)
+    server = serve(replace(deps, generator=direct))
+    error = _error(_call(server, tool, {**arguments, "repeat": True}))
+    assert error["type"].endswith("#quota-exhausted")
+    assert error["exit_code"] == 47
+    assert direct.turns == gateway.turns == usage_reads == []
+    assert len(deps.history.runs(10, False)) == 1
+
+
+@every_tool
+@pytest.mark.parametrize("damage", ["off", "corrupt"])
+def test_noise_tools_need_a_readable_history_and_keep_its_repair_private(
+    tmp_path: Path,
+    deps: Deps,
+    gateway: FakeGateway,
+    usage_reads: list[str],
+    serve: Callable[..., MCPServer],
+    tool: str,
+    arguments: dict[str, Any],
+    media: bytes,
+    damage: str,
+) -> None:
+    path = tmp_path / "history.db"
+    if damage == "corrupt":
+        path.write_text("not sqlite")
+    history = SqliteHistory(path, "off" if damage == "off" else "store")
+    direct = Direct(media)
+    server = serve(replace(deps, generator=direct, history=history))
+    error = _error(_call(server, tool, {**arguments, "repeat": True}))
+    assert error["type"].endswith("#invalid-input")
+    assert error["remediation"] == ASK_THE_PERSON
+    assert str(tmp_path) not in error["detail"]
+    assert direct.turns == gateway.turns == usage_reads == []
+
+
+@every_tool
+def test_noise_tools_without_an_engine_are_refused(
+    deps: Deps,
+    gateway: FakeGateway,
+    usage_reads: list[str],
+    serve: Callable[..., MCPServer],
+    tool: str,
+    arguments: dict[str, Any],
+    media: bytes,
+) -> None:
+    error = _error(_call(serve(deps), tool, arguments))
+    assert error["type"].endswith("#invalid-input")
+    assert error["exit_code"] == 2
+    assert gateway.turns == usage_reads == []
+
+
+@every_tool
+@pytest.mark.parametrize("transport", ["auto", "browser"])
+def test_browser_tools_keep_cost_and_history_off(
+    tmp_path: Path,
+    deps: Deps,
+    gateway: FakeGateway,
+    usage_reads: list[str],
+    serve: Callable[..., MCPServer],
+    tool: str,
+    arguments: dict[str, Any],
+    media: bytes,
+    transport: str,
+) -> None:
+    gateway.media = media
+    direct = Direct(media)
+    history = SqliteHistory(tmp_path / "history.db", "off")
+    server = serve(replace(deps, generator=direct, history=history), transport)
+    assert not _call(server, tool, {**arguments, "cost": True}).is_error
+    assert (len(gateway.turns), len(usage_reads), direct.turns) == (1, 2, [])
+
+
+@pytest.mark.parametrize(
+    ("tool", "options"),
+    [
+        ("musectl_voice_tts", {"text": "fox", "voice": "Helio", "chat": "new"}),
+        ("musectl_generate_image", {"prompt": "fox", "chat": "new"}),
+        ("musectl_generate_image", {"prompt": "fox", "refs": ["missing.png"]}),
+        ("musectl_generate_video", {"prompt": "fox", "chat": "new"}),
+        (
+            "musectl_generate_video",
+            {"prompt": "fox", "mode": "i2v", "refs": ["missing.png"]},
+        ),
+        (
+            "musectl_generate_video",
+            {"prompt": "fox", "mode": "r2v", "refs": ["missing.png"]},
+        ),
+    ],
+)
+def test_noise_tools_refuse_browser_options_before_reading_a_reference(
+    tmp_path: Path,
+    deps: Deps,
+    gateway: FakeGateway,
+    usage_reads: list[str],
+    locks: Locks,
+    tool: str,
     options: dict[str, Any],
 ) -> None:
-    monkeypatch.setattr(gateway, "read_usage", pytest.fail)
-    (tmp_path / "frame.png").write_bytes(SAMPLE_PNG)
-    direct = Direct(_mp4(16, 9))
-    server = _server(tmp_path, replace(deps, generator=direct, transport="noise"))
-    result = _call(server, "musectl_generate_video", {"prompt": "fox", **options})
-    assert _error(result)["type"].endswith("#invalid-input")
-    assert direct.turns == gateway.turns == []
+    direct = Direct(SAMPLE_PNG)
+    deps = replace(deps, generator=direct, transport="noise", lock=locks)
+    error = _error(_call(_server(tmp_path, deps), tool, options))
+    assert error["type"].endswith("#invalid-input")
+    # Not the refusal of the missing file: that needs the file to be looked at.
+    assert "--transport browser" in error["detail"]
+    assert direct.turns == gateway.turns == usage_reads == []
+    assert locks.taken == 0
 
 
 @pytest.mark.parametrize(

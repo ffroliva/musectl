@@ -15,7 +15,7 @@ from mcp.server.mcpserver.context import Context
 from mcp.types import CallToolResult
 
 from musectl.application.ports import History
-from musectl.cli import Deps
+from musectl.cli import Deps, check_direct
 from musectl.cli import image as image_cli
 from musectl.cli import video as video_cli
 from musectl.cli import voice as voice_cli
@@ -36,6 +36,7 @@ from musectl.domain.problem import (
 )
 from musectl.domain.requests import is_image
 from musectl.domain.speech import parse_speaker
+from musectl.domain.transport import Capability
 from musectl.mcp.paths import confine
 from musectl.mcp.result import answer
 from musectl.mcp.server import CONTENT_WARNING, McpSettings
@@ -130,6 +131,13 @@ def register(server: MCPServer, deps: Deps, settings: McpSettings) -> None:
         chat: str = "main",
     ) -> CallToolResult:
         async def work() -> Any:
+            check_direct(
+                guarded_deps,
+                Capability.GENERATE_IMAGE,
+                attachments=bool(refs),
+                cost=cost,
+                chat=chat,
+            )
             paths = _references(settings, refs or ())
             return await image_cli.make_image(
                 "i2i" if paths else "t2i",
@@ -172,6 +180,13 @@ def register(server: MCPServer, deps: Deps, settings: McpSettings) -> None:
         chat: str = "main",
     ) -> CallToolResult:
         async def work() -> Any:
+            check_direct(
+                guarded_deps,
+                Capability.GENERATE_VIDEO,
+                attachments=bool(refs) or mode in ("i2v", "r2v"),
+                cost=cost,
+                chat=chat,
+            )
             paths = _references(settings, refs or ())
             return await video_cli.make_video(
                 _video_mode(mode, paths),

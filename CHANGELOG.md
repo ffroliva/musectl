@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The package metadata lists Python 3.13 and 3.14 beside 3.12.
 - Short READMEs in [Brazilian Portuguese](README.pt-BR.md) and [Simplified Chinese](README.zh-CN.md).
 - `voice tts` and `image t2i` take `--transport noise` for prompt submission and file download.
-  Attached pictures and `--chat new` still need the browser.
+  Attached pictures, `--chat new` and `--cost` still need the browser.
 - `video t2v` accepts `--transport noise` for text prompts with a saved sign-in and enabled
   history. It checks MP4 structure before saving. A video listed only as an attachment or marked missing
   does not confirm a generated clip. The browser remains the default. Live video generation
@@ -29,6 +29,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Speech and images with `--transport noise` or `MUSECTL_TRANSPORT=noise` never open Chromium, like
+  `video t2v`. They refuse `--cost` and need a readable history (`MUSECTL_HISTORY=store` or `redacted`); with
+  `off`, use the browser transport, which stays the default. A recorded `quota-exhausted` of any media kind
+  blocks speech, images and video over Noise, each until a later success of that kind with the
+  browser in the same profile. A limit recorded before the upgrade counts, even if another kind has
+  succeeded since.
 - The advice of `interrupted` and `write-unconfirmed` also covers a change to a scheduled task.
 - `voice tts` refuses a `TEXT` that is only `-`, and a text with a NUL character, with `invalid-input`.
 - The spaces and blank lines around the text of a `voice tts --text-file` file are no longer part of it,
