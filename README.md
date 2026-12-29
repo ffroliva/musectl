@@ -8,7 +8,7 @@
 
 **English** | [Português (Brasil)](https://github.com/ffroliva/musectl/blob/develop/README.pt-BR.md) | [简体中文](https://github.com/ffroliva/musectl/blob/develop/README.zh-CN.md)
 
-> **`musectl` (short alias `mctl`) is an open-source command-line tool and MCP server for Meta Muse.** It produces speech (MP3), images (WebP) and video (MP4) with the user's own Muse account, from a terminal, a script or a coding agent, or through an MCP client. It generates through the [muse.ai](https://muse.ai) website in a headless Chromium, and reads chats, the Feed and the library over Muse's own encrypted connection (`hatch.metaaivm.com`). Install it with `uv tool install musectl`. It is an independent project, not affiliated with Meta.
+> **`musectl` (short alias `mctl`) is an open-source local command-line tool and MCP server that lets external agents and scripts generate speech, images and video with a consumer Muse account ([muse.ai](https://muse.ai)).** It is not an official Meta API, it needs no Meta API key, and it does not add MCP tools into Muse: Claude Code, Codex and other MCP clients call musectl, not the reverse. It produces speech (MP3), images (WebP) and video (MP4) with the user's own Muse account, from a terminal, a script or a coding agent, or through an MCP client. It generates through the muse.ai website in a headless Chromium, and reads chats, the Feed and the library over Muse's own encrypted connection (`hatch.metaaivm.com`). Install it with `uv tool install musectl`. It is an independent project, not affiliated with Meta. The current stable release is [0.5.0](https://github.com/ffroliva/musectl/releases/tag/v0.5.0); the [capability summary](https://ffroliva.github.io/musectl/capabilities/) names it beside the development version, the canonical package and registry IDs, and what is verified.
 
 [![PyPI version](https://img.shields.io/pypi/v/musectl.svg)](https://pypi.org/project/musectl/)
 [![Python versions](https://img.shields.io/pypi/pyversions/musectl.svg)](https://pypi.org/project/musectl/)
@@ -70,7 +70,7 @@ The three generation tools spend quota, so they are off until `MUSECTL_MCP_SPEND
 
 ### Glama
 
-The MCP server is listed on [Glama](https://glama.ai/mcp/servers/ffroliva/musectl), which shows its tools.
+The MCP server is listed on [Glama](https://glama.ai/mcp/servers/ffroliva/musectl), which shows its tools. The default schema there is the read-only one: 12 tools, no generation tool, because generation stays off until `MUSECTL_MCP_SPEND` is set. A read-only example that fits that schema is asking the client to call `musectl_get_credits` or `musectl_docs`; an image, speech or video example belongs only to the opt-in schema. Directory corrections are prepared from the [capability summary](https://ffroliva.github.io/musectl/capabilities/) and are not claimed as applied until the listing shows them.
 
 ## 60-second quick start
 
@@ -115,7 +115,7 @@ musectl image t2i "A stone bridge over a quiet river at dawn" --aspect 16:9
 musectl video t2v "Waves rolling onto a pebble beach" --aspect 16:9
 ```
 
-An MCP client is added with `musectl mcp setup --target claude-desktop` or `--target codex`, or for Claude Code with `claude mcp add musectl -- uvx musectl mcp run`. The server offers no generation tool until the client's entry sets `MUSECTL_MCP_SPEND` to `true`; see [how to opt in](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md#opt-in-to-generation).
+An MCP client is added with `musectl mcp setup --target claude-desktop` or `--target codex`, or for Claude Code with `claude mcp add musectl -- uvx musectl mcp run`. The server offers no generation tool until the client's entry sets `MUSECTL_MCP_SPEND` to `true`; see [how to opt in](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md#opt-in-to-generation). The [Claude Code](https://ffroliva.github.io/musectl/claude-code/) and [Codex](https://ffroliva.github.io/musectl/codex/) guides start read-only, name the content-reads privacy decision, and state which client paths are verified.
 
 To install from a checkout instead, run `uv tool install .`, or run it apart from the host in a [container](https://github.com/ffroliva/musectl/blob/main/docker/README.md). The [live verification record](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.5.0.md) states what has been run against the live site. `auth login` needs a person at a terminal.
 
@@ -211,7 +211,7 @@ Muse words each refusal itself, so a refused prompt ends as `no-media` (exit 43)
 | Topic | Read |
 |---|---|
 | **Getting started** | [Usage](https://github.com/ffroliva/musectl/blob/main/docs/USAGE.md) · [Authentication](https://github.com/ffroliva/musectl/blob/main/docs/AUTHENTICATION.md) · [Configuration](https://github.com/ffroliva/musectl/blob/main/docs/CONFIGURATION.md) |
-| **Assistants** | [MCP server](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md) |
+| **Assistants** | [MCP server](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md) · [Claude Code](https://ffroliva.github.io/musectl/claude-code/) · [Codex](https://ffroliva.github.io/musectl/codex/) · [Capability summary](https://ffroliva.github.io/musectl/capabilities/) |
 | **Errors** | [Problem types](https://github.com/ffroliva/musectl/blob/main/docs/problems.md) · [Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md) |
 | **Internals** | [Architecture](https://github.com/ffroliva/musectl/blob/main/docs/ARCHITECTURE.md) · [Security](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md) · [Live verification of 0.5.0](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.5.0.md) |
 | **Releases** | [Changelog](https://github.com/ffroliva/musectl/blob/main/CHANGELOG.md) · [Roadmap](https://github.com/ffroliva/musectl/blob/main/ROADMAP.md) · [Release protocol](https://github.com/ffroliva/musectl/blob/main/RELEASE.md) |
