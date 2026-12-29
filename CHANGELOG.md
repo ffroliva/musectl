@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A generated video of up to 128 MiB is saved; the limit was 64 MiB, which a clip of about 40 seconds
+  would exceed.
+
 ## [0.5.0] - 2026-12-28
 
 ### Added

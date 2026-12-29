@@ -18,7 +18,9 @@ class MediaKind(StrEnum):
 MAX_BYTES: dict[MediaKind, int] = {
     MediaKind.AUDIO: 16 * 1024 * 1024,
     MediaKind.IMAGE: 16 * 1024 * 1024,
-    MediaKind.VIDEO: 64 * 1024 * 1024,
+    # A 30 s clip measured 50.8 MB. The capture read 160 MiB, but at 192 MiB the
+    # browser driver ran out of memory.
+    MediaKind.VIDEO: 128 * 1024 * 1024,
 }
 
 
