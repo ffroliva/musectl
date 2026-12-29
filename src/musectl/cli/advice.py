@@ -53,6 +53,8 @@ EXAMPLES = {
     "goals show": "musectl goals show GOAL_ID",
     "tasks list": "musectl tasks list --json",
     "tasks runs": "musectl tasks runs --task TASK_ID --limit 5",
+    "tasks pause": "musectl tasks pause TASK_ID",
+    "tasks resume": "musectl tasks resume TASK_ID --yes --json",
     "connectors list": "musectl connectors list --connected",
     "connectors show": "musectl connectors show CONNECTOR_ID --json",
     "mcp run": "musectl mcp run --no-spend",

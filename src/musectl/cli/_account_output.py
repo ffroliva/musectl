@@ -22,7 +22,7 @@ def leaf(commands: Any, name: str, text: str, handler: Any) -> argparse.Argument
 
 
 def account_port(deps: Deps) -> AccountPort:
-    require_transport(deps, Capability.READ_ACCOUNT_ITEMS)
+    require_transport(deps, Capability.ACCOUNT_ITEMS)
     if deps.account is None:
         raise invalid_input("this command needs the Noise transport")
     return deps.account

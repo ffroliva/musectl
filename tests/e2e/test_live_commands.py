@@ -1124,6 +1124,32 @@ def test_tasks_live(capsys: pytest.CaptureFixture[str]) -> None:
 
 @pytest.mark.e2e
 @pytest.mark.e2e_free
+@covers("tasks pause", "tasks resume")
+@pytest.mark.usefixtures("signed_in")
+def test_tasks_pause_and_resume_live(capsys: pytest.CaptureFixture[str]) -> None:
+    """Pauses one enabled task and resumes it, so the account ends as it began."""
+    tasks = _live_items(["tasks", "list"], "tasks", _TASK, {"enabled"}, capsys)
+    # A task that is off stays off: resuming it could start a run.
+    usable = [t for t in tasks if t["enabled"] is True and t["pausable"] is True]
+    if not usable:
+        pytest.skip("the account has no enabled task that Muse calls pausable")
+    task = usable[0]["id"]
+    paused = resumed = False
+    try:
+        code, body = invoke(["tasks", "pause", task, "--yes"], capsys)
+        paused = (
+            code == 0 and body["changed"] is True and body["task"]["enabled"] is False
+        )
+    finally:
+        code, body = invoke(["tasks", "resume", task, "--yes"], capsys)
+        resumed = code == 0 and body["task"]["enabled"] is True
+        # Only true or false is compared, so a failure prints no account data.
+        assert resumed, "a task may still be paused; see `musectl tasks list`"
+    assert paused
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
 @covers("connectors list", "connectors show")
 @pytest.mark.usefixtures("signed_in")
 def test_connectors_live(capsys: pytest.CaptureFixture[str]) -> None:
