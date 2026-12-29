@@ -76,33 +76,44 @@ def _mentioned(result: dict[str, Any]) -> bool:
     return bool(MENTION.search(result.get("answer_text", "")))
 
 
+def _retrieval_failure(
+    result: dict[str, Any], query: dict[str, Any], canonical: list[str], mentioned: bool
+) -> list[str]:
+    # Retrieval is expected only where a recommendation or a branded answer
+    # is appropriate; an official-API answer should not retrieve musectl.
+    expected = query["appropriate_recommendation"] or query["category"] == "branded"
+    if expected and not _retrieved(result, canonical):
+        return ["not_retrieved"]
+    if _retrieved(result, canonical) and not mentioned:
+        return ["retrieved_not_mentioned"]
+    return []
+
+
+def _mention_failures(result: dict[str, Any], query: dict[str, Any]) -> list[str]:
+    found = []
+    recommended = result.get("recommended")
+    if result.get("identity_correct") is False:
+        found.append("wrong_identity")
+    if query["appropriate_recommendation"] and recommended is False:
+        found.append("mentioned_not_recommended")
+    if result.get("identity_correct") is None or recommended is None:
+        found.append("unlabelled")
+    return found
+
+
 def _failures(
     result: dict[str, Any], query: dict[str, Any], canonical: list[str]
 ) -> list[str]:
     if not result["accessible"]:
         return ["inaccessible"]
-    found = []
     mentioned = _mentioned(result)
-    # Retrieval is expected only where a recommendation or a branded answer
-    # is appropriate; an official-API answer should not retrieve musectl.
-    expected = query["appropriate_recommendation"] or query["category"] == "branded"
-    if expected and not _retrieved(result, canonical):
-        found.append("not_retrieved")
-    elif _retrieved(result, canonical) and not mentioned:
-        found.append("retrieved_not_mentioned")
-    if mentioned and result.get("identity_correct") is False:
-        found.append("wrong_identity")
+    found = _retrieval_failure(result, query, canonical, mentioned)
+    if mentioned:
+        found += _mention_failures(result, query)
     if result.get("factual_errors"):
         found.append("factual_error")
-    recommended = result.get("recommended")
-    if query["appropriate_recommendation"] and mentioned and recommended is False:
-        found.append("mentioned_not_recommended")
-    if not query["appropriate_recommendation"] and recommended is True:
+    if not query["appropriate_recommendation"] and result.get("recommended") is True:
         found.append("inappropriate_recommendation")
-    if mentioned and (
-        result.get("identity_correct") is None or recommended is None
-    ):
-        found.append("unlabelled")
     return found
 
 
