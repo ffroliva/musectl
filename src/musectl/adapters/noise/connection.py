@@ -204,8 +204,8 @@ class HatchConnection:
             raise problem from None
         finally:
             if ws is not None and not established:
-                with contextlib.suppress(Exception):
-                    await ws.close()
+                # close() waits up to 10 s for a silent peer, even when cancelled.
+                ws.transport.abort()
 
     def _problem(
         self, kind: FailureKind, stage: Stage, effect: Effect, route: str = ""
