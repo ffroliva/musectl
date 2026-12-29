@@ -50,8 +50,16 @@ Every reply is an object `{"ok": true, "result": {...}}`.
 - `connectors show` reads the accounts only for a connector that supports several, and treats status
   404 there as a connector without separate accounts.
 
+- `tasks pause` and `tasks resume` send `POST /api/tasks/<id>/pause` or `/resume` without a body. The route
+  is an assumption (see [Unknown](#unknown)), so they accept only the state that `GET /tasks` shows
+  afterwards.
+- A task without `pausable` can be paused; only the value `false` refuses `tasks pause`.
+
 ## Unknown
 
+- Whether `POST /api/tasks/<id>/pause` and `/resume` exist, what they answer, and whether their `<id>` is
+  the `id` of `GET /tasks`. No request was sent to them.
+- How soon `GET /tasks` shows a change of `enabled`, and the `pausable` of a paused task.
 - How the next page of goals is requested, and whether the other lists have pages.
 - Whether every connector with a single account answers the accounts route with status 404.
 - Other kinds of cadence, and the entries of `invalid` and `warnings`.

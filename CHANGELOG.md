@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `tasks pause` and `tasks resume` turn a scheduled task off and on over the Noise transport, after a confirmation or with `--yes`. The change is sent at most once, and only the state read back from the task list counts as success. The commands have not been run against the live service, and no observation confirms the route.
+
+### Changed
+
+- The advice of `interrupted` and `write-unconfirmed` also covers a change to a scheduled task.
+
 ## [0.6.0rc1] - 2026-12-28
 
 ### Added

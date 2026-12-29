@@ -10,7 +10,7 @@ dependencies are `cryptography`, `mcp`, Playwright and `websockets`.
 | `domain` | Requests, validation, problem types, file inspection, usage parsing, run records | standard library |
 | `application` | The `generate` use case and the ports it needs, and the word timings use case with its aligner and sidecar ports | `domain` |
 | `adapters` | The muse.ai browser and Noise gateways, session store, lock, file output, run history, cache, telemetry | `domain`, `application` ports, Playwright, `cryptography`, `websockets`, SQLite, and `faster-whisper` when installed |
-| `account` | A self-contained module: the reads of goals, scheduled tasks and connectors, their port and its reply parser | `domain` |
+| `account` | A self-contained module: the reads of goals, scheduled tasks and connectors, the change that pauses or resumes a task, their port and its reply parser | `domain` |
 | `configurator` | `Deps` and the functions that build every adapter | all of the above |
 | `updates` | A self-contained module: the update use case, its port and its `uv` adapter | `domain` |
 | `cli` | Argument parsing, output, exit codes | `domain`, `application`, `account`, `configurator`, `updates`, `mcp` |

@@ -216,7 +216,8 @@ If Chromium is installed, close other browser windows opened by musectl: a profi
 also ends here.
 
 ## interrupted
-**Exit:** 130. The command was interrupted (`Ctrl+C`) before it finished. If the command was a
+**Exit:** 130. The command was interrupted (`Ctrl+C`) before it finished. If the command changes
+something in Muse, the change may have been applied; check it before running again, a task with `musectl tasks list`. If the command was a
 generation, the prompt may have been sent; check the muse.ai chat, or list the result with `musectl chat media --list --since 2026-01-01T00:00:00+00:00`, before running again.
 
 ## unexpected
@@ -247,11 +248,13 @@ changes it; an agent reports the refusal and stops. The limit is one of these:
 **Exit:** 43. Muse's service replied in an unexpected form. Report this with the detail; `auth status` still runs with `--transport browser`, while the reads that only the Noise transport offers exit 2 under it.
 
 ## not-found
-**Exit:** 2. The conversation, file or item does not exist. If the command named an id, check it with the matching `list` command: `musectl chat list` for a conversation, also one named with `--chat`, `musectl goals list` or `musectl connectors list`; otherwise Muse may have moved a route, so report this with the detail.
+**Exit:** 2. The conversation, file or item does not exist. If the command named an id, check it with the matching `list` command: `musectl chat list` for a conversation, also one named with `--chat`, `musectl goals list`, `musectl tasks list` or `musectl connectors list`; otherwise Muse may have moved a route, so report this with the detail.
 
 ## write-unconfirmed
-**Exit:** 44. Muse did not confirm the change. The change may have been applied. Check the muse.ai Library, or `musectl settings show` for an account setting, before running again.
+**Exit:** 44. Muse did not confirm the change. The change may have been applied. Check it before running again: `musectl settings show` for an account setting, `musectl tasks list` for a task, or the muse.ai Library for a file.
 `settings set` reports it when a new browser does not show the new value; it never clicks again.
+`tasks pause` and `tasks resume` report it when the task list read after the change does not show the wanted
+state, or cannot be read; they never send the change again.
 
 ## timings-unmatched
 **Exit:** 43. The audio was saved, but fewer than half of the script's words matched the
