@@ -102,7 +102,7 @@ Living list of behaviour that is broken, surprising or limited by design, with w
 - **Status:** Open · **Affected:** `--transport` and `MUSECTL_TRANSPORT`
 - **Issue:** none
 - **Cause:** `musectl` uses two transports: the **browser transport** (Chromium on `muse.ai`) and the **Noise transport** (HTTPS bootstrap to `https://muse.ai` and encrypted WebSocket `wss://hatch.metaaivm.com/v1/noise`). Only `auth status`, `voice tts` and `image t2i` run on either.
-  - **Noise transport only:** `chat list`, `chat show`, `chat sync`, `chat media`, `search --live`, `library list`, `library get`, `files ls`, `files get` and `feed sync` run only over the Noise transport; `voice list` prints the saved catalog, and its first run and `--refresh` read Muse over the Noise transport. With `--transport browser`, these commands exit 2 with nothing sent.
+  - **Noise transport only:** `chat list`, `chat show`, `chat sync`, `chat media`, `search --live`, `library list`, `library get`, `files ls`, `files get`, `feed sync`, `goals`, `tasks` and `connectors` run only over the Noise transport; `voice list` prints the saved catalog, and its first run and `--refresh` read Muse over the Noise transport. With `--transport browser`, these commands exit 2 with nothing sent.
   - **Browser transport only:** `image i2i`, `video`, `chat send`, `credits`, `settings show`, `settings set` and `auth login` run only over the browser transport (visible Chromium for `auth login`, which also checks cookies over HTTPS; headless Chromium for the rest). With `--transport noise`, these commands exit 2 with nothing sent.
   - **Both transports:** `voice tts` and `image t2i` use the browser unless `--transport noise` is given. `auth status` runs on either: with `--transport auto` (the default), it tries the Noise transport first and falls back to the browser only when Noise fails before anything is sent (`network` or `protocol-changed`). An explicit `--transport` never falls back.
   - **Local-only commands:** `search` without `--live`, `chat list --cached`, `chat show --cached` and `chat media --list --cached` read only the local cache and refuse an explicit `--transport noise` or `--transport browser` with exit 2. `feed show`, `history`, `config`, `telemetry` and `docs` read only local files and ignore `--transport`.
@@ -131,7 +131,17 @@ logging out its profile.
 
 ## Mitigated
 
-None.
+### The first connection after a pause can be refused
+
+- **Status:** Mitigated · **Affected:** commands over the Noise transport
+- **Issue:** none
+- **Cause:** not confirmed. Twice on 2026-12-29, after at least 25 minutes without a connection, Muse
+  refused the first connection with HTTP status 502 and accepted the next attempt four to five seconds
+  later. That the personal Muse computer was still waking is an inference from these observations.
+  `musectl` tries again when Muse refuses the connection with HTTP status 502, 503 or
+  504, and the problem detail names the last status that refused it. A connection that fails without
+  an HTTP status is not tried again.
+- **Workaround:** run the command again.
 
 ## Resolved
 

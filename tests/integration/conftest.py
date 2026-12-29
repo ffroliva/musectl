@@ -8,3 +8,7 @@ from pathlib import Path
 _ROOT = str(Path(__file__).resolve().parents[2])
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
+
+from tests.noise.conftest import fake_hatch
+
+__all__ = ["fake_hatch"]

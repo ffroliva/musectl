@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import AsyncGenerator, Mapping
 from dataclasses import dataclass
@@ -43,11 +44,17 @@ ROUTES: Mapping[str, Route] = {
     "fs_raw": Route("GET", "/fs/raw", Effect.READ, binary=True),
     "fs_export": Route("POST", "/fs/export", Effect.READ, binary=True),
     "idea_media": Route("GET", "/api/idea-cards/media", Effect.READ, binary=True),
+    "goals": Route("GET", "/goals", Effect.READ),
+    "tasks": Route("GET", "/tasks", Effect.READ),
+    "task_runs": Route("GET", "/tasks/runs", Effect.READ),
+    "connectors": Route("GET", "/connectors", Effect.READ),
     "fs_write": Route("POST", "/fs/write", Effect.MUTATE),
     "fs_mkdir": Route("POST", "/fs/mkdir", Effect.MUTATE),
     "fs_rename": Route("POST", "/fs/rename", Effect.MUTATE),
     "fs_delete": Route("POST", "/fs/delete", Effect.MUTATE),
 }
+
+_MIN_RATE = 32 * 1024  # bytes per second
 
 
 @dataclass(frozen=True)
@@ -66,7 +73,9 @@ class RpcResult:
 
     def ok(self, flow: Flow, route: Route) -> RpcResult:
         if not 200 <= self.status < 300:
-            raise flow.status_problem(self.status, route.effect, route.path)
+            refused = flow.status_problem(self.status, route.effect, route.path)
+            refused.http_status = self.status
+            raise refused
         return self
 
 
@@ -110,8 +119,13 @@ async def _collect(
     response_headers: tuple[Header, ...] = ()
     chunks: list[bytes] = []
     total = 0
+    clock = asyncio.get_running_loop().time
+    deadline = clock() + timeout_s
     while True:
-        event = await handle.next_event(timeout_s)
+        # A large file may take long, so a binary route limits only the wait per event.
+        # Any other answer earns time as it arrives: a slow link passes, a trickle ends.
+        left = timeout_s if route.binary else deadline + total / _MIN_RATE - clock()
+        event = await handle.next_event(left)
         if isinstance(event, AppResponse):
             status, response_headers = event.status, event.headers
             chunks.append(event.body)

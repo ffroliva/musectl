@@ -74,6 +74,7 @@ def reuses_session() -> bool:
 def invoke(
     argv: list[str], capsys: pytest.CaptureFixture[str]
 ) -> tuple[int, dict[str, Any]]:
+    __tracebackhide__ = True  # argv can hold a real id
     code = run([*argv, "--json"], default_deps)
     captured = capsys.readouterr()
     assert captured.err == ""
@@ -439,11 +440,14 @@ def test_voice_tts_live_file(
     if not has_live_session():
         pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
     target = tmp_path / "speech.mp3"
+    script = tmp_path / "script.txt"
+    script.write_text("A short live verification sample.\n", encoding="utf-8")
     code, body = invoke(
         [
             "voice",
             "tts",
-            "A short live verification sample.",
+            "--text-file",
+            str(script),
             "--voice",
             "Calming Shawl",
             "--out-file",
@@ -1045,12 +1049,13 @@ def test_chat_sync_all_live(capsys: pytest.CaptureFixture[str]) -> None:
 @pytest.mark.e2e
 @covers("chat send")
 @pytest.mark.usefixtures("signed_in")
-def test_chat_send_live(capsys: pytest.CaptureFixture[str]) -> None:
+def test_chat_send_live(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     if not has_live_session():
         pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
+    message = tmp_path / "message.txt"
+    message.write_text("Reply with one word.\nThe word is ok.\n", encoding="utf-8")
     code, body = invoke(
-        ["chat", "send", "Reply with the single word ok.", "--chat", "new"],
-        capsys,
+        ["chat", "send", "--text-file", str(message), "--chat", "new"], capsys
     )
     assert code == 0, body.get("error")
     assert body["status"] == "ok"
@@ -1071,6 +1076,123 @@ def test_no_spend_refuses_generation_with_repeat_flag_without_spending(
     )
     assert code == 2
     assert body["error"]["type"].endswith("#spend-limit")
+
+
+_GOAL = {"id", "title", "status", "summary", "description", "last_activity_at"}
+_TASK = {
+    "id",
+    "title",
+    "mode",
+    "enabled",
+    "pausable",
+    "schedule_key",
+    "cadence",
+    "timezone",
+    "next_run_at",
+}
+_RUN = {
+    "id",
+    "task_id",
+    "status",
+    "trigger_reason",
+    "scheduled_for",
+    "result_summary",
+    "error_text",
+}
+_CONNECTOR = {
+    "id",
+    "name",
+    "state",
+    "needs_reauth",
+    "supports_multiple_accounts",
+    "is_custom",
+    "management_kind",
+    "description",
+}
+_TASK_STATED = {"mode", "enabled", "cadence", "timezone"}
+_CONNECTOR_STATED = {"name", "state", "supports_multiple_accounts"}
+
+
+def _live_items(
+    argv: list[str],
+    key: str,
+    fields: set[str],
+    stated: set[str],
+    capsys: pytest.CaptureFixture[str],
+) -> list[dict[str, Any]]:
+    """The listed items; ``stated`` are fields that every item had when measured."""
+    __tracebackhide__ = True  # argv can hold a real id
+    code, body = invoke(argv, capsys)
+    assert code == 0
+    assert set(body) == {key} | ({"truncated"} if key == "goals" else set())
+    if key == "goals":
+        told = isinstance(body["truncated"], bool)
+        assert told
+    # Only field names are compared, so a failure prints no account data.
+    assert {name for item in body[key] for name in item} <= fields
+    # Named here, because Muse's own key may have changed and then reads as null.
+    unknown = {name for item in body[key] for name in stated if item[name] is None}
+    assert unknown == set()
+    return body[key]
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("goals list", "goals show")
+@pytest.mark.usefixtures("signed_in")
+def test_goals_live(capsys: pytest.CaptureFixture[str]) -> None:
+    goals = _live_items(["goals", "list"], "goals", _GOAL, {"title", "status"}, capsys)
+    if not goals:
+        pytest.skip("the account has no goal")
+    code, shown = invoke(["goals", "show", goals[0]["id"]], capsys)
+    assert code == 0
+    assert set(shown) == _GOAL
+    same = shown["id"] == goals[0]["id"]
+    assert same
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("tasks list", "tasks runs")
+@pytest.mark.usefixtures("signed_in")
+def test_tasks_live(capsys: pytest.CaptureFixture[str]) -> None:
+    tasks = _live_items(["tasks", "list"], "tasks", _TASK, _TASK_STATED, capsys)
+    runs = _live_items(
+        ["tasks", "runs", "--limit", "5"], "runs", _RUN, {"task_id", "status"}, capsys
+    )
+    limited = len(runs) <= 5
+    assert limited
+    if not tasks:
+        pytest.skip("the account has no scheduled task")
+    argv = ["tasks", "runs", "--task", tasks[0]["id"]]
+    own = _live_items(argv, "runs", _RUN, {"task_id", "status"}, capsys)
+    filtered = all(run["task_id"] == tasks[0]["id"] for run in own)
+    assert filtered
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("connectors list", "connectors show")
+@pytest.mark.usefixtures("signed_in")
+def test_connectors_live(capsys: pytest.CaptureFixture[str]) -> None:
+    every = _live_items(
+        ["connectors", "list"], "connectors", _CONNECTOR, _CONNECTOR_STATED, capsys
+    )
+    argv = ["connectors", "list", "--connected"]
+    connected = _live_items(argv, "connectors", _CONNECTOR, _CONNECTOR_STATED, capsys)
+    fewer = len(connected) <= len(every)
+    assert fewer
+    if not every:
+        pytest.skip("Muse lists no connector")
+    several = [c for c in every if c["supports_multiple_accounts"]]
+    for entry in [every[0], *several[:1]]:
+        code, shown = invoke(["connectors", "show", entry["id"]], capsys)
+        assert code == 0
+        assert set(shown) == _CONNECTOR | {"accounts", "accounts_unreadable"}
+        readable = not shown["accounts_unreadable"]
+        assert readable
+        same = shown["id"] == entry["id"]
+        assert same
 
 
 @pytest.mark.e2e

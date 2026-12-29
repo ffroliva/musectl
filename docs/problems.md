@@ -113,7 +113,13 @@ closed first. A visible chat alone does not confirm sign-in.
 **Exit:** 42. muse.ai could not be opened, it answered the page load of a generation command, of
 `credits`, of `settings` or of `auth status` over the browser with an HTTP 5xx status, or the upload of the
 attached files did not finish (too slow, or the browser failed while it ran); nothing was sent. Over the Noise transport, a read
-that Muse still answered with HTTP status 503 after the retries also ends with this problem.
+that Muse still answered with HTTP status 503 after the retries also ends with this problem. So does a
+read whose answer is not complete within 60 seconds, plus one second for each 32 KiB received; it is not
+repeated. So does a connection that Muse refuses with HTTP status 502, 503 or 504: before each new
+attempt `musectl` repeats the four HTTPS requests that prepare a connection, among them the one that
+wakes the Muse computer. There are at most three attempts in all, none of which starts later than 20
+seconds after the first. The detail then names the HTTP status and says that the Muse computer may still be
+waking; run the command again.
 
 ## rate-limited
 **Exit:** 42. muse.ai answered with HTTP status 429 the page load of a generation command, of
@@ -250,7 +256,7 @@ changes it; an agent reports the refusal and stops. The limit is one of these:
 **Exit:** 43. Muse's service replied in an unexpected form. No prompt was sent: after a prompt is sent, such a reply ends the run under another type. Report this with the detail; `auth status` still runs with `--transport browser`, while the reads that only the Noise transport offers exit 2 under it.
 
 ## not-found
-**Exit:** 2. The conversation, file or item does not exist. If the command named a conversation, or a generation named one with `--chat`, check its id with `musectl chat list`; otherwise Muse may have moved a route, so report this with the detail.
+**Exit:** 2. The conversation, file or item does not exist. If the command named an id, check it with the matching `list` command: `musectl chat list` for a conversation, also one named with `--chat`, `musectl goals list` or `musectl connectors list`; otherwise Muse may have moved a route, so report this with the detail.
 
 ## write-unconfirmed
 **Exit:** 44. Muse did not confirm the change. The change may have been applied. Check the muse.ai Library, or `musectl settings show` for an account setting, before running again.

@@ -183,7 +183,9 @@ session list and identify the account (not with `--transport browser`). `musectl
    are not sent to this host.
 3. Inside that channel, requests to the routes `POST /api/ping`, `GET /api/session/list`,
    `GET /chat/history`, `GET /chat/search`, `GET /api/feed`, `POST /fs/library`, `POST /fs/list`,
-   `POST /fs/stat`, `GET /fs/raw/<path>` and `GET /spaces/v2`. The first two read account metadata;
+   `POST /fs/stat`, `GET /fs/raw/<path>`, `GET /spaces/v2`, `GET /goals`, `GET /goals/<id>`,
+   `GET /tasks`, `GET /tasks/runs`, `GET /connectors`, `GET /connectors/<id>` and
+   `GET /connectors/<id>/accounts`. The first two read account metadata;
    `/chat/history` reads conversations, `/chat/search` carries the words given to `musectl search` with
    `--live`, and `/api/feed` reads Feed items. The Feed request sends
    `UTC` as the `timezone` parameter unless `--timezone` is given.
@@ -199,6 +201,11 @@ session list and identify the account (not with `--transport browser`). `musectl
 
 `musectl voice list` uses the Noise transport on its first run and with `--refresh`, and sends
 `GET /api/voice/available-voices` with no parameters. Other runs send nothing.
+
+`musectl goals`, `musectl tasks` and `musectl connectors` use the Noise transport to read the
+account's goals, scheduled tasks, task runs, connectors and a connector's linked accounts. They send
+the id given on the command line, if any, and for `tasks runs` the limit. They print selected fields
+of the reply and store none of it on disk.
 
 `musectl library list`, `musectl library get`, `musectl files ls`, and `musectl files get` use the
 Noise transport. Listing sends a library preset and paging values, a workspace path, or the Spaces
@@ -257,8 +264,8 @@ history, among them `history list`, `history clear` and `auth logout`, run as us
 
 `MUSECTL_HISTORY` controls only `history.db`. A prompt passed on the command line still stays
 in the shell's command history and is visible in operating system process lists while the
-command runs, whatever `MUSECTL_HISTORY` is set to. For `musectl voice tts`, `--text-file`
-avoids placing spoken text on the command line; the image and video commands accept prompts
+command runs, whatever `MUSECTL_HISTORY` is set to. For `musectl voice tts` and `musectl chat send`,
+`--text-file` avoids placing the text on the command line; the image and video commands accept prompts
 only as command-line arguments.
 
 ### Switch history off

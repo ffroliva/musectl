@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from musectl.account import AccountPort, AccountReader
 from musectl.application.ports import (
     ConversationPort,
     CustomVoiceStorePort,
@@ -68,6 +69,7 @@ class Deps:
     # The generation lock without the signed-in check, for `auth logout`.
     removal_lock: Callable[[], Lock] | None = None
     word_aligner: WordAligner | None = None
+    account: AccountPort | None = None
 
 
 def default_deps() -> Deps:
@@ -113,6 +115,7 @@ def default_deps() -> Deps:
         profile=name,
         remove_profile=lambda: store.remove_home(removal_lock),
         removal_lock=removal_lock,
+        account=AccountReader(noise),
     )
 
 

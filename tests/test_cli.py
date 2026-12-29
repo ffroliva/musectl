@@ -127,6 +127,7 @@ def test_with_json_a_wrong_command_line_is_a_fail_envelope(
 
 def test_a_path_outside_the_console_code_page_still_prints(deps, tmp_path, monkeypatch):
     out = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", newline="")
+    monkeypatch.setattr(out, "isatty", lambda: True, raising=False)
     monkeypatch.setattr(sys, "stdout", out)
     target = tmp_path / "日本" / "clip.mp3"
     argv = ["voice", "tts", "Hello.", "--voice", "Helio", "--out-file", str(target)]

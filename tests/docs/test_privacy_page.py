@@ -246,9 +246,14 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
         "APPDATA",  # these three locate the client configuration of ``mcp setup``
         "XDG_CONFIG_HOME",
         "CODEX_HOME",
+        "PYTHONIOENCODING",  # these two choose the encoding of the output
+        "PYTHONUTF8",
         # Set, never read: Windows then finds no program in the current folder.
         "NODEFAULTCURRENTDIRECTORYINEXEPATH",
     }
+    configuration = (DOCS / "CONFIGURATION.md").read_text(encoding="utf-8")
+    assert "| `PYTHONIOENCODING` |" in configuration
+    assert "| `PYTHONUTF8` |" in configuration
     for name in (
         "MUSECTL_MCP_SPEND",
         "MUSECTL_TELEMETRY",

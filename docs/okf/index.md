@@ -24,3 +24,4 @@ records a measurement of the project's own CI instead.
 * [OKF-012: Settings](012-settings.md) - Observed sections of the muse.ai Settings dialog, and what Muse says it can read or change from a chat, as background for account commands in musectl.
 * [OKF-013: CI shard timing](013-ci-shard-timing.md) - Measured time of each runner system in one musectl CI run: queueing for macOS runners, not the tests, set the length of the run.
 * [OKF-014: Sending a prompt without a browser](014-sending-without-a-browser.md) - Observed muse.ai chat stream request, the ids in its reply, and how a finished file appears in the chat history, used by --transport noise.
+* [OKF-015: Goals, scheduled tasks and connectors](015-account-reads.md) - Observed key names and types of the muse.ai replies for goals, scheduled tasks, task runs and connectors, read over the Noise transport.
