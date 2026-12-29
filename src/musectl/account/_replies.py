@@ -87,7 +87,12 @@ class AccountReader:
                 return None
             raise
         return tuple(
-            ConnectorAccount(_id(e, "account_id"), _text(e, "display_name"))
+            ConnectorAccount(
+                _id(e, "account_id"),
+                _text(e, "display_name"),
+                _flag(e, "connected"),
+                _flag(e, "needs_reauth"),
+            )
             for e in _entries(reply, "accounts")
         )
 

@@ -1065,13 +1065,20 @@ _CONNECTOR = {
 
 
 def _live_items(
-    argv: list[str], key: str, fields: set[str], capsys: pytest.CaptureFixture[str]
+    argv: list[str],
+    key: str,
+    fields: set[str],
+    stated: str,
+    capsys: pytest.CaptureFixture[str],
 ) -> list[dict[str, Any]]:
+    """The listed items; ``stated`` is a field that every item had when it was measured."""
     code, body = invoke(argv, capsys)
     assert code == 0
     assert set(body) - {"truncated"} == {key}
     # Only field names are compared, so a failure prints no account data.
     assert {name for item in body[key] for name in item} <= fields
+    complete = all(item[stated] is not None for item in body[key])
+    assert complete
     return body[key]
 
 
@@ -1080,7 +1087,7 @@ def _live_items(
 @covers("goals list", "goals show")
 @pytest.mark.usefixtures("signed_in")
 def test_goals_live(capsys: pytest.CaptureFixture[str]) -> None:
-    goals = _live_items(["goals", "list"], "goals", _GOAL, capsys)
+    goals = _live_items(["goals", "list"], "goals", _GOAL, "title", capsys)
     if not goals:
         pytest.skip("the account has no goal")
     code, shown = invoke(["goals", "show", goals[0]["id"]], capsys)
@@ -1095,14 +1102,16 @@ def test_goals_live(capsys: pytest.CaptureFixture[str]) -> None:
 @covers("tasks list", "tasks runs")
 @pytest.mark.usefixtures("signed_in")
 def test_tasks_live(capsys: pytest.CaptureFixture[str]) -> None:
-    tasks = _live_items(["tasks", "list"], "tasks", _TASK, capsys)
-    runs = _live_items(["tasks", "runs", "--limit", "5"], "runs", _RUN, capsys)
-    count = len(runs)
-    assert count <= 5
+    tasks = _live_items(["tasks", "list"], "tasks", _TASK, "mode", capsys)
+    runs = _live_items(
+        ["tasks", "runs", "--limit", "5"], "runs", _RUN, "task_id", capsys
+    )
+    limited = len(runs) <= 5
+    assert limited
     if not tasks:
         pytest.skip("the account has no scheduled task")
     argv = ["tasks", "runs", "--task", tasks[0]["id"]]
-    own = _live_items(argv, "runs", _RUN, capsys)
+    own = _live_items(argv, "runs", _RUN, "task_id", capsys)
     filtered = all(run["task_id"] == tasks[0]["id"] for run in own)
     assert filtered
 
@@ -1112,16 +1121,21 @@ def test_tasks_live(capsys: pytest.CaptureFixture[str]) -> None:
 @covers("connectors list", "connectors show")
 @pytest.mark.usefixtures("signed_in")
 def test_connectors_live(capsys: pytest.CaptureFixture[str]) -> None:
-    every = _live_items(["connectors", "list"], "connectors", _CONNECTOR, capsys)
+    every = _live_items(
+        ["connectors", "list"], "connectors", _CONNECTOR, "name", capsys
+    )
     argv = ["connectors", "list", "--connected"]
-    connected = _live_items(argv, "connectors", _CONNECTOR, capsys)
-    assert len(connected) <= len(every)
+    connected = _live_items(argv, "connectors", _CONNECTOR, "name", capsys)
+    fewer = len(connected) <= len(every)
+    assert fewer
     if not every:
         pytest.skip("Muse lists no connector")
     several = [c for c in every if c["supports_multiple_accounts"]]
     for entry in [every[0], *several[:1]]:
         code, shown = invoke(["connectors", "show", entry["id"]], capsys)
         assert code == 0
-        assert set(shown) == _CONNECTOR | {"accounts"}
+        assert set(shown) == _CONNECTOR | {"accounts", "accounts_unreadable"}
+        readable = not shown["accounts_unreadable"]
+        assert readable
         same = shown["id"] == entry["id"]
         assert same

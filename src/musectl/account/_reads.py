@@ -8,13 +8,19 @@ from typing import Protocol
 from musectl.account._model import (
     Connector,
     ConnectorAccount,
+    ConnectorDetails,
     Goal,
     Goals,
     ItemId,
     Task,
     TaskRun,
 )
-from musectl.domain.problem import invalid_input
+from musectl.domain.problem import (
+    PROBLEM_BASE,
+    MuseProblem,
+    invalid_input,
+    protocol_changed,
+)
 
 RUNS_MAX = 100
 
@@ -67,13 +73,19 @@ async def list_connectors(
     return tuple(c for c in found if not connected or c.state == "connected")
 
 
-async def show_connector(
-    port: AccountPort, connector: str
-) -> tuple[Connector, tuple[ConnectorAccount, ...] | None]:
-    """The connector, and its accounts when it can hold several."""
+async def show_connector(port: AccountPort, connector: str) -> ConnectorDetails:
+    """The connector, and its accounts when it can hold several.
+
+    A list of accounts in an unexpected form does not hide the connector.
+    """
     wanted = ItemId.parse(connector)
     async with port.session():
         found = await port.connector(wanted)
         if not found.supports_multiple_accounts:
-            return found, None
-        return found, await port.connector_accounts(wanted)
+            return ConnectorDetails(found, None)
+        try:
+            return ConnectorDetails(found, await port.connector_accounts(wanted))
+        except MuseProblem as error:
+            if error.problem.type != PROBLEM_BASE + protocol_changed.slug:
+                raise
+            return ConnectorDetails(found, None, accounts_unreadable=True)

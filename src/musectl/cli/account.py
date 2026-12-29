@@ -121,12 +121,27 @@ async def _connectors(args: argparse.Namespace, deps: Deps) -> Result:
 
 
 async def _connector(args: argparse.Namespace, deps: Deps) -> Result:
-    found, accounts = await account.show_connector(_port(deps), args.id)
-    data = _data(found)
-    # null: Muse lists no separate accounts for this connector.
+    shown = await account.show_connector(_port(deps), args.id)
+    accounts = shown.accounts
+    data = _data(shown.connector)
     data["accounts"] = None if accounts is None else [_data(a) for a in accounts]
-    names = [f"{a.id} {a.name or '-'}" for a in accounts or ()]
-    return _details(data, accounts=", ".join(names) or None)
+    result = _details(data, accounts=_accounts(shown))
+    result.data["accounts_unreadable"] = shown.accounts_unreadable
+    return result
+
+
+def _accounts(shown: account.ConnectorDetails) -> str | None:
+    if shown.accounts_unreadable:
+        return "could not be read"
+    if shown.accounts is None:
+        return None
+    return ", ".join(map(_account, shown.accounts)) or "none"
+
+
+def _account(linked: account.ConnectorAccount) -> str:
+    state = {True: " connected", False: " not connected", None: ""}[linked.connected]
+    sign_in = " needs sign-in" if linked.needs_reauth else ""
+    return f"{linked.id} {linked.name or '-'}{state}{sign_in}"
 
 
 def _cadence(cadence: account.Cadence | None) -> str | None:

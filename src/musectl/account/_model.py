@@ -95,3 +95,13 @@ class Connector:
 class ConnectorAccount:
     id: str
     name: str | None
+    connected: bool | None
+    needs_reauth: bool | None
+
+
+@dataclass(frozen=True)
+class ConnectorDetails:
+    connector: Connector
+    # ``None``: Muse lists no separate accounts, or the list could not be read.
+    accounts: tuple[ConnectorAccount, ...] | None
+    accounts_unreadable: bool = False

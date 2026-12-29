@@ -496,8 +496,11 @@ whose `state` is `connected`. With `--json` it prints `{"connectors": [...]}`, w
 `description`.
 
 `connectors show ID` prints one connector and its `accounts`. The accounts are read, in a second
-request, only when the connector supports several; each has an `id` and a `name`. `accounts` is `null`
-when Muse lists no separate accounts for the connector.
+request, only when the connector supports several; each has `id`, `name`, `connected` and
+`needs_reauth`. `accounts` is `null` (`-` in the text) when Muse lists no separate accounts for the
+connector, and `[]` (`none`) when the list is empty. When the reply with the accounts has an
+unexpected form, the connector is still shown, the text says `accounts: could not be read`, and
+`accounts` is `null` with `accounts_unreadable` set to `true`.
 
 ```sh
 musectl connectors list --connected

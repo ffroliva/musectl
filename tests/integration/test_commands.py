@@ -2557,7 +2557,15 @@ def account_deps(fake_hatch) -> tuple[Deps, Any]:
         "/connectors": {"connectors": [shed, kiln]},
         "/connectors/shed": shed,
         "/connectors/shed/accounts": {
-            "accounts": [{"account_id": "north", "display_name": "North bed"}]
+            "accounts": [
+                {
+                    "account_id": "north",
+                    "display_name": "North bed",
+                    "connected": True,
+                    "needs_reauth": False,
+                },
+                {"account_id": "south", "connected": False, "needs_reauth": True},
+            ]
         },
         "/connectors/kiln": kiln,
     }
@@ -2685,17 +2693,47 @@ def test_connectors_show_with_and_without_accounts(account_deps, capsys) -> None
     deps, fake = account_deps
     assert run(["connectors", "show", "shed", "--json"], deps) == 0
     shed = json.loads(capsys.readouterr().out)
-    assert shed["accounts"] == [{"id": "north", "name": "North bed"}]
+    assert shed["accounts"][0] == {
+        "id": "north",
+        "name": "North bed",
+        "connected": True,
+        "needs_reauth": False,
+    }
+    assert shed["accounts_unreadable"] is False
     assert run(["connectors", "show", "shed"], deps) == 0
     text = capsys.readouterr().out
     assert "needs_reauth: yes\n" in text
-    assert text.endswith("accounts: north North bed\n")
+    assert text.endswith(
+        "accounts: north North bed connected, south - not connected needs sign-in\n"
+    )
     assert run(["connectors", "show", "kiln", "--json"], deps) == 0
     assert json.loads(capsys.readouterr().out)["accounts"] is None
     assert "/connectors/kiln/accounts" not in {r.path for r in fake.received}
-    fake.routes[("GET", "/connectors/shed/accounts")] = lambda _: (404, b"{}")
+
+
+@covers("connectors show")
+@pytest.mark.parametrize(
+    ("reply", "text", "accounts", "unreadable"),
+    [
+        ((404, b"{}"), "-", None, False),
+        ((200, b'{"ok":true,"result":{"accounts":[]}}'), "none", [], False),
+        ((200, b'{"ok":true,"result":{}}'), "could not be read", None, True),
+        ((200, b"not JSON"), "could not be read", None, True),
+    ],
+)
+def test_connectors_show_tells_no_accounts_from_unreadable_ones(
+    account_deps, capsys, reply, text, accounts, unreadable
+) -> None:
+    deps, fake = account_deps
+    fake.routes[("GET", "/connectors/shed/accounts")] = lambda _: reply
+    assert run(["connectors", "show", "shed"], deps) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("id: shed\n")
+    assert out.endswith(f"\naccounts: {text}\n")
     assert run(["connectors", "show", "shed", "--json"], deps) == 0
-    assert json.loads(capsys.readouterr().out)["accounts"] is None
+    body = json.loads(capsys.readouterr().out)
+    assert (body["id"], body["accounts"]) == ("shed", accounts)
+    assert body["accounts_unreadable"] is unreadable
 
 
 @pytest.mark.parametrize(

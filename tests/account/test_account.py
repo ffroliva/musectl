@@ -24,7 +24,7 @@ from musectl.account import (
     show_connector,
     show_goal,
 )
-from musectl.domain.problem import MuseProblem, network, not_found
+from musectl.domain.problem import MuseProblem, network, not_found, protocol_changed
 
 
 class Source:
@@ -344,24 +344,45 @@ def _connector(multiple: object, accounts: object = None) -> tuple[Source, Any]:
 
 
 def test_accounts_are_read_over_the_same_session() -> None:
-    entries = [{"account_id": "one", "display_name": "North"}, {"account_id": "two"}]
-    source, read = _connector(True, {"accounts": entries})
-    _, accounts = asyncio.run(read)
-    assert accounts == (ConnectorAccount("one", "North"), ConnectorAccount("two", None))
+    north = {
+        "account_id": "one",
+        "display_name": "North",
+        "connected": True,
+        "needs_reauth": False,
+    }
+    source, read = _connector(True, {"accounts": [north, {"account_id": "two"}]})
+    shown = asyncio.run(read)
+    assert shown.accounts == (
+        ConnectorAccount("one", "North", True, False),
+        ConnectorAccount("two", None, None, None),
+    )
+    assert shown.accounts_unreadable is False
     assert (len(source.requests), source.sessions) == (2, 1)
 
 
 @pytest.mark.parametrize("multiple", [False, None, "yes", 1])
 def test_accounts_are_not_read_unless_there_can_be_several(multiple: object) -> None:
     source, read = _connector(multiple)
-    connector, accounts = asyncio.run(read)
-    assert (connector.id, accounts) == ("shed", None)
+    shown = asyncio.run(read)
+    assert (shown.connector.id, shown.accounts) == ("shed", None)
+    assert shown.accounts_unreadable is False
     assert len(source.requests) == 1
 
 
 def test_a_missing_accounts_page_means_a_single_account() -> None:
     _, read = _connector(True, not_found("HTTP status 404"))
-    assert asyncio.run(read)[1] is None
+    shown = asyncio.run(read)
+    assert (shown.accounts, shown.accounts_unreadable) == (None, False)
+
+
+@pytest.mark.parametrize(
+    "reply", [{}, {"accounts": [{"display_name": "x"}]}, protocol_changed("bad JSON")]
+)
+def test_unreadable_accounts_keep_the_connector(reply: object) -> None:
+    _, read = _connector(True, reply)
+    shown = asyncio.run(read)
+    assert shown.connector.id == "shed"
+    assert (shown.accounts, shown.accounts_unreadable) == (None, True)
 
 
 def test_another_failure_of_the_accounts_read_is_a_failure() -> None:
