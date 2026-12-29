@@ -23,6 +23,7 @@ from musectl.cli import (
     require_transport,
     transport_source,
 )
+from musectl.cli.text_input import add_text_options, read_text
 from musectl.domain.chat_send import DEFAULT_CHAT_TIMEOUT_S, ChatPrompt
 from musectl.domain.conversation import (
     ConversationId,
@@ -163,7 +164,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         help="send one text message to Muse and print the reply",
         description=_SEND_DESCRIPTION,
     )
-    send.add_argument("text", metavar="TEXT", help="message text to send to Muse")
+    add_text_options(send, "message text to send to Muse")
     add_chat_option(send)
     send.add_argument(
         "--timeout",
@@ -497,7 +498,7 @@ async def _sync_all(args: argparse.Namespace, deps: Deps) -> Result:
 async def _send(args: argparse.Namespace, deps: Deps) -> Result:
     require_transport(deps, Capability.SEND_MESSAGE)
     target = parse_chat_target(args.chat)
-    prompt = ChatPrompt(args.text, target, args.timeout)
+    prompt = ChatPrompt(read_text(args), target, args.timeout)
     # Whether a message uses quota is not measured, so no-spend mode refuses it too.
     no_spend = parse_no_spend(configurator.resolve_setting("MUSECTL_NO_SPEND"))
     check_pre_lock(SpendGuard(no_spend=no_spend), history_off=False)

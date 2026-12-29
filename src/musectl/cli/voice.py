@@ -20,6 +20,7 @@ from musectl.cli import (
     require_transport,
 )
 from musectl.cli.generation import run_start, saved, spend_guard
+from musectl.cli.text_input import add_text_options, read_text
 from musectl.cli.voice_custom import add_custom
 from musectl.cli.voice_list import add_list
 from musectl.domain.conversation import parse_chat_target
@@ -38,10 +39,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     )
     commands = voice.add_subparsers(dest="voice_command", required=True)
     tts = commands.add_parser("tts", help="text to speech (MP3)")
-    tts.add_argument("text", nargs="?", help="what to say")
-    tts.add_argument(
-        "--text-file", type=Path, help="UTF-8 file to read instead of TEXT"
-    )
+    add_text_options(tts, "what to say")
     mode = tts.add_mutually_exclusive_group()
     mode.add_argument(
         "--voice", help="one voice for the whole text: a Muse voice or a saved one"
@@ -75,15 +73,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
 
 
 async def _tts(args: argparse.Namespace, deps: Deps) -> Result:
-    if (args.text is None) == (args.text_file is None):
-        raise invalid_input("provide exactly one of TEXT or --text-file")
-    if args.text_file is not None:
-        try:
-            text = args.text_file.read_text(encoding="utf-8")
-        except (OSError, UnicodeError):
-            raise invalid_input("text file is unreadable or is not UTF-8") from None
-    else:
-        text = args.text
+    text = read_text(args)
     speakers = tuple(parse_speaker(value) for value in args.speaker)
     return await speak(
         text,

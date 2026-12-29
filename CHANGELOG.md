@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `chat send` takes `--text-file FILE` instead of `TEXT`, and `--text-file -` reads standard input for
+  `chat send` and `voice tts`. A byte order mark and the final line end are not part of the text.
+
 ## [0.5.0] - 2026-12-28
 
 ### Added

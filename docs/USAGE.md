@@ -19,7 +19,7 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--profile NAME] [
 |   |-- sync    [ID [--from-beginning] | --all [--max-chats N]] [--json]
 |   |-- media   [ID] [--list [--cached]] [--type TYPE]... [--ext EXT]... [--since DATETIME]
 |   |           [-o DIR] [--overwrite] [--json]
-|   `-- send    TEXT [--chat CHAT] [--timeout S] [--json]
+|   `-- send    (TEXT | --text-file FILE) [--chat CHAT] [--timeout S] [--json]
 |-- feed
 |   |-- sync    [--timezone ZONE] [--json]
 |   `-- show    [--since DATE] [--limit N] [--out-file FILE] [--json]
@@ -310,10 +310,11 @@ and refuses `--transport noise`.
 | `musectl chat sync [ID]` | Re-reads the latest 500 messages and stores them; running it again changes nothing | counts and the position read up to | `conversation`, `messages_saved`, `removed`, `cursor` |
 | `musectl chat sync --all` | Lists every conversation and syncs, over one connection, up to `--max-chats` of those that are new or changed since their last sync | counts of conversations synced, unchanged, failed and left, and messages saved | `synced`, `unchanged`, `failed`, `remaining`, `messages_saved`, `stopped` |
 | `musectl chat media [ID]` | Lists matching generated media with `--list`, or saves it from the conversation; `main` is the default | message id, media type and safe file name | `media`, `saved`, `skipped`, `conflicts`, `failed`, `unknown`, `truncated`, `stopped`, `remaining` |
-| `musectl chat send TEXT` | Sends one text message over the browser and prints Muse's text reply | Muse's reply without terminal control sequences, plus a `Chat:` line when `--chat` is given | `status`, `reply`, `chat`, `media`, `elapsed_seconds` |
+| `musectl chat send TEXT`, `musectl chat send --text-file FILE` | Sends one text message over the browser and prints Muse's text reply | Muse's reply without terminal control sequences, plus a `Chat:` line when `--chat` is given | `status`, `reply`, `chat`, `media`, `elapsed_seconds` |
 
 `chat send` accepts `--chat main|new|ID` (with the same semantics as the generation commands),
-`--timeout S` (positive seconds to wait for a complete reply, default 120) and `--json`. Empty
+`--timeout S` (positive seconds to wait for a complete reply, default 120) and `--json`. Exactly
+one of `TEXT` and [`--text-file FILE`](#text-from-a-file-or-a-pipe) is given. Empty
 text, lone surrogates, markdown links and HTML entities are refused before anything is sent. The
 message is sent once under the generation lock and never re-sent; it is not recorded in
 `history.db` or `cache.db`. The reply is complete once Muse is idle and the text has not changed
@@ -380,6 +381,7 @@ musectl chat show --limit 10
 musectl chat sync --from-beginning
 musectl chat sync --all --max-chats 50 --json
 musectl chat send "What does Auto voice mean?" --chat new --json
+musectl chat send --text-file question.txt
 ```
 
 Exit codes: 0; 2 (a wrong command line, or the transport is not available); the codes of a
@@ -552,7 +554,7 @@ Turns text into speech and saves an MP3.
 | Flag or argument | Meaning |
 |---|---|
 | `TEXT` | The words to speak. Give exactly one of `TEXT` or `--text-file` |
-| `--text-file FILE` | Read the words from a UTF-8 file |
+| `--text-file FILE` | Read the words from a UTF-8 file, or from standard input with `-`; see [Text from a file or a pipe](#text-from-a-file-or-a-pipe) |
 | `--voice NAME` | One voice for the whole text: a name from `musectl voice list` or a [custom voice](#musectl-voice-custom-create) |
 | `--speaker Name=Voice` | Repeat for two or more speakers; `Voice` can be a [custom voice](#musectl-voice-custom-create). Cannot be combined with `--voice` |
 | `--out-file FILE` | Exact output file (`.mp3`) |
@@ -581,6 +583,21 @@ The script is checked before anything is sent. It is refused if it:
 
 **Output:** the saved path. `--json` fields: `status`, `path`, `bytes`, `format`,
 `elapsed_seconds`.
+
+### Text from a file or a pipe
+
+`musectl voice tts` and `musectl chat send` take `--text-file FILE` instead of `TEXT`.
+`--text-file -` reads standard input; `--text-file ./-` reads a file with that name. The text is
+UTF-8. A byte order mark and one final line end are dropped, and every line end becomes a line
+feed, so the checks, the duplicate guard and the history see the same text as a typed one. No
+text, two texts, a file that cannot be read, text that is not UTF-8, and `-` while standard input
+is a terminal are refused with [`invalid-input`](problems.md#invalid-input) (exit 2) before
+anything is sent.
+
+```sh
+cat question.txt | musectl chat send --text-file -
+cat script.txt | musectl voice tts --text-file - --voice Helio --out-file lights.mp3
+```
 
 ### Word timings
 
