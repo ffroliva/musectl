@@ -1,4 +1,4 @@
-"""Search text for the local message cache, and what a search finds."""
+"""What a search asks for, in the local cache or on Muse, and what it finds."""
 
 from __future__ import annotations
 
@@ -52,11 +52,11 @@ class SearchQuery:
 
 @dataclass(frozen=True)
 class SearchHit:
-    conversation_id: str | None  # None is the main chat
+    conversation_id: str | None  # None is the main chat, in the cache only
     conversation_title: str | None
     message_id: str
     role: MessageRole
     created_at: datetime | None
-    snippet: str  # matched words in [brackets]
+    snippet: str  # from the cache, matched words in [brackets]
     media_kinds: tuple[str, ...]
     removed: bool  # Muse no longer returns the message

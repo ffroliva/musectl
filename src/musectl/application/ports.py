@@ -177,6 +177,10 @@ class ConversationPort(Protocol):
 
     async def list_conversations(self, limit: int) -> list[ConversationRow]: ...
 
+    async def search(self, query: SearchQuery, limit: int) -> list[SearchHit]:
+        """Muse's own search of every chat, in its order."""
+        ...
+
     async def transcript(
         self, conversation: ConversationId | None, limit: int
     ) -> Transcript:

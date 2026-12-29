@@ -300,6 +300,8 @@ def test_follow_rejects_non_object_json(fake_hatch) -> None:
 
 def test_follow_line_buffer_limit() -> None:
     class Handle:
+        def discard(self) -> None: ...
+
         async def next_event(self, _timeout):
             return BodyChunk(b"x" * (16 * 1024 * 1024 + 1), True)
 

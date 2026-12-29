@@ -55,8 +55,8 @@ command.
 | `MUSECTL_TELEMETRY` | `on`, `off` | `on` | no: use `musectl telemetry on` or `off` |
 | `MUSECTL_MCP_SPEND` | environment only | unset | no |
 
-With `MUSECTL_TRANSPORT` at `auto`, a command tries the Noise transport first and uses the browser
-only when the Noise transport fails before anything is sent (`network` or `protocol-changed`).
+With `MUSECTL_TRANSPORT` at `auto`, `voice tts` and `image t2i` use the browser. `auth status` tries the
+Noise transport first and uses the browser only when the Noise transport fails before anything is sent (`network` or `protocol-changed`).
 
 The home is resolved from the environment variable, else from `MUSECTL_HOME` in `./.env`, else from
 the default; a `MUSECTL_HOME` line in `<home>/.env` has no effect, and `config list` says so. A line
