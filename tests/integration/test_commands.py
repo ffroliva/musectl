@@ -2080,6 +2080,29 @@ def test_chat_send_end_to_end_json_plain_media_and_lock(
 
 
 @covers("chat send")
+@pytest.mark.parametrize(
+    "text",
+    ["One.\n\n\nTwo.", "\n  Indented.  \n", "\tA\tB\t"],
+    ids=["blank-lines", "outer-spaces", "tabs"],
+)
+def test_chat_send_finds_its_message_whatever_its_spacing(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    text: str,
+) -> None:
+    deps = _deps(muse, store, "textonly&reply=Ok.", _pool)
+    argv = ["chat", "send", text, "--json"]
+    code, body = _run_json(argv, deps, capsys, monkeypatch, _pool)
+    assert code == 0, body
+    assert body["reply"] == "Ok."
+    assert muse.submissions == 1
+    assert muse.prompts == [text]
+
+
+@covers("chat send")
 def test_chat_send_submits_a_text_of_several_lines_once(
     muse: FakeMuse,
     _pool: BrowserPool,
