@@ -98,6 +98,8 @@ async def make_video(
         raise invalid_input("--out-file and --out-dir cannot be used together")
     if command == "i2v" and aspect is not None:
         raise invalid_input(I2V_ASPECT_REFUSAL)
+    if deps.transport == "noise":
+        _check_direct_options(command, refs, cost, chat)
     mode = cast(Mode, {"t2v": "text", "i2v": "animate", "r2v": "reference"}[command])
     images = tuple(map(read_image, refs))
     request = MediaRequest(MediaKind.VIDEO, prompt, mode, aspect, images)
@@ -107,6 +109,16 @@ async def make_video(
     return await save_media(request, command, args, deps, source=source)
 
 
+def _check_direct_options(
+    command: str, refs: tuple[Path, ...], cost: bool, chat: str
+) -> None:
+    if command != "t2v" or refs or cost or chat == "new":
+        raise invalid_input(
+            "video over Noise requires t2v in an existing chat without references "
+            "or --cost; use --transport browser for other options"
+        )
+
+
 def _is_image_file(value: str) -> bool:
     # os.path, not Path: a long prompt is not a path and must not raise.
     return os.path.isfile(value) and is_image(read_image(Path(value)).head or b"")
@@ -114,7 +126,7 @@ def _is_image_file(value: str) -> bool:
 
 async def _i2v(args: argparse.Namespace, deps: Deps) -> Result:
     image, prompt = args.image, args.prompt
-    if args.initial_frame is not None:
+    if args.initial_frame is not None and deps.transport != "noise":
         if prompt is not None or (image is not None and _is_image_file(image)):
             raise invalid_input("give the image as IMAGE or --initial-frame, not both")
         # With the flag, the only positional is the prompt.

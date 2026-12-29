@@ -25,7 +25,7 @@ from importlib.metadata import version
 from typing import Literal, NoReturn
 
 from musectl import configurator
-from musectl.application.ports import GenerationPort, MediaGeneratorPort, UsagePort
+from musectl.application.ports import MediaGeneratorPort, UsagePort
 from musectl.cli.advice import EXAMPLES, TRANSPORTS, advise
 from musectl.configurator import Deps as Deps  # every command module imports it here
 from musectl.domain.conversation import ChatChoice, ChatTarget, ConversationId
@@ -61,7 +61,7 @@ class _Direct:
         return await self.usage.read_usage()
 
 
-def generation_port(deps: Deps, capability: Capability) -> GenerationPort:
+def generation_port(deps: Deps, capability: Capability) -> MediaGeneratorPort:
     """What generates ``capability`` with the chosen transport, checked before a send."""
     source = transport_source(deps)
     engine = engines_for(capability, Transport(deps.transport), source=source)[0]
@@ -69,6 +69,8 @@ def generation_port(deps: Deps, capability: Capability) -> GenerationPort:
         return deps.gateway
     if deps.generator is None:
         raise invalid_input(f"this command does not support {source}")
+    if capability is Capability.GENERATE_VIDEO:
+        return deps.generator
     return _Direct(deps.generator, deps.gateway)
 
 

@@ -29,6 +29,7 @@ from musectl.domain.problem import (
 from musectl.domain.usage import Usage
 from musectl.mcp.server import McpSettings, build_server
 from musectl.mcp.spend_tools import ASK_THE_PERSON
+from tests.cli.test_transport_refusal import Direct
 from tests.conftest import SAMPLE_MP3, SAMPLE_PNG, FakeGateway
 from tests.memory_history import MemoryHistory
 
@@ -62,6 +63,40 @@ def _mp4(width: int, height: int) -> bytes:
     size = (width << 16).to_bytes(4, "big") + (height << 16).to_bytes(4, "big")
     trak = box(b"trak", box(b"tkhd", bytes(76) + size))
     return box(b"ftyp", b"isom") + box(b"moov", trak)
+
+
+def test_noise_video_uses_only_the_direct_engine(
+    tmp_path: Path, deps: Deps, gateway: FakeGateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(gateway, "read_usage", pytest.fail)
+    direct = Direct(_mp4(16, 9))
+    server = _server(tmp_path, replace(deps, generator=direct, transport="noise"))
+    result = _call(
+        server, "musectl_generate_video", {"prompt": "fox", "chat": "side-1"}
+    )
+    assert not result.is_error
+    (turn,) = direct.turns
+    assert turn.chat == ConversationId("side-1")
+    assert gateway.turns == []
+
+
+@pytest.mark.parametrize(
+    "options", [{"cost": True}, {"chat": "new"}, {"mode": "i2v", "refs": ["frame.png"]}]
+)
+def test_noise_video_refuses_browser_options(
+    tmp_path: Path,
+    deps: Deps,
+    gateway: FakeGateway,
+    monkeypatch: pytest.MonkeyPatch,
+    options: dict[str, Any],
+) -> None:
+    monkeypatch.setattr(gateway, "read_usage", pytest.fail)
+    (tmp_path / "frame.png").write_bytes(SAMPLE_PNG)
+    direct = Direct(_mp4(16, 9))
+    server = _server(tmp_path, replace(deps, generator=direct, transport="noise"))
+    result = _call(server, "musectl_generate_video", {"prompt": "fox", **options})
+    assert _error(result)["type"].endswith("#invalid-input")
+    assert direct.turns == gateway.turns == []
 
 
 @pytest.mark.parametrize(

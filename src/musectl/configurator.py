@@ -50,7 +50,7 @@ class Deps:
     # The Noise-transport ports; ``None`` where that transport is not wired in.
     conversations: ConversationPort | None = None
     session: SessionPort | None = None
-    generator: MediaGeneratorPort | None = None  # speech and images, no browser
+    generator: MediaGeneratorPort | None = None  # text to speech, image or video
     cache: Callable[[], LocalCache] | None = None
     transport: str = "auto"
     transport_flag: str | None = (
