@@ -1,7 +1,7 @@
 ---
 type: Observation
 title: "OKF-015: Goals, scheduled tasks and connectors"
-description: "Observed key names of the muse.ai replies for goals, scheduled tasks, task runs and connectors, read over the Noise transport by the goals, tasks and connectors commands."
+description: "Observed key names and types of the muse.ai replies for goals, scheduled tasks, task runs and connectors, read over the Noise transport."
 tags: [account]
 verified:
   - { by: "process:live-observation", at: 2026-12-29 }
