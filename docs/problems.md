@@ -247,7 +247,7 @@ changes it; an agent reports the refusal and stops. The limit is one of these:
 **Exit:** 43. Muse's service replied in an unexpected form. Report this with the detail; `auth status` still runs with `--transport browser`, while the reads that only the Noise transport offers exit 2 under it.
 
 ## not-found
-**Exit:** 2. The conversation, file or item does not exist. If the command named a conversation, or a generation named one with `--chat`, check its id with `musectl chat list`; otherwise Muse may have moved a route, so report this with the detail.
+**Exit:** 2. The conversation, file or item does not exist. If the command named an id, check it with the matching `list` command: `musectl chat list` for a conversation, also one named with `--chat`, `musectl goals list` or `musectl connectors list`; otherwise Muse may have moved a route, so report this with the detail.
 
 ## write-unconfirmed
 **Exit:** 44. Muse did not confirm the change. The change may have been applied. Check the muse.ai Library, or `musectl settings show` for an account setting, before running again.
