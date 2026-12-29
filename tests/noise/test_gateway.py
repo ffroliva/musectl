@@ -728,3 +728,89 @@ def test_read_json_refuses_a_route_that_is_not_a_read(fake_hatch, name: str) -> 
         asyncio.run(read)
     assert raised.value.problem.type.endswith("#unexpected")
     assert fake_hatch.received == []
+
+
+_PAUSE = ("POST", "/api/tasks/frost%20a/pause")
+
+
+def _write(gateway, name: str = "task_change") -> None:
+    asyncio.run(gateway.write(name, suffix="/frost%20a/pause"))
+
+
+def _posted(fake_hatch) -> list[tuple[str, str, bytes]]:
+    return [(r.verb, r.path, r.body) for r in fake_hatch.received]
+
+
+@pytest.mark.parametrize("body", [b"{}", b"", b"not json", b"\xff"])
+def test_a_write_is_one_empty_post_and_its_reply_is_not_read(fake_hatch, body) -> None:
+    fake_hatch.routes[_PAUSE] = lambda _: (200, body)
+    _write(_counting_gateway(fake_hatch, quiet_pacer()))
+    assert _posted(fake_hatch) == [(*_PAUSE, b"")]
+
+
+@pytest.mark.parametrize(
+    ("reply", "slug"),
+    [
+        ((401, b"{}"), "write-unconfirmed"),
+        ((404, b"{}"), "write-unconfirmed"),
+        ((409, b"{}"), "write-unconfirmed"),
+        ((429, b"{}"), "write-unconfirmed"),
+        ((500, b"{}"), "write-unconfirmed"),
+        ((503, b"{}"), "write-unconfirmed"),
+        ((200, (Header("Content-Encoding", "gzip"),), b"x"), "protocol-changed"),
+        ("closed", "write-unconfirmed"),
+        ("reset", "write-unconfirmed"),
+        ("corrupt", "write-unconfirmed"),
+    ],
+    ids=str,
+)
+def test_a_write_that_left_is_sent_once_and_never_called_not_sent(
+    fake_hatch, reply, slug
+) -> None:
+    from musectl.domain.problem import NotSent
+
+    if reply == "closed":
+        fake_hatch.close_after_request = _PAUSE[1]
+    elif reply == "reset":
+        fake_hatch.reset_on = _PAUSE[1]
+    elif reply == "corrupt":
+        fake_hatch.corrupt_next = True
+    else:
+        fake_hatch.routes[_PAUSE] = lambda _: reply
+    gateway = _counting_gateway(fake_hatch, quiet_pacer())
+    with pytest.raises(MuseProblem) as raised:
+        _write(gateway)
+    assert raised.value.problem.type.endswith(f"#{slug}")
+    assert not isinstance(raised.value, NotSent)
+    assert _posted(fake_hatch) == [(*_PAUSE, b"")]
+
+
+@pytest.mark.parametrize("failed", ["bootstrap", "upgrade", "handshake"])
+def test_a_write_without_a_connection_is_not_sent(
+    fake_hatch, monkeypatch, failed
+) -> None:
+    from musectl.domain.problem import NotSent, network
+
+    async def no_boot(_):
+        raise network.not_sent("unreachable while communicating with Muse at /")
+
+    gateway = _counting_gateway(fake_hatch, quiet_pacer())
+    if failed == "bootstrap":
+        monkeypatch.setattr(gateway, "_bootstrap_factory", no_boot)
+    elif failed == "upgrade":
+        fake_hatch.upgrade_status = 503
+    else:
+        fake_hatch.malformed_handshake = True
+    with pytest.raises(NotSent):
+        _write(gateway)
+    assert fake_hatch.received == []
+
+
+@pytest.mark.parametrize("name", ["tasks", "ping", "stream"])
+def test_a_write_refuses_a_route_that_is_not_a_change(fake_hatch, name) -> None:
+    opened: list[object] = []
+    gateway = _counting_gateway(fake_hatch, quiet_pacer(), opened)
+    with pytest.raises(MuseProblem) as raised:
+        _write(gateway, name)
+    assert raised.value.problem.type.endswith("#unexpected")
+    assert opened == []
