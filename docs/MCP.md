@@ -27,8 +27,14 @@ purpose. A generation that returns no media then fails without Muse's reply, whi
 is off by default as well, so reading chats, Feed, library and files is most of what a new
 installation offers. An installation that needs no reads turns the option on.
 
-The plugin, `.mcpb` and Smithery installs have fixed arguments and no setting for this option,
-so they cannot turn it on. A hand-written client entry, used in place of one of them, can:
+The Claude Code plugin, the `.mcpb` bundle and the Smithery install have a box for it,
+`withholdContent`, which they pass to the server as `MUSECTL_MCP_NO_CONTENT_READS`. An older
+musectl ignores that variable, so the plugin and the Smithery install start musectl 0.6.0 or newer.
+The box has not been verified in a client. It decides alone: the plugin and the bundle replace a
+value set in the shell, and a line in a `.env` file has no effect. The
+variable withholds content for every value except an empty one, `false`, `0`, `no` and `off`.
+The Codex plugin has no box.
+A hand-written client entry passes the option itself:
 
 ```json
 {
@@ -58,9 +64,8 @@ opt in.
 | `.mcpb` bundle | Off until the box is ticked | Not verified |
 | `uvx musectl mcp run` | Off | Not verified |
 
-The box is the `acknowledgeSpending` setting, which the plugin and the bundle pass to the server
-as `MUSECTL_MCP_SPEND` (see [Start](#start)). Neither client documents how it writes a boolean,
-and the tick-box has not been verified end to end. The Microsoft Store build of Claude Desktop
+The spending box is the `acknowledgeSpending` setting, which the plugin and the bundle pass to the server
+as `MUSECTL_MCP_SPEND` (see [Start](#start)). The tick-box has not been verified end to end. The Microsoft Store build of Claude Desktop
 is not verified.
 
 ### Opt in to generation
@@ -183,11 +188,12 @@ verified.
 ### Claude Code and Codex plugins
 
 The repository carries a Claude Code plugin marketplace (`.claude-plugin/marketplace.json`)
-with one plugin, `plugins/musectl`: the `uvx musectl mcp run` entry in `.mcp.json` and a skill
-on how to use the tools. The plugin is off by default and asks for an acknowledgement that its tools
+with one plugin, `plugins/musectl`: an entry in `.mcp.json` that runs
+`uvx --from "musectl>=0.6.0" musectl mcp run`, and a skill on how to use the tools. The plugin is off by default and asks for an acknowledgement that its tools
 can spend Muse quota; until the box is ticked, the server starts without the generation tools.
-`.codex-plugin/plugin.json` points Codex at the same skill and at `codex.mcp.json`, the same
-entry without the variable, so the generation tools start off.
+`.codex-plugin/plugin.json` points Codex at the same skill and at `codex.mcp.json`. That
+entry is `uvx musectl mcp run` without the variables, so the generation tools start off and it has
+no box for private content.
 Installing either plugin has no live record yet: this path is not verified.
 
 ### First run
@@ -213,7 +219,7 @@ musectl mcp run --no-spend --root musectl-output
 
 | Option | Meaning |
 |---|---|
-| `--no-content-reads` | Remove the tools that read chats, Feed, library and files (see [Returned content](#returned-content)). |
+| `--no-content-reads` | Remove the tools that read chats, Feed, library and files (see [Returned content](#returned-content)). `MUSECTL_MCP_NO_CONTENT_READS` does the same. |
 | `--no-spend` | Offer no tool that spends quota; the server instructions tell the client so. |
 | `--root DIR` | The folder for files that the server's tools write. Default: `musectl-output` under the server's working directory. Not created at start, so the read-only tools below also work in a folder the server cannot write to. |
 | `--max-generations N` | Per-process limit for the three generation tools; at least 1, default 10. The read-only tools are not counted. A new server process starts at zero; `MUSECTL_MAX_GENERATIONS` is the limit that a restart does not reset. |

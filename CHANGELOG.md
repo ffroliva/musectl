@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The Claude Code plugin, the Claude Desktop bundle and the Smithery install have a box that keeps chats,
+  the Feed, the library and files from the assistant (`MUSECTL_MCP_NO_CONTENT_READS`).
+
 ## [0.5.0] - 2026-12-28
 
 ### Added

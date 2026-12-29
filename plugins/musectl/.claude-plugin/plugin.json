@@ -25,6 +25,12 @@
       "description": "The musectl MCP server drives the muse.ai chat signed in to your own account. Its speech, image and video tools spend that account's quota; the read-only tools do not. The three generation tools are offered only when this box is ticked. Enabling this plugin starts the MCP server automatically.",
       "required": true,
       "default": false
+    },
+    "withholdContent": {
+      "type": "boolean",
+      "title": "Leave out the tools that read my chats, Feed, library and files",
+      "description": "Leaves out the tools that read chats, the Feed, the library and files. The assistant still sees the run history and what it generates.",
+      "default": false
     }
   }
 }

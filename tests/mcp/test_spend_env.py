@@ -1,4 +1,4 @@
-"""``MUSECTL_MCP_SPEND``: how a client's spending tick-box reaches ``musectl mcp run``."""
+"""How a client's tick-boxes reach ``musectl mcp run``: one variable for each box."""
 
 from __future__ import annotations
 
@@ -20,10 +20,11 @@ from tests.memory_history import MemoryHistory
 
 ROOT = Path(__file__).resolve().parents[2]
 _UNSET_LITERAL = "${user_config.acknowledgeSpending}"
+_UNSET_READS = "${user_config.withholdContent}"
 
 
-def _no_spend(monkeypatch: pytest.MonkeyPatch, *options: str) -> bool:
-    """The ``no_spend`` that ``mcp run`` builds its server with; nothing is served."""
+def _settings(monkeypatch: pytest.MonkeyPatch, *options: str) -> server.McpSettings:
+    """What ``mcp run`` builds its server with; nothing is served."""
     seen: list[server.McpSettings] = []
 
     async def serve(_server: object) -> None:
@@ -36,7 +37,34 @@ def _no_spend(monkeypatch: pytest.MonkeyPatch, *options: str) -> bool:
     args = build_parser().parse_args(["mcp", "run", *options])
     deps = Deps(FakeGateway(), nullcontext, MemoryHistory())
     asyncio.run(args.handler(args, deps))
-    return seen[0].no_spend
+    return seen[0]
+
+
+def _no_spend(monkeypatch: pytest.MonkeyPatch, *options: str) -> bool:
+    return _settings(monkeypatch, *options).no_spend
+
+
+@pytest.mark.parametrize(
+    ("value", "withheld"),
+    [
+        *(
+            (value, True)
+            for value in ("true", "True", "1", "yes", "on", " true", _UNSET_READS)
+        ),
+        *((value, False) for value in ("", "false", "False", "0", "no", "off")),
+    ],
+)
+def test_a_ticked_box_withholds_content_however_it_is_written(
+    value: str, withheld: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MUSECTL_MCP_NO_CONTENT_READS", value)
+    assert _settings(monkeypatch).no_content_reads is withheld
+    assert _settings(monkeypatch, "--no-content-reads").no_content_reads is True
+
+
+def test_content_is_read_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("MUSECTL_MCP_NO_CONTENT_READS", raising=False)
+    assert _settings(monkeypatch).no_content_reads is False
 
 
 @pytest.mark.parametrize("value", ["true", "True", "TRUE", "1", "yes", "Yes"])
@@ -102,9 +130,13 @@ def test_the_tick_box_is_declared_and_passed_to_the_server(
     server_entry: tuple[str, str, str], declaration: str, declared_under: str
 ) -> None:
     path, outer, inner = server_entry
-    assert _json(path)[outer][inner]["env"] == {"MUSECTL_MCP_SPEND": _UNSET_LITERAL}
-    box = _json(declaration)[declared_under]["acknowledgeSpending"]
-    assert (box["type"], box["default"]) == ("boolean", False)
+    assert _json(path)[outer][inner]["env"] == {
+        "MUSECTL_MCP_SPEND": _UNSET_LITERAL,
+        "MUSECTL_MCP_NO_CONTENT_READS": _UNSET_READS,
+    }
+    for name in ("acknowledgeSpending", "withholdContent"):
+        box = _json(declaration)[declared_under][name]
+        assert (box["type"], box["default"]) == ("boolean", False)
 
 
 def _at(path: str, *keys: str) -> dict[str, Any]:
@@ -195,9 +227,9 @@ def test_a_client_config_offers_generation_only_after_an_opt_in(
 def test_the_registry_listings_declare_the_variable() -> None:
     package = _json("server.json")["packages"][0]
     declared = {item["name"]: item for item in package["environmentVariables"]}
-    assert "MUSECTL_MCP_SPEND" in declared
-    assert declared["MUSECTL_MCP_SPEND"]["isRequired"] is False
-    assert "default" not in declared["MUSECTL_MCP_SPEND"]
+    for name in ("MUSECTL_MCP_SPEND", "MUSECTL_MCP_NO_CONTENT_READS"):
+        assert declared[name]["isRequired"] is False
+        assert "default" not in declared[name]
     smithery = (ROOT / "smithery.yaml").read_text(encoding="utf-8")
     assert "acknowledgeSpending:" in smithery
     assert (
@@ -212,6 +244,14 @@ def test_the_smithery_box_sets_the_variable(ticked: bool) -> None:
     assert env == ({"MUSECTL_MCP_SPEND": "true"} if ticked else {})
 
 
+@pytest.mark.parametrize("ticked", [None, False, True, "true", 1, "yes"])
+def test_the_smithery_box_withholds_content_however_it_is_written(
+    ticked: object,
+) -> None:
+    env = _smithery_entry({"withholdContent": ticked})["env"]
+    assert env == ({"MUSECTL_MCP_NO_CONTENT_READS": "true"} if ticked else {})
+
+
 def test_both_setup_messages_say_generation_is_off(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -222,3 +262,18 @@ def test_both_setup_messages_say_generation_is_off(
         assert outcome in message
         assert "Generation tools are off unless" in message
         assert "MUSECTL_MCP_SPEND" in message
+
+
+def test_an_install_with_the_privacy_box_never_starts_a_musectl_that_ignores_it() -> (
+    None
+):
+    plugin = _at("plugins/musectl/.mcp.json", "mcpServers", "musectl")
+    for entry in (plugin, _smithery_entry({})):
+        assert entry["args"][:3] == ["--from", "musectl>=0.6.0", "musectl"]
+
+
+def test_the_plugin_skill_respects_the_privacy_box() -> None:
+    skill = (ROOT / "plugins/musectl/skills/musectl/SKILL.md").read_text("utf-8")
+    reading = " ".join(skill.split("## Reading", 1)[1].split("\n## ", 1)[0].split())
+    assert "`withholdContent`" in reading
+    assert "do not read it with the terminal commands" in reading

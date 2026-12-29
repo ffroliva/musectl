@@ -21,6 +21,7 @@ def test_the_keys_are_the_environment_variable_names() -> None:
         "MUSECTL_NO_SPEND",
         "MUSECTL_TELEMETRY",
         "MUSECTL_MCP_SPEND",
+        "MUSECTL_MCP_NO_CONTENT_READS",
     ]
     assert SETTINGS["MUSECTL_TRANSPORT"].default == "auto"
     assert SETTINGS["MUSECTL_HISTORY"].default == "store"
@@ -77,6 +78,7 @@ def test_check_value_lists_the_allowed_values() -> None:
         ("transport", False, "did you mean MUSECTL_TRANSPORT"),
         ("MUSECTL_TELEMETRY", False, "musectl telemetry on|off"),
         ("MUSECTL_MCP_SPEND", False, "environment"),
+        ("MUSECTL_MCP_NO_CONTENT_READS", False, "environment"),
         ("MUSECTL_HOME", False, "--local"),
     ],
 )

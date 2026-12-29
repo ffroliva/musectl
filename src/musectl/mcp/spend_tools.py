@@ -224,7 +224,7 @@ def _without_reply(guarded: Any) -> Any:
                 # The whole detail: the reply is in it, with any usage figures after it.
                 exc.problem = replace(
                     exc.problem,
-                    detail="Muse's reply is withheld (--no-content-reads); ask the "
+                    detail="Muse's reply is withheld (content reads are off); ask the "
                     "person to check the chat.",
                     remediation="Check `musectl credits`, and ask the person to "
                     "check the chat.",

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from musectl import configurator
 from musectl.cli import Deps, Result
-from musectl.domain.guards import parse_no_spend
+from musectl.domain.guards import parse_no_spend, withholds_content
 from musectl.domain.problem import invalid_input
 from musectl.mcp import setup as client_setup
 
@@ -79,7 +79,7 @@ async def _run(args: argparse.Namespace, deps: Deps) -> Result:
         raise invalid_input("--max-generations must be at least 1")
     from musectl.mcp import server  # the SDK loads only for this command
 
-    # A client's tick-box arrives here. No client documents how it writes a boolean, so
+    # A client's tick-box arrives here. Not every client documents how it writes a boolean:
     # anything but a clear yes, an unsubstituted ${...} literal included, spends nothing.
     spend = os.environ.get("MUSECTL_MCP_SPEND")
     refused = spend is None or spend.lower() not in ("true", "1", "yes")
@@ -88,7 +88,8 @@ async def _run(args: argparse.Namespace, deps: Deps) -> Result:
         args.root or Path.cwd() / "musectl-output",
         args.no_spend or refused or owner_refuses,
         args.max_generations,
-        args.no_content_reads,
+        args.no_content_reads
+        or withholds_content(os.environ.get("MUSECTL_MCP_NO_CONTENT_READS")),
     )
     # The server keeps the profile it started on, even if the settings change while it runs.
     configurator.use_profile(deps.profile)

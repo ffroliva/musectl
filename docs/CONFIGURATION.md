@@ -31,6 +31,7 @@ Only Windows has been run against muse.ai. What has been run on macOS and Linux 
 | `MUSECTL_HISTORY` | `store` | Prompt retention: `store`, `redacted` (hash only) or `off`; an empty value counts as unset. Any other value makes generation commands refuse before anything is sent |
 | `MUSECTL_TRANSPORT` | `auto` | How Muse is reached: `auto`, `noise` or `browser`; the `--transport` flag wins. Any other value exits 2 |
 | `MUSECTL_MCP_SPEND` | unset | Read by `mcp run`: only `true`, `1` or `yes` offers the [MCP](MCP.md#start) generation tools |
+| `MUSECTL_MCP_NO_CONTENT_READS` | unset | Read by `mcp run`: the box of an installer sets it to leave out the tools that read [chats, Feed, library and files](MCP.md#returned-content). A hand-written entry passes `--no-content-reads` instead |
 | `MUSECTL_TELEMETRY` | unset | Set to `0`, `false`, `off` or `no` to disable local usage counters in `telemetry.db` and the weekly upload |
 | `DO_NOT_TRACK` | unset | Any non-empty value other than `0` disables local usage counters in `telemetry.db` and the weekly upload |
 
@@ -54,6 +55,7 @@ command.
 | `MUSECTL_NO_SPEND` | `true`, `false`, `1`, `0`, `yes`, `no` (any case) | unset | yes |
 | `MUSECTL_TELEMETRY` | `on`, `off` | `on` | no: use `musectl telemetry on` or `off` |
 | `MUSECTL_MCP_SPEND` | environment only | unset | no |
+| `MUSECTL_MCP_NO_CONTENT_READS` | environment only | unset | no |
 
 With `MUSECTL_TRANSPORT` at `auto`, a command tries the Noise transport first and uses the browser
 only when the Noise transport fails before anything is sent (`network` or `protocol-changed`).

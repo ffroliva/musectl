@@ -947,7 +947,8 @@ start), and `--max-generations N` sets the per-process limit for tools that gene
 least 1, default 10). `MUSECTL_MAX_GENERATIONS` limits the tools and the command line together. `--json`
 applies to a failure before the server starts. The tools and their results are in
 [MCP server](MCP.md).
-`--no-content-reads` removes the tools that read chats, Feed, library and files; see
+`--no-content-reads`, or `MUSECTL_MCP_NO_CONTENT_READS` set to `true`, removes the tools that read
+chats, Feed, library and files; see
 [Returned content](MCP.md#returned-content).
 
 ```sh
@@ -1011,9 +1012,9 @@ without regard to case. The origins are `env`, `./.env` (`env-file` when `--env-
 
 `config set` refuses an unknown key (with a "did you mean" hint), a value that is not allowed,
 a value containing CR, LF or NUL or a `${NAME}` reference, `MUSECTL_TELEMETRY` (use
-`musectl telemetry on` or `off`), `MUSECTL_MCP_SPEND` (environment only) and `MUSECTL_HOME`
-without `--local`. A value that starts with `-` is given after `--`. When a higher-precedence
-source still overrides the written value, it prints `warning: ...` on standard error.
+`musectl telemetry on` or `off`), `MUSECTL_MCP_SPEND` and
+`MUSECTL_MCP_NO_CONTENT_READS` (environment only), and `MUSECTL_HOME` without `--local`. A value
+that starts with `-` is given after `--`. When a higher-precedence source still overrides the written value, it prints `warning: ...` on standard error.
 
 ```sh
 musectl config set MUSECTL_TRANSPORT noise

@@ -26,7 +26,7 @@ CONTENT_WARNING = (
     "copy it into issues, commits, other chats or other places without the user's "
     "permission."
 )
-# What --no-content-reads leaves out. history and list_voices stay: the instructions
+# What --no-content-reads or MUSECTL_MCP_NO_CONTENT_READS leaves out. history and list_voices stay: the instructions
 # rely on them.
 CONTENT_READ_TOOLS = (
     "musectl_show_transcript",
@@ -72,8 +72,8 @@ NO_SPEND_NOTE = (
 )
 
 NO_CONTENT_READS_NOTE = (
-    "\nThe operator started this server with `--no-content-reads`: the tools that read "
-    "chats, Feed, library and files were removed on purpose, so do not read that content "
+    "\nThe operator started this server without the tools that read chats, Feed, library "
+    "and files. They were removed on purpose, so do not read that content "
     "through the shell; ask the person to check the chat.\n"
 )
 

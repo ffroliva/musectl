@@ -195,7 +195,9 @@ def test_the_plugins_and_the_docs_carry_the_same_entry() -> None:
     # Codex substitutes no ``${user_config...}``: its server file must carry none.
     assert server(codex) == setup.SERVER_ENTRY
     claude = server("plugins/musectl/.mcp.json")
-    assert {key: claude[key] for key in setup.SERVER_ENTRY} == setup.SERVER_ENTRY
+    # The plugin has the privacy box, which an older musectl would ignore.
+    assert claude["command"] == setup.SERVER_ENTRY["command"]
+    assert claude["args"] == ["--from", "musectl>=0.6.0", *setup.SERVER_ENTRY["args"]]
     docs = (ROOT / "docs" / "MCP.md").read_text(encoding="utf-8")
     documented = {
         **setup.SERVER_ENTRY,
