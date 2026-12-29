@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 
@@ -221,24 +221,29 @@ def _contains_media_path(value: object) -> bool:
     return isinstance(value, list) and any(_contains_media_path(item) for item in value)
 
 
-def _media(event: Mapping[str, Any]) -> tuple[tuple[MediaLink, ...], int]:
+def _media(
+    event: Mapping[str, Any],
+) -> tuple[tuple[MediaLink, ...], int, tuple[str, ...]]:
     candidates = _media_candidates(event)
     if candidates is None:
-        return (), 1
+        return (), 1, ()
     links: dict[str, MediaLink] = {}
+    videos = []
     unknown = 0
     for kind, raw, source_kind, missing in candidates:
         source = _candidate_source(kind, raw, source_kind)
         if source is None:
             unknown += 1
             continue
+        if kind == "video" and source_kind == "generated":
+            videos.append(source)
         # One file named twice in an event keeps its first kind and is missing if either says so.
         first = links.get(source)
         if first is None:
             links[source] = MediaLink(kind.split("/")[0], source, missing)
         elif missing:
             links[source] = MediaLink(first.kind, source, True)
-    return tuple(links.values()), unknown
+    return tuple(links.values()), unknown, tuple(videos)
 
 
 def _candidate_source(kind: str, raw: object, source_kind: str) -> str | None:
@@ -277,7 +282,7 @@ def _message(event: object, route: str = _HISTORY) -> Message:
     )
     ready = _opt(event, "display_text_ready", bool, route)
     resources = _opt(event, "resources", list, route) or []
-    media, unknown = _media({"resources": resources, "payload": payload})
+    media, unknown, videos = _media({"resources": resources, "payload": payload})
     return Message(
         id=_req(event, "message_id", str, route),
         role=MessageRole(role) if role in ("user", "assistant") else MessageRole.OTHER,
@@ -288,6 +293,7 @@ def _message(event: object, route: str = _HISTORY) -> Message:
         # payload.chat_event_seq orders a conversation; the top-level seq does not.
         event_seq=_opt(payload, "chat_event_seq", int, route),
         unknown_media=unknown,
+        generated_videos=videos,
     )
 
 
@@ -306,16 +312,13 @@ def parse_history(payload: object, conversation: ConversationId | None) -> Histo
         if previous is not None:
             by_source = {link.source: link for link in previous.media}
             by_source.update({link.source: link for link in message.media})
-            media = tuple(by_source.values())
-            message = Message(
-                message.id,
-                message.role,
-                message.text,
-                media,
-                message.created_at,
-                message.complete,
-                message.event_seq,
-                max(previous.unknown_media, message.unknown_media),
+            message = replace(
+                message,
+                media=tuple(by_source.values()),
+                unknown_media=max(previous.unknown_media, message.unknown_media),
+                generated_videos=max(
+                    previous.generated_videos, message.generated_videos, key=len
+                ),
             )
         unique[message.id] = message
     ordered = sorted(
