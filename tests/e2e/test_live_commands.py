@@ -1063,6 +1063,8 @@ _CONNECTOR = {
     "management_kind",
     "description",
 }
+_TASK_STATED = {"mode", "enabled", "cadence", "timezone"}
+_CONNECTOR_STATED = {"name", "state", "supports_multiple_accounts"}
 
 
 def _live_items(
@@ -1108,7 +1110,7 @@ def test_goals_live(capsys: pytest.CaptureFixture[str]) -> None:
 @covers("tasks list", "tasks runs")
 @pytest.mark.usefixtures("signed_in")
 def test_tasks_live(capsys: pytest.CaptureFixture[str]) -> None:
-    tasks = _live_items(["tasks", "list"], "tasks", _TASK, {"mode"}, capsys)
+    tasks = _live_items(["tasks", "list"], "tasks", _TASK, _TASK_STATED, capsys)
     runs = _live_items(
         ["tasks", "runs", "--limit", "5"], "runs", _RUN, {"task_id", "status"}, capsys
     )
@@ -1128,10 +1130,10 @@ def test_tasks_live(capsys: pytest.CaptureFixture[str]) -> None:
 @pytest.mark.usefixtures("signed_in")
 def test_connectors_live(capsys: pytest.CaptureFixture[str]) -> None:
     every = _live_items(
-        ["connectors", "list"], "connectors", _CONNECTOR, {"name", "state"}, capsys
+        ["connectors", "list"], "connectors", _CONNECTOR, _CONNECTOR_STATED, capsys
     )
     argv = ["connectors", "list", "--connected"]
-    connected = _live_items(argv, "connectors", _CONNECTOR, {"name", "state"}, capsys)
+    connected = _live_items(argv, "connectors", _CONNECTOR, _CONNECTOR_STATED, capsys)
     fewer = len(connected) <= len(every)
     assert fewer
     if not every:
