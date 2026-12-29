@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 
 from musectl import account
 from musectl.cli import Deps, Result, confirm
@@ -89,9 +90,15 @@ async def _change(args: argparse.Namespace, deps: Deps) -> Result:
             if resume
             else "It stays off in Muse until it is resumed."
         )
+        # Muse's text stays quoted on its own line, so that it cannot imitate the question.
+        title = (
+            "none"
+            if task.title is None
+            else json.dumps(line(task.title), ensure_ascii=False)
+        )
         confirm(
             args,
-            f"{verb.capitalize()} task {line(task.id)} ({line(task.title)})? {effect}",
+            f"Title: {title}\n{verb.capitalize()} task {line(args.id)}? {effect}",
             unasked=f"tasks {verb} changes the account; confirm with --yes",
             declined="not confirmed; nothing was changed",
         )

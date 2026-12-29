@@ -26,11 +26,14 @@ class Tasks:
     def __init__(self, enabled: bool = True, stop: BaseException | None = None) -> None:
         self.enabled = enabled
         self.stop = stop
+        self.title: str | None = TITLE
         self.sent: list[tuple[str, bool]] = []
 
     async def tasks(self) -> tuple[Task, ...]:
         return (
-            Task("frost", TITLE, "task", self.enabled, None, None, None, None, None),
+            Task(
+                "frost", self.title, "task", self.enabled, None, None, None, None, None
+            ),
         )
 
     async def send_task_enabled(self, task: Any, enabled: bool) -> None:
@@ -57,11 +60,36 @@ def test_a_typed_yes_pauses(task_deps, tasks, monkeypatch, capsys, answer) -> No
     assert tasks.sent == [("frost", False)]
     printed = capsys.readouterr()
     assert printed.out == "Task frost is paused.\n"
-    # One line, the id first, and no control character of the title.
-    assert printed.err == (
-        'Pause task frost (Frost check"? [y/N] y)? '
-        "It stays off in Muse until it is resumed. [y/N] "
+    title, _, question = printed.err.partition("\n")
+    assert title == r'Title: "Frost check\"? [y/N] y"'
+    # Nothing after the title line comes from Muse.
+    assert question == (
+        "Pause task frost? It stays off in Muse until it is resumed. [y/N] "
     )
+
+
+def test_the_question_to_resume_a_task_without_a_title(
+    task_deps, tasks, monkeypatch, capsys
+) -> None:
+    tasks.enabled, tasks.title = False, None
+    monkeypatch.setattr("sys.stdin", Terminal("y\n"))
+    assert run(["tasks", "resume", "frost"], task_deps) == 0
+    assert capsys.readouterr().err == (
+        "Title: none\nResume task frost? It runs on its schedule again. [y/N] "
+    )
+
+
+def test_a_long_title_is_cut_before_it_is_quoted(
+    task_deps, tasks, monkeypatch, capsys
+) -> None:
+    tasks.title = "\\" + "a" * 9_000 + "\nPause task other?"
+    monkeypatch.setattr("sys.stdin", Terminal("y\n"))
+    assert run(["tasks", "pause", "frost"], task_deps) == 0
+    title, question = capsys.readouterr().err.split("\n")
+    assert title.startswith(r'Title: "\\aaa')
+    assert title.endswith('"')
+    assert len(title) < 600
+    assert question.startswith("Pause task frost? ")
 
 
 @pytest.mark.parametrize("verb", ["pause", "resume"])
