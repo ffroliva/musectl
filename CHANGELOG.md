@@ -18,7 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Attached pictures, `--chat new` and `--cost` still need the browser.
 - `video t2v` accepts `--transport noise` for text prompts with a saved sign-in and enabled
   history. It checks MP4 structure before saving. A video listed only as an attachment or marked missing
-  does not confirm a generated clip. The browser remains the default. Live video generation
+  does not confirm a generated clip. A finished image from an earlier prompt in the chat does not
+  block the command. The browser remains the default. Live video generation
   over Noise is unverified.
 - `search --live` lets Muse search every chat, including chats that were never synced. It saves nothing.
 - `chat send` takes `--text-file FILE` instead of `TEXT`, and `--text-file -` reads standard input for

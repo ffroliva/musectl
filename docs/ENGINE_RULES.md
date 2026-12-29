@@ -17,7 +17,8 @@ downloaded media is checked. Anything less is a typed problem, never exit 0.
 **Mechanism:** in the browser the whole prompt must match one new row of the chat; over Noise the
 result must follow the prompt whose id Muse returned, with no other prompt still owed a file.
 For direct video, the same check applies to all replies to each recent prompt. Only one
-unambiguous generated clip clears `busy` for that prompt.
+unambiguous generated clip, or a finished image without conflicting video evidence, clears
+`busy` for that prompt.
 The downloaded bytes are checked for format and completeness (PNG chunks through `IEND`, WebP `RIFF` length and padded odd
 chunks, JPEG segments and scans through `EOI`, MP4 boxes, and MP3 whole MPEG 1, 2 and 2.5 frames
 with any `Xing` or `Info` frame count and only ID3v1 or APE trailing tags), and each saved file is

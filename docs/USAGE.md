@@ -309,16 +309,18 @@ A recorded `quota-exhausted` of any kind, speech, image or video, blocks all thr
 with [`quota-exhausted`](problems.md#quota-exhausted) (exit 47) and nothing sent, even with
 `--repeat`. A video limit therefore blocks speech too, although the speech limit may not be
 reached. Each kind is released by its own later success: after the limit resets, a successful
-`voice tts --transport browser` in the same profile releases speech, and images and video stay
+`musectl --transport browser voice tts` in the same profile releases speech, and images and video stay
 blocked until theirs. A limit recorded by an earlier version counts as well. That recovery
 requires Chromium: where it cannot run, generation over Noise can stay blocked. A usage check, a
 timeout or a success of another kind releases nothing. This local check does not measure the
 current quota, which Muse enforces, and nothing is retried automatically.
 
 **Text to video over Noise.** Live support is unverified. The command accepts the main chat
-or an existing side chat. The download limit is 64 MiB. Each prompt in the same chat from the last 25 minutes must
-have one confirmed generated clip. Audio alone, an image preview, an attachment without a
-generated clip, a missing video or conflicting clips leave the prompt unresolved.
+or an existing side chat and rejects `--cost` before sending. It never opens Chromium.
+The download limit is 64 MiB. Each prompt in the same chat from the last 25 minutes must
+have one confirmed generated clip or a finished image, generated or attached. Audio alone, a
+missing image, a video attachment without a generated clip, a missing video or conflicting
+clips leave the prompt unresolved.
 The command then exits with `busy` before sending. An existing side chat can be used instead.
 A text reply alone, including a limit notice, can end as `generation-timeout` after 20 minutes.
 The prompt has already been sent. The chat may contain the clip even if the download fails.

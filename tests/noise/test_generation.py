@@ -144,6 +144,13 @@ def videos(seq, *rows):
     return reply
 
 
+def images(seq, *rows):
+    reply = event(f"i{seq}", seq)
+    reply["payload"]["data"] = {"images": list(rows)}
+    return reply
+
+
+FRAME = {"path": "workspace/frame.png"}
 ATTACHMENT = event("v4", 4) | {"resources": [{"kind": "video", **CLIP}]}
 MISSING = videos(4, CLIP | {"missing": True})
 
@@ -260,10 +267,9 @@ def test_video_rejects_an_acceptance_id_from_before_the_send(fake_hatch, read_fi
 @pytest.mark.parametrize(
     "replies",
     [
-        [
-            event("a0", 2)
-            | {"payload": {"chat_event_seq": 2, "image_path": "workspace/frame.png"}}
-        ],
+        [images(2, FRAME | {"missing": True})],
+        [images(2, FRAME) | {"role": "tool"}],
+        [images(2, FRAME), videos(3, CLIP | {"missing": True})],
         [videos(2, CLIP | {"missing": True})],
         [videos(2, CLIP) | {"role": "tool"}],
         [ATTACHMENT],
@@ -280,6 +286,13 @@ def test_recent_unconfirmed_media_blocks_direct_video(fake_hatch, read_file, rep
         run(fake_hatch, VIDEO)
     assert slug(error) == "busy"
     assert chat.sent == []
+
+
+def test_a_finished_image_does_not_block_direct_video(fake_hatch, read_file):
+    old = [event("u0", 1, "user", "draw", at=_now_ms()), images(2, FRAME)]
+    chat = Chat(fake_hatch, old, [*old, ASKED[-1], videos(4, CLIP)])
+    assert run(fake_hatch, VIDEO).data == b"workspace/new.mp4"
+    assert len(chat.sent) == 1
 
 
 def test_oversized_clip_can_be_recovered_without_resubmission(fake_hatch, monkeypatch):
