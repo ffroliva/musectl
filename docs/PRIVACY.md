@@ -206,7 +206,9 @@ results over Noise. Generation uses the browser by default, as
 `musectl goals`, `musectl tasks` and `musectl connectors` use the Noise transport to read the
 account's goals, scheduled tasks, task runs, connectors and a connector's linked accounts. They send
 the id given on the command line, if any, and for `tasks runs` the limit. They print selected fields
-of the reply and store none of it on disk.
+of the reply and store none of it on disk. `musectl tasks pause` and `musectl tasks resume` also send
+the id in one `POST` request without a body, and read the task list before and after it. The question
+that they ask at a terminal shows the title of the task.
 
 `musectl library list`, `musectl library get`, `musectl files ls`, and `musectl files get` use the
 Noise transport. Listing sends a library preset and paging values, a workspace path, or the Spaces

@@ -47,6 +47,19 @@ def require_transport(deps: Deps, capability: Capability) -> None:
     engines_for(capability, Transport(deps.transport), source=transport_source(deps))
 
 
+def confirm(
+    args: argparse.Namespace, question: str, *, unasked: str, declined: str
+) -> None:
+    """Refuse unless ``--yes`` was given or a person at a terminal agrees."""
+    if args.yes:
+        return
+    if args.json or not sys.stdin.isatty():
+        raise invalid_input.not_sent(unasked)
+    print(f"{question} [y/N] ", end="", file=sys.stderr, flush=True)
+    if sys.stdin.readline().strip().lower() not in {"y", "yes"}:
+        raise invalid_input.not_sent(declined)
+
+
 @dataclass(frozen=True)
 class _Direct:
     """``GenerationPort`` without a browser; the usage still comes from Settings."""

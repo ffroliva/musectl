@@ -50,6 +50,8 @@ LEAVES = {
     "goals show",
     "tasks list",
     "tasks runs",
+    "tasks pause",
+    "tasks resume",
     "connectors list",
     "connectors show",
     "mcp run",

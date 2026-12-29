@@ -34,7 +34,9 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--profile NAME] [
 |   `-- show    ID [--json]
 |-- tasks
 |   |-- list    [--json]
-|   `-- runs    [--task ID] [--limit N] [--json]
+|   |-- runs    [--task ID] [--limit N] [--json]
+|   |-- pause   ID [--yes] [--json]
+|   `-- resume  ID [--yes] [--json]
 |-- connectors
 |   |-- list    [--connected] [--json]
 |   `-- show    ID [--json]
@@ -527,8 +529,8 @@ musectl goals list
 musectl goals show GOAL_ID --json
 ```
 
-The `goals`, `tasks` and `connectors` commands only read. They change nothing in Muse and run over the
-Noise transport only. They print selected fields of the reply and store none of it on disk. The MCP
+The `goals`, `tasks` and `connectors` commands run over the Noise transport only. All of them only read
+and change nothing in Muse, except [`tasks pause` and `tasks resume`](#musectl-tasks). They print selected fields of the reply and store none of it on disk. The MCP
 server does not offer them. A field that
 Muse's reply does not hold, or holds in another type, is `null` with `--json` and `-` in the text. A
 reply without its list, or with an entry without an id, ends as `protocol-changed`. An ID that is
@@ -536,9 +538,9 @@ empty, or that holds `/`, `..` or a control character, is refused with `invalid-
 is sent.
 
 The names of the fields were read from the live Muse service on 2026-12-29
-([OKF-015](okf/015-account-reads.md)). Each command was run
-once against the live service on 2026-12-29, before an id that Muse does not accept ended as
-`not-found`. The automated live tests of these commands passed on 2026-12-29.
+([OKF-015](okf/015-account-reads.md)). Each command that only reads was
+run once against the live service on 2026-12-29, before an id that Muse does not accept ended as
+`not-found`. The automated live tests of the commands that only read passed on 2026-12-29.
 
 ## `musectl tasks`
 
@@ -557,6 +559,35 @@ listed. `--task ID` asks for the runs of one task, and
 musectl tasks list
 musectl tasks runs --task TASK_ID --limit 5 --json
 ```
+
+`tasks pause ID` turns a scheduled task off in Muse, and `tasks resume ID` turns it on again. Both read
+the task list first and ask for confirmation at a terminal, with the task's title in quotes on the line
+above the question; `--yes` skips the question. With `--json`, or
+without a terminal, a change without `--yes` is refused with `invalid-input` and no change is sent. A
+task that is already in the wanted state is reported as `already on` or `already paused`: nothing is
+asked and no change is sent. This is what Muse's list shows at that moment; whether the list can lag
+behind a recent change is unknown. An
+ID that is not in the list ends as `not-found`, and `pause` is refused with `invalid-input` for a task
+that Muse marks as not pausable.
+
+The change is sent at most once. musectl does not rely on Muse's reply to it: it reads the task list once
+more, and only the wanted state there counts as success. Anything else ends as
+[`write-unconfirmed`](problems.md#write-unconfirmed), because the change may have been applied;
+`musectl tasks list` shows the state. An unconfirmed change may still take effect after a later
+command reported `already on` or `already paused`. A connection that fails before the change is sent ends with its own
+problem, such as `network`.
+
+With `--json` they print `{"task": {...}, "changed": ...}`. `changed` is `true` when the command sent a
+change and then read the wanted state back, and `false` when the task already had that state. The exit
+code is 0 for both.
+
+```sh
+musectl tasks pause TASK_ID
+musectl tasks resume TASK_ID --yes --json
+```
+
+One `tasks pause` and one `tasks resume` of the same task were run against the live Muse service on
+2026-12-29. Both were confirmed by the task list ([OKF-015](okf/015-account-reads.md#changes)).
 
 The limits stated under [`musectl goals`](#musectl-goals) apply.
 

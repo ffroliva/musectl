@@ -43,6 +43,8 @@ _REQUIRED: dict[tuple[str, ...], list[str]] = {
     ("library", "get"): ["workspace/a.png"],
     ("files", "get"): ["workspace/a.txt"],
     ("goals", "show"): ["goal-1"],
+    ("tasks", "pause"): ["frost"],
+    ("tasks", "resume"): ["frost"],
     ("connectors", "show"): ["shed"],
 }
 LEAVES = list(_leaves(build_parser()))

@@ -48,6 +48,7 @@ ROUTES: Mapping[str, Route] = {
     "tasks": Route("GET", "/tasks", Effect.READ),
     "task_runs": Route("GET", "/tasks/runs", Effect.READ),
     "connectors": Route("GET", "/connectors", Effect.READ),
+    "task_change": Route("POST", "/api/tasks", Effect.MUTATE),
     "fs_write": Route("POST", "/fs/write", Effect.MUTATE),
     "fs_mkdir": Route("POST", "/fs/mkdir", Effect.MUTATE),
     "fs_rename": Route("POST", "/fs/rename", Effect.MUTATE),

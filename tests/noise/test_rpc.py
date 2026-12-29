@@ -233,7 +233,7 @@ def test_follow_ignores_empty_lines_and_maps_http_errors(fake_hatch) -> None:
 
 
 def test_route_effects_cover_every_route() -> None:
-    expected = {"fs_write", "fs_mkdir", "fs_rename", "fs_delete"}
+    expected = {"fs_write", "fs_mkdir", "fs_rename", "fs_delete", "task_change"}
     assert {
         name for name, route in ROUTES.items() if route.effect == Effect.MUTATE
     } == expected

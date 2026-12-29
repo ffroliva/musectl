@@ -1,19 +1,29 @@
-"""``musectl tasks list|runs``: read the account's scheduled tasks and their runs."""
+"""``musectl tasks list|runs|pause|resume``: the account's scheduled tasks."""
 
 from __future__ import annotations
 
 import argparse
+import json
 
 from musectl import account
-from musectl.cli import Deps, Result
-from musectl.cli._account_output import account_port, iso_text, leaf, line, listing
+from musectl.cli import Deps, Result, confirm
+from musectl.cli._account_output import (
+    account_port,
+    fields,
+    iso_text,
+    leaf,
+    line,
+    listing,
+)
 
 _RUNS_DEFAULT = 20
 
 
 def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     """Add the ``tasks`` group."""
-    tasks = sub.add_parser("tasks", help="read the account's scheduled tasks")
+    tasks = sub.add_parser(
+        "tasks", help="list, pause and resume the account's scheduled tasks"
+    )
     commands = tasks.add_subparsers(dest="tasks_command", required=True)
     leaf(commands, "list", "list scheduled tasks", _list)
     runs = leaf(commands, "runs", "list runs of scheduled tasks", _runs)
@@ -27,6 +37,15 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         metavar="N",
         help=f"maximum runs, 1 to {account.RUNS_MAX} (default: {_RUNS_DEFAULT})",
     )
+    for name, text in (
+        ("pause", "pause a scheduled task"),
+        ("resume", "resume a paused task"),
+    ):
+        change = leaf(commands, name, text, _change)
+        change.add_argument("id", metavar="ID", help="an id from `musectl tasks list`")
+        change.add_argument(
+            "-y", "--yes", action="store_true", help="do not ask before the change"
+        )
 
 
 async def _list(_args: argparse.Namespace, deps: Deps) -> Result:
@@ -59,6 +78,40 @@ async def _runs(args: argparse.Namespace, deps: Deps) -> Result:
         for r in found
     ]
     return listing("runs", found, lines)
+
+
+async def _change(args: argparse.Namespace, deps: Deps) -> Result:
+    verb = args.tasks_command
+    resume = verb == "resume"
+
+    def ask(task: account.Task) -> None:
+        effect = (
+            "It runs on its schedule again."
+            if resume
+            else "It stays off in Muse until it is resumed."
+        )
+        # Muse's text stays quoted on its own line, so that it cannot imitate the question.
+        title = (
+            "none"
+            if task.title is None
+            else json.dumps(line(task.title), ensure_ascii=False)
+        )
+        confirm(
+            args,
+            f"Title: {title}\n{verb.capitalize()} task {line(args.id)}? {effect}",
+            unasked=f"tasks {verb} changes the account; confirm with --yes",
+            declined="not confirmed; nothing was changed",
+        )
+
+    task, changed = await account.set_task_enabled(
+        account_port(deps), args.id, resume, ask
+    )
+    state = "on" if resume else "paused"
+    return Result(
+        {"task": fields(task), "changed": changed},
+        f"Task {line(task.id)} is {'' if changed else 'already '}{state}.",
+        transport="noise",
+    )
 
 
 def _cadence(cadence: account.Cadence | None) -> str | None:

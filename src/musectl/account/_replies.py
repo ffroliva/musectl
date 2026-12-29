@@ -30,16 +30,18 @@ from musectl.domain.problem import (
 from musectl.domain.terminal import terminal_safe
 
 
-class JsonReads(Protocol):
+class JsonSource(Protocol):
     async def read_json(
         self, name: str, params: Mapping[str, object] | None = None, *, suffix: str = ""
     ) -> object: ...
+
+    async def write(self, name: str, *, suffix: str = "") -> None: ...
 
     def session(self) -> AbstractAsyncContextManager[object]: ...
 
 
 class AccountReader:
-    def __init__(self, source: JsonReads) -> None:
+    def __init__(self, source: JsonSource) -> None:
         self._source = source
 
     def session(self) -> AbstractAsyncContextManager[object]:
@@ -56,6 +58,10 @@ class AccountReader:
     async def tasks(self) -> tuple[Task, ...]:
         reply = await self._source.read_json("tasks")
         return tuple(_task(e) for e in _entries(reply, "schedules"))
+
+    async def send_task_enabled(self, task: ItemId, enabled: bool) -> None:
+        change = "/resume" if enabled else "/pause"
+        await self._source.write("task_change", suffix=_segment(task) + change)
 
     async def task_runs(self, task: ItemId | None, limit: int) -> tuple[TaskRun, ...]:
         params: dict[str, object] = {"limit": limit}

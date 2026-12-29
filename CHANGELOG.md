@@ -25,9 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `chat send` and `voice tts`. A byte order mark and the spaces and blank lines around the
   text are not part of it.
 - `goals list|show`, `tasks list|runs` and `connectors list|show` read the account's goals, scheduled tasks and connectors over the Noise transport. They change nothing. The field names were read from the live service on 2026-12-29; the automated live tests of the six commands passed that day.
+- `tasks pause` and `tasks resume` turn a scheduled task off and on over the Noise transport, after a confirmation or with `--yes`. The change is sent at most once, and only the state read back from the task list counts as success. One pause and one resume of a real task were confirmed on 2026-12-29.
 
 ### Changed
 
+- The advice of `interrupted` and `write-unconfirmed` also covers a change to a scheduled task.
 - `voice tts` refuses a `TEXT` that is only `-`, and a text with a NUL character, with `invalid-input`.
 - The spaces and blank lines around the text of a `voice tts --text-file` file are no longer part of it,
   so a run that an earlier version recorded with that file is not recognised as a repeat.

@@ -30,7 +30,7 @@ class Capability(StrEnum):
     FETCH_LIBRARY_ITEM = "fetch-library-item"
     LIST_FOLDER = "list-folder"
     READ_FILE = "read-file"
-    READ_ACCOUNT_ITEMS = "read-account-items"
+    ACCOUNT_ITEMS = "account-items"
     WRITE_WORKSPACE = "write-workspace"
     GENERATE_AUDIO = "generate-audio"
     GENERATE_IMAGE = "generate-image"
@@ -58,7 +58,7 @@ CAPABILITY_TABLE: Mapping[Capability, tuple[Engine, ...]] = MappingProxyType(
                 Capability.FETCH_LIBRARY_ITEM,
                 Capability.LIST_FOLDER,
                 Capability.READ_FILE,
-                Capability.READ_ACCOUNT_ITEMS,
+                Capability.ACCOUNT_ITEMS,
             )
         },
         # The browser stays first: Noise is used only when it is asked for.

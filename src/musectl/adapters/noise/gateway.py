@@ -1,4 +1,4 @@
-"""Application ports backed by the read-only Hatch WebSocket service."""
+"""Application ports backed by the Hatch WebSocket service."""
 
 from __future__ import annotations
 
@@ -118,7 +118,7 @@ def _one_request(connection: HatchConnection) -> Iterator[None]:
 
 
 class NoiseGateway:
-    """One bootstrap and WebSocket connection per read, or one for a whole ``session()``.
+    """One bootstrap and WebSocket connection per request, or one for a whole ``session()``.
 
     Every request waits its turn on the ``pacer``.
     """
@@ -273,7 +273,7 @@ class NoiseGateway:
         route = ROUTES[name]
         connection = self._session.get()
         if connection is not None and route.effect != Effect.READ:
-            raise unexpected(f"a read-only session cannot send {route.path}")
+            raise unexpected.not_sent(f"a read-only session cannot send {route.path}")
         retriable = route.effect == Effect.READ
         delays = iter(self._pacer.backoff_s)
         async with AsyncExitStack() as owned:
@@ -291,6 +291,10 @@ class NoiseGateway:
                 if retriable and result.status == _TOO_MANY:
                     self._pacer.back_off(self._pacer.backoff_s[0])
                     raise rate_limited(f"Muse limited the requests at {route.path}")
+                if not retriable and result.status in (_TOO_MANY, _UNAVAILABLE):
+                    self._pacer.back_off(
+                        self._pacer.backoff_s[0]
+                    )  # the read-back waits
                 delay = next(delays, None)
                 if not retriable or result.status != _UNAVAILABLE or delay is None:
                     break
@@ -401,6 +405,17 @@ class NoiseGateway:
         if ROUTES[name].effect != Effect.READ:
             raise unexpected(f"{ROUTES[name].path} is not a read")
         return await self._request(name, params, suffix=suffix)
+
+    async def write(self, name: str, *, suffix: str = "") -> None:
+        """Send the change ``name`` once, without a body; the reply is not read.
+
+        ``NotSent`` only when no connection could be opened, or inside a ``session()``. The
+        read path is not used: it turns a ``protocol-changed`` reply to a change that was
+        sent into ``NotSent``.
+        """
+        if ROUTES[name].effect != Effect.MUTATE:
+            raise unexpected(f"{ROUTES[name].path} is not a change")
+        await self._with_retries(name, None, REPLY_MAX, suffix=suffix)
 
     async def list_library(
         self, view: LibraryView, limit: int, offset: int

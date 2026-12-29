@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import time
 import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -23,6 +24,7 @@ from musectl.configurator import default_deps
 from musectl.domain.inspect import inspect
 from musectl.domain.media import MediaKind, audio_format
 from musectl.domain.settings import SETTINGS
+from tests.e2e.task_restore import pause_and_resume
 
 
 def covers(*commands: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
@@ -1223,6 +1225,22 @@ def test_tasks_live(capsys: pytest.CaptureFixture[str]) -> None:
     own = _live_items(argv, "runs", _RUN, {"task_id", "status"}, capsys)
     filtered = all(run["task_id"] == tasks[0]["id"] for run in own)
     assert filtered
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("tasks pause", "tasks resume")
+@pytest.mark.usefixtures("signed_in")
+def test_tasks_pause_and_resume_live(capsys: pytest.CaptureFixture[str]) -> None:
+    """Pauses one enabled task and resumes it, so the account ends as it began."""
+    tasks = _live_items(["tasks", "list"], "tasks", _TASK, {"enabled"}, capsys)
+    # A task that is off stays off: resuming it could start a run.
+    usable = [t for t in tasks if t["enabled"] is True and t["pausable"] is True]
+    if not usable:
+        pytest.skip("the account has no enabled task that Muse calls pausable")
+    pause_and_resume(
+        lambda argv: invoke(argv, capsys), usable[0]["id"], lambda: time.sleep(5)
+    )
 
 
 @pytest.mark.e2e

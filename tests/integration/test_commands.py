@@ -2846,6 +2846,75 @@ def test_tasks_runs_of_every_task_or_one(account_deps, capsys) -> None:
     assert len(fake.received) == sent
 
 
+def _changeable_task(fake, listed: list[bool], id: str = "frost ?a") -> None:
+    """The task ``id``; each POST appends the next state to ``listed``."""
+
+    def tasks(_: object) -> tuple[int, bytes]:
+        schedules = [{"id": id, "title": "Frost check", "enabled": listed[-1]}]
+        reply = {"ok": True, "result": {"schedules": schedules}}
+        return 200, json.dumps(reply).encode()
+
+    def change(enabled: bool) -> Any:
+        def reply(_: object) -> tuple[int, bytes]:
+            listed.append(enabled)
+            return 200, b"not JSON"
+
+        return reply
+
+    fake.routes[("GET", "/tasks")] = tasks
+    fake.routes[("POST", "/api/tasks/frost%20%3Fa/pause")] = change(False)
+    fake.routes[("POST", "/api/tasks/frost%20%3Fa/resume")] = change(True)
+
+
+@covers("tasks pause", "tasks resume")
+@pytest.mark.parametrize(("verb", "enabled"), [("pause", False), ("resume", True)])
+def test_tasks_pause_and_resume_send_one_change_and_read_it_back(
+    account_deps, capsys, verb, enabled
+) -> None:
+    deps, fake = account_deps
+    listed = [not enabled]
+    _changeable_task(fake, listed)
+    argv = ["tasks", verb, "frost ?a", "--yes", "--json"]
+    assert run(argv, deps) == 0
+    body = json.loads(capsys.readouterr().out)
+    assert (body["task"]["id"], body["task"]["enabled"]) == ("frost ?a", enabled)
+    assert body["changed"] is True
+    path = f"/api/tasks/frost%20%3Fa/{verb}"
+    assert [(r.verb, r.path, r.body) for r in fake.received] == [
+        ("GET", "/tasks", b""),
+        ("POST", path, b""),
+        ("GET", "/tasks", b""),
+    ]
+    assert run(argv, deps) == 0  # the same command again changes nothing
+    assert json.loads(capsys.readouterr().out)["changed"] is False
+    assert [r.verb for r in fake.received] == ["GET", "POST", "GET", "GET"]
+
+
+@covers("tasks pause")
+@pytest.mark.parametrize(
+    ("status", "applied", "code"),
+    [(404, False, 44), (200, False, 44), (500, True, 0), (503, True, 0)],
+)
+def test_tasks_pause_trusts_the_read_back_and_not_the_reply(
+    account_deps, capsys, status, applied, code
+) -> None:
+    deps, fake = account_deps
+    listed = [True]
+    _changeable_task(fake, listed)
+
+    def reply(_: object) -> tuple[int, bytes]:
+        listed.append(not applied)
+        return status, b"{}"
+
+    fake.routes[("POST", "/api/tasks/frost%20%3Fa/pause")] = reply
+    assert run(["tasks", "pause", "frost ?a", "--yes", "--json"], deps) == code
+    body = json.loads(capsys.readouterr().out)
+    if code:
+        assert body["error"]["type"].endswith("#write-unconfirmed")
+        assert (f"HTTP status {status}" in body["error"]["detail"]) is (status != 200)
+    assert [r.verb for r in fake.received] == ["GET", "POST", "GET"]
+
+
 @covers("connectors list")
 def test_connectors_list_all_or_connected(account_deps, capsys) -> None:
     deps, _ = account_deps
@@ -2935,6 +3004,9 @@ def test_connectors_show_reports_a_refused_accounts_read(
     [
         ["goals", "show", "../feed"],
         ["tasks", "runs", "--task", ""],
+        ["tasks", "pause", "a/b", "--yes"],
+        ["tasks", "resume", "..", "--yes"],
+        ["--transport", "browser", "tasks", "pause", "frost", "--yes"],
         ["connectors", "show", "a/b"],
         ["--transport", "browser", "goals", "list"],
         ["--transport", "browser", "tasks", "list"],

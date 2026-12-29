@@ -57,6 +57,8 @@ EXEMPT = {
     "goals show": "private account data; a tool for it needs its own opt-in",
     "tasks list": "private account data; a tool for it needs its own opt-in",
     "tasks runs": "private account data; a tool for it needs its own opt-in",
+    "tasks pause": "changes the account; a person confirms each change",
+    "tasks resume": "changes the account; a person confirms each change",
     "connectors list": "private account data; a tool for it needs its own opt-in",
     "connectors show": "private account data; a tool for it needs its own opt-in",
     "mcp run": "the server itself",

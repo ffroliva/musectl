@@ -30,7 +30,7 @@ _UNREADABLE = {*FALLBACK_SLUGS, not_found.slug}
 
 
 class AccountPort(Protocol):
-    """Reads of the account. Every failure is a MuseProblem."""
+    """The account's items in Muse. Every failure is a MuseProblem."""
 
     async def goals(self) -> Goals: ...
 
@@ -49,6 +49,13 @@ class AccountPort(Protocol):
     async def connector_accounts(
         self, connector: ItemId
     ) -> tuple[ConnectorAccount, ...]: ...
+
+    async def send_task_enabled(self, task: ItemId, enabled: bool) -> None:
+        """Ask Muse once to resume or pause ``task``.
+
+        ``NotSent`` only when nothing was sent. A return does not mean that the task changed.
+        """
+        ...
 
     def session(self) -> AbstractAsyncContextManager[object]:
         """One connection for the reads made inside."""

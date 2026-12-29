@@ -8,7 +8,7 @@ from contextlib import nullcontext
 
 from musectl import configurator
 from musectl.application.routing import run_with_fallback
-from musectl.cli import Deps, Result, require_transport
+from musectl.cli import Deps, Result, confirm, require_transport
 from musectl.domain.problem import (
     NO_CHAT_DETAIL,
     NO_SESSION_DETAIL,
@@ -164,24 +164,6 @@ async def _remember_account(deps: Deps) -> None:
         )
 
 
-def _confirm(args: argparse.Namespace, name: str) -> None:
-    """Refuse unless ``--yes`` was given or a person at a terminal agrees."""
-    if args.yes:
-        return
-    if args.json or not sys.stdin.isatty():
-        raise invalid_input.not_sent(
-            f"auth logout deletes profile {name}, its history and cache; confirm with --yes"
-        )
-    print(
-        f"Delete profile {name}, with its session, history and cache? [y/N] ",
-        end="",
-        file=sys.stderr,
-        flush=True,
-    )
-    if sys.stdin.readline().strip().lower() not in {"y", "yes"}:
-        raise invalid_input.not_sent("not confirmed; nothing was removed")
-
-
 def _forget_choice(name: str) -> None:
     """Drop a stored ``MUSECTL_PROFILE`` that names the removed profile."""
     store = configurator.config_store()
@@ -236,7 +218,13 @@ async def _status(args: argparse.Namespace, deps: Deps) -> Result:
 
 
 async def _logout(args: argparse.Namespace, deps: Deps) -> Result:
-    _confirm(args, deps.profile)
+    confirm(
+        args,
+        f"Delete profile {deps.profile}, with its session, history and cache?",
+        unasked=f"auth logout deletes profile {deps.profile}, its history and cache; "
+        "confirm with --yes",
+        declined="not confirmed; nothing was removed",
+    )
     # A running generation holds the lock: it keeps its session and history.
     existed = deps.profile in configurator.accounts()
     with (deps.removal_lock or deps.lock)() if existed else nullcontext():

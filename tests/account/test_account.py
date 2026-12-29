@@ -53,6 +53,9 @@ class Source:
             raise reply
         return reply if name in self.raw else {"ok": True, "result": reply}
 
+    async def write(self, name: str, *, suffix: str = "") -> None:
+        raise AssertionError(f"a read sent the change {name}{suffix}")
+
     @asynccontextmanager
     async def session(self) -> AsyncIterator[object]:
         self.sessions += 1
