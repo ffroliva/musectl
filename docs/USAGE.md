@@ -144,7 +144,8 @@ when a PNG arrives; the picture is saved in both cases.
 **Output encoding.** On Windows, standard output and standard error are UTF-8 without a byte
 order mark when they go to a file or a pipe, unless `PYTHONIOENCODING` names an encoding or
 `PYTHONUTF8` is set. A terminal keeps its own encoding. A character that the encoding in use
-does not have is printed as `?` and does not fail the command.
+does not have is printed as `?` and does not fail the command. PowerShell decodes the output that it
+captures with `[Console]::OutputEncoding`: set that to UTF-8 when accents or emoji arrive wrong.
 
 **Checks.** The type and completeness of the saved file are checked (PNG, WebP, JPEG, MP4 and
 MP3), and an image or video asked for with `--aspect` must match that ratio within 2%. A mismatch
@@ -602,6 +603,7 @@ text, two texts, a file that cannot be read, text that is not UTF-8, and `-` whi
 is a terminal, closed or missing are refused with [`invalid-input`](problems.md#invalid-input)
 (exit 2) before anything is sent. Windows PowerShell 5.1 pipes text as ASCII by default, which
 turns other characters into `?`: give a file name there, or set `$OutputEncoding` to UTF-8 first.
+On Windows, a command that waits for piped text stops only when the pipe closes; nothing is sent.
 
 ```sh
 cat question.txt | musectl chat send --text-file -
