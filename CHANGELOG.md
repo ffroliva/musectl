@@ -74,6 +74,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   marks it with `"sample": true` and names the command that generated it. The image and the video are
   smaller copies of what Muse returned.
 
+## [0.5.1] - 2026-12-30
+
+### Security
+
+- `./.env` in the working folder no longer sets `MUSECTL_HOME`; a command that finds that line there exits 2,
+  unless the environment sets the variable. The file also no longer loosens `MUSECTL_NO_SPEND`,
+  `MUSECTL_MAX_GENERATIONS` or `MUSECTL_HISTORY`, or replaces `MUSECTL_PROFILE`, when `<home>/.env` sets them.
+  A file named with `--env-file` or `MUSECTL_ENV_FILE` works as before.
+- The browser asks for the Chromium sandbox on Windows and macOS.
+
 ## [0.5.0] - 2026-12-28
 
 ### Added
