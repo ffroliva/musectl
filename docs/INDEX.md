@@ -44,6 +44,7 @@ musectl docs usage
 | How do I install it? | [Configuration](CONFIGURATION.md#install) |
 | How do I sign in? | [Authentication](AUTHENTICATION.md#commands) |
 | How do I make a two-voice clip? | [Usage](USAGE.md#musectl-voice-tts) |
+| Can my coding agent talk to Muse? | [Recipes](RECIPES.md#ask-muse-from-a-script-or-an-agent) |
 | How long is a video? | [Usage](USAGE.md#musectl-video-t2v) |
 | Where is my session stored? | [Authentication](AUTHENTICATION.md#session-storage) |
 | Is it safe to retry? | [Error envelope](problems.md#members) |

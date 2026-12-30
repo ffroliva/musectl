@@ -24,14 +24,14 @@ PAGE_METADATA: dict[str, tuple[str, str]] = {
         "Muse commands: speech, image and video reference - musectl",
         (
             "Full musectl and mctl command reference for Muse text to speech (voice tts), "
-            "image t2i/i2i, video t2v/i2v/r2v, credits, --json output and exit codes."
+            "image t2i/i2i, video t2v/i2v/r2v, chat send, --json output and exit codes."
         ),
     ),
     "RECIPES.md": (
         "Recipes: Muse speech, image and video workflows - musectl",
         (
             "Step-by-step Meta Muse command line recipes: narrate scripts, two-speaker "
-            "dialogue, animate stills, keep a subject across clips, and run from an AI agent."
+            "dialogue, animate stills, keep a subject across clips, and ask Muse from an agent."
         ),
     ),
     "VOICES.md": (

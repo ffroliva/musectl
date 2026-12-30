@@ -41,6 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   browser in the same profile. A limit recorded before the upgrade counts, even if another kind has
   succeeded since.
 - The advice of `interrupted` and `write-unconfirmed` also covers a change to a scheduled task.
+- The README, its translations, `llms.txt`, the Recipes page and the home page describe how a script or a
+  coding agent asks Muse a question with `chat send`. The README names every command group and marks those
+  that are not in 0.5.0.
 - `voice tts` refuses a `TEXT` that is only `-`, and a text with a NUL character, with `invalid-input`.
 - The spaces and blank lines around the text of a `voice tts --text-file` file are no longer part of it,
   so a run that an earlier version recorded with that file is not recognised as a repeat.
