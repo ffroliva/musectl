@@ -244,6 +244,7 @@ must exist, otherwise the command exits 2 naming it. See
 `--debug-wire` is also accepted in both positions. It prints one line to stderr for every Noise request
 and response: the direction (`->` or `<-`), the verb or status, the route without its query, and the
 JSON body reduced to key names and value types. No value, token, query value, cookie or text is printed.
+For the reply of `approvals list` it prints only the size.
 It is off by default and leaves stdout and `--json` output unchanged.
 
 **Transport.** `--transport` or `MUSECTL_TRANSPORT` chooses how Muse is
@@ -524,7 +525,7 @@ musectl feed show --since 2026-01-01 --limit 20
 `approvals list` prints the requests for which Muse waits for the user to allow or refuse something. It
 answers none of them: answer in the Muse app or on muse.ai. The text output is one line per request: id,
 expiry, title and question, the soonest expiry first. Without a request it prints
-`Nothing is waiting for your approval.`
+`Nothing is waiting for your approval.`, unless it left out a request whose status it does not know.
 
 With `--json` it prints `{"approvals": [...], "left_out": N}`. A request has `id`, `title`, `question`, `why`,
 `requested_at` and `expires_at`. `left_out` counts requests that Muse lists as waiting but that have expired, or
@@ -536,7 +537,8 @@ musectl approvals list
 musectl approvals list --json
 ```
 
-An account without approvals ends as [`not-found`](problems.md#not-found). The other limits stated under
+HTTP status 501 is reported as [`not-found`](problems.md#not-found), for an account without approvals; that
+answer has not been observed. The other limits stated under
 [`musectl goals`](#musectl-goals) apply. The names of the fields come from requests that were already approved
 ([OKF-016](okf/016-approvals.md)); no waiting request has been observed.
 
@@ -561,10 +563,10 @@ reply without its list, or with an entry without an id, ends as `protocol-change
 empty, or that holds `/`, `..` or a control character, is refused with `invalid-input` before anything
 is sent.
 
-The names of the fields were read from the live Muse service on 2026-12-29
-([OKF-015](okf/015-account-reads.md)). Each command that only reads was
+The names of the fields of goals, tasks and connectors were read from the live Muse service on 2026-12-29
+([OKF-015](okf/015-account-reads.md)). Each of their commands that only reads was
 run once against the live service on 2026-12-29, before an id that Muse does not accept ended as
-`not-found`. The automated live tests of the commands that only read passed on 2026-12-29.
+`not-found`. The automated live tests of these commands passed on 2026-12-29.
 
 ## `musectl tasks`
 

@@ -48,11 +48,20 @@ def test_text_from_muse_cannot_start_a_line_or_move_the_cursor(
     assert "\u202e" not in out
 
 
-def test_what_is_left_out_is_told(deps, capsys) -> None:
+def test_expired_requests_are_told_and_nothing_waits(deps, capsys) -> None:
+    assert _run(deps, Approvals((), 2, ())) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "Nothing is waiting for your approval.",
+        "Left out, expired: 2",
+    ]
+
+
+def test_an_unknown_status_may_wait_so_nothing_waiting_is_not_said(
+    deps, capsys
+) -> None:
     found = Approvals((), 2, ("held", "a\nb", "held"))
     assert _run(deps, found) == 0
     assert capsys.readouterr().out.splitlines() == [
-        "Nothing is waiting for your approval.",
         "Left out, expired: 2",
         "Left out, unknown status: 3 a b, held",
     ]

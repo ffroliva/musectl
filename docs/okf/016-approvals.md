@@ -41,6 +41,6 @@ hold private data.
 - The fields of a request that still waits, and whether it carries an expiry. musectl reads
   `request_expires_at_ms` when it is there; the name comes from
   [nikships/muse-cli](https://github.com/nikships/muse-cli) (MIT).
-- The status words other than `approved` and `pending`.
+- The status words other than `approved`. musectl assumes `pending` for a request that waits.
 - What an account without approvals answers. The same source names HTTP status 501.
 - How a request is answered.

@@ -91,7 +91,7 @@ def test_the_soonest_expiry_comes_first_and_none_last() -> None:
     assert [item.id for item in found.items] == ["soon", "late", "never"]
 
 
-@pytest.mark.parametrize("value", [None, "soon", -5, 10**20, True])
+@pytest.mark.parametrize("value", [None, "soon", 0, -5, 10**20, True])
 def test_an_unreadable_expiry_keeps_the_request(value: object) -> None:
     (item,) = _read(_item(request_expires_at_ms=value)).items
     assert item.expires_at is None
@@ -109,8 +109,12 @@ def test_an_unknown_status_is_told_even_when_it_is_the_only_request() -> None:
     assert _read(_item(status="held")) == Approvals((), 0, ("held",))
 
 
+def test_a_status_named_none_is_unknown_and_not_missing() -> None:
+    assert _read(_item(status="none")) == Approvals((), 0, ("none",))
+
+
 def test_a_missing_status_beside_a_readable_one_is_told() -> None:
-    assert _read(_item(), _item("a2", status=None)).unknown == ("none",)
+    assert _read(_item(), _item("a2", status=None)).unknown == ("missing",)
 
 
 def test_no_status_at_all_is_a_changed_protocol() -> None:

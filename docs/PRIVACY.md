@@ -204,8 +204,9 @@ results over Noise. Generation uses the browser by default, as
 `GET /api/voice/available-voices` with no parameters. Other runs send nothing.
 
 `musectl approvals list` uses the Noise transport to read the requests that wait for the user's approval, and
-sends nothing else. Muse's reply also holds what it wants to send or do and requests answered before; musectl
-prints neither and stores nothing of the reply. `--debug-wire` shows only the size of this reply, without key
+sends nothing else. It prints the title, question and explanation that Muse shows for a request, which can hold
+private text. Muse's reply also holds the full content of what it wants to send or do, and requests answered
+before; musectl prints neither and stores nothing of the reply. `--debug-wire` shows only the size of this reply, without key
 names.
 
 `musectl goals`, `musectl tasks` and `musectl connectors` use the Noise transport to read the

@@ -181,12 +181,9 @@ def _time(entry: dict[str, Any], key: str) -> datetime | None:
 
 def _millis(entry: dict[str, Any], key: str) -> datetime | None:
     try:
-        return millis_to_datetime(_whole(entry, key))
+        return millis_to_datetime(_whole(entry, key) or None)  # 0 is no time
     except ValueError:
         return None
-
-
-_NO_STATUS = "none"
 
 
 def _approvals(entries: list[dict[str, Any]], now: datetime) -> Approvals:
@@ -195,16 +192,16 @@ def _approvals(entries: list[dict[str, Any]], now: datetime) -> Approvals:
     expired = 0
     unknown: list[str] = []
     for entry in entries:
-        item, status = _approval(entry), _text(entry, "status") or _NO_STATUS
+        item, status = _approval(entry), _text(entry, "status")
         if status == "approved":
             continue
         if status != "pending":
-            unknown.append(status)
+            unknown.append(status or "missing")
         elif item.expires_at is not None and item.expires_at <= now:
             expired += 1
         else:
             waiting.append(item)
-    if entries and unknown == [_NO_STATUS] * len(entries):
+    if entries and not any(_text(entry, "status") for entry in entries):
         raise protocol_changed("account reply has approvals without a status")
     waiting.sort(key=lambda a: a.expires_at or datetime.max.replace(tzinfo=UTC))
     return Approvals(tuple(waiting), expired, tuple(unknown))
