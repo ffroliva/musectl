@@ -70,8 +70,9 @@ _SEND_DESCRIPTION = (
 _DELETE_DESCRIPTION = (
     "Delete one side chat in Muse and this profile's local copy of it. This cannot be "
     "undone.\n\n"
-    "The files made in the chat may be deleted too; save them first with "
-    "`musectl chat media ID`.\n"
+    "Files made in the chat may be lost; save them first with `musectl chat media ID`, which "
+    "leaves out your uploads. In one live test, an image was still in the Muse Library 10 "
+    "minutes after the deletion.\n"
     "The main chat cannot be deleted. When Muse does not list the chat, only the local "
     "copy is removed."
 )
@@ -575,8 +576,8 @@ async def _delete(args: argparse.Namespace, deps: Deps) -> Result:
         ask(
             f"Title: {title if found.title else 'none'}\n"
             f"Last updated: {_date(found.updated_at) or 'unknown'}\n"
-            "Its files may be deleted too; save them first with "
-            f"`musectl chat media {name}`.\n"
+            "Files made in the chat may be lost; save them first with "
+            f"`musectl chat media {name}`, which leaves out your uploads.\n"
             f"Delete chat {name}? This cannot be undone."
         )
 
