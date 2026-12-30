@@ -302,7 +302,7 @@ jobs:
   # comes first, so the coverage steps after it run only when every needed job succeeded.
   verdict:
     name: Lint, types and tests
-    needs: [static, tests, tests-os, first-run]
+    needs: [static, tests, tests-os, first-run, security, sharpit]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -363,6 +363,30 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: https://sonarcloud.io
 
+  sharpit:
+    name: Swallowed errors (sharpit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # The action calls `python`, so the locked environment comes first on the path.
+      - run: |
+          uv sync --frozen --group sharpit
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      # Code that catches an error and says nothing fails here, unless its test accepts it with a reason.
+      # The advisors stay off: they inspect a web application, and musectl is none.
+      - uses: ffroliva/sharpit@5060283f82a072a0bd5d474ec6bdb49fcbc874a8 # v0.12.0
+        with:
+          install: none
+          report-only: "false"
+          pytest-args: >-
+            tests --ignore=tests/integration --ignore=tests/docs --ignore=tests/adapters/test_muse_web.py
+            --ignore=tests/adapters/test_direct_transport.py --ignore-glob=tests/adapters/test_browser*
+            -q -n auto --no-cov --sharpit-no-advisors --sharpit-require-reason
+
   security:
     name: Secrets, dependencies and workflows
     runs-on: ubuntu-latest
@@ -394,17 +418,8 @@ jobs:
             .github/ISSUE_TEMPLATE/other.yml
           uvx check-jsonschema@0.40.0 --builtin-schema vendor.github-issue-config \
             .github/ISSUE_TEMPLATE/config.yml
-
-  dependency-review:
-    name: Dependency review
-    # GitHub offers it to public repositories.
-    if: github.event_name == 'pull_request' && !github.event.repository.private
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+      # It compares the two ends of a pull request, and GitHub offers it to public repositories.
+      - if: github.event_name == 'pull_request' && !github.event.repository.private
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: moderate

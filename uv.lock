@@ -1025,6 +1025,9 @@ dev = [
     { name = "ruff" },
     { name = "zizmor" },
 ]
+sharpit = [
+    { name = "sharpit" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -1049,6 +1052,7 @@ dev = [
     { name = "ruff", specifier = ">=0.17.7" },
     { name = "zizmor", specifier = ">=1.33.1" },
 ]
+sharpit = [{ name = "sharpit", specifier = ">=0.12.0" }]
 
 [[package]]
 name = "nodeenv"
@@ -1800,6 +1804,19 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/4a/3c/dd60b73985aa3fbbb6f65f12eb733ed84b27107f8fd0a4af31e2e480084e/ruff-0.17.7-py3-none-win32.whl", hash = "sha256:d2527c1c60390bea5673730609244654bec120c9360071ea1b1669b95302f884", size = 10071245, upload-time = "2026-12-10T16:23:49.226Z" },
     { url = "https://files.pythonhosted.org/packages/bf/cf/b7bba7a55c40b09c01cff8fe0da5ba57a60b6033274f5c667ad29214d009/ruff-0.17.7-py3-none-win_amd64.whl", hash = "sha256:ce9915aa189ff1155a9c63b3fd65127735e7b1c7029cea164fed28e26088df3a", size = 10498656, upload-time = "2026-12-10T16:23:51.684Z" },
     { url = "https://files.pythonhosted.org/packages/9c/64/e14116aa82a3e2e5feb818f4f7d5cacc368b27b853726528218934ce5c51/ruff-0.17.7-py3-none-win_arm64.whl", hash = "sha256:cc801abca6532236c7786cb54197dad6b173157af6e4da5b48706e25e2693b9d", size = 9991573, upload-time = "2026-12-10T16:23:54.246Z" },
+]
+
+[[package]]
+name = "sharpit"
+version = "0.12.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "packaging" },
+    { name = "starlette" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/fb/de/d242eb048636ead4279d2210a74e9e3fe14c2064707248ff846a338e89e1/sharpit-0.12.0.tar.gz", hash = "sha256:3d69c815ec65b5f5fed9a79afe2a4fab91d1fce00d78fd07976937c8260f7ab0", size = 5569084, upload-time = "2026-12-15T18:33:58.375Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ac/42/8926269e435b06794ebd640591e0c64e36e73e1e9ad04fde2fd05ed25e33/sharpit-0.12.0-py3-none-any.whl", hash = "sha256:d32b19063a5881b2066483615d3268c71200b1101fa06ec6b2d1adf431dc54e8", size = 1321240, upload-time = "2026-12-15T18:33:56.618Z" },
 ]
 
 [[package]]

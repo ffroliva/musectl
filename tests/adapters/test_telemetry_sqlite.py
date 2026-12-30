@@ -100,6 +100,7 @@ def test_retention_deletes_rows_older_than_53_iso_weeks_on_write(
     assert store.weeks_stored() == 2
 
 
+@pytest.mark.sharpit(allow_swallowed=True, reason="telemetry never fails a command")
 def test_fail_open_on_corrupt_database(tmp_path: Path) -> None:
     home = tmp_path / "home"
     home.mkdir()
@@ -116,6 +117,7 @@ def test_fail_open_on_corrupt_database(tmp_path: Path) -> None:
     assert exc.value.problem.exit_code == 2
 
 
+@pytest.mark.sharpit(allow_swallowed=True, reason="telemetry never fails a command")
 def test_fail_open_on_locked_database_within_timeout(tmp_path: Path) -> None:
     home = tmp_path / "home"
     store = SqliteTelemetry(home)
@@ -376,6 +378,10 @@ def test_record_telemetry_swallows_home_lookup_error(
     record_telemetry(_sample_event())
 
 
+@pytest.mark.skipif(
+    "config.getoption('--sharpit', False)",
+    reason="sharpit replaces sqlite3.connect as well",
+)
 def test_record_counts_when_the_switch_to_wal_is_busy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

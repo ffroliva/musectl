@@ -154,6 +154,9 @@ def test_history_write_failure_refuses_before_send(
     assert capsys.readouterr().err == ""
 
 
+@pytest.mark.sharpit(
+    allow_swallowed=True, reason="a lost record never fails a generation"
+)
 def test_history_finish_failure_warns_once(tmp_path: Path, gateway, capsys) -> None:
     import sqlite3
 

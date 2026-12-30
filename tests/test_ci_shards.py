@@ -25,10 +25,9 @@ SHARD_TIMES = ROOT / ".github" / "workflows" / "shard-times.yml"
 
 AGGREGATE = "Lint, types and tests"
 BUDGET_MINUTES = 5
-# Checks that are not part of the aggregate; dependency review is skipped while the
-# repository is private, SonarQube Cloud is a required check of its own, and a pull request
-# skips the documentation tests on the other systems.
-NOT_TESTS = {"security", "dependency-review", "sonar", "tests-os-docs"}
+# Checks that are not part of the aggregate: SonarQube Cloud is a required check of its own,
+# and a pull request skips the documentation tests on the other systems.
+NOT_TESTS = {"sonar", "tests-os-docs"}
 # The jobs that together run the whole suite, on Ubuntu and on the other systems.
 LINUX = ("tests",)
 OTHER_SYSTEMS = ("tests-os", "tests-os-docs")
@@ -314,6 +313,22 @@ def test_shards_leave_the_coverage_floor_to_the_combined_report() -> None:
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert "fail_under = 90\n" in pyproject
     assert "relative_files = true" in pyproject
+
+
+def test_a_failed_security_scan_blocks_a_merge() -> None:
+    jobs = _jobs()
+    aggregate = next(job for job in jobs.values() if _key(job, "name") == AGGREGATE)
+    assert {"security", "sharpit"} <= set(_needs(aggregate))
+    security = jobs["security"]
+    for tool in (
+        "gitleaks/gitleaks-action@",
+        "pip-audit",
+        "zizmor",
+        "dependency-review-action@",
+    ):
+        assert tool in security
+    # A step that may fail in silence is no gate.
+    assert "continue-on-error" not in security + jobs["sharpit"]
 
 
 def test_the_required_check_needs_every_other_test_job() -> None:
