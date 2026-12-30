@@ -19,7 +19,8 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--profile NAME] [
 |   |-- sync    [ID [--from-beginning] | --all [--max-chats N]] [--json]
 |   |-- media   [ID] [--list [--cached]] [--type TYPE]... [--ext EXT]... [--since DATETIME]
 |   |           [-o DIR] [--overwrite] [--json]
-|   `-- send    (TEXT | --text-file FILE) [--chat CHAT] [--timeout S] [--json]
+|   |-- send    (TEXT | --text-file FILE) [--chat CHAT] [--timeout S] [--json]
+|   `-- delete  ID [--yes] [--json]
 |-- feed
 |   |-- sync    [--timezone ZONE] [--json]
 |   `-- show    [--since DATE] [--limit N] [--out-file FILE] [--json]
@@ -370,7 +371,8 @@ files); 12 (`login` not completed); 24; 42.
 `chat list`, `chat show`, `chat sync` and `chat media` read the account's conversations over the
 Noise transport and keep a local copy in `cache.db`; they refuse `--transport browser`, exit 2
 with `chat commands need the Noise transport` where that transport is not available, take no lock
-and spend no quota. `chat send` drives the muse.ai page in the browser, takes the generation lock
+and spend no quota. [`chat delete`](#deleting-a-side-chat) uses the same transport and takes the
+generation lock. `chat send` drives the muse.ai page in the browser, takes the generation lock
 and refuses `--transport noise`.
 
 | Command | Does | Text output | `--json` fields |
@@ -381,6 +383,7 @@ and refuses `--transport noise`.
 | `musectl chat sync --all` | Lists every conversation and syncs, over one connection, up to `--max-chats` of those that are new or changed since their last sync | counts of conversations synced, unchanged, failed and left, and messages saved | `synced`, `unchanged`, `failed`, `remaining`, `messages_saved`, `stopped` |
 | `musectl chat media [ID]` | Lists matching generated media with `--list`, or saves it from the conversation; `main` is the default | message id, media type and safe file name | `media`, `saved`, `skipped`, `conflicts`, `failed`, `unknown`, `truncated`, `stopped`, `remaining` |
 | `musectl chat send TEXT`, `musectl chat send --text-file FILE` | Sends one text message over the browser and prints Muse's text reply | Muse's reply without terminal control sequences, plus a `Chat:` line when `--chat` is given | `status`, `reply`, `chat`, `media`, `elapsed_seconds` |
+| `musectl chat delete ID` | Deletes one side chat in Muse and its local copy, for good | what was deleted | `id`, `deleted`, `local_copy` |
 
 `chat send` accepts `--chat main|new|ID` (with the same semantics as the generation commands),
 `--timeout S` (positive seconds to wait for a complete reply, default 120) and `--json`. Exactly
@@ -456,10 +459,36 @@ musectl chat sync --from-beginning
 musectl chat sync --all --max-chats 50 --json
 musectl chat send "What does Auto voice mean?" --chat new --json
 musectl chat send --text-file question.txt
+musectl chat delete CHAT_ID
 ```
 
-Exit codes: 0; 2 (a wrong command line, or the transport is not available); the codes of a
-failed Muse connection are listed in [Error envelope reference](problems.md#exit-codes).
+### Deleting a side chat
+
+`chat delete ID` deletes one side chat in Muse and then this profile's local copy. It cannot be undone,
+and the files made in the chat may be deleted too: save them first with `chat media ID`. The main chat
+is refused. At a terminal the command shows the title and the last update and asks. Without a terminal,
+and with `--json`, it needs `--yes`.
+
+The deletion is sent at most once. No lock is held while the question is open; the command then takes the
+generation lock and reads the chat list again. When the chat or the account changed meanwhile, it exits 2
+and nothing is deleted. After the request, only the chat list decides:
+
+| Result | Exit |
+|---|---|
+| The chat is no longer listed, Muse did not refuse, and the account and its main chat are the same | 0, `deleted` is `true` |
+| Muse is still answering in the chat; it was not deleted | 11, [`busy`](problems.md#busy) |
+| Anything else after the request | 44, [`write-unconfirmed`](problems.md#write-unconfirmed); the local copy is kept |
+
+`local_copy` is `removed`, `none` (there was none) or `remains` (it could not be removed; running the
+command again removes it). When Muse does not list the chat but a local copy exists, the command asks
+whether to remove that copy, which may be the only one; `deleted` is then `false`. Without a copy it exits 2
+with [`not-found`](problems.md#not-found).
+
+One live deletion, of a chat without media, is recorded in [OKF-009](okf/009-side-chats.md#a-deletion). Whether
+Muse also deletes the files of a chat is unknown.
+
+Exit codes of the `chat` commands: 0; 2 (a wrong command line, or the transport is not available); 130 when
+interrupted with Ctrl-C; the codes of a failed Muse connection are listed in [Error envelope reference](problems.md#exit-codes).
 
 ## `musectl search`
 

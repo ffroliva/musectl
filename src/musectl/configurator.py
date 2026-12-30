@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 
 from musectl.account import AccountPort, AccountReader
 from musectl.application.ports import (
+    ChatDeletePort,
     ConversationPort,
     CustomVoiceStorePort,
     FeedPort,
@@ -70,6 +71,7 @@ class Deps:
     removal_lock: Callable[[], Lock] | None = None
     word_aligner: WordAligner | None = None
     account: AccountPort | None = None
+    chat_delete: ChatDeletePort | None = None
 
 
 def default_deps() -> Deps:
@@ -102,6 +104,7 @@ def default_deps() -> Deps:
         lock,
         history(root),
         conversations=noise,
+        chat_delete=noise,
         feed=noise,
         library=noise,
         folder=lambda path, overwrite: FolderOutput(path, overwrite),

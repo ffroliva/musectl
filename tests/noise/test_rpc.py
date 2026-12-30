@@ -39,6 +39,13 @@ def test_get_params_are_query_encoded(fake_hatch) -> None:
     asyncio.run(run())
 
 
+def test_a_reply_that_no_parser_reads_is_a_changed_protocol() -> None:
+    too_long = b"9" * 5000  # json.loads raises a plain ValueError
+    with pytest.raises(MuseProblem) as raised:
+        RpcResult(200, (), too_long).json()
+    assert raised.value.problem.type.endswith(protocol_changed.slug)
+
+
 def test_post_params_are_compact_json(fake_hatch) -> None:
     async def run() -> None:
         from musectl.adapters.noise.connection import HatchConnection
@@ -233,7 +240,14 @@ def test_follow_ignores_empty_lines_and_maps_http_errors(fake_hatch) -> None:
 
 
 def test_route_effects_cover_every_route() -> None:
-    expected = {"fs_write", "fs_mkdir", "fs_rename", "fs_delete", "task_change"}
+    expected = {
+        "fs_write",
+        "fs_mkdir",
+        "fs_rename",
+        "fs_delete",
+        "task_change",
+        "session_delete",
+    }
     assert {
         name for name, route in ROUTES.items() if route.effect == Effect.MUTATE
     } == expected

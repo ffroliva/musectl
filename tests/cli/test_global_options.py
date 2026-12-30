@@ -37,6 +37,7 @@ _REQUIRED: dict[tuple[str, ...], list[str]] = {
     ("video", "r2v"): ["p", "--ref", "r.png"],
     ("chat", "show"): ["id"],
     ("chat", "send"): ["hello"],
+    ("chat", "delete"): ["id"],
     ("history", "show"): ["12"],
     ("search",): ["words"],
     ("mcp", "setup"): ["--target", "claude-desktop"],

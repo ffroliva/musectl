@@ -1,8 +1,9 @@
-"""``musectl chat list|show|sync|media|send``: read and message the account's conversations."""
+"""``musectl chat list|show|sync|media|send|delete``: the account's conversations."""
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import time
 from collections.abc import Coroutine
@@ -12,6 +13,7 @@ from typing import Literal
 
 from musectl import configurator
 from musectl.application import conversations as use_cases
+from musectl.application.chat_delete import LocalCopy, delete_conversation
 from musectl.application.chat_media import save_chat_media
 from musectl.application.chat_send import send_message
 from musectl.application.library import SaveReport
@@ -21,6 +23,7 @@ from musectl.cli import (
     Result,
     add_chat_option,
     chat_report,
+    confirm,
     require_transport,
     transport_source,
 )
@@ -29,6 +32,7 @@ from musectl.domain.chat_send import DEFAULT_CHAT_TIMEOUT_S, ChatPrompt
 from musectl.domain.conversation import (
     ConversationId,
     ConversationRow,
+    ConversationSummary,
     Cursor,
     MediaLink,
     Message,
@@ -63,6 +67,14 @@ _SEND_DESCRIPTION = (
     "A reply in words does not prove that a change happened.\n"
     "Whether a text message uses quota is not measured."
 )
+_DELETE_DESCRIPTION = (
+    "Delete one side chat in Muse and this profile's local copy of it. This cannot be "
+    "undone.\n\n"
+    "The files made in the chat may be deleted too; save them first with "
+    "`musectl chat media ID`.\n"
+    "The main chat cannot be deleted. When Muse does not list the chat, only the local "
+    "copy is removed."
+)
 _MEDIA_NOT_DOWNLOADED = (
     "Muse's reply included media, which was not downloaded; "
     "use `musectl chat media` to fetch it."
@@ -73,7 +85,7 @@ _Via = Literal["noise", "cache"]
 def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     """Add the ``chat`` group."""
     chat = sub.add_parser(
-        "chat", help="read or send messages in the account's conversations"
+        "chat", help="read, message or delete the account's conversations"
     )
     commands = chat.add_subparsers(dest="chat_command", required=True)
 
@@ -176,6 +188,18 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     )
     send.add_argument("--json", action="store_true", help=_JSON_HELP)
     send.set_defaults(handler=_send)
+
+    delete = commands.add_parser(
+        "delete",
+        help="delete one side chat in Muse, and its local copy, for good",
+        description=_DELETE_DESCRIPTION,
+    )
+    delete.add_argument("id", help="side chat id, as `chat list` prints it")
+    delete.add_argument("--yes", action="store_true", help="do not ask")
+    delete.add_argument(
+        "--json", action="store_true", help=_JSON_HELP + "; needs --yes"
+    )
+    delete.set_defaults(handler=_delete)
 
 
 def _target(parser: argparse.ArgumentParser | argparse._MutuallyExclusiveGroup) -> None:
@@ -524,3 +548,64 @@ async def _deliver(prompt: ChatPrompt, deps: Deps, *, as_json: bool) -> Result:
     safe = terminal_safe(reply.text, max_len=len(reply.text))
     text = safe + chat_line if safe else chat_line.lstrip("\n")
     return Result(data, text, transport="browser")
+
+
+async def _delete(args: argparse.Namespace, deps: Deps) -> Result:
+    chat = _conversation(args)
+    if chat is None:
+        raise invalid_input("the main chat cannot be deleted")
+    require_transport(deps, Capability.DELETE_CONVERSATION)
+    if deps.chat_delete is None:
+        raise invalid_input(_NEEDS_NOISE)
+    cache = _cache(deps, required=True)
+    assert cache is not None  # noqa: S101 - required above
+    name = chat.value
+
+    def ask(question: str) -> None:
+        confirm(
+            args,
+            question,
+            unasked="chat delete cannot be undone; confirm with --yes",
+            declined="not confirmed; nothing was deleted",
+        )
+
+    def ask_chat(found: ConversationSummary) -> None:
+        # Muse's text stays quoted on its own line, so that it cannot imitate the question.
+        title = json.dumps(_safe(found.title), ensure_ascii=False)
+        ask(
+            f"Title: {title if found.title else 'none'}\n"
+            f"Last updated: {_date(found.updated_at) or 'unknown'}\n"
+            "Its files may be deleted too; save them first with "
+            f"`musectl chat media {name}`.\n"
+            f"Delete chat {name}? This cannot be undone."
+        )
+
+    def ask_copy() -> None:
+        ask(
+            "Muse does not list this chat. The local copy may be the only one.\n"
+            f"Delete the local copy of {name}? This cannot be undone."
+        )
+
+    done = await delete_conversation(
+        deps.chat_delete,
+        cache,
+        chat,
+        confirm=ask_chat,
+        confirm_copy=ask_copy,
+        lock=deps.lock,
+    )
+    if not done.deleted:
+        text = f"Local copy of {name} deleted; Muse does not list this chat."
+    elif done.local_copy is LocalCopy.REMAINS:
+        text = (
+            f"Chat {name} deleted in Muse, but a local copy remains; run the command "
+            "again to remove it."
+        )
+    else:
+        text = f"Chat {name} deleted."
+    data: dict[str, object] = {
+        "id": name,
+        "deleted": done.deleted,
+        "local_copy": done.local_copy.value,
+    }
+    return Result(data, text, transport="noise")

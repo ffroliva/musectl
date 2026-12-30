@@ -15,6 +15,7 @@ from musectl.domain.conversation import (
     ConversationRow,
     ConversationSummary,
     Cursor,
+    DeleteReply,
     SyncMark,
     Transcript,
 )
@@ -196,6 +197,18 @@ class ConversationPort(Protocol):
         ...
 
 
+class ChatDeletePort(Protocol):
+    async def account_key(self) -> str: ...
+
+    async def all_conversations(self) -> list[ConversationRow]:
+        """Every chat, one of them the main chat; a list without exactly one is a problem."""
+        ...
+
+    async def delete_conversation(self, conversation: ConversationId) -> DeleteReply:
+        """Send the deletion once. Only ``NotSent`` says that nothing was sent."""
+        ...
+
+
 class VoicePort(Protocol):
     async def voices(self) -> tuple[Voice, ...]:
         """Every voice in the live catalog."""
@@ -283,6 +296,16 @@ class CachePort(Protocol):
 
     def remember_primary(self, account_key: str, conversation: ConversationId) -> None:
         """Record the main chat's id; what is cached under it joins the main chat."""
+
+    def holds(self, account_key: str, conversation: ConversationId) -> bool:
+        """Whether anything of a side chat is cached, whatever the history policy."""
+        ...
+
+    def forget(
+        self, account_key: str, conversation: ConversationId, main: ConversationId
+    ) -> None:
+        """Delete what is cached of a chat other than ``main``, whatever the history policy."""
+        ...
 
     def purge(self, account_key: str | None = None) -> None:
         """Delete everything cached, or only ``account_key``'s."""
