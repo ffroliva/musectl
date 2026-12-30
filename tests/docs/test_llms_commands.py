@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import io
+import json
 import re
+import subprocess
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -46,3 +51,19 @@ def test_the_page_offers_chat_with_its_caution(name: str, caution: str) -> None:
     text = (ROOT / name).read_text(encoding="utf-8")
     assert "`musectl chat send" in text
     assert caution in text
+
+
+def test_the_readme_example_prints_an_emoji_through_a_windows_pipe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    example = re.search(r"^```python\n(.+?)^```$", text, re.DOTALL | re.MULTILINE)
+    assert example
+    answer = {"status": "ok", "reply": "Lighthouse \U0001f600", "chat": "abc"}
+    done = SimpleNamespace(stdout=json.dumps(answer))
+    monkeypatch.setattr(subprocess, "run", lambda *_args, **_options: done)
+    pipe = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", pipe)
+    exec(example[1], {})  # noqa: S102 - the example of this repository
+    pipe.seek(0)
+    assert json.loads(pipe.read()) == answer

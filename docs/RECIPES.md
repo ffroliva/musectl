@@ -173,5 +173,6 @@ musectl chat sync CHAT_ID
 ```
 
 `chat send`, `chat list`, `chat show` and `chat sync --all` passed the
-[live verification of 0.5.0](LIVE_VERIFICATION_v0.5.0.md) on Windows. [Usage](USAGE.md#musectl-chat)
-describes every option.
+[live verification of 0.5.0](LIVE_VERIFICATION_v0.5.0.md) on Windows. That run sent one message
+to a new side chat; sending to an existing one by its ID is not part of the record.
+[Usage](USAGE.md#musectl-chat) describes every option.
