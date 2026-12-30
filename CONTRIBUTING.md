@@ -55,7 +55,8 @@ cryptographically signed and must not credit an AI assistant, as a trailer, a fo
 author. CI refuses AI attribution with `scripts/ci/check_commit_trailers.py` on every pull
 request and push. Install the versioned hooks with `git config core.hooksPath .githooks`: the
 `commit-msg` hook runs the same check on each message, and `pre-commit` runs Ruff on staged
-Python files. Configure Git signing with `git config commit.gpgsign true` and a GPG or SSH key
+Python files and, when [gitleaks](https://github.com/gitleaks/gitleaks) 8.19 or later is installed, looks for secrets in
+the staged change. Configure Git signing with `git config commit.gpgsign true` and a GPG or SSH key
 registered with the GitHub account.
 
 `develop` is the default integration branch. Feature branches target `develop`. Only release

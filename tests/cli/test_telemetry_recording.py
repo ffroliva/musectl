@@ -209,6 +209,7 @@ def test_cli_records_optional_transport_and_fallback_from_result(
     assert metrics["fallback"] == {"used": 1}
 
 
+@pytest.mark.sharpit(allow_swallowed=True, reason="telemetry never fails a command")
 def test_cli_is_fail_open_when_telemetry_db_is_corrupt_or_locked(
     deps: Deps, capsys: pytest.CaptureFixture[str]
 ) -> None:

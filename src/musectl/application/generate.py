@@ -279,8 +279,7 @@ class _RunLog:
             return
         try:
             self._run_id = self._history.start(self._run)
-        except Exception:  # noqa: BLE001
-            # Whatever failed, no record means no send.
+        except Exception:  # noqa: BLE001 - no record means no send
             raise invalid_input.refused(
                 "could not write run history; nothing was sent",
                 remediation="Run the command again when no other musectl runs. Upgrade "

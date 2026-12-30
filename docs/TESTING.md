@@ -90,8 +90,17 @@ that exceeds its limit is cancelled, and the run fails.
 | First run (system) | The wheel of this commit in an isolated environment: the README browser install, a headless launch, `--version` and `docs`, on Windows and Ubuntu, joined by macOS on pushes to `main`, scheduled runs and manual runs |
 | Lint, types and tests | The required check: it fails unless every job above that a pull request runs succeeds, then combines the data of the seven Ubuntu shards, fails under 90 % coverage and warns under 95 % |
 | SonarQube Cloud | Sends the combined coverage to SonarQube Cloud when a token is available. It waits for the quality gate and fails with it, so a reliability, security or maintainability issue in new code blocks a merge into `develop`. A pull request from a fork has no token and is not analysed |
-| Secrets, dependencies and workflows | The secret scan, `pip-audit` and `zizmor` |
-| Dependency review | Pull requests, while the repository is public |
+| Secrets, dependencies and workflows | The secret scan, `pip-audit`, `zizmor` and, on a pull request, the dependency review. The required check needs it |
+| Swallowed errors (sharpit) | The tests that need no browser, run with `--sharpit`. The required check needs it |
+
+[sharpit](https://github.com/ffroliva/sharpit) fails a test when a broad `except` in the code catches an error and
+neither raises nor logs it. An error that must be swallowed is accepted at the test that proves it, with the reason:
+`@pytest.mark.sharpit(allow_swallowed=True, reason="...")`. Its check for repeated queries is off, because each command
+opens the local database again, and its advisors are off, because they inspect a web application. To run it:
+
+```bash
+uv run --group sharpit python -m pytest tests/adapters/test_telemetry_sqlite.py --no-cov --sharpit --sharpit-no-advisors
+```
 
 The slices of a shard are balanced by the test times in `tests/test_durations.json`. Windows shards
 on pushes to `develop` report each test's time, and `.github/workflows/shard-times.yml` checks them weekly: when new
