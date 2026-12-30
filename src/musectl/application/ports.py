@@ -28,7 +28,7 @@ from musectl.domain.library import (
     WorkspaceEntry,
     WorkspacePath,
 )
-from musectl.domain.media import Generated, Turn
+from musectl.domain.media import Generated, MediaKind, Turn
 from musectl.domain.problem import MuseProblem
 from musectl.domain.search import ChatScope, SearchHit, SearchQuery
 from musectl.domain.usage import Usage
@@ -164,8 +164,9 @@ class History(Protocol):
 
     def clear(self) -> int: ...
 
-    def video_quota_blocked(self) -> bool:
-        """A recorded quota failure without a later video success in this profile.
+    def quota_blocked(self, kind: MediaKind) -> bool:
+        """A recorded quota failure of any kind without a later success of ``kind``
+        in this profile.
 
         Disabled history raises ``invalid_input`` before any read.
         """

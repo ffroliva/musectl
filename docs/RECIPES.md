@@ -11,7 +11,7 @@ An existing file is never overwritten, so a second run of a recipe needs other f
 ## What a run costs
 
 Every generation spends part of the weekly allowance of the Muse plan. Voice, image and video
-commands accept `--cost` to read usage immediately before and after a run. JSON output includes
+commands accept `--cost` with the browser transport, the default, to read usage immediately before and after a run. JSON output includes
 the two whole percentage point readings; their difference is the measured cost. A zero point
 difference is valid.
 

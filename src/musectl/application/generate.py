@@ -260,14 +260,15 @@ class _RunLog:
             return False
         return any(row.problem_type == quota_exhausted.slug for row in rows)
 
-    def video_quota_blocked(self) -> bool:
+    def quota_blocked(self, kind: MediaKind) -> bool:
         if self._history is None or self._run is None:
             raise invalid_input.refused(
-                "direct video requires run history and run context; nothing was sent",
+                f"direct {kind.value} generation requires run history and run context; "
+                "nothing was sent",
                 remediation="Enable run history (MUSECTL_HISTORY=store or redacted) "
                 "and provide run metadata.",
             )
-        return self._history.video_quota_blocked()
+        return self._history.quota_blocked(kind)
 
     def start(self) -> None:
         if self._history is None or self._run is None:
@@ -279,7 +280,7 @@ class _RunLog:
                 "could not write run history; nothing was sent",
                 remediation="Run the command again when no other musectl runs. Upgrade "
                 "musectl if a newer version wrote the history, see `musectl history "
-                "clear`, or set MUSECTL_HISTORY=off.",
+                "clear`, or set MUSECTL_HISTORY=off with `--transport browser`.",
             ) from None
         self._started = True
 
@@ -305,20 +306,28 @@ def _stop_if_cancelling() -> None:
         raise asyncio.CancelledError
 
 
+_A_RESULT = {
+    MediaKind.AUDIO: "speech",
+    MediaKind.IMAGE: "an image",
+    MediaKind.VIDEO: "a video",
+}
+
+
 def _check_without_usage(cost: bool, log: _RunLog, kind: MediaKind) -> None:
     if cost:
         raise invalid_input.not_sent("--cost requires a usage check. Nothing was sent.")
-    if kind is MediaKind.VIDEO and log.video_quota_blocked():
+    if log.quota_blocked(kind):
+        result = _A_RESULT[kind]
         raise replace(
             quota_exhausted,
             remediation=(
-                "After reset, generate a video successfully with `--transport browser` "
+                f"After reset, generate {result} successfully with `--transport browser` "
                 "in the same profile. This requires Chromium. `--repeat` cannot "
                 "clear the warning."
             ),
         ).not_sent(
-            "this profile hit a quota limit and has no later successful video. "
-            "Current quota and reset time are unknown. Nothing was sent."
+            f"this profile hit a quota limit and has not generated {result} successfully "
+            "since. Current quota and reset time are unknown. Nothing was sent."
         )
 
 

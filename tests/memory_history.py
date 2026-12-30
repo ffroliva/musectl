@@ -13,9 +13,8 @@ from musectl.domain.history import (
     RunStart,
     completed,
 )
+from musectl.domain.media import MediaKind
 from musectl.domain.problem import invalid_input, quota_exhausted
-
-_VIDEO_COMMANDS = frozenset({"video t2v", "video i2v", "video r2v"})
 
 _OPEN = RunOutcome(
     "ok", None, None, None, None, None, None, None, None, 0.0, None, None
@@ -80,16 +79,18 @@ class MemoryHistory(History):
         self._records.clear()
         return count
 
-    def video_quota_blocked(self) -> bool:
+    def quota_blocked(self, kind: MediaKind) -> bool:
         if self.policy == "off":
             raise invalid_input.refused(
-                "direct video requires run history, but MUSECTL_HISTORY is off; "
-                "nothing was sent",
-                remediation="Set MUSECTL_HISTORY to store or redacted.",
+                f"direct {kind.value} generation requires run history, but "
+                "MUSECTL_HISTORY is off; nothing was sent",
+                remediation="Set MUSECTL_HISTORY to store or redacted, or use "
+                "`--transport browser`.",
             )
+        same_kind = {key for key, run in self._started.items() if run.kind is kind}
         for row in reversed(self._records):
             if row.problem_type == quota_exhausted.slug:
                 return True
-            if row.status == "ok" and row.command in _VIDEO_COMMANDS:
+            if row.status == "ok" and row.id in same_kind:
                 return False
         return False
