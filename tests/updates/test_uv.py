@@ -204,24 +204,24 @@ def test_a_launcher_that_cannot_be_put_back_is_reported(
     assert removed.name in caught.value.problem.detail
 
 
+# A program that runs until its input ends; timeout.exe quits at once without a console.
+_WAITS_FOR_INPUT = Path(os.environ.get("SYSTEMROOT", "")) / "System32" / "sort.exe"
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="only Windows locks a running file")
 def test_a_copy_in_use_is_refused_before_uv_removes_anything(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _installed(monkeypatch, tmp_path)
     program = tmp_path / "Scripts" / "musectl.exe"
-    shutil.copy2(Path(os.environ["SYSTEMROOT"]) / "System32" / "timeout.exe", program)
+    shutil.copy2(_WAITS_FOR_INPUT, program)
     monkeypatch.setattr(
         _uv, "_run", lambda *_, **__: pytest.fail("uv was started on a copy in use")
     )
-    real = subprocess.Popen([str(program), "/t", "60", "/nobreak"], stdin=None)
-    try:
+    with subprocess.Popen([str(program)], stdin=subprocess.PIPE):
         installation = _uv.uv_installation()
         with pytest.raises(MuseProblem) as caught:
             installation.upgrade()
-    finally:
-        real.kill()
-        real.wait()
     assert caught.value.problem.exit_code == 2
     assert "musectl.exe" in caught.value.problem.detail
     assert "not `uvx musectl update`" in caught.value.problem.detail
@@ -234,15 +234,12 @@ def test_a_package_file_shared_with_another_program_does_not_stop_the_update(
     """uv hard-links package files, so another program can hold the same file."""
     _installed(monkeypatch, tmp_path)
     program = tmp_path / "cache.exe"
-    shutil.copy2(Path(os.environ["SYSTEMROOT"]) / "System32" / "timeout.exe", program)
+    shutil.copy2(_WAITS_FOR_INPUT, program)
     os.link(program, tmp_path / "Scripts" / "shared.pyd")
     monkeypatch.setattr(_uv, "_run", lambda *_, **__: 0)
-    other = subprocess.Popen([str(program), "/t", "60", "/nobreak"], stdin=None)
-    try:
+    with subprocess.Popen([str(program)], stdin=subprocess.PIPE) as other:
         assert _uv.uv_installation().upgrade() == 0
-    finally:
-        other.kill()
-        other.wait()
+        assert other.poll() is None
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="only Windows searches the folder")
