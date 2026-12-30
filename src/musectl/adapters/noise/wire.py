@@ -110,6 +110,7 @@ def iter_fields(data: bytes) -> Iterator[tuple[int, int, int | bytes]]:
 # --- Service frames -----------------------------------------------------------
 
 _DAEMON_SERVICE = 0
+_SENTINEL_SERVICE = 1  # it decides on approvals: only the one read below reaches it
 _Fields = dict[int, list[tuple[int, int | bytes]]]
 
 
@@ -273,9 +274,11 @@ def _decode_frame(data: bytes) -> ServiceFrame:
 
 
 def encode_request_envelope(stream_id: int, request: AppRequest) -> bytes:
-    """Encode a client request; the envelope always addresses the daemon service."""
+    """Encode a client request to the daemon service, or to the sentinel for its one read."""
     frame = _encode_frame(ServiceFrame(stream_id, request))
-    return field_varint(1, _DAEMON_SERVICE) + field_bytes(2, frame)
+    listing = (request.verb, request.path) == ("GET", "/approvals")
+    service = _SENTINEL_SERVICE if listing else _DAEMON_SERVICE
+    return field_varint(1, service) + field_bytes(2, frame)
 
 
 def decode_request_envelope(data: bytes) -> tuple[int, ServiceFrame]:

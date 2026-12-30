@@ -13,6 +13,8 @@ from typing import Any, Protocol
 from urllib.parse import quote
 
 from musectl.account._model import (
+    Approval,
+    Approvals,
     Cadence,
     Connector,
     ConnectorAccount,
@@ -22,6 +24,7 @@ from musectl.account._model import (
     Task,
     TaskRun,
 )
+from musectl.domain.library import millis_to_datetime
 from musectl.domain.problem import (
     MuseProblem,
     not_found,
@@ -46,6 +49,16 @@ class AccountReader:
 
     def session(self) -> AbstractAsyncContextManager[object]:
         return self._source.session()
+
+    async def approvals(self, now: datetime) -> Approvals:
+        try:
+            reply = await self._source.read_json("approvals")
+        except MuseProblem as error:
+            if error.http_status == 501:
+                detail = "Muse answered the list of approvals with HTTP status 501"
+                raise not_found(detail) from error
+            raise
+        return _approvals(_entries(reply, "pending_approvals"), now)
 
     async def goals(self) -> Goals:
         reply = await self._source.read_json("goals")
@@ -164,6 +177,52 @@ def _time(entry: dict[str, Any], key: str) -> datetime | None:
         return datetime.fromtimestamp(value, UTC)
     except (ValueError, OSError, OverflowError):
         return None
+
+
+def _millis(entry: dict[str, Any], key: str) -> datetime | None:
+    try:
+        return millis_to_datetime(_whole(entry, key) or None)  # 0 is no time
+    except ValueError:
+        return None
+
+
+def _approvals(entries: list[dict[str, Any]], now: datetime) -> Approvals:
+    """Muse's list can still hold answered and expired requests; only waiting ones are items."""
+    waiting: list[Approval] = []
+    expired = 0
+    unknown: list[str] = []
+    for entry in entries:
+        item, status = _approval(entry), _text(entry, "status")
+        if status == "approved":
+            continue
+        if status != "pending":
+            unknown.append("missing" if status is None else status or "empty")
+        elif item.expires_at is not None and item.expires_at <= now:
+            expired += 1
+        else:
+            waiting.append(item)
+    if entries and all(_text(entry, "status") is None for entry in entries):
+        raise protocol_changed("account reply has approvals without a status")
+    waiting.sort(key=lambda a: a.expires_at or datetime.max.replace(tzinfo=UTC))
+    return Approvals(tuple(waiting), expired, tuple(unknown))
+
+
+def _approval(entry: dict[str, Any]) -> Approval:
+    # ``payload`` holds what Muse wants to send or do: it is private and is never read.
+    shown = _part(entry, "display")
+    return Approval(
+        _id(entry, "approval_id"),
+        _named(shown, "summary_title") or _named(shown, "display_name"),
+        _named(_part(shown, "permission_question"), "text"),
+        _named(shown, "short_explanation"),
+        _millis(entry, "requested_at_ms"),
+        _millis(entry, "request_expires_at_ms"),
+    )
+
+
+def _named(entry: dict[str, Any], key: str) -> str | None:
+    text = _text(entry, key)
+    return text and text.replace("{assistant}", "Muse")
 
 
 def _goal(entry: dict[str, Any]) -> Goal:

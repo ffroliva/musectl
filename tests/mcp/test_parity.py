@@ -54,6 +54,7 @@ EXEMPT = {
     "feed sync": "writes the local cache; an operator command, not a Muse capability",
     "library get": "downloads files; MCP exposes listing only",
     "files get": "downloads files; MCP exposes listing only",
+    "approvals list": "private account data; an agent must not read what waits for its user's approval",
     "goals list": "private account data; a tool for it needs its own opt-in",
     "goals show": "private account data; a tool for it needs its own opt-in",
     "tasks list": "private account data; a tool for it needs its own opt-in",

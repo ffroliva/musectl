@@ -11,6 +11,7 @@ import re
 from collections.abc import Callable, Mapping
 
 _MAX_DEPTH = 8
+_PRIVATE_KEYS = "/approvals"  # its payload can hold private text as key names
 _SCHEMA_KEY = re.compile(r"[A-Za-z_]\w{0,39}", re.ASCII)
 _sink: Callable[[str], None] | None = None
 
@@ -57,8 +58,12 @@ def response(
 ) -> None:
     if _sink is None:
         return
-    detail = f"(binary, {len(body)} bytes)" if binary else _json_detail(body)
-    _sink(f"<- {status} {path.partition('?')[0]} {detail}")
+    route = path.partition("?")[0]
+    if route == _PRIVATE_KEYS:
+        detail = f"({len(body)} bytes, not shown)"
+    else:
+        detail = f"(binary, {len(body)} bytes)" if binary else _json_detail(body)
+    _sink(f"<- {status} {route} {detail}")
 
 
 def _json_detail(body: bytes) -> str:

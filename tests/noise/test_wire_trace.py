@@ -92,3 +92,13 @@ def test_a_deeply_nested_body_does_not_fail_the_request() -> None:
 
 def test_key_names_outside_ascii_are_not_printed() -> None:
     assert shape({"café_name": 1, "ok_key": 2}) == {"<key>": "int", "ok_key": "int"}
+
+
+def test_the_approvals_reply_shows_its_size_and_no_key_name() -> None:
+    lines: list[str] = []
+    wire_trace.use(lines.append)
+    try:
+        wire_trace.response("/approvals", 200, b'{"payload":{"private_name":1}}')
+    finally:
+        wire_trace.use(None)
+    assert lines == ["<- 200 /approvals (30 bytes, not shown)"]

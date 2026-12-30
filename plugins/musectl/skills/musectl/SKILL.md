@@ -83,8 +83,8 @@ never sent again after a timeout or an unconfirmed submit.
   browser starts; both also bind the MCP tools. Never change either setting: ask the person.
 - Reading commands spend no quota: `musectl chat list|show|sync|media`, `musectl search`,
   `musectl library list|get`, `musectl files ls|get`, `musectl feed sync|show`,
-  `musectl goals list|show`, `musectl tasks list|runs` and `musectl connectors list|show`.
-  The goals, tasks and connectors commands show private account data: run them only when the person asks.
+  `musectl approvals list`, `musectl goals list|show`, `musectl tasks list|runs` and `musectl connectors list|show`.
+  The approvals, goals, tasks and connectors commands show private account data: run them only when the person asks.
   `musectl chat delete ID` deletes a chat for good: run it, with `--yes`, only when the person names that chat to delete.
   `musectl tasks pause|resume ID` changes the account: run it, with `--yes`, only when the person asks for that change.
   `musectl config` and `musectl telemetry` manage settings and local usage counters.

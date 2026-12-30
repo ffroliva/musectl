@@ -1,4 +1,4 @@
-"""What the ``goals``, ``tasks`` and ``connectors`` commands share: the port and the printing."""
+"""What the ``approvals``, ``goals``, ``tasks`` and ``connectors`` commands share: the port and the printing."""
 
 from __future__ import annotations
 

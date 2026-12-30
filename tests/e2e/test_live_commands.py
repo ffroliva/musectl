@@ -1195,6 +1195,18 @@ def _live_items(
 
 @pytest.mark.e2e
 @pytest.mark.e2e_free
+@covers("approvals list")
+@pytest.mark.usefixtures("signed_in")
+def test_approvals_live(capsys: pytest.CaptureFixture[str]) -> None:
+    code, body = invoke(["approvals", "list"], capsys)
+    assert code == 0
+    assert set(body) == {"approvals", "left_out"}
+    names = {name for item in body["approvals"] for name in item}
+    assert names <= {"id", "title", "question", "why", "requested_at", "expires_at"}
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
 @covers("goals list", "goals show")
 @pytest.mark.usefixtures("signed_in")
 def test_goals_live(capsys: pytest.CaptureFixture[str]) -> None:

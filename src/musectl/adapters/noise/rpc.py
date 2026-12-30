@@ -44,6 +44,7 @@ ROUTES: Mapping[str, Route] = {
     "fs_raw": Route("GET", "/fs/raw", Effect.READ, binary=True),
     "fs_export": Route("POST", "/fs/export", Effect.READ, binary=True),
     "idea_media": Route("GET", "/api/idea-cards/media", Effect.READ, binary=True),
+    "approvals": Route("GET", "/approvals", Effect.READ),
     "goals": Route("GET", "/goals", Effect.READ),
     "tasks": Route("GET", "/tasks", Effect.READ),
     "task_runs": Route("GET", "/tasks/runs", Effect.READ),
