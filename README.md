@@ -81,7 +81,7 @@ A mistyped command, subcommand, option or choice exits 2 and suggests the correc
 
 ### How does a script or a coding agent ask Muse a question?
 
-Run `musectl chat send` with `--json` and read `reply`. This Python script asks one question in a new side chat:
+Run `musectl chat send` with `--json`, check that `status` is `ok`, then read `reply`: a failure has no `reply`. This Python script asks one question in a new side chat:
 
 ```python
 import json

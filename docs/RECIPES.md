@@ -160,8 +160,8 @@ musectl chat send "Make the second one shorter." --chat CHAT_ID --json
   permission.
 - Muse can act on a message: change its voice, memory, scheduled tasks or linked devices. A reply
   in words does not prove that a change happened.
-- A message is sent once. After exit code 44 it may have been sent: check the muse.ai chat before
-  sending it again.
+- A message is sent once. After exit code 44, 47 or 130 it may have been sent: check the muse.ai
+  chat before sending it again.
 - Whether a message uses quota is not measured. `MUSECTL_NO_SPEND=true` refuses `chat send`.
 
 To read earlier conversations, which spends no quota:

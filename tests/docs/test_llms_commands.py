@@ -61,7 +61,14 @@ def test_the_readme_example_prints_an_emoji_through_a_windows_pipe(
     assert example
     answer = {"status": "ok", "reply": "Lighthouse \U0001f600", "chat": "abc"}
     done = SimpleNamespace(stdout=json.dumps(answer))
-    monkeypatch.setattr(subprocess, "run", lambda *_args, **_options: done)
+
+    def run(command: list[str], **_options: object) -> SimpleNamespace:
+        build_parser().parse_args(
+            command[1:]
+        )  # an option that does not exist ends the test
+        return done
+
+    monkeypatch.setattr(subprocess, "run", run)
     pipe = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
     monkeypatch.setattr(sys, "stdout", pipe)
     exec(example[1], {})  # noqa: S102 - the example of this repository
