@@ -3057,3 +3057,56 @@ def test_debug_wire_never_prints_an_item_id(account_deps, capsys) -> None:
     assert "<- 200 /connectors " in err
     assert "shed" not in err
     assert "north" not in err
+
+
+@covers("voice tts")
+def test_failed_capture_suggests_list_only(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import shlex
+
+    from musectl.cli import build_parser
+
+    monkeypatch.setattr(E2EGateway, "capture_timeout_s", 0.3)
+    monkeypatch.setattr(asyncio, "run", _pool.loop.run_until_complete)
+    monkeypatch.setattr(navigation, "async_playwright", _pool.driver)
+    monkeypatch.setenv("MUSECTL_TELEMETRY", "0")
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
+
+    out = tmp_path / "out"
+    deps = _deps(muse, store, "deadcard", _pool)
+    code = run(
+        ["voice", "tts", "Hello.", "--voice", "Helio", "--out-dir", str(out)],
+        deps,
+    )
+    assert code == 43
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    lines = captured.err.splitlines()
+    assert len(lines) == 2
+
+    problem = json.loads(lines[0])
+    assert problem["type"].endswith("#capture-failed")
+    assert problem["exit_code"] == 43
+    assert "chat media" not in str(problem["detail"])
+
+    hint = lines[1]
+    command = hint.split("`")[1]
+    assert command == "musectl --transport noise chat media --list --type audio"
+    assert "manual" in hint.lower()
+    assert "consent" in hint.lower()
+    assert "cache" in hint.lower()
+    assert "--env-file" in hint
+    assert "--profile" in hint
+    parsed = build_parser().parse_args(shlex.split(command)[1:])
+    assert parsed.command == "chat"
+    assert parsed.chat_command == "media"
+    assert parsed.list is True
+    assert parsed.type == ["audio"]
+    assert muse.submissions == 1
+    assert [path for path in out.rglob("*") if path.is_file()] == []

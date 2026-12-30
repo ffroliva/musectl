@@ -224,6 +224,18 @@ check also produces this error before any file is written. Check the muse.ai cha
 The command `musectl chat media --since 2026-01-01T00:00:00+00:00` retrieves available
 media without sending another prompt.
 
+For a browser generation without `--json`, an interactive terminal also shows a manual
+Noise command on standard error. When the request and run record agree on the main chat,
+`musectl --transport noise chat media --list --type video` lists matching clips from the
+latest 500 messages at most. Speech and image hints use `audio` and `image` respectively.
+For other or uncertain targets, `musectl --transport noise chat list` lists 20 conversations
+by default (maximum 200). Neither command downloads media or identifies a unique result.
+
+The user repeats any `--env-file` and `--profile` options supplied for generation.
+The hint omits their values. The manual read may require consent and can update the local
+transcript cache under the selected history policy. The hint runs no command and adds
+nothing to JSON, redirected errors, MCP or Noise failures. Live recovery is unverified.
+
 ## output-mismatch
 **Exit:** 43. The result was saved, but it is not what was asked for: another file type, an
 incomplete file, or another aspect ratio. A file with a different requested suffix is saved under
