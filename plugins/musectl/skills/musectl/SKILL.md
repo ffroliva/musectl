@@ -85,6 +85,7 @@ never sent again after a timeout or an unconfirmed submit.
   `musectl library list|get`, `musectl files ls|get`, `musectl feed sync|show`,
   `musectl goals list|show`, `musectl tasks list|runs` and `musectl connectors list|show`.
   The goals, tasks and connectors commands show private account data: run them only when the person asks.
+  `musectl chat delete ID` deletes a chat for good: run it, with `--yes`, only when the person names that chat to delete.
   `musectl tasks pause|resume ID` changes the account: run it, with `--yes`, only when the person asks for that change.
   `musectl config` and `musectl telemetry` manage settings and local usage counters.
 - Add `--json` to print one JSON object. A generation success reports the saved file:

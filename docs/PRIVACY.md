@@ -21,7 +21,7 @@ chosen for each command.
 | `musectl-profile-*/` | profile folder | Temporary Chromium browser profile used for interactive sign-in; deleted when the sign-in browser closes | `musectl auth login` |
 | `.env` | home folder; also the working directory with `--local` | Settings written by the user (`MUSECTL_TRANSPORT`, `MUSECTL_HISTORY`, `MUSECTL_HOME`, `MUSECTL_PROFILE`); no credentials | `musectl config set`, `musectl config unset` |
 | `history.db` | profile folder | SQLite database of generation runs, including prompt text by default | Generation commands, `musectl history list` (when not `off`), `musectl history clear --yes` |
-| `cache.db` | profile folder | SQLite database of conversations, messages and Feed items read with `musectl`; message text is kept when `MUSECTL_HISTORY` is `store` and dropped when it is `redacted`; Feed titles, text and media names are kept when `MUSECTL_HISTORY` is `store` and omitted when it is `redacted`; nothing is written when it is `off`. It also holds a word index of the cached message text for `musectl search`, which a purge, `musectl auth logout` and a `redacted` rewrite clear with the text. While another `musectl` process reads the cache, cleared text can remain in the cache log (`cache.db-wal`) until that process ends. | `musectl chat list`, `show`, `sync`, `media` and `musectl feed`; deleted by `musectl auth logout` |
+| `cache.db` | profile folder | SQLite database of conversations, messages and Feed items read with `musectl`; message text is kept when `MUSECTL_HISTORY` is `store` and dropped when it is `redacted`; Feed titles, text and media names are kept when `MUSECTL_HISTORY` is `store` and omitted when it is `redacted`; nothing is written when it is `off`, except the id of the main chat by `musectl chat delete`. It also holds a word index of the cached message text for `musectl search`, which a purge, `musectl auth logout` and a `redacted` rewrite clear with the text. While another `musectl` process reads the cache, cleared text can remain in the cache log (`cache.db-wal`) until that process ends. | `musectl chat list`, `show`, `sync`, `media` and `musectl feed`; deleted by `musectl auth logout` |
 | `telemetry.db` | home folder | SQLite database of weekly local usage and failure counters, and the state of the weekly upload (notice shown, reports sent, last attempt) | CLI commands (except `--help`, `--version`, `musectl docs` and `musectl telemetry`) and MCP tool calls when enabled; `musectl telemetry on` |
 | `telemetry.consent` | home folder | Time and notice version of the consent to the weekly upload | `musectl telemetry on`; deleted by `musectl telemetry off` |
 | `telemetry.off` | home folder | Empty opt-out sentinel file that keeps local telemetry disabled even if `telemetry.db` is deleted | `musectl telemetry off` |
@@ -216,7 +216,8 @@ the last update of the chat. It then deletes the chat's messages, title, positio
 this profile's `cache.db`, whatever `MUSECTL_HISTORY` is set to. It does not delete the generation history
 (`history.db`), which holds the prompts and file paths of generations, the files already downloaded, or the
 copy in another profile. A `chat sync` or `chat show` that runs at the same time can write the copy back;
-running the command again removes it. Any program that can run commands, an AI agent included, can
+running the command again removes it. When the deleted chat was the main chat before, messages of the present
+main chat that were cached under it are deleted with it; `musectl chat sync` reads the latest ones again. Any program that can run commands, an AI agent included, can
 delete a chat with `--yes`.
 
 `musectl library list`, `musectl library get`, `musectl files ls`, and `musectl files get` use the

@@ -93,9 +93,13 @@ def test_any_other_answer_deletes_nothing(
     assert (chats.sent, chats.cached) == ([], True)
 
 
-@pytest.mark.parametrize("extra", [[], ["--json"]])
-def test_without_a_person_it_needs_yes(chat_deps, chats, monkeypatch, extra) -> None:
-    monkeypatch.setattr("sys.stdin", io.StringIO("y\n"))
+@pytest.mark.parametrize(
+    ("extra", "stdin"), [([], io.StringIO), (["--json"], Terminal)]
+)
+def test_without_a_person_it_needs_yes(
+    chat_deps, chats, monkeypatch, extra, stdin
+) -> None:
+    monkeypatch.setattr("sys.stdin", stdin("y\n"))
     assert run(["chat", "delete", "s-side", *extra], chat_deps) == 2
     assert (chats.sent, chats.cached) == ([], True)
 

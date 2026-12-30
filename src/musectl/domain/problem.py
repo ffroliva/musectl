@@ -104,7 +104,7 @@ class ProblemKind:
         )
 
 
-# Nothing was sent to Muse.
+# Nothing was sent to Muse, except that `chat delete` ends as busy when Muse refuses.
 invalid_input = ProblemKind(
     "invalid-input",
     "Invalid input",

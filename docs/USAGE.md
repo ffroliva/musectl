@@ -472,7 +472,7 @@ and nothing is deleted. After the request, only the chat list decides:
 
 | Result | Exit |
 |---|---|
-| The chat is no longer listed, and Muse did not refuse | 0, `deleted` is `true` |
+| The chat is no longer listed, Muse did not refuse, and the account and its main chat are the same | 0, `deleted` is `true` |
 | Muse is still answering in the chat; it was not deleted | 11, [`busy`](problems.md#busy) |
 | Anything else after the request | 44, [`write-unconfirmed`](problems.md#write-unconfirmed); the local copy is kept |
 

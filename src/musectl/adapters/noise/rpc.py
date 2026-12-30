@@ -68,7 +68,7 @@ class RpcResult:
     def json(self) -> object:
         try:
             return json.loads(self.body)
-        except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        except ValueError as error:
             from musectl.domain.problem import protocol_changed
 
             raise protocol_changed("Muse returned invalid JSON") from error
