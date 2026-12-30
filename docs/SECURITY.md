@@ -24,6 +24,8 @@ musectl runs on one user's machine and acts with that user's muse.ai session.
 | Quota and tokens | Spent by an unintended or repeated prompt | Checks before sending; one generation at a time; no automatic resend |
 | MCP account quota and local files | An agent spends quota or reaches files outside its output area | Generation off until `MUSECTL_MCP_SPEND` is set; `--no-spend`; per-process generation limit; duplicate-prompt window; resolved paths stay under `--root` and outside the musectl home |
 | Local files | Overwritten by a result | Existing files are never overwritten |
+| Settings in the working folder | A `./.env` that came with a folder redirects the session or lifts a limit | It cannot set the home, replace the stored profile or loosen the stored spending and history settings; it can choose a profile while none is stored, and the transport, and turn the history off, which removes the command line's duplicate guard (a generation limit then refuses to generate) |
+| Browser | A web page breaks out of its process | The Chromium sandbox, requested on Windows and macOS and measured on Windows; on Linux the browser runs without it |
 | Error messages | A session URL or link leaks into logs | Unexpected errors name the error class only; links in Muse's replies are replaced with `[link]` |
 | Speech prompt | A crafted speaker or voice value adds a parameter to the message | Restricted characters; values starting with `-` or containing ` --` are refused |
 
@@ -148,10 +150,10 @@ To verify that a published wheel was built and published from `ffroliva/musectl`
 `pypi-attestations` with `uvx`:
 
 ```sh
-uvx pypi-attestations verify pypi --repository https://github.com/ffroliva/musectl pypi:musectl-0.5.0-py3-none-any.whl
+uvx pypi-attestations verify pypi --repository https://github.com/ffroliva/musectl pypi:musectl-0.5.1-py3-none-any.whl
 ```
 
-A matching attestation exits 0 and prints `OK: musectl-0.5.0-py3-none-any.whl`. Replace `0.5.0`
+A matching attestation exits 0 and prints `OK: musectl-0.5.1-py3-none-any.whl`. Replace `0.5.1`
 with the published version being checked.
 
 The one-line installers, `install.sh` and `install.ps1`, are not covered by an attestation. The

@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from musectl.adapters.dotenv_file import read_local
+from musectl.adapters.dotenv_file import is_explicit, read_local
 from musectl.adapters.lock import FileLock
 from musectl.domain.problem import MuseProblem, busy, invalid_input, not_logged_in
 
@@ -154,8 +154,16 @@ def keep_session_domains(
 
 
 def default_home() -> Path:
-    """``$MUSECTL_HOME``, else ``MUSECTL_HOME`` in the local ``.env``, else ``~/.musectl``."""
-    named = os.environ.get("MUSECTL_HOME") or read_local().get("MUSECTL_HOME")
+    """``$MUSECTL_HOME``, else ``MUSECTL_HOME`` in a named env file, else ``~/.musectl``.
+
+    Never from ``./.env``: the working folder may be someone else's, and the home holds the session.
+    """
+    local = (
+        read_local()
+    )  # an unreadable file is reported even when it cannot set the home
+    named = os.environ.get("MUSECTL_HOME") or (
+        local.get("MUSECTL_HOME") if is_explicit() else None
+    )
     return (
         Path(named).expanduser()
         if named and named.strip()
