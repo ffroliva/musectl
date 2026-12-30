@@ -14,7 +14,8 @@ verified:
 **Status:** Verified
 **Date:** 2026-12-16; the redraw of a new chat 2026-12-20; a deletion 2026-12-30
 **Method:** headless Playwright with a saved session (page loads, nothing sent), one paid prompt
-in a new side chat on each of the first two dates, `musectl chat list`, and one `musectl chat delete`.
+in a new side chat on each of the first two dates, `musectl chat list`, `musectl chat delete`,
+and the image view of the Library before and after a deletion.
 
 ## What a side chat is
 
@@ -75,10 +76,21 @@ One side chat with two text messages and no media was deleted on 2026-12-30.
 - The next chat list, read at once, no longer held the chat. The main chat was still there.
 - `GET /chat/history` with the deleted id answers HTTP status 404.
 
+A second side chat, which held one generated image, was deleted on the same day.
+
+| Library entry of the image | Before | Within 24 seconds | 10 minutes after |
+|---|---|---|---|
+| Full-size PNG | listed, no conversation id | listed, same bytes | listed, same bytes |
+| WebP copy | listed with the id of the chat | listed, same bytes, no conversation id | listed, same bytes, no conversation id |
+
+The deletion of a chat therefore does not delete its generated image, and it removes the link from the
+image to the chat. "Same bytes" compares the SHA-256 of a download before and after.
+
 ## Unknown
 
 - Whether a side chat with no prompt is kept.
 - How side chats are renamed.
-- What happens to the files of a deleted chat.
+- What happens to the videos, uploads and other files of a deleted chat, and whether an image is removed later
+  than 10 minutes after the deletion.
 - The answer while a reply is still running. The page's scripts, read on 2026-12-29, treat the error code
   `conflict` as that case, and offer the deletion for side chats only.
