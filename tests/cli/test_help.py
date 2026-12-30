@@ -46,6 +46,7 @@ LEAVES = {
     "library get",
     "files ls",
     "files get",
+    "approvals list",
     "goals list",
     "goals show",
     "tasks list",

@@ -120,9 +120,10 @@ class FakeHatch:
             if message is None:
                 continue
             service, frame = decode_request_envelope(message)
-            assert service == 0
             request = frame.event
             assert isinstance(request, AppRequest)
+            listing = (request.verb, request.path) == ("GET", "/approvals")
+            assert service == (1 if listing else 0)
             # An earlier test's request can arrive after reset().
             if ws is self._latest_ws:
                 self.received.append(request)

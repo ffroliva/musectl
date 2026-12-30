@@ -1,12 +1,14 @@
-"""Module: the goals, scheduled tasks and connectors that Muse keeps for the account.
+"""Module: the goals, scheduled tasks, connectors and approvals that Muse keeps for the account.
 
 Other packages use only the names below; ``_`` files are private to the module.
-The only change is to pause or resume a task. One module holds the three because they
+The only change is to pause or resume a task. One module holds the four because they
 share the id rule, the reply rules and the transport, and nothing else.
 """
 
 from musectl.account._actions import set_task_enabled
 from musectl.account._model import (
+    Approval,
+    Approvals,
     Cadence,
     Connector,
     ConnectorAccount,
@@ -30,6 +32,8 @@ __all__ = [
     "RUNS_MAX",
     "AccountPort",
     "AccountReader",
+    "Approval",
+    "Approvals",
     "Cadence",
     "Connector",
     "ConnectorAccount",

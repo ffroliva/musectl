@@ -289,7 +289,7 @@ not_found = ProblemKind(
     404,
     2,
     False,
-    "If the command named an id, check it with the matching `list` command, such as `musectl chat list` for a conversation; otherwise Muse may have moved a route, so report this with the detail.",
+    "If the command named an id, check it with the matching `list` command, such as `musectl chat list` for a conversation; if the detail says that the account has no approvals, there is nothing to fix; otherwise Muse may have moved a route, so report this with the detail.",
 )
 write_unconfirmed = ProblemKind(
     "write-unconfirmed",
