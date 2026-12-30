@@ -537,8 +537,8 @@ musectl approvals list
 musectl approvals list --json
 ```
 
-HTTP status 501 is reported as [`not-found`](problems.md#not-found), for an account without approvals; that
-answer has not been observed. The other limits stated under
+HTTP status 501 is reported as [`not-found`](problems.md#not-found); the account may not have
+approvals. That answer has not been observed. The other limits stated under
 [`musectl goals`](#musectl-goals) apply. The names of the fields come from requests that were already approved
 ([OKF-016](okf/016-approvals.md)); no waiting request has been observed.
 

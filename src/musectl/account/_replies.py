@@ -55,7 +55,7 @@ class AccountReader:
             reply = await self._source.read_json("approvals")
         except MuseProblem as error:
             if error.http_status == 501:
-                detail = "this Muse account has no approvals (HTTP status 501)"
+                detail = "Muse answered the list of approvals with HTTP status 501"
                 raise not_found(detail) from error
             raise
         return _approvals(_entries(reply, "pending_approvals"), now)
@@ -196,12 +196,12 @@ def _approvals(entries: list[dict[str, Any]], now: datetime) -> Approvals:
         if status == "approved":
             continue
         if status != "pending":
-            unknown.append(status or "missing")
+            unknown.append("missing" if status is None else status or "empty")
         elif item.expires_at is not None and item.expires_at <= now:
             expired += 1
         else:
             waiting.append(item)
-    if entries and not any(_text(entry, "status") for entry in entries):
+    if entries and all(_text(entry, "status") is None for entry in entries):
         raise protocol_changed("account reply has approvals without a status")
     waiting.sort(key=lambda a: a.expires_at or datetime.max.replace(tzinfo=UTC))
     return Approvals(tuple(waiting), expired, tuple(unknown))

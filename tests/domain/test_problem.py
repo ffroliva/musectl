@@ -280,7 +280,7 @@ def test_problem_kinds_contract_and_frozen_objects():
             404,
             2,
             False,
-            "If the command named an id, check it with the matching `list` command, such as `musectl chat list` for a conversation; if the detail says that the account has no approvals, there is nothing to fix; otherwise Muse may have moved a route, so report this with the detail.",
+            "If the command named an id, check it with the matching `list` command, such as `musectl chat list` for a conversation; if the detail names HTTP status 501, the account may not have this feature; otherwise Muse may have moved a route, so report this with the detail.",
         ),
         "write-unconfirmed": (
             "Muse did not confirm the change",

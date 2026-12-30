@@ -2751,8 +2751,8 @@ def test_approvals_list_says_when_the_account_has_none(account_deps, capsys) -> 
     fake.routes[("GET", "/approvals")] = lambda _: (501, b"{}")
     assert run(["approvals", "list"], deps) == 2
     err = capsys.readouterr().err
-    assert "this Muse account has no approvals" in err
-    assert "there is nothing to fix" in err
+    assert "HTTP status 501" in err
+    assert "the account may not have this feature" in err
 
 
 @covers("goals list")

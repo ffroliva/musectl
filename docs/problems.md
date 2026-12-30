@@ -265,7 +265,7 @@ changes it; an agent reports the refusal and stops. The limit is one of these:
 **Exit:** 43. Muse's service replied in an unexpected form. No prompt was sent: after a prompt is sent, such a reply ends the run under another type. Report this with the detail; `auth status` still runs with `--transport browser`, while the reads that only the Noise transport offers exit 2 under it.
 
 ## not-found
-**Exit:** 2. The conversation, file or item does not exist. If the command named an id, check it with the matching `list` command: `musectl chat list` for a conversation, also one named with `--chat`, `musectl goals list`, `musectl tasks list` or `musectl connectors list`; if the detail says that the account has no approvals, there is nothing to fix; otherwise Muse may have moved a route, so report this with the detail.
+**Exit:** 2. The conversation, file or item does not exist. If the command named an id, check it with the matching `list` command: `musectl chat list` for a conversation, also one named with `--chat`, `musectl goals list`, `musectl tasks list` or `musectl connectors list`; if the detail names HTTP status 501, the account may not have this feature; otherwise Muse may have moved a route, so report this with the detail.
 
 ## write-unconfirmed
 **Exit:** 44. Muse did not confirm the change. The change may have been applied. Check it before running again: `musectl settings show` for an account setting, `musectl tasks list` for a task, or the muse.ai Library for a file.

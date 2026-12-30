@@ -113,6 +113,10 @@ def test_a_status_named_none_is_unknown_and_not_missing() -> None:
     assert _read(_item(status="none")) == Approvals((), 0, ("none",))
 
 
+def test_an_empty_status_is_unknown_and_not_missing() -> None:
+    assert _read(_item(status="")) == Approvals((), 0, ("empty",))
+
+
 def test_a_missing_status_beside_a_readable_one_is_told() -> None:
     assert _read(_item(), _item("a2", status=None)).unknown == ("missing",)
 
