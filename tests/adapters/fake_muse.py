@@ -186,6 +186,18 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/media/video.mp4":
             self._send("video/mp4", self.server.video_bytes)
             return
+        if parsed.path == "/_test/auth-later":
+            ready = False in self.server.login_checks and self.server.check_status in (
+                200,
+                401,
+                403,
+            )
+            self._send(
+                "application/json",
+                json.dumps({"ready": ready}).encode(),
+                headers={"Cache-Control": "no-store"},
+            )
+            return
         query = parse_qs(parsed.query)
         scenario = query.get("s", [""])[0]
         # status=N answers the page load with N; empty=1 leaves its body out.
