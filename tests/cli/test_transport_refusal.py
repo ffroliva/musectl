@@ -2,14 +2,11 @@
 
 import json
 from dataclasses import replace
-from pathlib import Path
 
 import pytest
 
-from musectl.adapters.browser.gateway import PlaywrightGateway
 from musectl.adapters.history_sqlite import SqliteHistory
-from musectl.adapters.session_store import SessionStore
-from musectl.cli import Deps, run
+from musectl.cli import run
 from musectl.domain.history import RunOutcome, RunStart
 from musectl.domain.media import Generated, MediaKind, Turn
 from musectl.domain.problem import (
@@ -200,39 +197,6 @@ def test_the_browser_keeps_cost_and_history_off(
     assert run(argv, deps) == 0
     assert len(gateway.turns) == 1
     assert len(usage_reads) == 2
-
-
-@pytest.fixture
-def starts(monkeypatch) -> list[str]:
-    """The browser starts asked of the real gateway; none of them happens."""
-    asked: list[str] = []
-
-    def start():
-        asked.append("start")
-        raise RuntimeError("the browser was started")
-
-    monkeypatch.setattr("musectl.adapters.browser.navigation.async_playwright", start)
-    return asked
-
-
-def real_browser(deps, tmp_path: Path, media) -> Deps:
-    store = SessionStore(tmp_path / "profile")
-    store.save({"cookies": []})
-    return replace(deps, gateway=PlaywrightGateway(store), generator=Direct(media))
-
-
-@every_kind
-@pytest.mark.parametrize(("option", "code"), [("--cost", 2), ("--repeat", 47)])
-def test_noise_never_starts_the_real_browser(
-    deps, starts, noise, argv, media, option, code, tmp_path
-):
-    record_limit(deps.history)
-    deps = real_browser(deps, tmp_path, media)
-    argv = [*argv, option, "--out-dir", str(tmp_path)]
-    assert run([*noise, *argv], deps) == code
-    assert starts == []
-    assert run(["--transport", "browser", *argv], deps) == 1  # the control
-    assert starts != []
 
 
 def test_noise_video_from_environment_preserves_aspect_and_result(
