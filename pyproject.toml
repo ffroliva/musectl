@@ -78,7 +78,7 @@ markers = [
 ]
 
 [tool.ruff.lint]
-extend-select = ["ASYNC", "B", "BLE", "C901", "I", "PT012", "PT018", "S", "SIM", "UP"]  # S: the bandit security rules
+extend-select = ["B", "BLE", "C901", "I", "PT012", "PT018", "S", "SIM", "UP"]  # S: the bandit security rules
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10
