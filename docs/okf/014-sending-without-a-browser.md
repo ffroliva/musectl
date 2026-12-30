@@ -9,10 +9,10 @@ verified:
 
 # OKF-014: Sending a prompt without a browser
 
-**Status:** Verified for speech and one image prompt
+**Status:** Verified for speech, one image prompt and one text-only exchange
 **Date:** 2026-12-28 and 2026-12-29
 **Method:** the scripts muse.ai loads, read-only history requests (key names, counts and order only),
-and one paid prompt each for speech and an image.
+one paid prompt each for speech and an image, and one text-only prompt in the main chat.
 
 ## The request
 
@@ -23,6 +23,18 @@ side chat, `session_id`.
 The first line of the reply holds `channel`, `is_thread`, `message_id`, `reply_to_message_id` and
 `session_id`. The page takes `reply_to_message_id`, or else `message_id`, as the id of the accepted
 prompt. In both paid runs that id was the prompt's `message_id` in the history.
+
+## A text-only reply
+
+On 2026-12-29 at 23:37 UTC, a single request over Noise asked for a specific one-word reply.
+Both `message_id` and `reply_to_message_id` in the acknowledgement matched the prompt's
+`message_id` in the history. The assistant entry's `reply_to_message_id` differed from that id.
+
+The first matching history read was 4.7 s after acknowledgement. The assistant text matched
+the requested word after trimming surrounding whitespace. A separate browser check then
+found the exact word in the chat. The assistant entry had `display_text_ready` set to
+`true` and a payload status of `completed`. Polling stopped at the first match, so this
+observation does not establish that either field marks the end of a reply.
 
 ## The result
 
