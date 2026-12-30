@@ -6,7 +6,7 @@ import json
 import os
 import sqlite3
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager, suppress
+from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import astuple, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -73,6 +73,10 @@ def _interrupt(connection: sqlite3.Connection, last_id: int) -> None:
     )
 
 
+def _optional[T](value: Any, convert: Callable[[Any], T]) -> T | None:
+    return None if value is None else convert(value)
+
+
 def _record(row: tuple[Any, ...]) -> RunRecord:
     started = datetime.fromisoformat(str(row[1]))
     finished = datetime.fromisoformat(str(row[2])) if row[2] is not None else None
@@ -82,27 +86,27 @@ def _record(row: tuple[Any, ...]) -> RunRecord:
         finished,
         cast(RunStatus, row[3]),
         str(row[4]),
-        None if row[5] is None else str(row[5]),
+        _optional(row[5], str),
         str(row[6]),
         str(row[7]),
-        None if row[8] is None else str(row[8]),
-        None if row[9] is None else str(row[9]),
-        None if row[10] is None else str(row[10]),
-        None if row[11] is None else str(row[11]),
-        None if row[12] is None else int(row[12]),
-        None if row[13] is None else int(row[13]),
-        None if row[14] is None else int(row[14]),
-        None if row[15] is None else float(row[15]),
+        _optional(row[8], str),
+        _optional(row[9], str),
+        _optional(row[10], str),
+        _optional(row[11], str),
+        _optional(row[12], int),
+        _optional(row[13], int),
+        _optional(row[14], int),
+        _optional(row[15], float),
         float(row[16]),
-        None if row[17] is None else int(row[17]),
-        None if row[18] is None else int(row[18]),
-        None if row[19] is None else str(row[19]),
+        _optional(row[17], int),
+        _optional(row[18], int),
+        _optional(row[19], str),
         None if row[20] is None else dict(json.loads(row[20])),
         None
         if row[21] is None
         else tuple(Reference(*item) for item in json.loads(row[21])),
-        None if row[22] is None else str(row[22]),
-        None if row[23] is None else str(row[23]),
+        _optional(row[22], str),
+        _optional(row[23], str),
     )
 
 
@@ -273,8 +277,8 @@ class SqliteHistory(History):
                 return
             # Held for an instant only, or a generation that starts now would be refused:
             # a free lock proves that the runs which wrote these rows are gone.
-            with self._run_lock():
-                pass
+            with ExitStack() as probe:
+                probe.enter_context(self._run_lock())
             with self._connect() as connection:
                 _interrupt(connection, last_id)
         except (

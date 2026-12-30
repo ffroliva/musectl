@@ -115,10 +115,14 @@ async def generate(
             done = log.finish(record, time.monotonic() - started)
             if problem is not None:
                 problem.run = done
-        return replace(
-            artifact,
+        return Artifact(
+            artifact.path,
+            artifact.format,
+            artifact.size,
+            artifact.info,
             usage_before=record.usage_before,
             usage_after=record.usage_after,
+            chat=artifact.chat,
             run=done,
         )
 
@@ -275,7 +279,8 @@ class _RunLog:
             return
         try:
             self._run_id = self._history.start(self._run)
-        except Exception:  # noqa: BLE001 - whatever failed, no record means no send
+        except Exception:  # noqa: BLE001
+            # Whatever failed, no record means no send.
             raise invalid_input.refused(
                 "could not write run history; nothing was sent",
                 remediation="Run the command again when no other musectl runs. Upgrade "

@@ -12,6 +12,7 @@ from typing import Literal
 
 from musectl import configurator
 from musectl.application.generate import generate
+from musectl.application.ports import WordAligner
 from musectl.application.timings import sidecar_path, write_timings
 from musectl.cli import (
     Deps,
@@ -26,7 +27,7 @@ from musectl.cli.text_input import add_text_options, read_text
 from musectl.cli.voice_custom import add_custom
 from musectl.cli.voice_list import add_list
 from musectl.domain.conversation import parse_chat_target
-from musectl.domain.custom_voice import find, speech_request
+from musectl.domain.custom_voice import CustomVoice, find, speech_request
 from musectl.domain.media import MediaKind
 from musectl.domain.problem import MuseProblem, invalid_input
 from musectl.domain.speech import Speaker, parse_speaker
@@ -115,31 +116,20 @@ async def speak(
         raise invalid_input("--out-file and --out-dir cannot be used together")
     names = deps.custom_voices().load() if deps.custom_voices else ()
     request = speech_request(text, voice, speakers, names)
-    aligner = None
-    if timings:
-        aligner = deps.word_aligner or configurator.word_aligner()
-        aligner.check()
-        if out_file is not None and out_file.name:  # else the output check refuses
-            audio = out_file if out_file.suffix else out_file.with_suffix(".mp3")
-            configurator.timings_store().check(sidecar_path(audio))
+    aligner = _prepare_aligner(deps, out_file) if timings else None
     stem = f"muse-tts-{uuid.uuid4().hex[:8]}"
     output = configurator.file_output(out_file, out_dir, stem, ".mp3")
-
-    def custom_name(given: str | None) -> str | None:
-        used = find(names, given) if given is not None else None
-        return used.name if used else None
-
     options = {
         "voice": request.voice,
         "speed": request.speed,
         "style": request.style,
-        "custom_voice": custom_name(voice),
+        "custom_voice": _custom_name(names, voice),
         "speakers": [
             {
                 "name": s.name,
                 "voice": s.voice,
                 "style": s.style,
-                "custom_voice": custom_name(asked.voice),
+                "custom_voice": _custom_name(names, asked.voice),
             }
             for asked, s in zip(speakers, request.speakers, strict=True)
         ],
@@ -171,6 +161,20 @@ async def speak(
             raise
         measured["timings_path"] = str(sidecar)
     return saved(artifact, target, time.monotonic() - start, cost, measured)
+
+
+def _prepare_aligner(deps: Deps, out_file: Path | None) -> WordAligner:
+    aligner = deps.word_aligner or configurator.word_aligner()
+    aligner.check()
+    if out_file is not None and out_file.name:  # else the output check refuses
+        audio = out_file if out_file.suffix else out_file.with_suffix(".mp3")
+        configurator.timings_store().check(sidecar_path(audio))
+    return aligner
+
+
+def _custom_name(names: tuple[CustomVoice, ...], given: str | None) -> str | None:
+    used = find(names, given) if given is not None else None
+    return used.name if used else None
 
 
 def _timings_model(args: argparse.Namespace) -> Result:
