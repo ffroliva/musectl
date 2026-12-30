@@ -375,6 +375,7 @@ def test_mkdocs_nav_grouped_into_start_use_reference() -> None:
         "      - Alternatives: ALTERNATIVES.md",
         "      - First run: FIRST_RUN.md",
         "      - Live verification: LIVE_VERIFICATION.md",
+        "      - Live verification v0.5.1: LIVE_VERIFICATION_v0.5.1.md",
         "      - Live verification v0.5.0: LIVE_VERIFICATION_v0.5.0.md",
         "      - Live verification v0.4.0: LIVE_VERIFICATION_v0.4.0.md",
         "      - Live verification v0.3.0: LIVE_VERIFICATION_v0.3.0.md",

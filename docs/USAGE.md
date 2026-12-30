@@ -997,7 +997,7 @@ musectl telemetry on
 
 Reads and changes the settings kept in the `.env` files that musectl loads; see
 [Configuration](CONFIGURATION.md#env-files) for the keys, the files and the precedence (flag, then
-environment variable, then `./.env`, then `<home>/.env`, then the built-in default). All
+environment variable, then `./.env` ([with limits](CONFIGURATION.md#env-files)), then `<home>/.env`, then the built-in default). All
 subcommands run offline and take no lock. Keys are the environment variable names and are matched
 without regard to case. The origins are `env`, `./.env` (`env-file` when `--env-file` or `MUSECTL_ENV_FILE` names the file), `<home>/.env` and `default`.
 
@@ -1011,8 +1011,8 @@ without regard to case. The origins are `env`, `./.env` (`env-file` when `--env-
 
 `config set` refuses an unknown key (with a "did you mean" hint), a value that is not allowed,
 a value containing CR, LF or NUL or a `${NAME}` reference, `MUSECTL_TELEMETRY` (use
-`musectl telemetry on` or `off`), `MUSECTL_MCP_SPEND` (environment only) and `MUSECTL_HOME`
-without `--local`. A value that starts with `-` is given after `--`. When a higher-precedence
+`musectl telemetry on` or `off`), `MUSECTL_MCP_SPEND` (environment only) and `MUSECTL_HOME`,
+unless `--local` writes a file named with `--env-file` or `MUSECTL_ENV_FILE`. A value that starts with `-` is given after `--`. When a higher-precedence
 source still overrides the written value, it prints `warning: ...` on standard error.
 
 ```sh

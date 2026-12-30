@@ -133,6 +133,13 @@ PAGE_METADATA: dict[str, tuple[str, str]] = {
             "measured, and which items stay unverified."
         ),
     ),
+    "LIVE_VERIFICATION_v0.5.1.md": (
+        "Live verification v0.5.1: results and limits - musectl",
+        (
+            "Which musectl 0.5.1 commands ran against muse.ai on Windows 11, "
+            "what was measured, and what stays unverified."
+        ),
+    ),
     "LIVE_VERIFICATION_v0.5.0.md": (
         "Live verification v0.5.0: results and limits - musectl",
         (

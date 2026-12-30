@@ -86,7 +86,7 @@ covers the MCP server only, not the commands above.
 - The `login` service also gets the host's X11 socket. A program with that access can read and
   control other windows on that display.
 - Chromium runs without its sandbox. Playwright passes `--no-sandbox` unless the sandbox is
-  asked for, and musectl does not ask for it, in the container or on the host.
+  asked for, and musectl asks for it on Windows and macOS only.
 - Telemetry works as described in [Privacy](../docs/PRIVACY.md). `MUSECTL_TELEMETRY` and
   `DO_NOT_TRACK` are passed into the container when they are set where Compose runs.
   `musectl telemetry off` run on the host does not reach the container's musectl home.
