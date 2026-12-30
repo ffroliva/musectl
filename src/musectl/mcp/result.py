@@ -76,7 +76,7 @@ async def answer(
             duration_seconds=time.monotonic() - started,
         )
         return response
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001 - last line of defence
         problem = unexpected(type(exc).__name__).problem
         response = failure(problem)
         _record_mcp(

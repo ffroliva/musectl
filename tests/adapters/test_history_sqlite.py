@@ -167,6 +167,10 @@ def test_storage_errors_reach_the_caller_so_it_can_warn(tmp_path, monkeypatch):
     assert "private filesystem detail" not in exc.value.problem.detail
 
 
+@pytest.mark.skipif(
+    "config.getoption('--sharpit', False)",
+    reason="sharpit replaces sqlite3.connect as well",
+)
 def test_setup_failure_closes_connection(tmp_path, monkeypatch):
     store = SqliteHistory(tmp_path / "history.db", "store")
     connections = []

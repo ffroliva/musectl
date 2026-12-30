@@ -16,6 +16,9 @@ on:
       - LICENSE
       - THIRD_PARTY_NOTICES.md
       - .github/workflows/docker.yml
+  # A new advisory can reach the packages of an image that has not changed.
+  schedule:
+    - cron: "17 6 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -62,5 +65,14 @@ jobs:
         run: |
           docker save --output "$RUNNER_TEMP/image.tar" musectl:local
           python3 -I docker/scan_layers.py "$RUNNER_TEMP/image.tar"
+      # Debian and the browser libraries come with the base image; pip-audit does not see them.
+      - name: Known vulnerabilities in the image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: musectl:local
+          scanners: vuln
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
       - name: Image size
         run: docker image ls musectl:local --format 'Image size {{.Size}}' | tee -a "$GITHUB_STEP_SUMMARY"

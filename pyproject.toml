@@ -68,6 +68,7 @@ build-backend = "hatchling.build"
 # worksteal: with -n, an idle worker takes queued tests from a busy one.
 addopts = "--ignore=tools/inspect -m 'not e2e' --dist=worksteal"
 markers = [
+    "sharpit: an error that this test expects to be swallowed, with the reason (docs/TESTING.md)",
     "e2e: live tests against muse.ai (opt in with MUSECTL_LIVE=1)",
     "e2e_auth: live authentication test; requires a person",
     "e2e_voice: live voice generation; spends quota",
@@ -77,7 +78,7 @@ markers = [
 ]
 
 [tool.ruff.lint]
-extend-select = ["B", "C901", "I", "PT012", "PT018", "S", "SIM", "UP"]  # S: the bandit security rules
+extend-select = ["B", "BLE", "C901", "I", "PT012", "PT018", "S", "SIM", "UP"]  # S: the bandit security rules
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10
@@ -115,3 +116,5 @@ dev = [
     "jsonschema>=4.26",
     "pyyaml>=6.0.3",
 ]
+# On its own, because its pytest plugin loads in every run of an environment that has it.
+sharpit = ["sharpit>=0.12.0"]
