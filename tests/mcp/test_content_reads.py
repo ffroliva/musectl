@@ -99,8 +99,9 @@ def test_an_omitted_tool_is_refused_when_called_by_name(
     tmp_path: Path, deps: Deps
 ) -> None:
     server = build_server(McpSettings(tmp_path, True, no_content_reads=True), deps)
+    call = server.call_tool("musectl_search", {"text": "harbour"})
     with pytest.raises(ToolError, match="Unknown tool"):
-        asyncio.run(server.call_tool("musectl_search", {"text": "harbour"}))
+        asyncio.run(call)
 
 
 @pytest.mark.parametrize("no_content_reads", [False, True])
@@ -173,8 +174,9 @@ def test_no_content_reads_help_names_what_it_removes(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     removes = "tools that read chats, Feed, library and files"
+    parser = build_parser()
     with pytest.raises(SystemExit):
-        build_parser().parse_args(["mcp", "run", "--help"])
+        parser.parse_args(["mcp", "run", "--help"])
     assert removes in " ".join(capsys.readouterr().out.split())
     page = (ROOT / "docs" / "MCP.md").read_text(encoding="utf-8")
     [row] = [x for x in page.splitlines() if x.startswith("| `--no-content-reads` |")]

@@ -135,17 +135,16 @@ def test_history_write_failure_refuses_before_send(
         def finish(self, run_id, outcome):
             raise sqlite3.OperationalError("private prompt leaked")
 
+    coro = generate(
+        Turn("prompt", MediaKind.AUDIO, 900),
+        gateway=gateway,
+        output=FileOutput(None, tmp_path, "clip"),
+        lock=nullcontext,
+        history=BrokenHistory(),
+        run=RunStart("voice tts", MediaKind.AUDIO, "prompt", "cli"),
+    )
     with pytest.raises(NotSent) as exc:
-        asyncio.run(
-            generate(
-                Turn("prompt", MediaKind.AUDIO, 900),
-                gateway=gateway,
-                output=FileOutput(None, tmp_path, "clip"),
-                lock=nullcontext,
-                history=BrokenHistory(),
-                run=RunStart("voice tts", MediaKind.AUDIO, "prompt", "cli"),
-            )
-        )
+        asyncio.run(coro)
     assert exc.value.problem.exit_code == 2
     assert gateway.turns == []
     assert not list(tmp_path.iterdir())
@@ -765,17 +764,16 @@ def test_a_run_that_stops_unplanned_keeps_a_valid_record_with_its_chat(
 
     history = MemoryHistory()
     gateway.error = stop("https://muse.ai/private")
+    coro = generate(
+        Turn("p", MediaKind.AUDIO, 900, chat=ConversationId("side-7")),
+        gateway=gateway,
+        output=FileOutput(None, tmp_path, "clip"),
+        lock=nullcontext,
+        history=history,
+        run=RunStart("voice tts", MediaKind.AUDIO, "p", "cli"),
+    )
     with pytest.raises(stop):
-        asyncio.run(
-            generate(
-                Turn("p", MediaKind.AUDIO, 900, chat=ConversationId("side-7")),
-                gateway=gateway,
-                output=FileOutput(None, tmp_path, "clip"),
-                lock=nullcontext,
-                history=history,
-                run=RunStart("voice tts", MediaKind.AUDIO, "p", "cli"),
-            )
-        )
+        asyncio.run(coro)
     [run] = history.runs(20, True)
     assert run.conversation == "side-7"
     assert run.detail in (None, "RuntimeError")  # never the message: it can hold a URL
@@ -917,8 +915,9 @@ def test_a_run_cancelled_while_the_usage_is_read_is_never_sent(
         run.cancel()
         await run
 
+    coro = scenario()
     with pytest.raises(asyncio.CancelledError):
-        asyncio.run(scenario())
+        asyncio.run(coro)
     assert gateway.turns == []
 
 

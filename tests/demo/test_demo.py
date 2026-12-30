@@ -42,11 +42,9 @@ def test_a_file_that_exists_is_kept(tmp_path: Path) -> None:
     target = tmp_path / "taken.mp3"
     target.write_bytes(b"mine")
 
+    output = configurator.file_output(target, None, "demo", ".mp3")
     with pytest.raises(MuseProblem, match="taken"):
-        demo.demo(
-            demo.SAMPLES["voice"],
-            configurator.file_output(target, None, "demo", ".mp3"),
-        )
+        demo.demo(demo.SAMPLES["voice"], output)
 
     assert target.read_bytes() == b"mine"
 
@@ -61,8 +59,9 @@ def test_a_failed_write_does_not_point_at_the_chat(tmp_path: Path) -> None:
         def suffix_mismatch(self, extension: str) -> bool:
             return False
 
+    output = FullDisk()
     with pytest.raises(MuseProblem) as failure:
-        demo.demo(demo.SAMPLES["voice"], FullDisk())
+        demo.demo(demo.SAMPLES["voice"], output)
 
     assert failure.value.problem.exit_code == 2
     assert "chat" not in str(failure.value)

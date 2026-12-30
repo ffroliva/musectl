@@ -112,8 +112,9 @@ def test_a_partial_model_is_refused_before_sending(
     monkeypatch.setitem(sys.modules, "faster_whisper", ModuleType("faster_whisper"))
     for name, data in present.items():
         (tmp_path / name).write_bytes(data)
+    aligner = FasterWhisperAligner(tmp_path)
     with pytest.raises(NotSent) as exc:
-        FasterWhisperAligner(tmp_path).check()
+        aligner.check()
     assert exc.value.problem.type.endswith("#timings-unavailable")
 
 
@@ -131,8 +132,9 @@ def test_a_library_that_does_not_load_is_timings_unavailable(
         raise error
 
     monkeypatch.setattr(importlib, "import_module", fail)
+    aligner = FasterWhisperAligner(tmp_path)
     with pytest.raises(NotSent) as exc:
-        FasterWhisperAligner(tmp_path).check()
+        aligner.check()
     assert exc.value.problem.type.endswith("#timings-unavailable")
 
 

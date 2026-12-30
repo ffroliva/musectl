@@ -399,8 +399,9 @@ def test_damaged_protected_session_fails_not_sent_without_submitting(muse, tmp_p
     damaged = raw[:-1] + bytes([raw[-1] ^ 0xFF])
     store.state_path.write_bytes(damaged)
 
+    gw = gateway(muse, store, "audio", pooled=False)
     with pytest.raises(NotSent) as exc:
-        generate(gateway(muse, store, "audio", pooled=False))
+        generate(gw)
 
     problem = exc.value.problem
     body = json.dumps(problem.to_dict())
