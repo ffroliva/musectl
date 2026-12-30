@@ -31,7 +31,8 @@ scheduled. Each item names the issue that tracks it, or says that none does.
 
 ## Account commands
 
-- Observe an approval request and its answer, as the basis for a command that answers one (no issue).
+- Observe a waiting approval request and its answer, as the basis for a command that answers one; `approvals list`
+  only shows them (no issue).
 - Observe an edit of a goal, as the basis for commands that change goals (no issue).
 - Read more than the first page of goals (no issue).
 

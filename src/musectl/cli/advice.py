@@ -50,6 +50,7 @@ EXAMPLES = {
     "library get": "musectl library get workspace/imagine_media/image.webp --view images --json",
     "files ls": "musectl files ls workspace --json",
     "files get": "musectl files get workspace/note.txt --json",
+    "approvals list": "musectl approvals list --json",
     "goals list": "musectl goals list --json",
     "goals show": "musectl goals show GOAL_ID",
     "tasks list": "musectl tasks list --json",

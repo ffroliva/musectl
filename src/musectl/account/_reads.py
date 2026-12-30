@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from contextlib import AbstractAsyncContextManager
+from datetime import datetime
 from typing import Protocol
 
 from musectl.account._model import (
+    Approvals,
     Connector,
     ConnectorAccount,
     ConnectorDetails,
@@ -31,6 +33,10 @@ _UNREADABLE = {*FALLBACK_SLUGS, not_found.slug}
 
 class AccountPort(Protocol):
     """The account's items in Muse. Every failure is a MuseProblem."""
+
+    async def approvals(self, now: datetime) -> Approvals:
+        """The requests that wait for the user at ``now``."""
+        ...
 
     async def goals(self) -> Goals: ...
 

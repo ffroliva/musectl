@@ -2725,6 +2725,36 @@ def account_deps(fake_hatch) -> tuple[Deps, Any]:
     return deps, fake
 
 
+@covers("approvals list")
+def test_approvals_list_reads_once_and_prints_what_waits(account_deps, capsys) -> None:
+    deps, fake = account_deps
+    waiting = {
+        "approval_id": "a1",
+        "status": "pending",
+        "display": {"summary_title": "Send a mail"},
+        "payload": {"private_name": "private value"},
+    }
+    reply = {"ok": True, "result": {"pending_approvals": [waiting]}}
+    fake.routes[("GET", "/approvals")] = lambda _: (200, json.dumps(reply).encode())
+    assert run(["--debug-wire", "approvals", "list"], deps) == 0
+    out, err = capsys.readouterr()
+    assert out == "a1 - Send a mail -\n"
+    assert "private" not in out + err
+    assert [(r.verb, r.path, r.body) for r in fake.received] == [
+        ("GET", "/approvals", b"")
+    ]
+
+
+@covers("approvals list")
+def test_approvals_list_says_when_the_account_has_none(account_deps, capsys) -> None:
+    deps, fake = account_deps
+    fake.routes[("GET", "/approvals")] = lambda _: (501, b"{}")
+    assert run(["approvals", "list"], deps) == 2
+    err = capsys.readouterr().err
+    assert "HTTP status 501" in err
+    assert "the account may not have this feature" in err
+
+
 @covers("goals list")
 def test_goals_list_prints_clean_text_and_json(account_deps, capsys) -> None:
     deps, fake = account_deps

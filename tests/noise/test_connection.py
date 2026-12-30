@@ -8,6 +8,7 @@ import pytest
 
 from musectl.adapters.noise.connection import Endpoint, HatchConnection
 from musectl.adapters.noise.mapping import Effect, Flow
+from musectl.adapters.noise.rpc import ROUTES
 from musectl.adapters.noise.secret import Secret
 from musectl.adapters.noise.wire import (
     AppRequest,
@@ -580,8 +581,28 @@ def test_concurrent_streams_are_demultiplexed_in_reverse_order(fake_hatch) -> No
     asyncio.run(run())
 
 
-def test_no_other_service_is_reachable() -> None:
+def _service(verb: str, path: str) -> int:
     service, _ = decode_request_envelope(
-        encode_request_envelope(1, AppRequest("GET", "/model"))
+        encode_request_envelope(1, AppRequest(verb, path))
     )
-    assert service == 0
+    return service
+
+
+def test_the_sentinel_is_reachable_for_the_list_of_approvals() -> None:
+    assert _service("GET", "/approvals") == 1
+
+
+@pytest.mark.parametrize(
+    ("verb", "path"),
+    [
+        *((r.verb, r.path) for name, r in ROUTES.items() if name != "approvals"),
+        ("POST", "/approvals"),
+        ("POST", "/approvals/x/decide"),
+        ("GET", "/approvals/x"),
+        ("GET", "/approvals/"),
+        ("GET", "/approvals?x=1"),
+        ("get", "/approvals"),
+    ],
+)
+def test_no_other_request_reaches_another_service(verb: str, path: str) -> None:
+    assert _service(verb, path) == 0

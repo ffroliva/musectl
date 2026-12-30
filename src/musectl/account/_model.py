@@ -31,6 +31,25 @@ class ItemId:
 
 
 @dataclass(frozen=True)
+class Approval:
+    """A request of Muse that waits for the user."""
+
+    id: str
+    title: str | None
+    question: str | None
+    why: str | None
+    requested_at: datetime | None
+    expires_at: datetime | None
+
+
+@dataclass(frozen=True)
+class Approvals:
+    items: tuple[Approval, ...]
+    expired: int
+    unknown: tuple[str, ...]  # the statuses of the requests left out for them
+
+
+@dataclass(frozen=True)
 class Goal:
     id: str
     title: str | None
