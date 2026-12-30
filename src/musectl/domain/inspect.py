@@ -289,9 +289,10 @@ def _is_mpeg_sync(data: bytes, offset: int) -> bool:
 
 def _xing_offset(version: int, h1: int, h3: int) -> int:
     mono = ((h3 >> 6) & 0x03) == 3
-    side_info = (17 if mono else 32) if version == 3 else (9 if mono else 17)
     crc = 2 if (h1 & 0x01) == 0 else 0
-    return 4 + crc + side_info
+    if version == 3:
+        return 4 + crc + (17 if mono else 32)
+    return 4 + crc + (9 if mono else 17)
 
 
 def _mp3_frame(data: bytes, offset: int) -> tuple[int, int] | None:
