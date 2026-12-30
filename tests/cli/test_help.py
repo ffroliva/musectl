@@ -20,6 +20,7 @@ LEAVES = {
     "chat show",
     "chat sync",
     "chat send",
+    "chat delete",
     "search",
     "credits",
     "settings show",

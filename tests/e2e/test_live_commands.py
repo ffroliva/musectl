@@ -1257,6 +1257,20 @@ def test_tasks_pause_and_resume_live(capsys: pytest.CaptureFixture[str]) -> None
 
 @pytest.mark.e2e
 @pytest.mark.e2e_free
+@covers("chat delete")
+@pytest.mark.usefixtures("signed_in")
+def test_chat_delete_live(capsys: pytest.CaptureFixture[str]) -> None:
+    """Deletes for good the one chat its owner names; it never picks a chat itself."""
+    chat = os.environ.get("MUSECTL_LIVE_DELETE_CHAT")
+    if not chat:
+        pytest.skip("MUSECTL_LIVE_DELETE_CHAT names no chat to delete")
+    code, done = invoke(["chat", "delete", chat, "--yes"], capsys)
+    deleted = (code, done.get("deleted")) == (0, True)
+    assert deleted
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
 @covers("connectors list", "connectors show")
 @pytest.mark.usefixtures("signed_in")
 def test_connectors_live(capsys: pytest.CaptureFixture[str]) -> None:

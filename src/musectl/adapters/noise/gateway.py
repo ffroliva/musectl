@@ -3,7 +3,14 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
+from collections.abc import (
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
 from contextvars import ContextVar
 from dataclasses import replace
@@ -16,7 +23,9 @@ from musectl.adapters.noise.connection import (
     UpgradeRefused,
 )
 from musectl.adapters.noise.conversation_json import (
+    SessionRow,
     history_query,
+    parse_delete_reply,
     parse_history,
     parse_search,
     parse_sessions,
@@ -39,6 +48,7 @@ from musectl.domain.conversation import (
     ConversationId,
     ConversationRow,
     ConversationSummary,
+    DeleteReply,
     Transcript,
 )
 from musectl.domain.library import (
@@ -278,11 +288,13 @@ class NoiseGateway:
         max_bytes: int,
         *,
         suffix: str = "",
+        any_status: bool = False,
     ) -> RpcResult:
         """Send, retrying a read answered with 503; every attempt uses one connection.
 
         A failure of the request alone, on a connection that still works, is
-        ``RequestFailed``; a 429, or a 503 that outlasts the retries, is not.
+        ``RequestFailed``; a 429, or a 503 that outlasts the retries, is not. With
+        ``any_status`` the answer to a change is returned whatever its status.
         """
         route = ROUTES[name]
         connection = self._session.get()
@@ -307,6 +319,8 @@ class NoiseGateway:
         if retriable and result.status == _UNAVAILABLE:
             # An outage outlasted the retries: not one request's failure.
             return result.ok(connection._flow, route)
+        if any_status:
+            return result
         with _one_request(connection):
             return result.ok(connection._flow, route)
 
@@ -348,9 +362,19 @@ class NoiseGateway:
         return self._account_key
 
     async def list_conversations(self, limit: int) -> list[ConversationRow]:
-        payload = await self._request("sessions")
-        sessions = parse_sessions(payload)
-        primary = primary_session(sessions)
+        sessions = parse_sessions(await self._request("sessions"))
+        return self._rows(sessions[:limit], primary_session(sessions))
+
+    async def all_conversations(self) -> list[ConversationRow]:
+        sessions = parse_sessions(await self._request("sessions"))
+        if sum(row.is_primary for row in sessions) != 1:
+            raise protocol_changed("Muse does not list exactly one main chat")
+        return self._rows(sessions, primary_session(sessions))
+
+    @staticmethod
+    def _rows(
+        sessions: Sequence[SessionRow], primary: ConversationId | None
+    ) -> list[ConversationRow]:
         return [
             ConversationRow(
                 ConversationSummary(
@@ -362,7 +386,7 @@ class NoiseGateway:
                 pinned=row.pinned,
                 unread=row.unread_count,
             )
-            for row in sessions[:limit]
+            for row in sessions
         ]
 
     async def transcript(
@@ -421,6 +445,16 @@ class NoiseGateway:
         if ROUTES[name].effect != Effect.MUTATE:
             raise unexpected(f"{ROUTES[name].path} is not a change")
         await self._with_retries(name, None, REPLY_MAX, suffix=suffix)
+
+    async def delete_conversation(self, conversation: ConversationId) -> DeleteReply:
+        """Send the deletion once. ``NotSent`` as for ``write``; any other failure may have worked."""
+        result = await self._with_retries(
+            "session_delete",
+            {"method": "/api/session/delete", "session_id": conversation.value},
+            REPLY_MAX,
+            any_status=True,
+        )
+        return parse_delete_reply(result)
 
     async def list_library(
         self, view: LibraryView, limit: int, offset: int

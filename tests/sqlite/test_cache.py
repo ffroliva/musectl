@@ -218,3 +218,77 @@ def test_merging_keeps_the_main_chat_title_and_time(tmp_path):
     assert store.conversations(account, 10) == [
         ConversationSummary(None, "Main", stamp)
     ]
+
+
+SIDE, MAIN = ConversationId.parse("s-side"), ConversationId.parse("s-main")
+
+
+def _two_chats(tmp_path):
+    store, account, _ = _merged_store(tmp_path)
+    store.remember_primary(account, MAIN)
+    store.apply_transcript(account, Transcript(None, (msg("keep", 1),)))
+    store.apply_transcript(account, Transcript(SIDE, (msg("secretword", 1),)))
+    store.save_conversations(account, [ConversationSummary(SIDE, "side", None)])
+    return store, account
+
+
+def _rows(store, conversation):
+    import sqlite3
+
+    tables = ("messages", "conversations", "chat_cursors", "run_links", "search_keys")
+    with sqlite3.connect(store.path) as db:
+        return {
+            table: db.execute(
+                f"SELECT count(*) FROM {table} WHERE conversation_id=?",  # noqa: S608
+                (conversation,),
+            ).fetchone()[0]
+            for table in tables
+        }
+
+
+@pytest.mark.parametrize("policy", ["store", "off"])
+def test_forgetting_a_chat_leaves_nothing_of_it_and_all_of_the_others(tmp_path, policy):
+    store, account = _two_chats(tmp_path)
+    store.link_run("run", account, SIDE, None, None, "tts")
+    other = account_key("two")
+    store.apply_transcript(other, Transcript(SIDE, (msg("theirs", 1),)))
+    acting = CacheStore(store.path, policy)
+
+    assert acting.holds(account, SIDE)
+    acting.forget(account, SIDE, MAIN)
+
+    assert not acting.holds(account, SIDE)
+    assert [m.id for m in store.transcript(account, None, 10).messages] == ["keep"]
+    assert [m.id for m in store.transcript(other, SIDE, 10).messages] == ["theirs"]
+    assert set(_rows(store, SIDE.value).values()) == {0, 1}  # 1: the other account
+    assert _rows(store, SIDE.value)["run_links"] == 0
+    for part in ("", "-wal"):
+        file = store.path.with_name(store.path.name + part)
+        assert not file.exists() or b"secretword" not in file.read_bytes()
+
+
+@pytest.mark.parametrize("policy", ["store", "off"])
+def test_forgetting_a_former_main_chat_spares_the_new_one(tmp_path, policy):
+    store, account, _ = _merged_store(tmp_path)
+    store.remember_primary(account, SIDE)  # stale: Muse now lists MAIN as the main chat
+    store.apply_transcript(account, Transcript(None, (msg("old", 1),)))
+    store.apply_transcript(account, Transcript(MAIN, (msg("new", 1),)))
+    acting = CacheStore(store.path, policy)
+
+    assert acting.holds(account, SIDE)
+    acting.forget(account, SIDE, MAIN)
+
+    assert not acting.holds(account, SIDE)
+    assert [m.id for m in store.transcript(account, None, 10).messages] == ["new"]
+
+
+def test_a_chat_that_was_never_cached_is_not_held(tmp_path):
+    store, account = _two_chats(tmp_path)
+    assert not store.holds(account, ConversationId.parse("s-none"))
+
+
+def test_forgetting_without_a_cache_creates_none(tmp_path):
+    store = CacheStore(tmp_path / "cache.db", "off")
+    assert not store.holds("account", SIDE)
+    store.forget("account", SIDE, MAIN)
+    assert not store.path.exists()

@@ -104,7 +104,7 @@ class ProblemKind:
         )
 
 
-# Nothing was sent to Muse.
+# Nothing was sent to Muse, except that `chat delete` ends as busy when Muse refuses.
 invalid_input = ProblemKind(
     "invalid-input",
     "Invalid input",
@@ -248,7 +248,7 @@ interrupted = ProblemKind(
     False,
     "If this was a generation command, the prompt may have been sent: check the "
     "muse.ai chat before running again. If it changes something in Muse, the "
-    "change may have been applied: check it first, a task with `musectl tasks list`.",
+    "change may have been applied: check it first, a task with `musectl tasks list` or a chat with `musectl chat list`.",
 )
 unexpected = ProblemKind(
     "unexpected",
@@ -297,7 +297,7 @@ write_unconfirmed = ProblemKind(
     504,
     44,
     False,
-    "The change may have been applied. Check it before running again: `musectl settings show` for an account setting, `musectl tasks list` for a task, or the muse.ai Library for a file.",
+    "The change may have been applied. Check it before running again: `musectl settings show` for an account setting, `musectl tasks list` for a task, `musectl chat list` for a chat, or the muse.ai Library for a file.",
 )
 
 timings_unmatched = ProblemKind(

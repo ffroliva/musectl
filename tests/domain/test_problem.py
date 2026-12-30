@@ -244,7 +244,7 @@ def test_problem_kinds_contract_and_frozen_objects():
             (
                 "If this was a generation command, the prompt may have been sent: check the "
                 "muse.ai chat before running again. If it changes something in Muse, the "
-                "change may have been applied: check it first, a task with `musectl tasks list`."
+                "change may have been applied: check it first, a task with `musectl tasks list` or a chat with `musectl chat list`."
             ),
         ),
         "unexpected": (
@@ -287,7 +287,7 @@ def test_problem_kinds_contract_and_frozen_objects():
             504,
             44,
             False,
-            "The change may have been applied. Check it before running again: `musectl settings show` for an account setting, `musectl tasks list` for a task, or the muse.ai Library for a file.",
+            "The change may have been applied. Check it before running again: `musectl settings show` for an account setting, `musectl tasks list` for a task, `musectl chat list` for a chat, or the muse.ai Library for a file.",
         ),
         "timings-unmatched": (
             "Audio words did not match the script",
