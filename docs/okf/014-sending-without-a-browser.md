@@ -26,7 +26,8 @@ prompt. In both paid runs that id was the prompt's `message_id` in the history.
 
 ## A text-only reply
 
-On 2026-12-29 at 23:37 UTC, a single request over Noise asked for a specific one-word reply.
+On 2026-12-29, a single request over Noise asked for a specific one-word reply.
+The check compared identifiers in memory before redacting their values.
 Both `message_id` and `reply_to_message_id` in the acknowledgement matched the prompt's
 `message_id` in the history. The assistant entry's `reply_to_message_id` differed from that id.
 
