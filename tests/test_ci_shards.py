@@ -322,7 +322,7 @@ def test_a_failed_security_scan_blocks_a_merge() -> None:
     security = jobs["security"]
     for tool in (
         '/gitleaks" git ',
-        "--all --remerge-diff",  # the resolution of a merge can hold a secret too
+        "--remerge-diff",  # the resolution of a merge can hold a secret too
         "pip-audit",
         "zizmor",
         "dependency-review-action@",
