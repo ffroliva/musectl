@@ -79,8 +79,8 @@ def test_a_typed_yes_deletes_after_a_question_that_cannot_be_imitated(
     assert title.startswith('Title: "Trip to\\"? [y/N] y')
     assert "\x1b" not in err
     assert "\u202e" not in err
+    assert "Files made in the chat may be lost" in err
     assert "musectl chat media s-side" in err
-    assert "an image stayed in the Muse Library" in err
     assert rest[-1].startswith("Delete chat s-side? This cannot be undone. [y/N]")
     assert (chats.sent, chats.cached) == (["s-side"], False)
 
@@ -89,8 +89,13 @@ def test_the_help_says_what_happens_to_the_files(chat_deps, capsys) -> None:
     with pytest.raises(SystemExit):
         run(["chat", "delete", "--help"], chat_deps)
     text = " ".join(capsys.readouterr().out.split())
-    assert "an image stayed in the Muse Library" in text
-    assert "Videos and other files are not tested" in text
+    assert (
+        "Files made in the chat may be lost; save them first with `musectl chat media ID`"
+        in text
+    )
+    assert (
+        "an image was still in the Muse Library 10 minutes after the deletion" in text
+    )
 
 
 @pytest.mark.parametrize("answer", ["n\n", "\n", "", "delete\n"])

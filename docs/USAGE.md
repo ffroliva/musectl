@@ -479,10 +479,10 @@ musectl chat delete CHAT_ID
 ### Deleting a side chat
 
 `chat delete ID` deletes one side chat in Muse and then this profile's local copy. It cannot be undone.
-In a live test, an image made in the chat stayed in the Muse Library. What happens to videos and other
-files is unknown: save them first with `chat media ID`. The main chat is refused. At a terminal the
-command shows the title and the last update and asks. Without a terminal, and with `--json`, it needs
-`--yes`.
+Files made in the chat may be lost: save them first with `chat media ID`. In one live test, an image was
+still in the Muse Library 10 minutes after the deletion; what happens to videos and other files is
+unknown. The main chat is refused. At a terminal the command shows the title and the last update and
+asks. Without a terminal, and with `--json`, it needs `--yes`.
 
 The deletion is sent at most once. No lock is held while the question is open; the command then takes the
 generation lock and reads the chat list again. When the chat or the account changed meanwhile, it exits 2
@@ -499,7 +499,7 @@ command again removes it). When Muse does not list the chat but a local copy exi
 whether to remove that copy, which may be the only one; `deleted` is then `false`. Without a copy it exits 2
 with [`not-found`](problems.md#not-found).
 
-After the deletion the Library no longer names the chat that the image came from. The live deletions are
+In that test the Library no longer named the chat of the image afterwards. The live deletions are
 recorded in [OKF-009](okf/009-side-chats.md#a-deletion).
 
 Exit codes of the `chat` commands: 0; 2 (a wrong command line, or the transport is not available); 130 when

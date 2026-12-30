@@ -83,8 +83,8 @@ A second side chat, which held one generated image, was deleted on the same day.
 | Full-size PNG | listed, no conversation id | listed, same bytes | listed, same bytes |
 | WebP copy | listed with the id of the chat | listed, same bytes, no conversation id | listed, same bytes, no conversation id |
 
-The deletion of a chat therefore does not delete its generated image, and it removes the link from the
-image to the chat. "Same bytes" compares the SHA-256 of a download before and after.
+In this test the deletion did not delete the image within about 10 minutes, and it removed the link from
+the WebP copy to the chat. "Same bytes" compares the SHA-256 of a download before and after.
 
 ## Unknown
 
