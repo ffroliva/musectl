@@ -184,7 +184,7 @@ results over Noise. Generation uses the browser by default, as
    are not sent to this host.
 3. Inside that channel, requests to the routes `POST /api/ping`, `GET /api/session/list`,
    `GET /chat/history`, `GET /chat/search`, `GET /api/feed`, `POST /fs/library`, `POST /fs/list`,
-   `POST /fs/stat`, `GET /fs/raw/<path>`, `GET /spaces/v2`, `GET /goals`, `GET /goals/<id>`,
+   `POST /fs/stat`, `GET /fs/raw/<path>`, `GET /spaces/v2`, `GET /approvals`, `GET /goals`, `GET /goals/<id>`,
    `GET /tasks`, `GET /tasks/runs`, `GET /connectors`, `GET /connectors/<id>` and
    `GET /connectors/<id>/accounts`. The first two read account metadata;
    `/chat/history` reads conversations, `/chat/search` carries the words given to `musectl search` with
@@ -202,6 +202,11 @@ results over Noise. Generation uses the browser by default, as
 
 `musectl voice list` uses the Noise transport on its first run and with `--refresh`, and sends
 `GET /api/voice/available-voices` with no parameters. Other runs send nothing.
+
+`musectl approvals list` uses the Noise transport to read the requests that wait for the user's approval, and
+sends nothing else. Muse's reply also holds what it wants to send or do and requests answered before; musectl
+prints neither and stores nothing of the reply. `--debug-wire` shows only the size of this reply, without key
+names.
 
 `musectl goals`, `musectl tasks` and `musectl connectors` use the Noise transport to read the
 account's goals, scheduled tasks, task runs, connectors and a connector's linked accounts. They send

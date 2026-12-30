@@ -29,6 +29,8 @@ musectl [--help] [--version] [--transport auto|noise|browser] [--profile NAME] [
 |-- files
 |   |-- ls      [PATH] [--json]
 |   `-- get     PATH... [-o DIR] [--overwrite] [--json]
+|-- approvals
+|   `-- list    [--json]
 |-- goals
 |   |-- list    [--json]
 |   `-- show    ID [--json]
@@ -517,6 +519,27 @@ musectl feed sync
 musectl feed show --since 2026-01-01 --limit 20
 ```
 
+## `musectl approvals`
+
+`approvals list` prints the requests for which Muse waits for the user to allow or refuse something. It
+answers none of them: answer in the Muse app or on muse.ai. The text output is one line per request: id,
+expiry, title and question, the soonest expiry first. Without a request it prints
+`Nothing is waiting for your approval.`
+
+With `--json` it prints `{"approvals": [...], "left_out": N}`. A request has `id`, `title`, `question`, `why`,
+`requested_at` and `expires_at`. `left_out` counts requests that Muse lists as waiting but that have expired, or
+whose status musectl does not know; the text output names both. What Muse wants to send or do in detail is
+not read.
+
+```sh
+musectl approvals list
+musectl approvals list --json
+```
+
+An account without approvals ends as [`not-found`](problems.md#not-found). The other limits stated under
+[`musectl goals`](#musectl-goals) apply. The names of the fields come from requests that were already approved
+([OKF-016](okf/016-approvals.md)); no waiting request has been observed.
+
 ## `musectl goals`
 
 `goals list` prints the goals that Muse keeps for the account, and `goals show ID` prints one of
@@ -530,7 +553,7 @@ musectl goals list
 musectl goals show GOAL_ID --json
 ```
 
-The `goals`, `tasks` and `connectors` commands run over the Noise transport only. All of them only read
+The `approvals`, `goals`, `tasks` and `connectors` commands run over the Noise transport only. All of them only read
 and change nothing in Muse, except [`tasks pause` and `tasks resume`](#musectl-tasks). They print selected fields of the reply and store none of it on disk. The MCP
 server does not offer them. A field that
 Muse's reply does not hold, or holds in another type, is `null` with `--json` and `-` in the text. A

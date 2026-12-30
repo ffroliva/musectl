@@ -10,7 +10,7 @@ dependencies are `cryptography`, `mcp`, Playwright and `websockets`.
 | `domain` | Requests, validation, problem types, file inspection, usage parsing, run records | standard library |
 | `application` | The `generate` use case and the ports it needs, and the word timings use case with its aligner and sidecar ports | `domain` |
 | `adapters` | The muse.ai browser and Noise gateways, session store, lock, file output, run history, cache, telemetry | `domain`, `application` ports, Playwright, `cryptography`, `websockets`, SQLite, and `faster-whisper` when installed |
-| `account` | A self-contained module: the reads of goals, scheduled tasks and connectors, the change that pauses or resumes a task, their port and its reply parser | `domain` |
+| `account` | A self-contained module: the reads of approvals, goals, scheduled tasks and connectors, the change that pauses or resumes a task, their port and its reply parser | `domain` |
 | `configurator` | `Deps` and the functions that build every adapter | all of the above |
 | `demo` | A self-contained module: the bundled samples and the use case that saves one | `domain`, `application` |
 | `updates` | A self-contained module: the update use case, its port and its `uv` adapter | `domain` |
@@ -120,7 +120,7 @@ src/musectl/
 |   |-- conversations.py  listing, showing and syncing chats
 |   |-- chat_media.py     downloading the media of one chat
 |   `-- library.py        listing, resolving and saving library items
-|-- account/              goals, scheduled tasks and connectors; `_` files are private
+|-- account/              approvals, goals, scheduled tasks and connectors; `_` files are private
 |-- adapters/
 |   |-- browser/          the page driver; each module imports only those below it
 |   |   |-- gateway.py    PlaywrightGateway and its time limits
