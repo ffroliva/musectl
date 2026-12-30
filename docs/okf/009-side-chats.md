@@ -6,14 +6,15 @@ tags: [chat]
 verified:
   - { by: "process:live-observation", at: 2026-12-16 }
   - { by: "process:live-observation", at: 2026-12-20 }
+  - { by: "process:live-observation", at: 2026-12-30 }
 ---
 
 # OKF-009: Side chats
 
 **Status:** Verified
-**Date:** 2026-12-16; the redraw of a new chat 2026-12-20
+**Date:** 2026-12-16; the redraw of a new chat 2026-12-20; a deletion 2026-12-30
 **Method:** headless Playwright with a saved session (page loads, nothing sent), one paid prompt
-in a new side chat on each date, and `musectl chat list`.
+in a new side chat on each of the first two dates, `musectl chat list`, and one `musectl chat delete`.
 
 ## What a side chat is
 
@@ -65,11 +66,19 @@ Measured on 2026-12-20 with one voice prompt sent from `/thread/new`, times from
 musectl therefore follows the row by its message id while it waits for the result. A row with
 another id, or a second match, is still reported as `ambiguous-result`.
 
+## A deletion
+
+One side chat with two text messages and no media was deleted on 2026-12-30.
+
+- The request is `POST /session/delete` with `{"method": "/api/session/delete", "session_id": "<id>"}`, as in the
+  page's scripts. Muse answered HTTP status 200 with `{"ok", "result": {"deleted", "root_agent_id", "session_id"}}`.
+- The next chat list, read at once, no longer held the chat. The main chat was still there.
+- `GET /chat/history` with the deleted id answers HTTP status 404.
+
 ## Unknown
 
 - Whether a side chat with no prompt is kept.
 - How side chats are renamed.
-- Whether a deletion works as the page's scripts describe it, and what happens to the chat's files. The
-  scripts, read on 2026-12-29, send `POST /session/delete` with `{"method": "/api/session/delete",
-  "session_id": "<id>"}`, offer it for side chats only, and treat the error code `conflict` as a reply that is
-  still running. No deletion has been observed.
+- What happens to the files of a deleted chat.
+- The answer while a reply is still running. The page's scripts, read on 2026-12-29, treat the error code
+  `conflict` as that case, and offer the deletion for side chats only.

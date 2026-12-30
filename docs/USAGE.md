@@ -484,8 +484,8 @@ command again removes it). When Muse does not list the chat but a local copy exi
 whether to remove that copy, which may be the only one; `deleted` is then `false`. Without a copy it exits 2
 with [`not-found`](problems.md#not-found).
 
-No live deletion is recorded yet. The request is the one that the muse.ai page contains; whether Muse
-also deletes the files of the chat is unknown.
+One live deletion, of a chat without media, is recorded in [OKF-009](okf/009-side-chats.md#a-deletion). Whether
+Muse also deletes the files of a chat is unknown.
 
 Exit codes of the `chat` commands: 0; 2 (a wrong command line, or the transport is not available); 130 when
 interrupted with Ctrl-C; the codes of a failed Muse connection are listed in [Error envelope reference](problems.md#exit-codes).
