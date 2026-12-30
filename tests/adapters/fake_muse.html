@@ -299,8 +299,19 @@ if (s === 'auth_api' || s === 'auth_rejected') {
   // A sign-in form can contain a text area unrelated to the chat.
   document.body.append(document.createElement('textarea'));
 } else if (s !== 'nocomposer') {
-  if (s === 'auth_later') {
-    setTimeout(() => { document.cookie = 'muse_session=e2e-token; Path=/'; }, 500);
+  if (s === 'auth_later' && q.get('status') !== '429') {
+    let tries = 0;
+    const pollAuth = () => {
+      if (++tries > 600) return;
+      fetch('/_test/auth-later', {cache: 'no-store'})
+        .then(r => (r.ok ? r.json() : null))
+        .then(data => {
+          if (data?.ready) document.cookie = 'muse_session=e2e-token; Path=/';
+          else if (data) at(50, pollAuth);
+        })
+        .catch(() => {});
+    };
+    pollAuth();
   }
   const composer = document.createElement('textarea');
   composer.setAttribute('data-hatch-composer-prehydration-input', 'true');

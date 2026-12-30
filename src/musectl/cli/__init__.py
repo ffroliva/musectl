@@ -19,27 +19,27 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext, suppress
 from dataclasses import dataclass, replace
 from importlib.metadata import version
 from typing import Literal, NoReturn
 
 from musectl import configurator
-from musectl.application.ports import MediaGeneratorPort, UsagePort
+from musectl.application.ports import MediaGeneratorPort
 from musectl.cli.advice import EXAMPLES, TRANSPORTS, advise
 from musectl.configurator import Deps as Deps  # every command module imports it here
 from musectl.domain.conversation import ChatChoice, ChatTarget, ConversationId
 from musectl.domain.generation_record import failure_body
-from musectl.domain.media import Generated, Turn
 from musectl.domain.problem import (
+    PROBLEM_BASE,
     MuseProblem,
     ProblemDetails,
+    capture_failed,
     interrupted,
     invalid_input,
     unexpected,
 )
 from musectl.domain.transport import Capability, Engine, Transport, engines_for
-from musectl.domain.usage import Usage
 
 
 def require_transport(deps: Deps, capability: Capability) -> None:
@@ -60,20 +60,6 @@ def confirm(
         raise invalid_input.not_sent(declined)
 
 
-@dataclass(frozen=True)
-class _Direct:
-    """``GenerationPort`` without a browser; the usage still comes from Settings."""
-
-    generator: MediaGeneratorPort
-    usage: UsagePort
-
-    async def generate(self, turn: Turn) -> Generated:
-        return await self.generator.generate(turn)
-
-    async def read_usage(self) -> Usage:
-        return await self.usage.read_usage()
-
-
 def generation_port(deps: Deps, capability: Capability) -> MediaGeneratorPort:
     """What generates ``capability`` with the chosen transport, checked before a send."""
     source = transport_source(deps)
@@ -81,10 +67,21 @@ def generation_port(deps: Deps, capability: Capability) -> MediaGeneratorPort:
     if engine is Engine.BROWSER:
         return deps.gateway
     if deps.generator is None:
-        raise invalid_input(f"this command does not support {source}")
-    if capability is Capability.GENERATE_VIDEO:
-        return deps.generator
-    return _Direct(deps.generator, deps.gateway)
+        raise invalid_input.not_sent(f"this command does not support {source}")
+    return deps.generator
+
+
+def check_direct(
+    deps: Deps, capability: Capability, *, attachments: bool, cost: bool, chat: str
+) -> None:
+    """Refuse what generation over Noise cannot do, before any input file is read."""
+    if generation_port(deps, capability) is deps.gateway:
+        return
+    if attachments or cost or chat == ChatChoice.NEW.value:
+        raise invalid_input.not_sent(
+            "generation over Noise takes a text prompt in an existing chat; attached "
+            "pictures, --chat new and --cost need --transport browser"
+        )
 
 
 def transport_source(deps: Deps) -> str:
@@ -104,6 +101,14 @@ class Result:
 
 
 _NO_TELEMETRY_COMMANDS: frozenset[str] = frozenset({"docs", "telemetry"})
+_GENERATION_MEDIA: dict[str, tuple[Capability, str]] = {
+    "voice tts": (Capability.GENERATE_AUDIO, "audio"),
+    "image t2i": (Capability.GENERATE_IMAGE, "image"),
+    "image i2i": (Capability.GENERATE_IMAGE, "image"),
+    "video t2v": (Capability.GENERATE_VIDEO, "video"),
+    "video i2v": (Capability.GENERATE_VIDEO, "video"),
+    "video r2v": (Capability.GENERATE_VIDEO, "video"),
+}
 
 
 def add_chat_option(parser: argparse.ArgumentParser) -> None:
@@ -445,6 +450,7 @@ def _execute(args: argparse.Namespace, deps: Deps | Callable[[], Deps]) -> Resul
         deps = replace(
             deps, transport=chosen, transport_flag=getattr(args, "transport", None)
         )
+    args._resolved_transport = deps.transport
     if getattr(args, "debug_wire", False):
         configurator.trace_wire(lambda line: print(line, file=sys.stderr))
     # The MCP server keeps the default: its thread that reads stdin would outlive the stop.
@@ -484,6 +490,37 @@ def _stop_like_ctrl_c() -> Iterator[None]:
             signal.signal(stop, handler)
 
 
+def _is_confirmed_main(args: argparse.Namespace, ended: MuseProblem | None) -> bool:
+    return (
+        getattr(args, "chat", None) == ChatChoice.MAIN.value
+        and ended is not None
+        and ended.run is not None
+        and ended.chat is None
+        and ended.run.conversation is None
+    )
+
+
+def _print_recovery_hint(args: argparse.Namespace, ended: MuseProblem | None) -> None:
+    entry = _GENERATION_MEDIA.get(getattr(args, "_command_path", ""))
+    transport = getattr(args, "_resolved_transport", None)
+    if entry is None or transport not in Transport:
+        return
+    capability, kind = entry
+    if engines_for(capability, Transport(transport))[0] is not Engine.BROWSER:
+        return
+    command = (
+        f"chat media --list --type {kind}"
+        if _is_confirmed_main(args, ended)
+        else "chat list"
+    )
+    print(
+        f"Manual recovery (not run automatically): `musectl --transport noise {command}`. "
+        "Repeat `--env-file` and `--profile` if supplied. This Noise read may require consent and "
+        "may cache transcript text locally.",
+        file=sys.stderr,
+    )
+
+
 def _fail_run(
     args: argparse.Namespace,
     argv: Sequence[str],
@@ -494,6 +531,11 @@ def _fail_run(
     ended: MuseProblem | None = None,
 ) -> int:
     code = _fail(problem, as_json, ended)
+    if not as_json and problem.type == PROBLEM_BASE + capture_failed.slug:
+        # A broken terminal must not hide the original capture failure.
+        with suppress(Exception):
+            if sys.stderr is not None and sys.stderr.isatty():
+                _print_recovery_hint(args, ended)
     _record_cli_telemetry(
         args,
         argv,

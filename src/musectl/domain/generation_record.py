@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
-
 from musectl.domain.history import NOTHING_SENT, RunRecord
 from musectl.domain.problem import PROBLEM_BASE, MuseProblem, ProblemDetails
 
@@ -16,6 +14,10 @@ _REFUSED = "quota-exhausted"  # Muse declined; a refusal in free words stays `fa
 
 def generation_record(run: RunRecord) -> dict[str, object]:
     """``run`` as a record; a field musectl cannot know is ``null``."""
+    return _record(run, run.detail)
+
+
+def _record(run: RunRecord, detail: str | None) -> dict[str, object]:
     options = run.options or {}
     return {
         "schema": SCHEMA,
@@ -55,7 +57,7 @@ def generation_record(run: RunRecord) -> dict[str, object]:
         },
         "problem": None
         if run.problem_type is None
-        else {"type": PROBLEM_BASE + run.problem_type, "detail": run.detail},
+        else {"type": PROBLEM_BASE + run.problem_type, "detail": detail},
     }
 
 
@@ -66,7 +68,7 @@ def failure_body(
     body: dict[str, object] = {"status": "fail", "error": problem.to_dict()}
     if isinstance(exc, MuseProblem) and exc.run is not None:
         # The detail as reported: an MCP server may have withheld Muse's reply from it.
-        body["record"] = generation_record(replace(exc.run, detail=problem.detail))
+        body["record"] = _record(exc.run, problem.detail)
     return body
 
 

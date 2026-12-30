@@ -289,8 +289,9 @@ def test_one_goal_is_read_by_its_encoded_id() -> None:
 @pytest.mark.parametrize("reply", [{"goal": {"title": "x"}}, {"goal": None}, {}])
 def test_one_goal_without_an_id_is_protocol_changed(reply: object) -> None:
     reader = AccountReader(Source({("goals", "/g"): reply}))
+    read = show_goal(reader, "g")
     with pytest.raises(MuseProblem) as raised:
-        asyncio.run(show_goal(reader, "g"))
+        asyncio.run(read)
     assert raised.value.problem.type.endswith("#protocol-changed")
 
 
@@ -323,8 +324,9 @@ def test_task_runs_are_limited_and_filtered_by_task() -> None:
         {"limit": 100},
     ]
     for limit in (0, 101):
+        read = list_task_runs(reader, None, limit)
         with pytest.raises(MuseProblem) as raised:
-            asyncio.run(list_task_runs(reader, None, limit))
+            asyncio.run(read)
         assert raised.value.problem.type.endswith("#invalid-input")
     assert len(source.requests) == 2
 
@@ -344,8 +346,9 @@ def test_only_connected_connectors() -> None:
 def test_connectors_without_a_known_state_are_not_an_empty_list(changed, other) -> None:
     reply = {"connectors": [{"id": "a", **changed}, {"id": "b", **other}]}
     reader = AccountReader(Source({("connectors", ""): reply}))
+    read = list_connectors(reader, connected=True)
     with pytest.raises(MuseProblem) as raised:
-        asyncio.run(list_connectors(reader, connected=True))
+        asyncio.run(read)
     assert raised.value.problem.type.endswith("#protocol-changed")
     assert len(asyncio.run(list_connectors(reader, connected=False))) == 2
 
@@ -429,6 +432,7 @@ def test_another_failure_of_the_accounts_read_is_a_failure() -> None:
 
 def test_a_connector_that_does_not_exist_is_a_failure() -> None:
     absent = Source({("connectors", "/shed"): not_found("HTTP status 404")})
+    read = show_connector(AccountReader(absent), "shed")
     with pytest.raises(MuseProblem) as raised:
-        asyncio.run(show_connector(AccountReader(absent), "shed"))
+        asyncio.run(read)
     assert raised.value.problem.type.endswith("#not-found")

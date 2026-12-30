@@ -86,6 +86,9 @@ musectl home folder cannot be created or made private to the current user, for e
 it belongs to another user; set `MUSECTL_HOME` to a folder that user owns. `mcp setup` reports
 it for a client configuration that cannot be read, parsed or written; that file is left
 unchanged. A generation whose run cannot be recorded in the history is refused with it as well.
+[Generation over Noise](USAGE.md#generating-without-a-browser) is also refused with it when
+`MUSECTL_HISTORY` is `off`, when the history cannot be read, and with `--cost`, `--chat new` or
+attached pictures. The detail of a history that cannot be read names no path.
 
 ## not-logged-in
 **Exit:** 3. There is no saved session, it cannot be read, the chat box did not appear, or
@@ -201,11 +204,13 @@ out has not been observed: this second handling is tested only on a local page w
 invented status.
 
 With the same proof a run is refused before anything is sent. For
-[`video t2v` over Noise](USAGE.md#generating-without-a-browser), a recorded quota refusal
-for any media type blocks submission until the same profile records a successful video.
-That check reads local history and does not open the browser.
+[generation over Noise](USAGE.md#generating-without-a-browser), a recorded quota refusal
+of any media kind blocks speech, images and video, each until the same profile records a later
+success of that kind. After the limit resets, that success needs `--transport browser`, and so
+Chromium. The check reads local history, does not open the browser and does not know the
+current quota or its reset time.
 
-For other generation commands, usage is read
+With the browser transport, usage is read
 first with `--cost`, and when the last run in the history ended with `quota-exhausted`. Any other
 run is sent without a reading, which would add about 8 s to it. A reading
 that does not prove the quota used up never holds a run back, nor does one that fails, except with
@@ -219,6 +224,18 @@ downloaded bytes (the saved file is kept). For `video t2v` over Noise, a failed 
 check also produces this error before any file is written. Check the muse.ai chat before running again.
 The command `musectl chat media --since 2026-01-01T00:00:00+00:00` retrieves available
 media without sending another prompt.
+
+For a browser generation without `--json`, an interactive terminal also shows a manual
+Noise command on standard error. When the request and run record agree on the main chat,
+`musectl --transport noise chat media --list --type video` lists matching clips from the
+latest 500 messages at most. Speech and image hints use `audio` and `image` respectively.
+For other or uncertain targets, `musectl --transport noise chat list` lists 20 conversations
+by default (maximum 200). Neither command downloads media or identifies a unique result.
+
+The user repeats any `--env-file` and `--profile` options supplied for generation.
+The hint omits their values. The manual read may require consent and can update the local
+transcript cache under the selected history policy. The hint runs no command and adds
+nothing to JSON, redirected errors, MCP or Noise failures. Live recovery is unverified.
 
 ## output-mismatch
 **Exit:** 43. The result was saved, but it is not what was asked for: another file type, an

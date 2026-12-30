@@ -134,6 +134,7 @@ def _parse_date(value):
 
 
 _COMPACTION_PENDING = "search_compaction_pending"
+_DELETE_META = "DELETE FROM meta WHERE key=?"
 
 
 class CacheStore:
@@ -316,7 +317,7 @@ class CacheStore:
             if pending:
                 if has_search_index(db):
                     db.execute(OPTIMIZE_SEARCH_INDEX)
-                db.execute("DELETE FROM meta WHERE key=?", (_COMPACTION_PENDING,))
+                db.execute(_DELETE_META, (_COMPACTION_PENDING,))
         if pending:
             checkpoint(self.path)
 
@@ -450,7 +451,7 @@ class CacheStore:
             )
             if has_search_index(db):
                 db.execute(OPTIMIZE_SEARCH_INDEX)
-            db.execute("DELETE FROM meta WHERE key=?", (_COMPACTION_PENDING,))
+            db.execute(_DELETE_META, (_COMPACTION_PENDING,))
         with suppress(
             sqlite3.Error
         ):  # the rows are gone; emptying the log is best effort
@@ -529,7 +530,7 @@ class CacheStore:
                 )
             if indexed:
                 db.execute(OPTIMIZE_SEARCH_INDEX)
-            db.execute("DELETE FROM meta WHERE key=?", (_COMPACTION_PENDING,))
+            db.execute(_DELETE_META, (_COMPACTION_PENDING,))
         with suppress(
             sqlite3.Error
         ):  # the rows are already gone; shrinking the file is best effort

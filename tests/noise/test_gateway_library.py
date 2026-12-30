@@ -110,3 +110,42 @@ def test_spaces_malformed_reply_matches_library_problem_type(fake_hatch) -> None
     assert isinstance(spaces_error.value, RequestFailed)
     assert isinstance(library_error.value, RequestFailed)
     assert spaces_error.value.problem.type == library_error.value.problem.type
+
+
+def test_recovery_list_reads_use_only_read_routes_without_stream_or_mutation(
+    fake_hatch,
+):
+    import json
+    import os
+    from pathlib import Path
+
+    from musectl.adapters import telemetry_upload
+    from musectl.adapters.noise.mapping import Effect
+    from musectl.adapters.noise.rpc import ROUTES
+    from tests.noise.test_conversation_json import _history, _list, _session
+
+    home = Path(os.environ["MUSECTL_HOME"])
+    assert telemetry_upload.consent_at(home) is None
+    for name in ("sessions", "history"):
+        route = ROUTES[name]
+        assert route.effect is Effect.READ
+        assert not route.stream
+        assert not route.binary
+
+    sessions = ("GET", "/api/session/list")
+    history = (
+        "GET",
+        "/chat/history?limit=500&max_bytes=4000000&transcript_mode=messages",
+    )
+    fake_hatch.received.clear()
+    fake_hatch.routes[sessions] = lambda _: (
+        200,
+        json.dumps(_list(_session(is_primary=True))).encode(),
+    )
+    fake_hatch.routes[history] = lambda _: (200, json.dumps(_history()).encode())
+    gateway = _counting_gateway(fake_hatch, quiet_pacer())
+    assert len(asyncio.run(gateway.list_conversations(20))) == 1
+    assert asyncio.run(gateway.transcript(None, 500)).messages == ()
+    assert [(req.verb, req.path) for req in fake_hatch.received] == [sessions, history]
+    assert telemetry_upload.consent_at(home) is None
+    assert not (home / telemetry_upload.CONSENT_FILE).exists()

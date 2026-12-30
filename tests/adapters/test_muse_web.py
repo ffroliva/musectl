@@ -399,8 +399,9 @@ def test_damaged_protected_session_fails_not_sent_without_submitting(muse, tmp_p
     damaged = raw[:-1] + bytes([raw[-1] ^ 0xFF])
     store.state_path.write_bytes(damaged)
 
+    gw = gateway(muse, store, "audio", pooled=False)
     with pytest.raises(NotSent) as exc:
-        generate(gateway(muse, store, "audio", pooled=False))
+        generate(gw)
 
     problem = exc.value.problem
     body = json.dumps(problem.to_dict())
@@ -1259,6 +1260,34 @@ def test_login_profile_is_removed_after_the_browser_closes(muse, tmp_path):
 def test_login_waits_for_new_credentials_after_rejection(muse, store):
     gw = gateway(muse, store, "auth_later")
     run(gw.login(timeout_s=SIGN_IN_S))
+    assert muse.login_checks == [False, True]
+    assert len(store.saved) == 1
+
+
+def test_login_auth_later_does_not_set_cookie_before_first_rejected_check(
+    muse, store, monkeypatch
+):
+    real_cookies = BrowserContext.cookies
+    cookie_reads = 0
+    first_cookie_names: list[str] = []
+
+    async def delayed_first_cookies(
+        ctx: BrowserContext, *args: Any, **kwargs: Any
+    ) -> Any:
+        nonlocal cookie_reads
+        cookie_reads += 1
+        if cookie_reads == 1:
+            await asyncio.sleep(0.65)
+            assert muse.login_checks == []
+        cookies = await real_cookies(ctx, *args, **kwargs)
+        if cookie_reads == 1:
+            first_cookie_names.extend(c.get("name", "") for c in cookies)
+        return cookies
+
+    monkeypatch.setattr(BrowserContext, "cookies", delayed_first_cookies)
+    gw = gateway(muse, store, "auth_later")
+    run(gw.login(timeout_s=SIGN_IN_S))
+    assert AUTH_COOKIE_NAME not in first_cookie_names
     assert muse.login_checks == [False, True]
     assert len(store.saved) == 1
 

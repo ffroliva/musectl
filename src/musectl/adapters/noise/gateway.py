@@ -41,7 +41,7 @@ from musectl.adapters.noise.library_json import (
 )
 from musectl.adapters.noise.mapping import Effect, Flow
 from musectl.adapters.noise.pacer import Pacer
-from musectl.adapters.noise.rpc import REPLY_MAX, ROUTES, RpcResult, call
+from musectl.adapters.noise.rpc import REPLY_MAX, ROUTES, Route, RpcResult, call
 from musectl.adapters.noise.voice_json import parse_voices
 from musectl.adapters.noise.wire import Header
 from musectl.domain.conversation import (
@@ -267,6 +267,20 @@ class NoiseGateway:
                 raise NotSent(error.problem, error.http_status) from error
             raise
 
+    def _retry_read(self, route: Route, status: int, delays: Iterator[float]) -> bool:
+        """Back off after a 429 or 503. Only a read with a 503 can be repeated."""
+        if route.effect == Effect.READ and status == _UNAVAILABLE:
+            delay = next(delays, None)
+            if delay is None:
+                return False
+            self._pacer.back_off(delay)
+            return True
+        if status in (_TOO_MANY, _UNAVAILABLE):
+            self._pacer.back_off(self._pacer.backoff_s[0])
+            if route.effect == Effect.READ:
+                raise rate_limited(f"Muse limited the requests at {route.path}")
+        return False
+
     async def _with_retries(
         self,
         name: str,
@@ -300,17 +314,8 @@ class NoiseGateway:
                         )
                 finally:
                     self._pacer.mark_done()
-                if retriable and result.status == _TOO_MANY:
-                    self._pacer.back_off(self._pacer.backoff_s[0])
-                    raise rate_limited(f"Muse limited the requests at {route.path}")
-                if not retriable and result.status in (_TOO_MANY, _UNAVAILABLE):
-                    self._pacer.back_off(
-                        self._pacer.backoff_s[0]
-                    )  # the read-back waits
-                delay = next(delays, None)
-                if not retriable or result.status != _UNAVAILABLE or delay is None:
+                if not self._retry_read(route, result.status, delays):
                     break
-                self._pacer.back_off(delay)
         if retriable and result.status == _UNAVAILABLE:
             # An outage outlasted the retries: not one request's failure.
             return result.ok(connection._flow, route)

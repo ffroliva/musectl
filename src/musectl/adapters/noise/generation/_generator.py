@@ -199,18 +199,23 @@ class NoiseGenerator:
                             return found
                         await self._sleep(_POLL_S)
             except MuseProblem as error:
-                slug = error.problem.type.rsplit("#", 1)[-1]
-                failed = f"; the last read failed ({slug})"
-                if slug not in _REPEATED:
-                    if slug not in NOTHING_SENT:
-                        if isinstance(error, NotSent):
-                            raise MuseProblem(error.problem) from error
-                        raise
-                    raise generation_timeout(
-                        f"{missing}: the prompt was sent, then reading stopped ({slug})"
-                    ) from error
+                failed = _post_send_failure(error, missing)
             await self._sleep(_POLL_S)
         raise generation_timeout(f"{missing} before the deadline{failed}")
+
+
+def _post_send_failure(error: MuseProblem, missing: str) -> str:
+    """Return a failure note if the read can repeat, else raise a post-send problem."""
+    slug = error.problem.type.rsplit("#", 1)[-1]
+    if slug in _REPEATED:
+        return f"; the last read failed ({slug})"
+    if slug in NOTHING_SENT:
+        raise generation_timeout(
+            f"{missing}: the prompt was sent, then reading stopped ({slug})"
+        ) from error
+    if isinstance(error, NotSent):
+        raise MuseProblem(error.problem) from error
+    raise error
 
 
 def _accepted_id(line: dict[str, object]) -> str | None:

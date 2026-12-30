@@ -235,10 +235,12 @@ def test_the_slices_of_a_shard_split_its_tests_between_them() -> None:
     assert sorted(first + second) == sorted(everything)
     # By measured time, each slice in collection order.
     owners = slice_owners(everything, 2, load_durations())
-    assert [first, second] == [
+    actual = [first, second]
+    expected = [
         [test for test, owner in zip(everything, owners, strict=True) if owner == part]
         for part in (0, 1)
     ]
+    assert actual == expected
 
 
 def test_a_slice_left_in_a_local_shell_skips_nothing() -> None:

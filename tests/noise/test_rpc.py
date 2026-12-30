@@ -41,8 +41,9 @@ def test_get_params_are_query_encoded(fake_hatch) -> None:
 
 def test_a_reply_that_no_parser_reads_is_a_changed_protocol() -> None:
     too_long = b"9" * 5000  # json.loads raises a plain ValueError
+    result = RpcResult(200, (), too_long)
     with pytest.raises(MuseProblem) as raised:
-        RpcResult(200, (), too_long).json()
+        result.json()
     assert raised.value.problem.type.endswith(protocol_changed.slug)
 
 

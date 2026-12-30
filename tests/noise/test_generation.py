@@ -545,8 +545,9 @@ def test_a_file_that_cannot_be_read_is_named(fake_hatch, monkeypatch) -> None:
 def test_a_failure_in_a_side_chat_names_it(fake_hatch, ack) -> None:
     Chat(fake_hatch, OLD, ASKED, ack=(ack,))
     side = ConversationId("side-1")
+    turn = Turn("x", MediaKind.AUDIO, 60.0, chat=side)
     with pytest.raises(MuseProblem) as error:
-        run(fake_hatch, Turn("x", MediaKind.AUDIO, 60.0, chat=side))
+        run(fake_hatch, turn)
     assert "side-1" in json.dumps(error.value.problem.to_dict())
 
 

@@ -7,12 +7,19 @@ import os
 from pathlib import Path
 from typing import Literal, cast
 
-from musectl.cli import Deps, Result, add_chat_option, add_repeat_option
+from musectl.cli import (
+    Deps,
+    Result,
+    add_chat_option,
+    add_repeat_option,
+    check_direct,
+)
 from musectl.cli.advice import I2V_ASPECT_REFUSAL
 from musectl.cli.image import read_image, save_media
 from musectl.domain.media import MediaKind
 from musectl.domain.problem import invalid_input
 from musectl.domain.requests import ASPECTS, MediaRequest, Mode, is_image
+from musectl.domain.transport import Capability
 
 
 def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -98,8 +105,13 @@ async def make_video(
         raise invalid_input("--out-file and --out-dir cannot be used together")
     if command == "i2v" and aspect is not None:
         raise invalid_input(I2V_ASPECT_REFUSAL)
-    if deps.transport == "noise":
-        _check_direct_options(command, refs, cost, chat)
+    check_direct(
+        deps,
+        Capability.GENERATE_VIDEO,
+        attachments=command != "t2v" or bool(refs),
+        cost=cost,
+        chat=chat,
+    )
     mode = cast(Mode, {"t2v": "text", "i2v": "animate", "r2v": "reference"}[command])
     images = tuple(map(read_image, refs))
     request = MediaRequest(MediaKind.VIDEO, prompt, mode, aspect, images)
@@ -109,24 +121,22 @@ async def make_video(
     return await save_media(request, command, args, deps, source=source)
 
 
-def _check_direct_options(
-    command: str, refs: tuple[Path, ...], cost: bool, chat: str
-) -> None:
-    if command != "t2v" or refs or cost or chat == "new":
-        raise invalid_input(
-            "video over Noise requires t2v in an existing chat without references "
-            "or --cost; use --transport browser for other options"
-        )
-
-
 def _is_image_file(value: str) -> bool:
     # os.path, not Path: a long prompt is not a path and must not raise.
     return os.path.isfile(value) and is_image(read_image(Path(value)).head or b"")
 
 
 async def _i2v(args: argparse.Namespace, deps: Deps) -> Result:
+    # Before IMAGE and --initial-frame are told apart, which reads a file.
+    check_direct(
+        deps,
+        Capability.GENERATE_VIDEO,
+        attachments=True,
+        cost=args.cost,
+        chat=args.chat,
+    )
     image, prompt = args.image, args.prompt
-    if args.initial_frame is not None and deps.transport != "noise":
+    if args.initial_frame is not None:
         if prompt is not None or (image is not None and _is_image_file(image)):
             raise invalid_input("give the image as IMAGE or --initial-frame, not both")
         # With the flag, the only positional is the prompt.

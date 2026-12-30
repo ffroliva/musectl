@@ -99,6 +99,9 @@ and the opt-in to spend.
 after an opt-in, and `--no-spend` or `MUSECTL_NO_SPEND` removes them. `MUSECTL_NO_SPEND` (`true`,
 `1` or `yes`) refuses every generation and `chat send` before a browser starts, and a quota
 proven used up (read with `--cost` or after a `quota-exhausted` run) is refused before sending.
+Over Noise, `--cost`, `--chat new` and attached pictures are refused before the lock and before any
+picture is read, and a recorded `quota-exhausted` run of any media kind blocks each kind until a later success of
+that kind in the same profile.
 
 - `tests/adapters/test_muse_web.py::test_no_session_file_is_not_logged_in_without_a_browser`
 - `tests/integration/test_commands.py::test_blocked_page_load_sends_nothing`
@@ -115,10 +118,15 @@ proven used up (read with `--cost` or after a `quota-exhausted` run) is refused 
 - `tests/mcp/test_spend_tools.py::test_no_spend_hides_spend_tools`
 - `tests/application/test_generate.py::test_a_used_up_quota_refuses_the_run_before_it_is_sent`
 - `tests/application/test_generate_guards.py::test_no_spend_refuses_before_output_lock_usage_and_gateway`
+- `tests/application/test_generate.py::test_direct_run_waits_for_a_success_of_its_kind_after_a_limit`
+- `tests/adapters/test_history_sqlite.py::test_a_limit_of_any_kind_blocks_every_kind_again`
+- `tests/adapters/test_direct_transport.py::test_noise_never_starts_the_real_browser`
+- `tests/cli/test_transport_refusal.py::test_noise_refuses_unsupported_options_before_io`
 - `tests/cli/test_spend_guards.py::test_no_spend_refuses_generation_before_gateway_and_allows_reads`
 
 **Not enforced:** a used-up quota is refused before sending only with `--cost` or after a run that
-ended with `quota-exhausted`; the first run that meets the limit is sent. On the command line,
+ended with `quota-exhausted`; over Noise the record alone decides, so a limit that has reset can still
+block, and a cleared history blocks nothing. The first run that meets the limit is sent. On the command line,
 running a generation command is the only acknowledgement of the spend when `MUSECTL_NO_SPEND` is
 unset ([#45](https://github.com/ffroliva/musectl/issues/45)).
 

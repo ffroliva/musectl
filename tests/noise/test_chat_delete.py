@@ -64,8 +64,9 @@ def test_the_complete_list_needs_exactly_one_main_chat(fake_hatch, primaries):
     mains = [_row(f"m-{i}", primary=True) for i in range(primaries)]
     _lists(fake_hatch, _row("s-side"), *mains)
     gateway = _counting_gateway(fake_hatch, quiet_pacer())
+    request = gateway.all_conversations()
     with pytest.raises(MuseProblem) as raised:
-        asyncio.run(gateway.all_conversations())
+        asyncio.run(request)
     assert _slug(raised) == "protocol-changed"
 
 
@@ -91,7 +92,8 @@ def test_a_delete_is_one_request_and_reports_the_answer(
     fake_hatch.routes[DELETE] = lambda _: (status, json.dumps(body).encode())
     assert _delete(fake_hatch) is expected
     (sent,) = fake_hatch.received
-    assert (sent.verb, sent.path) == DELETE
+    actual = (sent.verb, sent.path)
+    assert actual == DELETE
     assert json.loads(sent.body) == {
         "method": "/api/session/delete",
         "session_id": "s-side",
@@ -151,6 +153,7 @@ def test_a_read_only_session_refuses_a_delete(fake_hatch):
         async with gateway.session():
             await gateway.delete_conversation(SIDE)
 
+    request = inside()
     with pytest.raises(NotSent):
-        asyncio.run(inside())
+        asyncio.run(request)
     assert fake_hatch.received == []

@@ -13,7 +13,7 @@ from musectl.domain.script import MAX_SCRIPT_CHARS, ScriptIssue, check_script
 _NAME = re.compile(r"[\w .'-]+\Z")
 _VOICE = re.compile(r"[\w .':-]+\Z")
 # A style is quoted in the prompt: no character that could end the quotes.
-_STYLE = re.compile(r"[^\W_ ](?:[^\W_]|[ ,.'-])*\Z")
+_STYLE = re.compile(r"[^\W_](?:(?!_)[\w ,.'-])*\Z")
 
 DEFAULT_SPEED = 100
 SPEED_MAX = 200
