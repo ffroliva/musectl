@@ -120,7 +120,7 @@ that kind in the same profile.
 - `tests/application/test_generate_guards.py::test_no_spend_refuses_before_output_lock_usage_and_gateway`
 - `tests/application/test_generate.py::test_direct_run_waits_for_a_success_of_its_kind_after_a_limit`
 - `tests/adapters/test_history_sqlite.py::test_a_limit_of_any_kind_blocks_every_kind_again`
-- `tests/cli/test_transport_refusal.py::test_noise_never_starts_the_real_browser`
+- `tests/adapters/test_direct_transport.py::test_noise_never_starts_the_real_browser`
 - `tests/cli/test_transport_refusal.py::test_noise_refuses_unsupported_options_before_io`
 - `tests/cli/test_spend_guards.py::test_no_spend_refuses_generation_before_gateway_and_allows_reads`
 
