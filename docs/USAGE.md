@@ -484,8 +484,8 @@ with [`not-found`](problems.md#not-found).
 No live deletion is recorded yet. The request is the one that the muse.ai page contains; whether Muse
 also deletes the files of the chat is unknown.
 
-Exit codes of the `chat` commands: 0; 2 (a wrong command line, or the transport is not available); the codes of a
-failed Muse connection are listed in [Error envelope reference](problems.md#exit-codes).
+Exit codes of the `chat` commands: 0; 2 (a wrong command line, or the transport is not available); 130 when
+interrupted with Ctrl-C; the codes of a failed Muse connection are listed in [Error envelope reference](problems.md#exit-codes).
 
 ## `musectl search`
 
