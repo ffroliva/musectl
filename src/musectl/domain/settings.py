@@ -9,10 +9,11 @@ from typing import Literal
 from musectl.domain.guards import (
     max_generations_invalid_reason,
     no_spend_invalid_reason,
+    parse_no_spend,
 )
 from musectl.domain.problem import invalid_input
 
-# file: read from `.env` files; home: locates `<home>/.env`, so only `./.env` may set it;
+# file: read from `.env` files; home: only the environment or a named env file may set it;
 # env-only: no effect from a file; telemetry: stored by `musectl telemetry on|off`.
 Kind = Literal["file", "home", "env-only", "telemetry"]
 # Where a value comes from, highest precedence first.
@@ -42,6 +43,10 @@ SETTINGS: dict[str, Setting] = {
 }
 
 
+# What a person sets to limit musectl; the .env of a working folder may only tighten it.
+_LIMITS = frozenset({"MUSECTL_NO_SPEND", "MUSECTL_MAX_GENERATIONS", "MUSECTL_HISTORY"})
+
+
 def lookup(name: str) -> Setting | None:
     return SETTINGS.get(name.upper())
 
@@ -66,6 +71,25 @@ def invalid_reason(setting: Setting, value: str) -> str | None:
     if setting.key == "MUSECTL_NO_SPEND":
         return no_spend_invalid_reason(value)
     return None
+
+
+def loosens(setting: Setting, mine: str, theirs: str) -> bool:
+    """Whether ``theirs`` lifts a limit that ``mine`` sets, or moves to another account.
+
+    An invalid ``mine`` counts as a limit.
+    """
+    if setting.key == "MUSECTL_PROFILE":
+        return mine != theirs
+    if setting.key not in _LIMITS or invalid_reason(setting, theirs) is not None:
+        return False
+    if invalid_reason(setting, mine) is not None:
+        return True
+    if setting.key == "MUSECTL_NO_SPEND":
+        return parse_no_spend(mine) and not parse_no_spend(theirs)
+    if setting.key == "MUSECTL_MAX_GENERATIONS":
+        return int(mine) < int(theirs)
+    strictest_first = setting.allowed
+    return strictest_first.index(mine) < strictest_first.index(theirs)
 
 
 def check_value(setting: Setting, value: str) -> None:
@@ -96,7 +120,7 @@ def check_settable(name: str, *, local: bool) -> Setting:
     if setting.kind == "home" and not local:
         raise invalid_input(
             f"{setting.key} locates <home>/.env, so that file cannot set it: "
-            "write it to ./.env with --local, or set it in the environment"
+            "set it in the environment, or in a file of your own with --local --env-file FILE"
         )
     return setting
 
