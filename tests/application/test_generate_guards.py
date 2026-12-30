@@ -75,18 +75,17 @@ def test_duplicate_guard_refuses_uncertain_recent_run_and_names_history_show(
 ) -> None:
     history = MemoryHistory()
     run_id = _finish(history, RUN, status=status, problem_type=problem_type)
+    coro = generate(
+        Turn("hello", MediaKind.AUDIO, 900),
+        gateway=gateway,
+        output=FileOutput(None, tmp_path, "clip"),
+        lock=nullcontext,
+        history=history,
+        run=RUN,
+        guard=SpendGuard(),
+    )
     with pytest.raises(NotSent) as exc:
-        asyncio.run(
-            generate(
-                Turn("hello", MediaKind.AUDIO, 900),
-                gateway=gateway,
-                output=FileOutput(None, tmp_path, "clip"),
-                lock=nullcontext,
-                history=history,
-                run=RUN,
-                guard=SpendGuard(),
-            )
-        )
+        asyncio.run(coro)
     assert exc.value.problem.type.endswith("#duplicate-prompt")
     assert f"musectl history show {run_id}" in exc.value.problem.detail
     assert gateway.turns == []
@@ -154,18 +153,17 @@ def test_spend_cap_counts_24h_may_have_been_sent_and_repeat_does_not_bypass(
     _finish(history, other, status="ok", problem_type=None, path="new.webp", age_s=3600)
     _finish(history, other, status="interrupted", problem_type="interrupted", age_s=120)
 
+    coro = generate(
+        Turn("hello", MediaKind.AUDIO, 900),
+        gateway=gateway,
+        output=FileOutput(None, tmp_path, "clip"),
+        lock=nullcontext,
+        history=history,
+        run=RUN,
+        guard=SpendGuard(max_generations=2, repeat=True),
+    )
     with pytest.raises(NotSent) as exc:
-        asyncio.run(
-            generate(
-                Turn("hello", MediaKind.AUDIO, 900),
-                gateway=gateway,
-                output=FileOutput(None, tmp_path, "clip"),
-                lock=nullcontext,
-                history=history,
-                run=RUN,
-                guard=SpendGuard(max_generations=2, repeat=True),
-            )
-        )
+        asyncio.run(coro)
     assert exc.value.problem.type.endswith("#spend-limit")
     assert gateway.turns == []
 
@@ -206,19 +204,18 @@ def test_no_spend_refuses_before_output_lock_usage_and_gateway(
         raise AssertionError("usage must not be read")
 
     gateway.read_usage = fail_usage
+    coro = generate(
+        Turn("hello", MediaKind.AUDIO, 900),
+        gateway=gateway,
+        output=TrackingOutput(None, tmp_path, "clip"),
+        lock=TrackingLock,
+        cost=True,
+        history=MemoryHistory(),
+        run=RUN,
+        guard=SpendGuard(no_spend=True, repeat=True),
+    )
     with pytest.raises(NotSent) as exc:
-        asyncio.run(
-            generate(
-                Turn("hello", MediaKind.AUDIO, 900),
-                gateway=gateway,
-                output=TrackingOutput(None, tmp_path, "clip"),
-                lock=TrackingLock,
-                cost=True,
-                history=MemoryHistory(),
-                run=RUN,
-                guard=SpendGuard(no_spend=True, repeat=True),
-            )
-        )
+        asyncio.run(coro)
     assert exc.value.problem.type.endswith("#spend-limit")
     assert events == []
     assert gateway.turns == []
@@ -228,18 +225,17 @@ def test_history_off_refuses_cap_but_silently_skips_duplicate_guard(
     tmp_path: Path, gateway
 ) -> None:
     history = MemoryHistory("off")
+    coro = generate(
+        Turn("hello", MediaKind.AUDIO, 900),
+        gateway=gateway,
+        output=FileOutput(None, tmp_path, "clip"),
+        lock=nullcontext,
+        history=history,
+        run=RUN,
+        guard=SpendGuard(max_generations=1),
+    )
     with pytest.raises(MuseProblem, match="MUSECTL_HISTORY") as exc:
-        asyncio.run(
-            generate(
-                Turn("hello", MediaKind.AUDIO, 900),
-                gateway=gateway,
-                output=FileOutput(None, tmp_path, "clip"),
-                lock=nullcontext,
-                history=history,
-                run=RUN,
-                guard=SpendGuard(max_generations=1),
-            )
-        )
+        asyncio.run(coro)
     assert exc.value.problem.type.endswith("#invalid-input")
     assert gateway.turns == []
 
@@ -365,18 +361,17 @@ def test_spend_cap_refuses_before_sending_when_history_cannot_be_written(
         def start(self, run: RunStart) -> int | None:
             raise OSError("read-only database")
 
+    coro = generate(
+        Turn("hello", MediaKind.AUDIO, 900),
+        gateway=gateway,
+        output=FileOutput(None, tmp_path, "clip"),
+        lock=nullcontext,
+        history=ReadOnlyHistory(),
+        run=RUN,
+        guard=SpendGuard(max_generations=1),
+    )
     with pytest.raises(NotSent) as exc:
-        asyncio.run(
-            generate(
-                Turn("hello", MediaKind.AUDIO, 900),
-                gateway=gateway,
-                output=FileOutput(None, tmp_path, "clip"),
-                lock=nullcontext,
-                history=ReadOnlyHistory(),
-                run=RUN,
-                guard=SpendGuard(max_generations=1),
-            )
-        )
+        asyncio.run(coro)
     assert exc.value.problem.exit_code == 2
     assert gateway.turns == []
     assert "read-only database" not in exc.value.problem.detail
@@ -411,7 +406,8 @@ def test_cancel_during_history_check_stops_before_recording_or_sending(
             guard=SpendGuard(max_generations=5),
         )
 
+    coro = scenario()
     with pytest.raises(asyncio.CancelledError):
-        asyncio.run(scenario())
+        asyncio.run(coro)
     assert gateway.turns == []
     assert history.runs(10, False) == []

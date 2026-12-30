@@ -97,8 +97,9 @@ def test_a_reused_session_is_a_copy_and_needs_no_login(
     assert Path(os.environ["MUSECTL_HOME"]) == own
     assert not live_home.exists()
     assert session.read_bytes() == b"fixture only"
+    unused = cast(Any, None)
     with pytest.raises(pytest.skip.Exception, match="reuses a saved session"):
-        login_case(cast(Any, None), {"logged_in": True})
+        login_case(unused, {"logged_in": True})
 
 
 def test_failed_session_copy_restores_home_and_removes_temporary_files(

@@ -175,8 +175,9 @@ def test_an_interrupted_upgrade_still_puts_the_launcher_back(
 
     monkeypatch.setattr(_uv.subprocess, "run", interrupted)
 
+    installation = _uv.uv_installation()
     with pytest.raises(KeyboardInterrupt):
-        _uv.uv_installation().upgrade()
+        installation.upgrade()
     assert removed.exists()
 
 
@@ -196,8 +197,9 @@ def test_a_launcher_that_cannot_be_put_back_is_reported(
     monkeypatch.setattr(_uv.subprocess, "run", run)
     monkeypatch.setattr(_uv.shutil, "copy2", full_disk)
 
+    installation = _uv.uv_installation()
     with pytest.raises(MuseProblem) as caught:
-        _uv.uv_installation().upgrade()
+        installation.upgrade()
     assert caught.value.problem.type.endswith("update-failed")
     assert removed.name in caught.value.problem.detail
 
@@ -214,8 +216,9 @@ def test_a_copy_in_use_is_refused_before_uv_removes_anything(
     )
     real = subprocess.Popen([str(program), "/t", "60", "/nobreak"], stdin=None)
     try:
+        installation = _uv.uv_installation()
         with pytest.raises(MuseProblem) as caught:
-            _uv.uv_installation().upgrade()
+            installation.upgrade()
     finally:
         real.kill()
         real.wait()

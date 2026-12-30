@@ -250,8 +250,9 @@ def test_the_layer_scan_passes_a_clean_image(tmp_path: Path) -> None:
 
 
 def test_the_layer_scan_refuses_an_image_without_layers(tmp_path: Path) -> None:
+    image = _saved_image(tmp_path / "image.tar")
     with pytest.raises(SystemExit, match="no layer"):
-        SCANNER["main"]([_saved_image(tmp_path / "image.tar")])
+        SCANNER["main"]([image])
 
 
 def test_the_image_workflow_plants_builds_smokes_and_scans() -> None:

@@ -280,5 +280,6 @@ def test_an_unreadable_history_of_another_profile_stops_the_run_and_is_named(
 def test_an_unreadable_history_of_another_profile_is_marked_as_nothing_sent() -> None:
     _profile("home")
     (_profile("work") / DB).write_bytes(b"not a database" * 100)
+    history = _home_history()
     with pytest.raises(NotSent):
-        _recent(_home_history())
+        _recent(history)

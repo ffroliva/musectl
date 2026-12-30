@@ -893,8 +893,9 @@ def test_search_asks_muse_and_cleans_its_text(fake_hatch) -> None:
 @pytest.mark.parametrize("reply", [[], {}, {"hits": [1]}, {"hits": [{"session": {}}]}])
 def test_an_unknown_search_reply_is_protocol_changed(fake_hatch, reply) -> None:
     gateway = _search_gateway(fake_hatch, reply)
+    search = gateway.search(SearchQuery.parse("red fox"), 2)
     with pytest.raises(MuseProblem) as error:
-        asyncio.run(gateway.search(SearchQuery.parse("red fox"), 2))
+        asyncio.run(search)
     assert error.value.problem.type.endswith("#protocol-changed")
     assert "chat search" in error.value.problem.detail
 
