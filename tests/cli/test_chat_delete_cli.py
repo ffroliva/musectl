@@ -80,7 +80,7 @@ def test_a_typed_yes_deletes_after_a_question_that_cannot_be_imitated(
     assert "\x1b" not in err
     assert "\u202e" not in err
     assert "Files made in the chat may be lost" in err
-    assert "musectl chat media s-side" in err
+    assert "`musectl chat media s-side`, which leaves out your uploads." in err
     assert rest[-1].startswith("Delete chat s-side? This cannot be undone. [y/N]")
     assert (chats.sent, chats.cached) == (["s-side"], False)
 
@@ -93,6 +93,7 @@ def test_the_help_says_what_happens_to_the_files(chat_deps, capsys) -> None:
         "Files made in the chat may be lost; save them first with `musectl chat media ID`"
         in text
     )
+    assert "which leaves out your uploads" in text
     assert (
         "an image was still in the Muse Library 10 minutes after the deletion" in text
     )

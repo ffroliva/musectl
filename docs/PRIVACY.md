@@ -221,11 +221,11 @@ that they ask at a terminal shows the title of the task.
 the last update of the chat. It then deletes the chat's messages, title, position and search words from
 this profile's `cache.db`, whatever `MUSECTL_HISTORY` is set to. It does not delete the generation history
 (`history.db`), which holds the prompts and file paths of generations, the files already downloaded, or the
-copy in another profile. In one live test, an image made in the chat also stayed in the
-Muse Library. A `chat sync` or `chat show` that runs at the same time can write the copy back;
+copy in another profile. A `chat sync` or `chat show` that runs at the same time can write the copy back;
 running the command again removes it. When the deleted chat was the main chat before, messages of the present
 main chat that were cached under it are deleted with it; `musectl chat sync` reads the latest ones again. Any program that can run commands, an AI agent included, can
-delete a chat with `--yes`.
+delete a chat with `--yes`. In one live test, an image made in the chat was still in the Muse Library
+about 10 minutes after the deletion.
 
 `musectl library list`, `musectl library get`, `musectl files ls`, and `musectl files get` use the
 Noise transport. Listing sends a library preset and paging values, a workspace path, or the Spaces

@@ -12,9 +12,10 @@ verified:
 # OKF-009: Side chats
 
 **Status:** Verified
-**Date:** 2026-12-16; the redraw of a new chat 2026-12-20; a deletion 2026-12-30
+**Date:** 2026-12-16; the redraw of a new chat 2026-12-20; two deletions 2026-12-30
 **Method:** headless Playwright with a saved session (page loads, nothing sent), one paid prompt
-in a new side chat on each of the first two dates, `musectl chat list`, `musectl chat delete`,
+in a new side chat on each of the first two dates, one image prompt in a new side chat on the last,
+`musectl chat list`, `musectl chat delete`,
 and the image view of the Library before and after a deletion.
 
 ## What a side chat is
