@@ -121,9 +121,9 @@ build pins its packages by hash in `website/requirements.txt`.
 
 | Check | What it looks for | When it runs |
 |---|---|---|
-| ruff, `S` rules (bandit) and `BLE` | Insecure code patterns, and errors caught without a stated reason | Every pull request and `main` |
+| ruff, `S` rules (bandit) and `BLE` | Insecure code patterns, and handlers that catch every error | Every pull request and `main` |
 | pip-audit | Known vulnerabilities in the locked dependencies | Every pull request, `main` and weekly |
-| gitleaks | Secrets in the history | Before a commit when it is installed, every pull request, `main` and weekly |
+| gitleaks | Secrets in the history, merge resolutions included | Before a commit when it is installed, every pull request, `main` and weekly |
 | zizmor | Weaknesses in the workflows and the Dependabot file | Every pull request, `main` and weekly |
 | Dependabot | New versions of dependencies and actions, seven days after release | Weekly |
 | Dependency review | A pull request that adds a vulnerable dependency | Pull requests, public repository only |
@@ -133,6 +133,7 @@ build pins its packages by hash in `website/requirements.txt`.
 | OpenSSF Scorecard | Supply-chain practices | `main` and weekly, public repository only |
 
 A pull request cannot be merged while ruff, pip-audit, gitleaks, zizmor, the dependency review or sharpit fails.
+The Trivy scan is not a required check: its failure shows on the pull request and does not block the merge.
 
 Every action is pinned to a commit. The release workflow builds and tests in a job without
 publishing rights; the job that publishes runs no code from the repository.

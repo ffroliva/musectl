@@ -3,7 +3,7 @@ set -eu
 
 # CI scans the history as well; here a secret is stopped before it reaches a commit.
 if command -v gitleaks >/dev/null 2>&1; then
-  gitleaks git --pre-commit --staged --redact --no-banner --log-level warn .
+  gitleaks git --pre-commit --staged --redact --verbose --no-banner --log-level warn .
 else
   echo "pre-commit: gitleaks is not installed, so no secret scan ran" >&2
 fi

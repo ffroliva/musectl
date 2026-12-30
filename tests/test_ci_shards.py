@@ -321,7 +321,8 @@ def test_a_failed_security_scan_blocks_a_merge() -> None:
     assert {"security", "sharpit"} <= set(_needs(aggregate))
     security = jobs["security"]
     for tool in (
-        "gitleaks/gitleaks-action@",
+        '/gitleaks" git ',
+        "--all --remerge-diff",  # the resolution of a merge can hold a secret too
         "pip-audit",
         "zizmor",
         "dependency-review-action@",
@@ -329,6 +330,7 @@ def test_a_failed_security_scan_blocks_a_merge() -> None:
         assert tool in security
     # A step that may fail in silence is no gate.
     assert "continue-on-error" not in security + jobs["sharpit"]
+    assert 'report-only: "false"' in jobs["sharpit"]
 
 
 def test_the_required_check_needs_every_other_test_job() -> None:
