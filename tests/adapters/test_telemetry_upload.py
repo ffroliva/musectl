@@ -175,6 +175,7 @@ def test_upload_reasons_in_order(home: Path, monkeypatch: pytest.MonkeyPatch) ->
     assert upload.upload_disabled_reason(home) == "telemetry disabled (DO_NOT_TRACK)"
 
 
+@pytest.mark.sharpit(allow_swallowed=True, reason="telemetry never fails a command")
 def test_unreadable_state_keeps_uploads_off(home: Path) -> None:
     home.mkdir(parents=True, exist_ok=True)
     (home / "telemetry.db").write_bytes(b"not a database at all, not even close")

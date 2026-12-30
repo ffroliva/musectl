@@ -44,8 +44,9 @@ def test_send_message_contention_does_not_call_gateway() -> None:
         raise busy("another generation is running")
         yield  # pragma: no cover
 
+    coro = send_message(ChatPrompt("Hello"), gateway=gateway, lock=held)
     with pytest.raises(MuseProblem) as exc:
-        asyncio.run(send_message(ChatPrompt("Hello"), gateway=gateway, lock=held))
+        asyncio.run(coro)
     assert exc.value.problem.type.endswith("#busy")
     assert gateway.messages == []
 
@@ -64,8 +65,9 @@ def test_send_message_never_resends_on_failure_and_releases_lock() -> None:
     gateway = FakeGateway()
     gateway.error = generation_timeout("no complete reply within 10 s")
 
+    coro = send_message(ChatPrompt("Hello"), gateway=gateway, lock=lock)
     with pytest.raises(MuseProblem) as exc:
-        asyncio.run(send_message(ChatPrompt("Hello"), gateway=gateway, lock=lock))
+        asyncio.run(coro)
     assert exc.value.problem.type.endswith("#generation-timeout")
     assert len(gateway.messages) == 1
     assert released is True

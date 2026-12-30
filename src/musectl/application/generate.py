@@ -14,7 +14,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from musectl.application.ports import (
-    GenerationPort,
     History,
     Lock,
     MediaGeneratorPort,
@@ -48,6 +47,7 @@ from musectl.domain.media import (
 )
 from musectl.domain.problem import (
     MuseProblem,
+    capture_failed,
     invalid_input,
     output_mismatch,
     quota_exhausted,
@@ -73,7 +73,7 @@ class Artifact:
 async def generate(
     turn: Turn,
     *,
-    gateway: GenerationPort,
+    gateway: MediaGeneratorPort,
     output: Output,
     lock: Callable[[], Lock],
     aspect: str | None = None,
@@ -84,11 +84,9 @@ async def generate(
 ) -> Artifact:
     # Parsed before the prompt goes out: a bad value must not cost quota.
     ratio = None if aspect is None else _ratio(aspect)
+    usage_port = gateway if isinstance(gateway, UsagePort) else None
     _check_pre_lock(guard, history)
-    log = _RunLog(
-        history if run is not None else None,
-        run,
-    )
+    log = _RunLog(history, run)
     log.check()
     output.check()
     with lock():
@@ -98,30 +96,17 @@ async def generate(
         if isinstance(turn.chat, ConversationId):
             record.chat = turn.chat  # known even if the run stops before a reply
         started = time.monotonic()
-        has_usage_before = False
+        measure_after: UsagePort | None = None
         problem: MuseProblem | None = None
         try:
-            record.usage_before = await _usage_before(gateway, cost, log)
-            has_usage_before = True
+            record.usage_before = await _usage_before(usage_port, cost, log, turn.kind)
+            measure_after = usage_port if cost else None
             log.start()
             artifact = await _save(turn, gateway, output, aspect, ratio, record)
-            record.usage_after = await _read_usage(gateway) if cost else None
+            record.usage_after = await _read_usage(measure_after)
             record.status = "ok"
         except Exception as exc:
-            if isinstance(exc, MuseProblem):
-                problem = exc
-                record.problem_type = exc.problem.type.rsplit("#", 1)[-1]
-                if record.returned:  # the prompt was sent: name its chat
-                    name_chat(exc, turn.chat, record.chat)
-            else:
-                # Only the class name: a browser error message can carry session URLs.
-                record.problem_type, record.detail = unexpected.slug, type(exc).__name__
-            if cost and has_usage_before and record.problem_type not in NOTHING_SENT:
-                record.usage_after = await _read_usage(gateway)
-                _add_usage(exc, record.usage_before, record.usage_after)
-            if problem is not None:
-                record.detail = problem.problem.detail
-                record.chat = problem.chat or record.chat
+            problem = await record.failure(exc, turn, measure_after)
             raise
         except (KeyboardInterrupt, asyncio.CancelledError):
             record.status, record.problem_type = "interrupted", "interrupted"
@@ -130,10 +115,14 @@ async def generate(
             done = log.finish(record, time.monotonic() - started)
             if problem is not None:
                 problem.run = done
-        return replace(
-            artifact,
+        return Artifact(
+            artifact.path,
+            artifact.format,
+            artifact.size,
+            artifact.info,
             usage_before=record.usage_before,
             usage_after=record.usage_after,
+            chat=artifact.chat,
             run=done,
         )
 
@@ -146,14 +135,11 @@ async def _save(
     ratio: tuple[int, int] | None,
     record: _Record,
 ) -> Artifact:
-    """Send ``turn``, save the media it returns, and check the saved bytes.
-
-    ``record`` learns the saved file before a check can refuse it.
-    """
+    """Inspect the returned media and record any saved file, even on a mismatch."""
     generated = await gateway.generate(turn)
     record.returned, record.chat = True, generated.chat
     data = generated.data
-    detected, info, complete = _inspect_result(turn.kind, data)
+    detected, info, complete = _inspect_result(turn.kind, data, gateway)
     extension = extension_of(detected)
     path = output.write(data, extension)
     record.path, record.format, record.size = path, detected, len(data)
@@ -170,14 +156,19 @@ async def _save(
 
 
 def _inspect_result(
-    kind: MediaKind, data: bytes
+    kind: MediaKind, data: bytes, gateway: MediaGeneratorPort
 ) -> tuple[str | None, Info | None, bool]:
     if kind is MediaKind.AUDIO:
         detected = audio_format(data)
         return detected, None, detected == "mp3" and is_complete_mp3(data)
-    info = inspect(kind, data)
+    direct_video = kind is MediaKind.VIDEO and not isinstance(gateway, UsagePort)
+    info = inspect(kind, data, require_video_data=direct_video)
     if info is not None:
         return info.format, info, True
+    if direct_video:
+        raise capture_failed(
+            "the prompt was sent but the downloaded video is not a complete MP4"
+        )
     return media_format(kind, data), None, False
 
 
@@ -210,6 +201,25 @@ class _Record:
     detail: str | None = None
     sha256: str | None = None
 
+    async def failure(
+        self, exc: Exception, turn: Turn, measure_after: UsagePort | None
+    ) -> MuseProblem | None:
+        if isinstance(exc, MuseProblem):
+            self.problem_type = exc.problem.type.rsplit("#", 1)[-1]
+            if self.returned:
+                name_chat(exc, turn.chat, self.chat)
+        else:
+            # Only the class name: a browser error message can carry session URLs.
+            self.problem_type, self.detail = unexpected.slug, type(exc).__name__
+        if measure_after is not None and self.problem_type not in NOTHING_SENT:
+            self.usage_after = await _read_usage(measure_after)
+            _add_usage(exc, self.usage_before, self.usage_after)
+        if isinstance(exc, MuseProblem):
+            self.detail = exc.problem.detail
+            self.chat = exc.chat or self.chat
+            return exc
+        return None
+
     def outcome(self, seconds: float) -> RunOutcome:
         info = self.info
         return RunOutcome(
@@ -238,7 +248,7 @@ class _RunLog:
         history: History | None,
         run: RunStart | None,
     ) -> None:
-        self._history = history
+        self._history = history if run is not None else None
         self._run = run
         self._run_id: int | None = None
         self._started = False
@@ -254,17 +264,27 @@ class _RunLog:
             return False
         return any(row.problem_type == quota_exhausted.slug for row in rows)
 
+    def quota_blocked(self, kind: MediaKind) -> bool:
+        if self._history is None or self._run is None:
+            raise invalid_input.refused(
+                f"direct {kind.value} generation requires run history and run context; "
+                "nothing was sent",
+                remediation="Enable run history (MUSECTL_HISTORY=store or redacted) "
+                "and provide run metadata.",
+            )
+        return self._history.quota_blocked(kind)
+
     def start(self) -> None:
         if self._history is None or self._run is None:
             return
         try:
             self._run_id = self._history.start(self._run)
-        except Exception:  # noqa: BLE001 - whatever failed, no record means no send
+        except Exception:  # noqa: BLE001 - no record means no send
             raise invalid_input.refused(
                 "could not write run history; nothing was sent",
                 remediation="Run the command again when no other musectl runs. Upgrade "
                 "musectl if a newer version wrote the history, see `musectl history "
-                "clear`, or set MUSECTL_HISTORY=off.",
+                "clear`, or set MUSECTL_HISTORY=off with `--transport browser`.",
             ) from None
         self._started = True
 
@@ -290,12 +310,39 @@ def _stop_if_cancelling() -> None:
         raise asyncio.CancelledError
 
 
-async def _usage_before(gateway: UsagePort, cost: bool, log: _RunLog) -> int | None:
-    """The percentage for ``cost``; a quota proven used up refuses the run here.
+_A_RESULT = {
+    MediaKind.AUDIO: "speech",
+    MediaKind.IMAGE: "an image",
+    MediaKind.VIDEO: "a video",
+}
 
-    A reading takes about as long as half an image, so without ``cost`` it is made only
-    when the last run ended at a limit. There a failed reading proves nothing.
-    """
+
+def _check_without_usage(cost: bool, log: _RunLog, kind: MediaKind) -> None:
+    if cost:
+        raise invalid_input.not_sent("--cost requires a usage check. Nothing was sent.")
+    if log.quota_blocked(kind):
+        result = _A_RESULT[kind]
+        raise replace(
+            quota_exhausted,
+            remediation=(
+                f"After reset, generate {result} successfully with `--transport browser` "
+                "in the same profile. This requires Chromium. `--repeat` cannot "
+                "clear the warning."
+            ),
+        ).not_sent(
+            f"this profile hit a quota limit and has not generated {result} successfully "
+            "since. Current quota and reset time are unknown. Nothing was sent."
+        )
+
+
+async def _usage_before(
+    gateway: UsagePort | None, cost: bool, log: _RunLog, kind: MediaKind
+) -> int | None:
+    """Check quota under the lock and return the initial percentage for --cost."""
+    if gateway is None:
+        _check_without_usage(cost, log, kind)
+        return None
+
     usage = None
     if cost:
         usage = await gateway.read_usage()
@@ -308,7 +355,9 @@ async def _usage_before(gateway: UsagePort, cost: bool, log: _RunLog) -> int | N
     return usage.percent_used if usage is not None and cost else None
 
 
-async def _read_usage(gateway: UsagePort) -> int | None:
+async def _read_usage(gateway: UsagePort | None) -> int | None:
+    if gateway is None:
+        return None
     try:
         return (
             await asyncio.wait_for(gateway.read_usage(), timeout=USAGE_TIMEOUT_S)

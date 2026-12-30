@@ -1,6 +1,7 @@
 """``--transport`` and ``--env-file`` are accepted before and after the subcommand."""
 
 import argparse
+from unittest.mock import patch
 
 import pytest
 
@@ -37,17 +38,33 @@ _REQUIRED: dict[tuple[str, ...], list[str]] = {
     ("video", "r2v"): ["p", "--ref", "r.png"],
     ("chat", "show"): ["id"],
     ("chat", "send"): ["hello"],
+    ("chat", "delete"): ["id"],
     ("history", "show"): ["12"],
     ("search",): ["words"],
     ("mcp", "setup"): ["--target", "claude-desktop"],
     ("library", "get"): ["workspace/a.png"],
     ("files", "get"): ["workspace/a.txt"],
+    ("goals", "show"): ["goal-1"],
+    ("tasks", "pause"): ["frost"],
+    ("tasks", "resume"): ["frost"],
+    ("connectors", "show"): ["shed"],
 }
-LEAVES = list(_leaves(build_parser()))
+_PARSER = build_parser()
+LEAVES = list(_leaves(_PARSER))
 
 
 def _parse(argv: list[str]) -> argparse.Namespace:
-    return build_parser().parse_args(argv)
+    return _PARSER.parse_args(argv)
+
+
+def test_each_parse_gets_fresh_arguments_without_rebuilding_the_parser() -> None:
+    with patch(f"{__name__}.build_parser", wraps=build_parser) as build:
+        first = _parse(["--transport", "noise", "chat", "list"])
+        second = _parse(["chat", "list"])
+    assert first is not second
+    assert first.transport == "noise"
+    assert not hasattr(second, "transport")
+    assert build.call_count == 0
 
 
 @pytest.mark.parametrize("leaf", LEAVES, ids=" ".join)

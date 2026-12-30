@@ -45,9 +45,10 @@ class ProblemDetails:
 
 
 class MuseProblem(Exception):
-    def __init__(self, problem: ProblemDetails) -> None:
+    def __init__(self, problem: ProblemDetails, http_status: int | None = None) -> None:
         super().__init__(problem.detail)
         self.problem = problem
+        self.http_status = http_status  # of the reply that Muse refused with
         self.run: RunRecord | None = None  # the generation that ended with it
         self.chat: ConversationId | None = None  # the side chat its prompt went to
 
@@ -103,7 +104,7 @@ class ProblemKind:
         )
 
 
-# Nothing was sent to Muse.
+# Nothing was sent to Muse, except that `chat delete` ends as busy when Muse refuses.
 invalid_input = ProblemKind(
     "invalid-input",
     "Invalid input",
@@ -245,8 +246,9 @@ interrupted = ProblemKind(
     499,
     130,
     False,
-    "If this was a generation command, the prompt may have been sent; "
-    "check the muse.ai chat before running again.",
+    "If this was a generation command, the prompt may have been sent: check the "
+    "muse.ai chat before running again. If it changes something in Muse, the "
+    "change may have been applied: check it first, a task with `musectl tasks list` or a chat with `musectl chat list`.",
 )
 unexpected = ProblemKind(
     "unexpected",
@@ -287,7 +289,7 @@ not_found = ProblemKind(
     404,
     2,
     False,
-    "If the command named a conversation, check its id with `musectl chat list`; otherwise Muse may have moved a route, so report this with the detail.",
+    "If the command named an id, check it with the matching `list` command, such as `musectl chat list` for a conversation; if the detail names HTTP status 501, the account may not have this feature; otherwise Muse may have moved a route, so report this with the detail.",
 )
 write_unconfirmed = ProblemKind(
     "write-unconfirmed",
@@ -295,7 +297,7 @@ write_unconfirmed = ProblemKind(
     504,
     44,
     False,
-    "The change may have been applied. Check the muse.ai Library, or `musectl settings show` for an account setting, before running again.",
+    "The change may have been applied. Check it before running again: `musectl settings show` for an account setting, `musectl tasks list` for a task, `musectl chat list` for a chat, or the muse.ai Library for a file.",
 )
 
 timings_unmatched = ProblemKind(

@@ -7,12 +7,19 @@ import os
 from pathlib import Path
 from typing import Literal, cast
 
-from musectl.cli import Deps, Result, add_chat_option, add_repeat_option
+from musectl.cli import (
+    Deps,
+    Result,
+    add_chat_option,
+    add_repeat_option,
+    check_direct,
+)
 from musectl.cli.advice import I2V_ASPECT_REFUSAL
 from musectl.cli.image import read_image, save_media
 from musectl.domain.media import MediaKind
 from musectl.domain.problem import invalid_input
 from musectl.domain.requests import ASPECTS, MediaRequest, Mode, is_image
+from musectl.domain.transport import Capability
 
 
 def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -98,6 +105,13 @@ async def make_video(
         raise invalid_input("--out-file and --out-dir cannot be used together")
     if command == "i2v" and aspect is not None:
         raise invalid_input(I2V_ASPECT_REFUSAL)
+    check_direct(
+        deps,
+        Capability.GENERATE_VIDEO,
+        attachments=command != "t2v" or bool(refs),
+        cost=cost,
+        chat=chat,
+    )
     mode = cast(Mode, {"t2v": "text", "i2v": "animate", "r2v": "reference"}[command])
     images = tuple(map(read_image, refs))
     request = MediaRequest(MediaKind.VIDEO, prompt, mode, aspect, images)
@@ -113,6 +127,14 @@ def _is_image_file(value: str) -> bool:
 
 
 async def _i2v(args: argparse.Namespace, deps: Deps) -> Result:
+    # Before IMAGE and --initial-frame are told apart, which reads a file.
+    check_direct(
+        deps,
+        Capability.GENERATE_VIDEO,
+        attachments=True,
+        cost=args.cost,
+        chat=args.chat,
+    )
     image, prompt = args.image, args.prompt
     if args.initial_frame is not None:
         if prompt is not None or (image is not None and _is_image_file(image)):

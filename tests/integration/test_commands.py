@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import io
 import json
 import re
+import sys
 import time
 from collections.abc import AsyncGenerator, Callable, Iterator
 from contextlib import asynccontextmanager, suppress
@@ -1660,8 +1662,7 @@ def test_chat_sync_all_copies_every_chat(tmp_path: Path, capsys) -> None:
     assert len(port.calls) == calls
 
 
-def test_commands_use_real_noise_gateway(tmp_path: Path, capsys) -> None:
-    import threading
+def test_commands_use_real_noise_gateway(tmp_path: Path, capsys, fake_hatch) -> None:
     from contextlib import nullcontext
 
     from musectl.adapters.noise.bootstrap import HatchBootstrap
@@ -1670,14 +1671,10 @@ def test_commands_use_real_noise_gateway(tmp_path: Path, capsys) -> None:
     from musectl.adapters.sqlite import CacheStore
     from tests.conftest import FakeGateway
     from tests.memory_history import MemoryHistory
-    from tests.noise.fake_hatch import FakeHatch
     from tests.pacing import quiet_pacer
 
-    fake = FakeHatch()
-    loop = asyncio.new_event_loop()
-    thread = threading.Thread(target=loop.run_forever, daemon=True)
-    thread.start()
-    asyncio.run_coroutine_threadsafe(fake.start(), loop).result(timeout=5)
+    fake = fake_hatch
+    fake.reset()
     sid = "session-1"
     fake.routes[("POST", "/api/ping")] = lambda _: (200, b'{"ok":true}')
     fake.routes[("GET", "/api/session/list")] = lambda _: (
@@ -1738,42 +1735,34 @@ def test_commands_use_real_noise_gateway(tmp_path: Path, capsys) -> None:
         session=gateway,
         cache=lambda: cache,
     )
-    try:
-        assert run(["--transport", "noise", "auth", "status", "--json"], deps) == 0
-        assert json.loads(capsys.readouterr().out)["transport"] == "noise"
-        assert run(["--transport", "noise", "chat", "list", "--json"], deps) == 0
-        assert (
-            json.loads(capsys.readouterr().out)["conversations"][0]["title"] == "Main"
-        )
-        assert run(["--transport", "noise", "chat", "show", sid, "--json"], deps) == 0
-        assert json.loads(capsys.readouterr().out)["messages"][0]["text"] == "hello"
-        assert run(["--transport", "noise", "chat", "show", sid], deps) == 0
-        assert (
-            "\x1b" not in capsys.readouterr().out
-        )  # a server-sent id cannot reach the terminal raw
-        assert run(["--transport", "noise", "chat", "sync", sid, "--json"], deps) == 0
-        assert json.loads(capsys.readouterr().out)["messages_saved"] == 1
-        fake.routes[("POST", "/api/ping")] = lambda _: (503, b"unavailable")
-        assert run(["auth", "status", "--json"], deps) == 0
-        fallback = capsys.readouterr()
-        assert (
-            fallback.err == "noise transport unavailable (network); using the browser\n"
-        )
-        assert json.loads(fallback.out)["transport"] == "browser"
-        assert run(["--transport", "noise", "auth", "status", "--json"], deps) == 42
-        explicit = json.loads(capsys.readouterr().out)
-        assert explicit["error"]["type"].endswith("#network")
-    finally:
-        asyncio.run_coroutine_threadsafe(fake.close(), loop).result(timeout=5)
-        loop.call_soon_threadsafe(loop.stop)
-        thread.join(timeout=5)
-        loop.close()
+    assert run(["--transport", "noise", "auth", "status", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out)["transport"] == "noise"
+    assert run(["--transport", "noise", "chat", "list", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out)["conversations"][0]["title"] == "Main"
+    assert run(["--transport", "noise", "chat", "show", sid, "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out)["messages"][0]["text"] == "hello"
+    assert run(["--transport", "noise", "chat", "show", sid], deps) == 0
+    assert (
+        "\x1b" not in capsys.readouterr().out
+    )  # a server-sent id cannot reach the terminal raw
+    assert run(["--transport", "noise", "chat", "sync", sid, "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out)["messages_saved"] == 1
+    fake.routes[("POST", "/api/ping")] = lambda _: (503, b"unavailable")
+    assert run(["auth", "status", "--json"], deps) == 0
+    fallback = capsys.readouterr()
+    assert fallback.err == (
+        "noise transport unavailable (network: HTTP status 503 from Muse at "
+        "/api/ping); using the browser\n"
+    )
+    assert json.loads(fallback.out)["transport"] == "browser"
+    assert run(["--transport", "noise", "auth", "status", "--json"], deps) == 42
+    explicit = json.loads(capsys.readouterr().out)
+    assert explicit["error"]["type"].endswith("#network")
 
 
 def test_debug_wire_prints_only_the_shape_of_the_traffic(
-    tmp_path: Path, capsys
+    tmp_path: Path, capsys, fake_hatch
 ) -> None:
-    import threading
     from contextlib import nullcontext
 
     from musectl.adapters.noise.bootstrap import HatchBootstrap
@@ -1782,14 +1771,10 @@ def test_debug_wire_prints_only_the_shape_of_the_traffic(
     from musectl.adapters.sqlite import CacheStore
     from tests.conftest import FakeGateway
     from tests.memory_history import MemoryHistory
-    from tests.noise.fake_hatch import FakeHatch
     from tests.pacing import quiet_pacer
 
-    fake = FakeHatch()
-    loop = asyncio.new_event_loop()
-    thread = threading.Thread(target=loop.run_forever, daemon=True)
-    thread.start()
-    asyncio.run_coroutine_threadsafe(fake.start(), loop).result(timeout=5)
+    fake = fake_hatch
+    fake.reset()
     fake.routes[("POST", "/api/ping")] = lambda _: (200, b'{"ok":true}')
     listing = {
         "ok": True,
@@ -1832,26 +1817,18 @@ def test_debug_wire_prints_only_the_shape_of_the_traffic(
         session=gateway,
         cache=lambda: cache,
     )
-    try:
-        assert (
-            run(
-                ["--debug-wire", "--transport", "noise", "chat", "list", "--json"], deps
-            )
-            == 0
-        )
-        captured = capsys.readouterr()
-        assert json.loads(captured.out)["conversations"][0]["title"] == "Main"
-        assert "<- 200 /api/session/list" in captured.err
-        assert '"sessions":[{' in captured.err
-        for private in ("session-1", "Main", "vm-token", "admission-token"):
-            assert private not in captured.err
-        assert run(["--transport", "noise", "chat", "list", "--json"], deps) == 0
-        assert capsys.readouterr().err == ""
-    finally:
-        asyncio.run_coroutine_threadsafe(fake.close(), loop).result(timeout=5)
-        loop.call_soon_threadsafe(loop.stop)
-        thread.join(timeout=5)
-        loop.close()
+    assert (
+        run(["--debug-wire", "--transport", "noise", "chat", "list", "--json"], deps)
+        == 0
+    )
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["conversations"][0]["title"] == "Main"
+    assert "<- 200 /api/session/list" in captured.err
+    assert '"sessions":[{' in captured.err
+    for private in ("session-1", "Main", "vm-token", "admission-token"):
+        assert private not in captured.err
+    assert run(["--transport", "noise", "chat", "list", "--json"], deps) == 0
+    assert capsys.readouterr().err == ""
 
 
 @covers("library list", "library get", "files ls", "files get")
@@ -2138,6 +2115,70 @@ def test_chat_send_end_to_end_json_plain_media_and_lock(
     assert code == 11
     assert body["error"]["type"].endswith("#busy")
     assert muse.submissions == 2
+
+
+@covers("chat send")
+@pytest.mark.parametrize(
+    "text",
+    ["One.\n\n\nTwo.", "\n  Indented.  \n", "\tA\tB\t"],
+    ids=["blank-lines", "outer-spaces", "tabs"],
+)
+def test_chat_send_finds_its_message_whatever_its_spacing(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    text: str,
+) -> None:
+    deps = _deps(muse, store, "textonly&reply=Ok.", _pool)
+    argv = ["chat", "send", text, "--json"]
+    code, body = _run_json(argv, deps, capsys, monkeypatch, _pool)
+    assert code == 0, body
+    assert body["reply"] == "Ok."
+    assert muse.submissions == 1
+    assert muse.prompts == [text]
+
+
+@covers("chat send")
+def test_chat_send_submits_a_text_of_several_lines_once(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    script = tmp_path / "message.txt"
+    script.write_bytes("Café?\r\nSecond line.\r\n".encode())
+    argv = ["chat", "send", "--text-file", str(script), "--json"]
+    deps = _deps(muse, store, "textonly&reply=Ok.", _pool)
+    code, body = _run_json(argv, deps, capsys, monkeypatch, _pool)
+    assert code == 0, body
+    assert body["reply"] == "Ok."
+    assert muse.submissions == 1
+    assert muse.prompts == ["Café?\nSecond line."]
+
+
+@covers("voice tts")
+def test_voice_tts_speaks_the_text_piped_to_it(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    piped = io.TextIOWrapper(io.BytesIO("Un café.\r\n".encode()), encoding="cp1252")
+    monkeypatch.setattr(sys, "stdin", piped)
+    argv = ["voice", "tts", "--text-file", "-", "--voice", "Calming Shawl"]
+    argv += ["--out-dir", str(tmp_path), "--json"]
+    deps = _deps(muse, store, "e2e-audio", _pool)
+    code, body = _run_json(argv, deps, capsys, monkeypatch, _pool)
+    assert code == 0, body
+    assert muse.submissions == 1
+    assert "Un café." in muse.prompts[0]
+    assert deps.history.runs(10, False)[0].prompt == "Un café."
 
 
 @covers("voice tts", "image t2i", "video t2v")
@@ -2579,3 +2620,577 @@ def test_settings_show_without_one_known_value_is_page_changed(
     assert body["error"]["type"].endswith("#page-changed")
     assert code == body["error"]["exit_code"]
     assert ["click", clicked] in gateway.events
+
+
+@pytest.fixture
+def account_deps(fake_hatch) -> tuple[Deps, Any]:
+    """The real Noise gateway on a local server that holds invented account data."""
+    from contextlib import nullcontext
+
+    from musectl.account import AccountReader
+    from musectl.adapters.noise.bootstrap import HatchBootstrap
+    from musectl.adapters.noise.gateway import NoiseGateway
+    from musectl.adapters.noise.secret import Secret
+    from tests.conftest import FakeGateway
+    from tests.memory_history import MemoryHistory
+    from tests.pacing import quiet_pacer
+
+    shed = {
+        "id": "shed",
+        "name": "Garden shed",
+        "state": "connected",
+        "needs_reauth": True,
+        "supports_multiple_accounts": True,
+    }
+    kiln = {"id": "kiln", "name": "Kiln", "supports_multiple_accounts": False}
+    replies: dict[str, object] = {
+        "/goals": {
+            "goals": [
+                {
+                    "goal_id": "goal a",
+                    "title": "Plant\n\u202ea \x1b[31mhedge",
+                    "status": "active",
+                    "summary": "Half done",
+                }
+            ],
+            "pagination": {"has_next_page": False},
+        },
+        "/goals/goal%20a": {
+            "goal": {
+                "goal_id": "goal a",
+                "title": "Plant a hedge",
+                "summary": "s" * 900 + " end",
+                "description": "Dig.\n" + "d" * 20_000 + " end",
+            }
+        },
+        "/tasks": {
+            "schedules": [
+                {
+                    "id": "frost",
+                    "title": "Frost check",
+                    "enabled": True,
+                    "next_run_at_utc": 1_800_000_000,
+                    "cadence": {"kind": "daily", "time": "09:00"},
+                    "timezone": "Europe/Oslo",
+                },
+                {
+                    "id": "water",
+                    "cadence": {"kind": "interval", "interval_seconds": 3600},
+                },
+                {"id": "moon", "cadence": {"kind": "lunar", "phase": "full"}},
+            ]
+        },
+        "/tasks/runs?limit=20": {
+            "runs": [{"run_id": "r2"}, {"run_id": "r1", "job_id": "frost"}]
+        },
+        "/tasks/runs?limit=5&job_id=frost": {
+            "runs": [{"run_id": "r1", "job_id": "frost", "status": "failed"}]
+        },
+        "/connectors": {"connectors": [shed, kiln]},
+        "/connectors/shed": shed,
+        "/connectors/shed/accounts": {
+            "accounts": [
+                {
+                    "account_id": "north",
+                    "display_name": "North bed",
+                    "connected": True,
+                    "needs_reauth": False,
+                },
+                {"account_id": "south", "connected": False, "needs_reauth": True},
+            ]
+        },
+        "/connectors/kiln": kiln,
+    }
+    fake = fake_hatch
+    fake.reset()
+    for path, reply in replies.items():
+        body = json.dumps({"ok": True, "result": reply}).encode()
+        fake.routes[("GET", path)] = lambda _, body=body: (200, body)
+    fake.routes[("GET", "/goals/gone")] = lambda _: (404, b"{}")
+
+    async def boot(_cookies: str) -> HatchBootstrap:
+        return HatchBootstrap(
+            Secret("vm"),
+            Secret(fake.url),
+            Secret("admission"),
+            None,
+            "en-US",
+            "account",
+        )
+
+    gateway = NoiseGateway("opaque", boot, endpoint=fake.endpoint, pacer=quiet_pacer())
+    deps = Deps(
+        FakeGateway(), nullcontext, MemoryHistory(), account=AccountReader(gateway)
+    )
+    return deps, fake
+
+
+@covers("approvals list")
+def test_approvals_list_reads_once_and_prints_what_waits(account_deps, capsys) -> None:
+    deps, fake = account_deps
+    waiting = {
+        "approval_id": "a1",
+        "status": "pending",
+        "display": {"summary_title": "Send a mail"},
+        "payload": {"private_name": "private value"},
+    }
+    reply = {"ok": True, "result": {"pending_approvals": [waiting]}}
+    fake.routes[("GET", "/approvals")] = lambda _: (200, json.dumps(reply).encode())
+    assert run(["--debug-wire", "approvals", "list"], deps) == 0
+    out, err = capsys.readouterr()
+    assert out == "a1 - Send a mail -\n"
+    assert "private" not in out + err
+    assert [(r.verb, r.path, r.body) for r in fake.received] == [
+        ("GET", "/approvals", b"")
+    ]
+
+
+@covers("approvals list")
+def test_approvals_list_says_when_the_account_has_none(account_deps, capsys) -> None:
+    deps, fake = account_deps
+    fake.routes[("GET", "/approvals")] = lambda _: (501, b"{}")
+    assert run(["approvals", "list"], deps) == 2
+    err = capsys.readouterr().err
+    assert "HTTP status 501" in err
+    assert "the account may not have this feature" in err
+
+
+@covers("goals list")
+def test_goals_list_prints_clean_text_and_json(account_deps, capsys) -> None:
+    deps, fake = account_deps
+    assert run(["goals", "list"], deps) == 0
+    assert capsys.readouterr().out == "goal a active Plant a hedge Half done\n"
+    assert run(["goals", "list", "--json"], deps) == 0
+    body = json.loads(capsys.readouterr().out)
+    assert body["truncated"] is False
+    (goal,) = body["goals"]
+    assert goal == {
+        "id": "goal a",
+        "title": "Plant\na hedge",
+        "status": "active",
+        "summary": "Half done",
+        "description": None,
+        "last_activity_at": None,
+    }
+    assert [(r.verb, r.path) for r in fake.received] == [("GET", "/goals")] * 2
+
+
+@covers("goals list")
+def test_goals_list_says_when_muse_holds_more(account_deps, capsys) -> None:
+    deps, fake = account_deps
+    more = {"goals": [{"goal_id": "one"}], "pagination": {"has_next_page": True}}
+    body = json.dumps({"ok": True, "result": more}).encode()
+    fake.routes[("GET", "/goals")] = lambda _: (200, body)
+    assert run(["goals", "list"], deps) == 0
+    assert capsys.readouterr().out == "one - - -\nMuse has more goals than this list.\n"
+    assert run(["goals", "list", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out)["truncated"] is True
+
+
+@covers("goals show")
+def test_goals_show_reads_one_goal(account_deps, capsys) -> None:
+    deps, fake = account_deps
+    assert run(["goals", "show", "goal a", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out)["title"] == "Plant a hedge"
+    assert run(["goals", "show", "goal a"], deps) == 0
+    text = capsys.readouterr().out
+    assert "title: Plant a hedge\nstatus: -\n" in text
+    assert f"summary: {'s' * 900} end\n" in text
+    assert f"description: Dig. {'d' * 20_000} end\n" in text
+    assert {r.path for r in fake.received} == {"/goals/goal%20a"}
+    assert run(["goals", "show", "gone", "--json"], deps) == 2
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert error["type"].endswith("#not-found")
+
+
+@covers("goals show", "connectors show")
+@pytest.mark.parametrize("group", ["goals", "connectors"])
+def test_an_id_that_muse_does_not_accept_is_not_found(
+    account_deps, capsys, group
+) -> None:
+    deps, fake = account_deps
+    fake.routes[("GET", f"/{group}/shor")] = lambda _: (400, b"{}")
+    assert run([group, "show", "shor", "--json"], deps) == 2
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert error["type"].endswith("#not-found")
+    assert error["detail"] == "Muse does not accept this id (HTTP status 400)"
+    assert "`list` command" in error["remediation"]
+
+
+@covers("goals show")
+@pytest.mark.parametrize(
+    ("status", "slug"),
+    [(401, "not-logged-in"), (422, "protocol-changed"), (500, "network")],
+)
+def test_goals_show_keeps_the_meaning_of_another_status(
+    account_deps, capsys, status, slug
+) -> None:
+    deps, fake = account_deps
+    fake.routes[("GET", "/goals/shor")] = lambda _: (status, b"{}")
+    assert run(["goals", "show", "shor", "--json"], deps) != 0
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert error["type"].endswith(f"#{slug}")
+
+
+@covers("goals list")
+def test_a_refused_list_is_a_changed_protocol(account_deps, capsys) -> None:
+    deps, fake = account_deps
+    fake.routes[("GET", "/goals")] = lambda _: (400, b"{}")
+    assert run(["goals", "list", "--json"], deps) == 43
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert error["type"].endswith("#protocol-changed")
+
+
+@covers("tasks list")
+def test_tasks_list(account_deps, capsys) -> None:
+    deps, _ = account_deps
+    assert run(["tasks", "list"], deps) == 0
+    assert capsys.readouterr().out == (
+        "frost enabled 2027-01-15T08:00:00+00:00 daily 09:00 Europe/Oslo Frost check\n"
+        "water - - every 3600 s - -\n"
+        "moon - - lunar - -\n"
+    )
+    assert run(["tasks", "list", "--json"], deps) == 0
+    task, _, moon = json.loads(capsys.readouterr().out)["tasks"]
+    assert task["cadence"] == {
+        "kind": "daily",
+        "interval_seconds": None,
+        "time": "09:00",
+    }
+    assert moon["cadence"]["kind"] == "lunar"
+    assert task["timezone"] == "Europe/Oslo"
+    assert task["next_run_at"] == "2027-01-15T08:00:00+00:00"
+    assert (task["enabled"], task["pausable"]) == (True, None)
+
+
+@covers("tasks runs")
+def test_tasks_runs_of_every_task_or_one(account_deps, capsys) -> None:
+    deps, fake = account_deps
+    assert run(["tasks", "runs", "--json"], deps) == 0
+    runs = json.loads(capsys.readouterr().out)["runs"]
+    assert [r["id"] for r in runs] == ["r2", "r1"]
+    assert run(["tasks", "runs", "--task", "frost", "--limit", "5"], deps) == 0
+    assert capsys.readouterr().out == "r1 failed - frost -\n"
+    sent = len(fake.received)
+    assert run(["tasks", "runs", "--limit", "0"], deps) == 2
+    assert len(fake.received) == sent
+
+
+def _changeable_task(fake, listed: list[bool], id: str = "frost ?a") -> None:
+    """The task ``id``; each POST appends the next state to ``listed``."""
+
+    def tasks(_: object) -> tuple[int, bytes]:
+        schedules = [{"id": id, "title": "Frost check", "enabled": listed[-1]}]
+        reply = {"ok": True, "result": {"schedules": schedules}}
+        return 200, json.dumps(reply).encode()
+
+    def change(enabled: bool) -> Any:
+        def reply(_: object) -> tuple[int, bytes]:
+            listed.append(enabled)
+            return 200, b"not JSON"
+
+        return reply
+
+    fake.routes[("GET", "/tasks")] = tasks
+    fake.routes[("POST", "/api/tasks/frost%20%3Fa/pause")] = change(False)
+    fake.routes[("POST", "/api/tasks/frost%20%3Fa/resume")] = change(True)
+
+
+@covers("tasks pause", "tasks resume")
+@pytest.mark.parametrize(("verb", "enabled"), [("pause", False), ("resume", True)])
+def test_tasks_pause_and_resume_send_one_change_and_read_it_back(
+    account_deps, capsys, verb, enabled
+) -> None:
+    deps, fake = account_deps
+    listed = [not enabled]
+    _changeable_task(fake, listed)
+    argv = ["tasks", verb, "frost ?a", "--yes", "--json"]
+    assert run(argv, deps) == 0
+    body = json.loads(capsys.readouterr().out)
+    assert (body["task"]["id"], body["task"]["enabled"]) == ("frost ?a", enabled)
+    assert body["changed"] is True
+    path = f"/api/tasks/frost%20%3Fa/{verb}"
+    assert [(r.verb, r.path, r.body) for r in fake.received] == [
+        ("GET", "/tasks", b""),
+        ("POST", path, b""),
+        ("GET", "/tasks", b""),
+    ]
+    assert run(argv, deps) == 0  # the same command again changes nothing
+    assert json.loads(capsys.readouterr().out)["changed"] is False
+    assert [r.verb for r in fake.received] == ["GET", "POST", "GET", "GET"]
+
+
+@covers("tasks pause")
+@pytest.mark.parametrize(
+    ("status", "applied", "code"),
+    [(404, False, 44), (200, False, 44), (500, True, 0), (503, True, 0)],
+)
+def test_tasks_pause_trusts_the_read_back_and_not_the_reply(
+    account_deps, capsys, status, applied, code
+) -> None:
+    deps, fake = account_deps
+    listed = [True]
+    _changeable_task(fake, listed)
+
+    def reply(_: object) -> tuple[int, bytes]:
+        listed.append(not applied)
+        return status, b"{}"
+
+    fake.routes[("POST", "/api/tasks/frost%20%3Fa/pause")] = reply
+    assert run(["tasks", "pause", "frost ?a", "--yes", "--json"], deps) == code
+    body = json.loads(capsys.readouterr().out)
+    if code:
+        assert body["error"]["type"].endswith("#write-unconfirmed")
+        assert (f"HTTP status {status}" in body["error"]["detail"]) is (status != 200)
+    assert [r.verb for r in fake.received] == ["GET", "POST", "GET"]
+
+
+@pytest.fixture
+def side_chat(account_deps, tmp_path):
+    """The real gateway and cache; ``listed`` empties when the local server deletes the chat."""
+    from dataclasses import replace
+
+    from musectl.adapters.sqlite import CacheStore
+
+    deps, fake = account_deps
+    assert deps.account is not None
+    listed = ["s-side"]
+
+    def sessions(_: object) -> tuple[int, bytes]:
+        rows = [
+            {
+                "session_id": name,
+                "title": name,
+                "updated_at_ms": 1_767_225_600_000,
+                "is_primary": name == "s-main",
+                "is_thread": name != "s-main",
+                "archived": False,
+                "pinned": False,
+                "unread_count": 0,
+            }
+            for name in ["s-main", *listed]
+        ]
+        return 200, json.dumps({"ok": True, "result": {"sessions": rows}}).encode()
+
+    fake.routes[("GET", "/api/session/list")] = sessions
+    store = CacheStore(tmp_path / "cache.db", "store")
+    noise: Any = deps.account
+    gateway = noise._source
+    deps = replace(
+        deps, conversations=gateway, chat_delete=gateway, cache=lambda: store
+    )
+    return deps, fake, listed
+
+
+@covers("chat delete")
+def test_chat_delete_sends_one_deletion_and_removes_the_copy(side_chat, capsys) -> None:
+    deps, fake, listed = side_chat
+
+    def delete(_: object) -> tuple[int, bytes]:
+        listed.clear()
+        return 200, b'{"ok":true}'
+
+    fake.routes[("POST", "/session/delete")] = delete
+    assert run(["chat", "list", "--json"], deps) == 0  # stores the title
+    capsys.readouterr()
+    fake.received.clear()
+    argv = ["chat", "delete", "s-side", "--yes", "--json"]
+    assert run(argv, deps) == 0
+    body = json.loads(capsys.readouterr().out)
+    assert (body["deleted"], body["local_copy"]) == (True, "removed")
+    assert [(r.verb, r.path) for r in fake.received] == [
+        ("GET", "/api/session/list"),
+        ("GET", "/api/session/list"),
+        ("POST", "/session/delete"),
+        ("GET", "/api/session/list"),
+    ]
+    assert run(["chat", "list", "--cached", "--json"], deps) == 0
+    assert "s-side" not in capsys.readouterr().out
+    assert run(argv, deps) == 2  # neither Muse nor the cache has it now
+    assert json.loads(capsys.readouterr().out)["error"]["type"].endswith("#not-found")
+
+
+@covers("chat delete")
+@pytest.mark.parametrize(
+    ("status", "reply", "code"),
+    [
+        (200, b'{"ok":false,"error":{"code":"conflict"}}', 11),
+        (409, b'{"ok":false,"error":{"code":"conflict"}}', 11),
+        (200, b'{"ok":true}', 44),
+        (500, b"", 44),
+    ],
+)
+def test_chat_delete_never_claims_a_chat_that_is_still_listed(
+    side_chat, capsys, status, reply, code
+) -> None:
+    deps, fake, _ = side_chat
+    fake.routes[("POST", "/session/delete")] = lambda _: (status, reply)
+    assert run(["chat", "delete", "s-side", "--yes"], deps) == code
+    assert [r.verb for r in fake.received].count("POST") == 1
+
+
+@covers("connectors list")
+def test_connectors_list_all_or_connected(account_deps, capsys) -> None:
+    deps, _ = account_deps
+    assert run(["connectors", "list"], deps) == 0
+    assert capsys.readouterr().out == (
+        "shed connected Garden shed needs sign-in\nkiln - Kiln\n"
+    )
+    assert run(["connectors", "list", "--connected", "--json"], deps) == 0
+    (only,) = json.loads(capsys.readouterr().out)["connectors"]
+    assert only["id"] == "shed"
+
+
+@covers("connectors show")
+def test_connectors_show_with_and_without_accounts(account_deps, capsys) -> None:
+    deps, fake = account_deps
+    assert run(["connectors", "show", "shed", "--json"], deps) == 0
+    shed = json.loads(capsys.readouterr().out)
+    assert shed["accounts"][0] == {
+        "id": "north",
+        "name": "North bed",
+        "connected": True,
+        "needs_reauth": False,
+    }
+    assert shed["accounts_unreadable"] is False
+    assert run(["connectors", "show", "shed"], deps) == 0
+    text = capsys.readouterr().out
+    assert "needs_reauth: yes\n" in text
+    assert text.endswith(
+        "accounts: north North bed connected, south - not connected needs sign-in\n"
+    )
+    assert run(["connectors", "show", "kiln", "--json"], deps) == 0
+    assert json.loads(capsys.readouterr().out)["accounts"] is None
+    assert "/connectors/kiln/accounts" not in {r.path for r in fake.received}
+
+
+@covers("connectors show")
+@pytest.mark.parametrize(
+    ("reply", "text", "accounts", "unreadable"),
+    [
+        ((404, b"{}"), "could not be read", None, True),
+        ((200, b'{"ok":true,"result":{"accounts":[]}}'), "none", [], False),
+        ((200, b'{"ok":true,"result":{}}'), "could not be read", None, True),
+        ((200, b"not JSON"), "could not be read", None, True),
+        ((400, b"{}"), "could not be read", None, True),
+        ((500, b"{}"), "could not be read", None, True),
+        ((502, b"{}"), "could not be read", None, True),
+        ((503, b"{}"), "could not be read", None, True),
+    ],
+)
+def test_connectors_show_tells_no_accounts_from_unreadable_ones(
+    account_deps, capsys, reply, text, accounts, unreadable
+) -> None:
+    deps, fake = account_deps
+    fake.routes[("GET", "/connectors/shed/accounts")] = lambda _: reply
+    assert run(["connectors", "show", "shed"], deps) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("id: shed\n")
+    assert out.endswith(f"\naccounts: {text}\n")
+    assert run(["connectors", "show", "shed", "--json"], deps) == 0
+    body = json.loads(capsys.readouterr().out)
+    assert (body["id"], body["accounts"]) == ("shed", accounts)
+    assert body["accounts_unreadable"] is unreadable
+
+
+@covers("connectors show")
+@pytest.mark.parametrize(
+    ("status", "slug"),
+    [
+        (401, "not-logged-in"),
+        (403, "not-logged-in"),
+        (409, "busy"),
+        (429, "rate-limited"),
+    ],
+)
+def test_connectors_show_reports_a_refused_accounts_read(
+    account_deps, capsys, status, slug
+) -> None:
+    deps, fake = account_deps
+    fake.routes[("GET", "/connectors/shed/accounts")] = lambda _: (status, b"{}")
+    assert run(["connectors", "show", "shed", "--json"], deps) != 0
+    body = json.loads(capsys.readouterr().out)
+    assert body["error"]["type"].endswith(f"#{slug}")
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["goals", "show", "../feed"],
+        ["tasks", "runs", "--task", ""],
+        ["tasks", "pause", "a/b", "--yes"],
+        ["tasks", "resume", "..", "--yes"],
+        ["--transport", "browser", "tasks", "pause", "frost", "--yes"],
+        ["connectors", "show", "a/b"],
+        ["--transport", "browser", "goals", "list"],
+        ["--transport", "browser", "tasks", "list"],
+        ["--transport", "browser", "connectors", "list"],
+    ],
+    ids=" ".join,
+)
+def test_account_reads_are_refused_with_nothing_sent(account_deps, argv) -> None:
+    deps, fake = account_deps
+    assert run(argv, deps) == 2
+    assert fake.received == []
+
+
+def test_debug_wire_never_prints_an_item_id(account_deps, capsys) -> None:
+    deps, _ = account_deps
+    assert run(["--debug-wire", "connectors", "show", "shed"], deps) == 0
+    err = capsys.readouterr().err
+    assert "<- 200 /connectors " in err
+    assert "shed" not in err
+    assert "north" not in err
+
+
+@covers("voice tts")
+def test_failed_capture_suggests_list_only(
+    muse: FakeMuse,
+    _pool: BrowserPool,
+    store: SessionStore,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import shlex
+
+    from musectl.cli import build_parser
+
+    monkeypatch.setattr(E2EGateway, "capture_timeout_s", 0.3)
+    monkeypatch.setattr(asyncio, "run", _pool.loop.run_until_complete)
+    monkeypatch.setattr(navigation, "async_playwright", _pool.driver)
+    monkeypatch.setenv("MUSECTL_TELEMETRY", "0")
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
+
+    out = tmp_path / "out"
+    deps = _deps(muse, store, "deadcard", _pool)
+    code = run(
+        ["voice", "tts", "Hello.", "--voice", "Helio", "--out-dir", str(out)],
+        deps,
+    )
+    assert code == 43
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    lines = captured.err.splitlines()
+    assert len(lines) == 2
+
+    problem = json.loads(lines[0])
+    assert problem["type"].endswith("#capture-failed")
+    assert problem["exit_code"] == 43
+    assert "chat media" not in str(problem["detail"])
+
+    hint = lines[1]
+    command = hint.split("`")[1]
+    assert command == "musectl --transport noise chat media --list --type audio"
+    assert "manual" in hint.lower()
+    assert "consent" in hint.lower()
+    assert "cache" in hint.lower()
+    assert "--env-file" in hint
+    assert "--profile" in hint
+    parsed = build_parser().parse_args(shlex.split(command)[1:])
+    assert parsed.command == "chat"
+    assert parsed.chat_command == "media"
+    assert parsed.list is True
+    assert parsed.type == ["audio"]
+    assert muse.submissions == 1
+    assert [path for path in out.rglob("*") if path.is_file()] == []

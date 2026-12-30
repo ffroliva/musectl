@@ -11,11 +11,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `install.sh` (macOS, Linux) and `install.ps1` (Windows), served from the documentation site, install or
   repair `musectl` and its Chromium in one command, and `uv` when it is missing.
+- `chat delete ID` deletes one side chat in Muse and its local copy after a confirmation (`--yes` without a
+  terminal). It sends one request and trusts only the chat list read afterwards. In a live test, an
+  image made in the chat stayed in the Muse Library.
+- `approvals list` shows the requests that wait for the user's approval in Muse. It answers none of them.
+- The README shows a star history chart and badges for downloads, the quality gate, coverage and Glama.
+- The package metadata lists Python 3.13 and 3.14 beside 3.12.
 - Short READMEs in [Brazilian Portuguese](README.pt-BR.md) and [Simplified Chinese](README.zh-CN.md).
-- `voice tts` and `image t2i` take `--transport noise`, which sends the prompt and downloads the result
-  without starting a browser. The default stays the browser. Attached pictures, `--chat new` and video
-  still need the browser.
+- `voice tts` and `image t2i` take `--transport noise` for prompt submission and file download.
+  Attached pictures, `--chat new` and `--cost` still need the browser.
+- `video t2v` accepts `--transport noise` for text prompts with a saved sign-in and enabled
+  history. It checks MP4 structure before saving. A video listed only as an attachment or marked missing
+  does not confirm a generated clip. A finished image from an earlier prompt in the chat does not
+  block the command. The browser remains the default. Live video generation
+  over Noise is unverified.
 - `search --live` lets Muse search every chat, including chats that were never synced. It saves nothing.
+- `chat send` takes `--text-file FILE` instead of `TEXT`, and `--text-file -` reads standard input for
+  `chat send` and `voice tts`. A byte order mark and the spaces and blank lines around the
+  text are not part of it.
+- `goals list|show`, `tasks list|runs` and `connectors list|show` read the account's goals, scheduled tasks and connectors over the Noise transport. They change nothing. The field names were read from the live service on 2026-12-29; the automated live tests of the six commands passed that day.
+- `tasks pause` and `tasks resume` turn a scheduled task off and on over the Noise transport, after a confirmation or with `--yes`. The change is sent at most once, and only the state read back from the task list counts as success. One pause and one resume of a real task were confirmed on 2026-12-29.
+
+### Changed
+
+- Speech and images with `--transport noise` or `MUSECTL_TRANSPORT=noise` never open Chromium, like
+  `video t2v`. They refuse `--cost` and need a readable history (`MUSECTL_HISTORY=store` or `redacted`); with
+  `off`, use the browser transport, which stays the default. A recorded `quota-exhausted` of any media kind
+  blocks speech, images and video over Noise, each until a later success of that kind with the
+  browser in the same profile. A limit recorded before the upgrade counts, even if another kind has
+  succeeded since.
+- The advice of `interrupted` and `write-unconfirmed` also covers a change to a scheduled task.
+- `voice tts` refuses a `TEXT` that is only `-`, and a text with a NUL character, with `invalid-input`.
+- The spaces and blank lines around the text of a `voice tts --text-file` file are no longer part of it,
+  so a run that an earlier version recorded with that file is not recognised as a repeat.
+- On Windows, a program that decodes the piped plain output of `musectl` with the system code page reads
+  accents wrong, because that output is now UTF-8. `--json` output is ASCII only, and
+  `PYTHONIOENCODING` restores another encoding.
+
+### Fixed
+
+- A browser generation that ends with [`capture-failed`](docs/problems.md#capture-failed)
+  prints a manual listing command on terminal stderr. JSON, piped errors and MCP stay
+  unchanged. The listing uses Noise and can update the local transcript cache.
+- A Noise connection that Muse refuses with HTTP status 502, 503 or 504 is tried again, at most three
+  attempts in all, before any request is sent; a refused connection names its HTTP status.
+- The warning that `auth status` prints when it turns to the browser includes the problem detail.
+- An answer over the Noise transport that arrives in small parts can no longer hold a command without
+  end: it must be complete within 60 seconds, plus one second for each 32 KiB received. File downloads keep the limit for each part.
+- On Windows, output that goes to a file or a pipe is UTF-8 instead of the legacy code page, which
+  turned emoji into `?`. `PYTHONIOENCODING` and `PYTHONUTF8` still decide when they are set.
 
 ## [0.6.0rc1] - 2026-12-28
 

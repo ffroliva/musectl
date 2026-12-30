@@ -88,6 +88,8 @@ class Message:
     # Position in the conversation (Muse's chat_event_seq): strictly increasing, with gaps.
     event_seq: int | None = None
     unknown_media: int = 0
+    # Each generated video entry retains its confirmed assistant path or None if unconfirmed.
+    generated_videos: tuple[str | None, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -105,6 +107,14 @@ class ConversationRow:
     primary: bool = False
     pinned: bool = False
     unread: int = 0
+
+
+class DeleteReply(StrEnum):
+    """What Muse answered to a request to delete a chat."""
+
+    ACCEPTED = "accepted"
+    CONFLICT = "conflict"  # an answer in the chat is still running
+    REFUSED = "refused"
 
 
 @dataclass(frozen=True)

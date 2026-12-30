@@ -81,8 +81,19 @@ def _move(db, account_key, source, target):
         "UPDATE run_links SET conversation_id=? WHERE account_key=? AND conversation_id=?",
         where,
     )
-    old = (account_key, source)
-    if has_search_index(db):  # the moved copies' text must not stay in the index
+    if _drop(
+        db, account_key, source
+    ):  # merges the dropped words out of the index pages
+        db.execute(
+            "INSERT OR REPLACE INTO meta(key,value) VALUES(?,'1')",
+            (_COMPACTION_PENDING,),
+        )
+
+
+def _drop(db, account_key, conversation) -> bool:
+    """Delete one key's cached rows and index entries; whether message text was among them."""
+    old = (account_key, conversation)
+    if has_search_index(db):  # the text must not stay in the index
         db.execute(
             "DELETE FROM messages_fts WHERE rowid IN (SELECT id FROM search_keys WHERE account_key=? AND conversation_id=?)",
             old,
@@ -96,14 +107,22 @@ def _move(db, account_key, source, target):
     db.execute(
         "DELETE FROM conversations WHERE account_key=? AND conversation_id=?", old
     )
-    deleted = db.execute(
-        "DELETE FROM messages WHERE account_key=? AND conversation_id=?", old
-    ).rowcount
-    if deleted:  # merges the dropped words out of the index pages
+    return bool(
         db.execute(
-            "INSERT OR REPLACE INTO meta(key,value) VALUES(?,'1')",
-            (_COMPACTION_PENDING,),
-        )
+            "DELETE FROM messages WHERE account_key=? AND conversation_id=?", old
+        ).rowcount
+    )
+
+
+def _set_primary(db, account_key, conversation: ConversationId) -> None:
+    key = _PRIMARY + account_key
+    row = db.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+    if row is not None and row[0] != conversation.value:
+        _move(db, account_key, MAIN_CHAT_KEY, row[0])
+    _move(db, account_key, conversation.value, MAIN_CHAT_KEY)
+    db.execute(
+        "INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)", (key, conversation.value)
+    )
 
 
 def _date(value):
@@ -115,6 +134,7 @@ def _parse_date(value):
 
 
 _COMPACTION_PENDING = "search_compaction_pending"
+_DELETE_META = "DELETE FROM meta WHERE key=?"
 
 
 class CacheStore:
@@ -297,7 +317,7 @@ class CacheStore:
             if pending:
                 if has_search_index(db):
                     db.execute(OPTIMIZE_SEARCH_INDEX)
-                db.execute("DELETE FROM meta WHERE key=?", (_COMPACTION_PENDING,))
+                db.execute(_DELETE_META, (_COMPACTION_PENDING,))
         if pending:
             checkpoint(self.path)
 
@@ -396,16 +416,46 @@ class CacheStore:
         self._check()
         if self.policy == "off":
             return
-        key = _PRIMARY + account_key
         with connect(self.path) as db:
-            row = db.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
-            if row is not None and row[0] != conversation.value:
-                _move(db, account_key, MAIN_CHAT_KEY, row[0])
-            _move(db, account_key, conversation.value, MAIN_CHAT_KEY)
-            db.execute(
-                "INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)",
-                (key, conversation.value),
+            _set_primary(db, account_key, conversation)
+
+    def holds(self, account_key, conversation: ConversationId) -> bool:
+        """Whether anything of a side chat is cached, whatever the history policy.
+
+        One that was the main chat until now is still stored as the main chat.
+        """
+        if not self.path.exists():
+            return False
+        with connect(self.path) as db:
+            keys = (conversation.value, _scope(db, account_key, conversation))
+            return any(
+                db.execute(
+                    f"SELECT 1 FROM {table} WHERE account_key=? AND conversation_id IN (?,?)",  # noqa: S608
+                    (account_key, *keys),
+                ).fetchone()
+                for table in ("messages", "conversations", "chat_cursors", "run_links")
             )
+
+    def forget(
+        self, account_key, conversation: ConversationId, main: ConversationId
+    ) -> None:
+        """Delete what is cached of a chat other than ``main``, whatever the history policy."""
+        if not self.path.exists():
+            return
+        with connect(self.path) as db:
+            _set_primary(db, account_key, main)  # gives a former main chat its own key
+            _drop(db, account_key, conversation.value)
+            db.execute(
+                "DELETE FROM run_links WHERE account_key=? AND conversation_id=?",
+                (account_key, conversation.value),
+            )
+            if has_search_index(db):
+                db.execute(OPTIMIZE_SEARCH_INDEX)
+            db.execute(_DELETE_META, (_COMPACTION_PENDING,))
+        with suppress(
+            sqlite3.Error
+        ):  # the rows are gone; emptying the log is best effort
+            checkpoint(self.path)
 
     def remember_account_key(self, account_key):
         self._check()
@@ -480,7 +530,7 @@ class CacheStore:
                 )
             if indexed:
                 db.execute(OPTIMIZE_SEARCH_INDEX)
-            db.execute("DELETE FROM meta WHERE key=?", (_COMPACTION_PENDING,))
+            db.execute(_DELETE_META, (_COMPACTION_PENDING,))
         with suppress(
             sqlite3.Error
         ):  # the rows are already gone; shrinking the file is best effort

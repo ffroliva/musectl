@@ -6,24 +6,28 @@ import argparse
 import sys
 import time
 import uuid
+from collections.abc import Coroutine
 from pathlib import Path
 from typing import Literal
 
 from musectl import configurator
 from musectl.application.generate import generate
+from musectl.application.ports import WordAligner
 from musectl.application.timings import sidecar_path, write_timings
 from musectl.cli import (
     Deps,
     Result,
     add_chat_option,
     add_repeat_option,
+    check_direct,
     generation_port,
 )
 from musectl.cli.generation import run_start, saved, spend_guard
+from musectl.cli.text_input import add_text_options, read_text
 from musectl.cli.voice_custom import add_custom
 from musectl.cli.voice_list import add_list
 from musectl.domain.conversation import parse_chat_target
-from musectl.domain.custom_voice import find, speech_request
+from musectl.domain.custom_voice import CustomVoice, find, speech_request
 from musectl.domain.media import MediaKind
 from musectl.domain.problem import MuseProblem, invalid_input
 from musectl.domain.speech import Speaker, parse_speaker
@@ -38,10 +42,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     )
     commands = voice.add_subparsers(dest="voice_command", required=True)
     tts = commands.add_parser("tts", help="text to speech (MP3)")
-    tts.add_argument("text", nargs="?", help="what to say")
-    tts.add_argument(
-        "--text-file", type=Path, help="UTF-8 file to read instead of TEXT"
-    )
+    add_text_options(tts, "what to say")
     mode = tts.add_mutually_exclusive_group()
     mode.add_argument(
         "--voice", help="one voice for the whole text: a Muse voice or a saved one"
@@ -74,18 +75,11 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     add_custom(commands)
 
 
-async def _tts(args: argparse.Namespace, deps: Deps) -> Result:
-    if (args.text is None) == (args.text_file is None):
-        raise invalid_input("provide exactly one of TEXT or --text-file")
-    if args.text_file is not None:
-        try:
-            text = args.text_file.read_text(encoding="utf-8")
-        except (OSError, UnicodeError):
-            raise invalid_input("text file is unreadable or is not UTF-8") from None
-    else:
-        text = args.text
+def _tts(args: argparse.Namespace, deps: Deps) -> Coroutine[object, object, Result]:
+    # Not async: in the event loop a stop signal waits until the read of a pipe ends.
+    text = read_text(args)
     speakers = tuple(parse_speaker(value) for value in args.speaker)
-    return await speak(
+    return speak(
         text,
         voice=args.voice,
         speakers=speakers,
@@ -114,37 +108,28 @@ async def speak(
     source: Literal["cli", "mcp"],
     deps: Deps,
 ) -> Result:
-    gateway = generation_port(deps, Capability.GENERATE_AUDIO)
+    capability = Capability.GENERATE_AUDIO
+    check_direct(deps, capability, attachments=False, cost=cost, chat=chat)
+    gateway = generation_port(deps, capability)
     target = parse_chat_target(chat)
     if out_file is not None and out_dir is not None:
         raise invalid_input("--out-file and --out-dir cannot be used together")
     names = deps.custom_voices().load() if deps.custom_voices else ()
     request = speech_request(text, voice, speakers, names)
-    aligner = None
-    if timings:
-        aligner = deps.word_aligner or configurator.word_aligner()
-        aligner.check()
-        if out_file is not None and out_file.name:  # else the output check refuses
-            audio = out_file if out_file.suffix else out_file.with_suffix(".mp3")
-            configurator.timings_store().check(sidecar_path(audio))
+    aligner = _prepare_aligner(deps, out_file) if timings else None
     stem = f"muse-tts-{uuid.uuid4().hex[:8]}"
     output = configurator.file_output(out_file, out_dir, stem, ".mp3")
-
-    def custom_name(given: str | None) -> str | None:
-        used = find(names, given) if given is not None else None
-        return used.name if used else None
-
     options = {
         "voice": request.voice,
         "speed": request.speed,
         "style": request.style,
-        "custom_voice": custom_name(voice),
+        "custom_voice": _custom_name(names, voice),
         "speakers": [
             {
                 "name": s.name,
                 "voice": s.voice,
                 "style": s.style,
-                "custom_voice": custom_name(asked.voice),
+                "custom_voice": _custom_name(names, asked.voice),
             }
             for asked, s in zip(speakers, request.speakers, strict=True)
         ],
@@ -176,6 +161,20 @@ async def speak(
             raise
         measured["timings_path"] = str(sidecar)
     return saved(artifact, target, time.monotonic() - start, cost, measured)
+
+
+def _prepare_aligner(deps: Deps, out_file: Path | None) -> WordAligner:
+    aligner = deps.word_aligner or configurator.word_aligner()
+    aligner.check()
+    if out_file is not None and out_file.name:  # else the output check refuses
+        audio = out_file if out_file.suffix else out_file.with_suffix(".mp3")
+        configurator.timings_store().check(sidecar_path(audio))
+    return aligner
+
+
+def _custom_name(names: tuple[CustomVoice, ...], given: str | None) -> str | None:
+    used = find(names, given) if given is not None else None
+    return used.name if used else None
 
 
 def _timings_model(args: argparse.Namespace) -> Result:

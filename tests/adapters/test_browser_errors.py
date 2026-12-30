@@ -67,8 +67,9 @@ def test_a_browser_error_never_reaches_the_problem(
     async def run() -> None:
         await call(gw, BrokenPage(error))
 
+    coro = run()
     with pytest.raises(MuseProblem) as caught:
-        asyncio.run(run())
+        asyncio.run(coro)
     assert caught.value.problem.detail
     assert PLANTED not in repr(caught.value.problem)
     assert PLANTED not in str(caught.value)

@@ -38,6 +38,10 @@ def _exact(text: str) -> re.Pattern[str]:
     return re.compile(rf"^\s*{re.escape(text)}\s*$")
 
 
+def _limited_action(resp: Response) -> bool:
+    return resp.status == _TOO_MANY and "next-action" in resp.request.headers
+
+
 def _setting_control(dialog: Locator, change: SettingChange) -> Locator:
     if change.name.endswith("_permission"):
         # Both permissions offer the same two values; the heading above tells them apart.
@@ -85,22 +89,23 @@ class AccountPages(Navigation):
                     raise page_changed(
                         f"{change.name} could not be read; nothing changed"
                     )
-                if old == change.value:
-                    return old
-                wait_ms = self.section_timeout_s * 1000
-                try:
-                    control = await self._shown_control(page, change, wait_ms)
-                    # Strict: two such controls are an error, not a choice.
-                    await control.wait_for(state="attached", timeout=wait_ms)
-                except PlaywrightError as exc:
-                    raise page_changed(
-                        f"the control of {change.name} was not found; nothing changed"
-                    ) from exc
-                clicked = True
-                # Sent to the control itself: an element over it cannot receive it.
-                await control.dispatch_event("click", timeout=wait_ms)
-                # This browser stays open: Muse saves a change after it shows (OKF-012).
-                if await self._reads_back(change):
+                confirmed = old == change.value
+                if not confirmed:
+                    wait_ms = self.section_timeout_s * 1000
+                    try:
+                        control = await self._shown_control(page, change, wait_ms)
+                        # Strict: two such controls are an error, not a choice.
+                        await control.wait_for(state="attached", timeout=wait_ms)
+                    except PlaywrightError as exc:
+                        raise page_changed(
+                            f"the control of {change.name} was not found; nothing changed"
+                        ) from exc
+                    clicked = True
+                    # Sent to the control itself: an element over it cannot receive it.
+                    await control.dispatch_event("click", timeout=wait_ms)
+                    # Keep this browser open while Muse saves the change (OKF-012).
+                    confirmed = await self._reads_back(change)
+                if confirmed:
                     return old
         except Exception as exc:
             if not clicked:
@@ -229,7 +234,7 @@ class AccountPages(Navigation):
             nonlocal limited
             # A 429 has no body to match, and another server action can draw one
             # too: it counts only if no usage arrives.
-            if resp.status == _TOO_MANY and "next-action" in resp.request.headers:
+            if _limited_action(resp):
                 limited = True
                 return
             if found.done() or "text/x-component" not in (

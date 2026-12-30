@@ -242,8 +242,9 @@ def test_problem_kinds_contract_and_frozen_objects():
             130,
             False,
             (
-                "If this was a generation command, the prompt may have been sent; "
-                "check the muse.ai chat before running again."
+                "If this was a generation command, the prompt may have been sent: check the "
+                "muse.ai chat before running again. If it changes something in Muse, the "
+                "change may have been applied: check it first, a task with `musectl tasks list` or a chat with `musectl chat list`."
             ),
         ),
         "unexpected": (
@@ -279,14 +280,14 @@ def test_problem_kinds_contract_and_frozen_objects():
             404,
             2,
             False,
-            "If the command named a conversation, check its id with `musectl chat list`; otherwise Muse may have moved a route, so report this with the detail.",
+            "If the command named an id, check it with the matching `list` command, such as `musectl chat list` for a conversation; if the detail names HTTP status 501, the account may not have this feature; otherwise Muse may have moved a route, so report this with the detail.",
         ),
         "write-unconfirmed": (
             "Muse did not confirm the change",
             504,
             44,
             False,
-            "The change may have been applied. Check the muse.ai Library, or `musectl settings show` for an account setting, before running again.",
+            "The change may have been applied. Check it before running again: `musectl settings show` for an account setting, `musectl tasks list` for a task, `musectl chat list` for a chat, or the muse.ai Library for a file.",
         ),
         "timings-unmatched": (
             "Audio words did not match the script",

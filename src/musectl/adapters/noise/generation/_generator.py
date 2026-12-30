@@ -32,6 +32,7 @@ from musectl.domain.links import without_links
 from musectl.domain.media import MAX_BYTES, Generated, MediaKind, Turn
 from musectl.domain.problem import (
     MuseProblem,
+    NotSent,
     ambiguous_result,
     busy,
     capture_failed,
@@ -66,15 +67,18 @@ class NoiseGenerator:
         self._clock = clock
 
     async def generate(self, turn: Turn) -> Generated:
-        if turn.files or turn.kind is MediaKind.VIDEO or turn.chat is ChatChoice.NEW:
+        if turn.files or turn.chat is ChatChoice.NEW:
             raise invalid_input.not_sent(
-                "attached files, video and --chat new need --transport browser"
+                "attached files and --chat new need --transport browser"
             )
         chat = turn.chat if isinstance(turn.chat, ConversationId) else None
         page = await self._gateway.transcript(chat, _PAGE)
-        if owes_a_file(page.messages, datetime.now(UTC)):
+        if owes_a_file(page.messages, datetime.now(UTC), turn.kind):
+            reason = "no file yet"
+            if turn.kind is MediaKind.VIDEO:
+                reason = "no finished image or single clip yet"
             raise busy.not_sent(
-                "a prompt of the last 25 minutes in this chat has no file yet, so a "
+                f"a prompt of the last 25 minutes in this chat has {reason}, so a "
                 "late file could be taken for this one; nothing was sent; "
                 "use --transport browser or a side chat (--chat ID)"
             )
@@ -84,6 +88,12 @@ class NoiseGenerator:
             until = self._clock() + turn.deadline_s
             try:
                 accepted = await self._send(connection, turn.prompt, node, chat)
+                if turn.kind is MediaKind.VIDEO and any(
+                    message.id == accepted for message in page.messages
+                ):
+                    raise ambiguous_result(
+                        "Muse named an earlier message after the prompt was sent"
+                    )
                 link = await self._await_file(accepted, turn.kind, chat, until)
                 return Generated(await self._download(link, turn.kind, until), chat)
             except MuseProblem as error:
@@ -132,13 +142,16 @@ class NoiseGenerator:
         async def look() -> MediaLink | None:
             nonlocal seen, since
             messages = (await self._gateway.transcript(chat, _PAGE)).messages
-            answers = answers_to(messages, accepted)
+            answers = answers_to(messages, accepted, video=kind is MediaKind.VIDEO)
             if link := result_of(answers, kind):
-                if owes_a_file(before(messages, accepted), datetime.now(UTC)):
+                if owes_a_file(before(messages, accepted), datetime.now(UTC), kind):
                     raise ambiguous_result(
                         "another prompt was sent to this chat at the same time"
                     )
                 return link
+            if kind is MediaKind.VIDEO:
+                # Neither text nor an image ends the wait for a video.
+                return None
             if answers != seen:
                 seen, since = answers, self._clock()
             said = next((m.text for m in reversed(answers) if m.text.strip()), "")
@@ -146,7 +159,12 @@ class NoiseGenerator:
                 raise no_media(without_links(said)[:200])
             return None
 
-        return await self._read_until(until, look, f"no {kind} file")
+        missing = f"no {kind} file"
+        if kind is MediaKind.VIDEO:
+            missing = (
+                "the prompt was sent, check the chat before retrying. No video file"
+            )
+        return await self._read_until(until, look, missing)
 
     async def _download(self, link: MediaLink, kind: MediaKind, until: float) -> bytes:
         ref = WorkspaceFile(WorkspacePath.parse(link.source))
@@ -181,16 +199,23 @@ class NoiseGenerator:
                             return found
                         await self._sleep(_POLL_S)
             except MuseProblem as error:
-                slug = error.problem.type.rsplit("#", 1)[-1]
-                failed = f"; the last read failed ({slug})"
-                if slug not in _REPEATED:
-                    if slug not in NOTHING_SENT:
-                        raise
-                    raise generation_timeout(
-                        f"{missing}: the prompt was sent, then reading stopped ({slug})"
-                    ) from error
+                failed = _post_send_failure(error, missing)
             await self._sleep(_POLL_S)
         raise generation_timeout(f"{missing} before the deadline{failed}")
+
+
+def _post_send_failure(error: MuseProblem, missing: str) -> str:
+    """Return a failure note if the read can repeat, else raise a post-send problem."""
+    slug = error.problem.type.rsplit("#", 1)[-1]
+    if slug in _REPEATED:
+        return f"; the last read failed ({slug})"
+    if slug in NOTHING_SENT:
+        raise generation_timeout(
+            f"{missing}: the prompt was sent, then reading stopped ({slug})"
+        ) from error
+    if isinstance(error, NotSent):
+        raise MuseProblem(error.problem) from error
+    raise error
 
 
 def _accepted_id(line: dict[str, object]) -> str | None:

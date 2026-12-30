@@ -429,3 +429,31 @@ def test_media_json_reports_unknown_when_cached_and_truncation_when_live(
     live_body = json.loads(capsys.readouterr().out)
     assert live_body["truncated"] is True
     assert live_body["unknown"] == 1500
+
+
+@pytest.mark.parametrize("kind", [None, "audio", "image", "video"])
+def test_recovery_list_commands_are_read_only_and_leave_consent_unchanged(
+    tmp_path, kind
+):
+    import os
+
+    from musectl.adapters import telemetry_upload
+    from musectl.cli import build_parser
+
+    home = Path(os.environ["MUSECTL_HOME"])
+    assert telemetry_upload.consent_at(home) is None
+    argv = ["--transport", "noise", "chat"]
+    argv += ["media", "--list", "--type", kind] if kind else ["list"]
+    parsed = build_parser().parse_args(argv)
+    assert parsed.transport == "noise"
+    assert parsed.command == "chat"
+    deps, chat, library = _deps(tmp_path)
+    out = tmp_path / "never-written"
+    if kind:
+        argv.extend(["-o", str(out)])
+    assert run(argv, deps) == 0
+    assert library.reads == 0
+    assert not out.exists()
+    assert len(chat.calls) == 1
+    assert telemetry_upload.consent_at(home) is None
+    assert not (home / telemetry_upload.CONSENT_FILE).exists()

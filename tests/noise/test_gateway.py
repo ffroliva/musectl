@@ -722,6 +722,137 @@ def test_gateway_reads_the_voice_catalog(fake_hatch) -> None:
     assert (voice.id, voice.name, voice.gender) == ("avocado_v2:a", "Aria", "")
 
 
+@pytest.mark.parametrize("name", ["stream", "fs_write"])
+def test_read_json_refuses_a_route_that_is_not_a_read(fake_hatch, name: str) -> None:
+    fake_hatch.reset()
+    read = _counting_gateway(fake_hatch, quiet_pacer()).read_json(name, {})
+    with pytest.raises(MuseProblem) as raised:
+        asyncio.run(read)
+    assert raised.value.problem.type.endswith("#unexpected")
+    assert fake_hatch.received == []
+
+
+_PAUSE = ("POST", "/api/tasks/frost%20a/pause")
+
+
+def _write(gateway, name: str = "task_change") -> None:
+    asyncio.run(gateway.write(name, suffix="/frost%20a/pause"))
+
+
+def _posted(fake_hatch) -> list[tuple[str, str, bytes]]:
+    return [(r.verb, r.path, r.body) for r in fake_hatch.received]
+
+
+@pytest.mark.parametrize("body", [b"{}", b"", b"not json", b"\xff"])
+def test_a_write_is_one_empty_post_and_its_reply_is_not_read(fake_hatch, body) -> None:
+    fake_hatch.routes[_PAUSE] = lambda _: (200, body)
+    _write(_counting_gateway(fake_hatch, quiet_pacer()))
+    assert _posted(fake_hatch) == [(*_PAUSE, b"")]
+
+
+@pytest.mark.parametrize(
+    ("reply", "slug"),
+    [
+        ((401, b"{}"), "write-unconfirmed"),
+        ((404, b"{}"), "write-unconfirmed"),
+        ((409, b"{}"), "write-unconfirmed"),
+        ((429, b"{}"), "write-unconfirmed"),
+        ((500, b"{}"), "write-unconfirmed"),
+        ((503, b"{}"), "write-unconfirmed"),
+        ((200, (Header("Content-Encoding", "gzip"),), b"x"), "protocol-changed"),
+        ("closed", "write-unconfirmed"),
+        ("reset", "write-unconfirmed"),
+        ("corrupt", "write-unconfirmed"),
+    ],
+    ids=str,
+)
+def test_a_write_that_left_is_sent_once_and_never_called_not_sent(
+    fake_hatch, reply, slug
+) -> None:
+    from musectl.domain.problem import NotSent
+
+    if reply == "closed":
+        fake_hatch.close_after_request = _PAUSE[1]
+    elif reply == "reset":
+        fake_hatch.reset_on = _PAUSE[1]
+    elif reply == "corrupt":
+        fake_hatch.corrupt_next = True
+    else:
+        fake_hatch.routes[_PAUSE] = lambda _: reply
+    gateway = _counting_gateway(fake_hatch, quiet_pacer())
+    with pytest.raises(MuseProblem) as raised:
+        _write(gateway)
+    assert raised.value.problem.type.endswith(f"#{slug}")
+    assert not isinstance(raised.value, NotSent)
+    assert _posted(fake_hatch) == [(*_PAUSE, b"")]
+
+
+@pytest.mark.parametrize("failed", ["bootstrap", "upgrade", "handshake"])
+def test_a_write_without_a_connection_is_not_sent(
+    fake_hatch, monkeypatch, failed
+) -> None:
+    from musectl.domain.problem import NotSent, network
+
+    async def no_boot(_):
+        raise network.not_sent("unreachable while communicating with Muse at /")
+
+    gateway = _counting_gateway(fake_hatch, quiet_pacer())
+    if failed == "bootstrap":
+        monkeypatch.setattr(gateway, "_bootstrap_factory", no_boot)
+    elif failed == "upgrade":
+        fake_hatch.upgrade_status = 503
+    else:
+        fake_hatch.malformed_handshake = True
+    with pytest.raises(NotSent):
+        _write(gateway)
+    assert fake_hatch.received == []
+
+
+def test_a_write_inside_a_session_is_not_sent(fake_hatch) -> None:
+    from musectl.domain.problem import NotSent
+
+    gateway = _counting_gateway(fake_hatch, quiet_pacer())
+
+    async def write() -> None:
+        async with gateway.session():
+            await gateway.write("task_change", suffix="/frost%20a/pause")
+
+    pending = write()
+    with pytest.raises(NotSent) as raised:
+        asyncio.run(pending)
+    assert raised.value.problem.type.endswith("#unexpected")
+    assert fake_hatch.received == []
+
+
+def test_a_task_change_inside_a_session_is_never_called_unconfirmed(fake_hatch) -> None:
+    from musectl.account import AccountReader, set_task_enabled
+    from musectl.domain.problem import NotSent
+
+    listed = b'{"ok":true,"result":{"schedules":[{"id":"frost a","enabled":true}]}}'
+    fake_hatch.routes[("GET", "/tasks")] = lambda _: (200, listed)
+    gateway = _counting_gateway(fake_hatch, quiet_pacer())
+
+    async def change() -> None:
+        async with gateway.session():
+            reader = AccountReader(gateway)
+            await set_task_enabled(reader, "frost a", False, lambda _: None)
+
+    pending = change()
+    with pytest.raises(NotSent):
+        asyncio.run(pending)
+    assert [r.path for r in fake_hatch.received] == ["/tasks"]  # and no read-back
+
+
+@pytest.mark.parametrize("name", ["tasks", "ping", "stream"])
+def test_a_write_refuses_a_route_that_is_not_a_change(fake_hatch, name) -> None:
+    opened: list[object] = []
+    gateway = _counting_gateway(fake_hatch, quiet_pacer(), opened)
+    with pytest.raises(MuseProblem) as raised:
+        _write(gateway, name)
+    assert raised.value.problem.type.endswith("#unexpected")
+    assert opened == []
+
+
 def _search_gateway(fake, reply: object) -> NoiseGateway:
     fake.routes[("GET", "/chat/search?query=red+fox&limit=2")] = lambda _: (
         200,
@@ -762,7 +893,27 @@ def test_search_asks_muse_and_cleans_its_text(fake_hatch) -> None:
 @pytest.mark.parametrize("reply", [[], {}, {"hits": [1]}, {"hits": [{"session": {}}]}])
 def test_an_unknown_search_reply_is_protocol_changed(fake_hatch, reply) -> None:
     gateway = _search_gateway(fake_hatch, reply)
+    search = gateway.search(SearchQuery.parse("red fox"), 2)
     with pytest.raises(MuseProblem) as error:
-        asyncio.run(gateway.search(SearchQuery.parse("red fox"), 2))
+        asyncio.run(search)
     assert error.value.problem.type.endswith("#protocol-changed")
     assert "chat search" in error.value.problem.detail
+
+
+@pytest.mark.parametrize("status", [429, 503])
+def test_a_refused_change_is_sent_once_and_makes_the_next_request_wait(
+    fake_hatch, status
+) -> None:
+    from tests.pacing import FakeClock, clocked_pacer
+
+    clock = FakeClock()
+    sent = _replies(fake_hatch, _PAUSE, status)
+    _replies(fake_hatch, _SESSIONS, 200)
+    gateway = _counting_gateway(fake_hatch, clocked_pacer(clock))
+    with pytest.raises(MuseProblem) as raised:
+        _write(gateway)
+    assert raised.value.problem.type.endswith("#write-unconfirmed")
+    assert sent == [status]
+    assert clock.slept == []
+    assert asyncio.run(gateway.list_conversations(5)) == []
+    assert clock.slept == [pytest.approx(2.0)]

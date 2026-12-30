@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import time
+import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -12,12 +14,17 @@ from typing import Any
 import pytest
 
 from musectl import configurator
+from musectl.adapters.noise.connection import HatchConnection, StreamHandle
+from musectl.adapters.noise.mapping import Effect
+from musectl.adapters.noise.wire import AppRequest
+from musectl.adapters.profiles import profile_dir
 from musectl.adapters.session_store import SESSION_DOMAINS, keep_session_domains
 from musectl.cli import run
 from musectl.configurator import default_deps
 from musectl.domain.inspect import inspect
 from musectl.domain.media import MediaKind, audio_format
 from musectl.domain.settings import SETTINGS
+from tests.e2e.task_restore import pause_and_resume
 
 
 def covers(*commands: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
@@ -33,22 +40,24 @@ def isolated_session_home(
     tmp_path_factory: pytest.TempPathFactory,
 ) -> Iterator[None]:
     """Keep live auth commands away from the owner's normal session."""
-    old_home = os.environ.get("MUSECTL_HOME")
-    saved = configurator.profile_home() / "session.json"
-    if reuses_session() and not saved.is_file():
-        pytest.fail("no saved session to reuse; run musectl auth login", pytrace=False)
     live_home = tmp_path_factory.mktemp("musectl-live-home")
-    os.environ["MUSECTL_HOME"] = str(live_home)
-    if reuses_session():
-        # A copy: logout and the other cases never touch the saved session.
-        configurator.profile_home().mkdir(parents=True, exist_ok=True)
-        shutil.copy2(saved, configurator.profile_home())
-    yield
-    if old_home is None:
-        os.environ.pop("MUSECTL_HOME", None)
-    else:
-        os.environ["MUSECTL_HOME"] = old_home
-    shutil.rmtree(live_home, ignore_errors=True)
+    try:
+        if reuses_session():
+            # Resolve the name before switching to the empty home.
+            name = configurator.profile()
+            saved = profile_dir(configurator.home(), name) / "session.json"
+            if not saved.is_file():
+                pytest.fail(
+                    "no saved session to reuse; run musectl auth login", pytrace=False
+                )
+            target = profile_dir(live_home, name)
+            target.mkdir()
+            shutil.copy2(saved, target)
+        with pytest.MonkeyPatch.context() as env:
+            env.setenv("MUSECTL_HOME", str(live_home))
+            yield
+    finally:
+        shutil.rmtree(live_home, ignore_errors=True)
 
 
 @pytest.fixture(scope="session")
@@ -74,6 +83,7 @@ def reuses_session() -> bool:
 def invoke(
     argv: list[str], capsys: pytest.CaptureFixture[str]
 ) -> tuple[int, dict[str, Any]]:
+    __tracebackhide__ = True  # argv can hold a real id
     code = run([*argv, "--json"], default_deps)
     captured = capsys.readouterr()
     assert captured.err == ""
@@ -439,11 +449,14 @@ def test_voice_tts_live_file(
     if not has_live_session():
         pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
     target = tmp_path / "speech.mp3"
+    script = tmp_path / "script.txt"
+    script.write_text("A short live verification sample.\n", encoding="utf-8")
     code, body = invoke(
         [
             "voice",
             "tts",
-            "A short live verification sample.",
+            "--text-file",
+            str(script),
             "--voice",
             "Calming Shawl",
             "--out-file",
@@ -610,6 +623,54 @@ def test_video_t2v_live_file(
     assert body["path"] == str(target)
     data = target.read_bytes()
     assert data[4:8] == b"ftyp"
+    assert body["bytes"] == len(data)
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_video
+@pytest.mark.skipif(
+    os.environ.get("MUSECTL_LIVE_NOISE_VIDEO") != "1",
+    reason="direct video requires a separate quota opt-in",
+)
+@pytest.mark.usefixtures("signed_in")
+@covers("video t2v")
+def test_video_t2v_live_without_a_browser(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_browser() -> None:
+        pytest.fail("direct video attempted to start Playwright")
+
+    send = HatchConnection.send
+    sent = False
+
+    async def send_once(
+        connection: HatchConnection, request: AppRequest, effect: Effect
+    ) -> StreamHandle:
+        nonlocal sent
+        if effect is Effect.SPEND:
+            if sent:
+                pytest.fail("direct video attempted a second submission")
+            sent = True
+        return await send(connection, request, effect)
+
+    monkeypatch.setattr(
+        "musectl.adapters.browser.navigation.async_playwright", no_browser
+    )
+    monkeypatch.setattr(HatchConnection, "send", send_once)
+    target = tmp_path / "direct.mp4"
+    prompt = f"A toy sailboat with a flag numbered {uuid.uuid4().hex[:8]} on a pond"
+    code, body = invoke(
+        ["--transport", "noise", "video", "t2v", prompt, "--out-file", str(target)],
+        capsys,
+    )
+    assert code == 0
+    assert sent
+    assert body["status"] == "ok"
+    assert body["path"] == str(target)
+    data = target.read_bytes()
+    info = inspect(MediaKind.VIDEO, data)
+    assert info is not None
+    assert body["format"] == info.format == "mp4"
     assert body["bytes"] == len(data)
 
 
@@ -1045,12 +1106,13 @@ def test_chat_sync_all_live(capsys: pytest.CaptureFixture[str]) -> None:
 @pytest.mark.e2e
 @covers("chat send")
 @pytest.mark.usefixtures("signed_in")
-def test_chat_send_live(capsys: pytest.CaptureFixture[str]) -> None:
+def test_chat_send_live(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     if not has_live_session():
         pytest.fail("run auth login first with MUSECTL_LIVE=1 and -s", pytrace=False)
+    message = tmp_path / "message.txt"
+    message.write_text("Reply with one word.\nThe word is ok.\n", encoding="utf-8")
     code, body = invoke(
-        ["chat", "send", "Reply with the single word ok.", "--chat", "new"],
-        capsys,
+        ["chat", "send", "--text-file", str(message), "--chat", "new"], capsys
     )
     assert code == 0, body.get("error")
     assert body["status"] == "ok"
@@ -1071,6 +1133,165 @@ def test_no_spend_refuses_generation_with_repeat_flag_without_spending(
     )
     assert code == 2
     assert body["error"]["type"].endswith("#spend-limit")
+
+
+_GOAL = {"id", "title", "status", "summary", "description", "last_activity_at"}
+_TASK = {
+    "id",
+    "title",
+    "mode",
+    "enabled",
+    "pausable",
+    "schedule_key",
+    "cadence",
+    "timezone",
+    "next_run_at",
+}
+_RUN = {
+    "id",
+    "task_id",
+    "status",
+    "trigger_reason",
+    "scheduled_for",
+    "result_summary",
+    "error_text",
+}
+_CONNECTOR = {
+    "id",
+    "name",
+    "state",
+    "needs_reauth",
+    "supports_multiple_accounts",
+    "is_custom",
+    "management_kind",
+    "description",
+}
+_TASK_STATED = {"mode", "enabled", "cadence", "timezone"}
+_CONNECTOR_STATED = {"name", "state", "supports_multiple_accounts"}
+
+
+def _live_items(
+    argv: list[str],
+    key: str,
+    fields: set[str],
+    stated: set[str],
+    capsys: pytest.CaptureFixture[str],
+) -> list[dict[str, Any]]:
+    """The listed items; ``stated`` are fields that every item had when measured."""
+    __tracebackhide__ = True  # argv can hold a real id
+    code, body = invoke(argv, capsys)
+    assert code == 0
+    assert set(body) == {key} | ({"truncated"} if key == "goals" else set())
+    if key == "goals":
+        told = isinstance(body["truncated"], bool)
+        assert told
+    # Only field names are compared, so a failure prints no account data.
+    assert {name for item in body[key] for name in item} <= fields
+    # Named here, because Muse's own key may have changed and then reads as null.
+    unknown = {name for item in body[key] for name in stated if item[name] is None}
+    assert unknown == set()
+    return body[key]
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("approvals list")
+@pytest.mark.usefixtures("signed_in")
+def test_approvals_live(capsys: pytest.CaptureFixture[str]) -> None:
+    code, body = invoke(["approvals", "list"], capsys)
+    assert code == 0
+    assert set(body) == {"approvals", "left_out"}
+    names = {name for item in body["approvals"] for name in item}
+    assert names <= {"id", "title", "question", "why", "requested_at", "expires_at"}
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("goals list", "goals show")
+@pytest.mark.usefixtures("signed_in")
+def test_goals_live(capsys: pytest.CaptureFixture[str]) -> None:
+    goals = _live_items(["goals", "list"], "goals", _GOAL, {"title", "status"}, capsys)
+    if not goals:
+        pytest.skip("the account has no goal")
+    code, shown = invoke(["goals", "show", goals[0]["id"]], capsys)
+    assert code == 0
+    assert set(shown) == _GOAL
+    same = shown["id"] == goals[0]["id"]
+    assert same
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("tasks list", "tasks runs")
+@pytest.mark.usefixtures("signed_in")
+def test_tasks_live(capsys: pytest.CaptureFixture[str]) -> None:
+    tasks = _live_items(["tasks", "list"], "tasks", _TASK, _TASK_STATED, capsys)
+    runs = _live_items(
+        ["tasks", "runs", "--limit", "5"], "runs", _RUN, {"task_id", "status"}, capsys
+    )
+    limited = len(runs) <= 5
+    assert limited
+    if not tasks:
+        pytest.skip("the account has no scheduled task")
+    argv = ["tasks", "runs", "--task", tasks[0]["id"]]
+    own = _live_items(argv, "runs", _RUN, {"task_id", "status"}, capsys)
+    filtered = all(run["task_id"] == tasks[0]["id"] for run in own)
+    assert filtered
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("tasks pause", "tasks resume")
+@pytest.mark.usefixtures("signed_in")
+def test_tasks_pause_and_resume_live(capsys: pytest.CaptureFixture[str]) -> None:
+    """Pauses one enabled task and resumes it, so the account ends as it began."""
+    tasks = _live_items(["tasks", "list"], "tasks", _TASK, {"enabled"}, capsys)
+    # A task that is off stays off: resuming it could start a run.
+    usable = [t for t in tasks if t["enabled"] is True and t["pausable"] is True]
+    if not usable:
+        pytest.skip("the account has no enabled task that Muse calls pausable")
+    pause_and_resume(
+        lambda argv: invoke(argv, capsys), usable[0]["id"], lambda: time.sleep(5)
+    )
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("chat delete")
+@pytest.mark.usefixtures("signed_in")
+def test_chat_delete_live(capsys: pytest.CaptureFixture[str]) -> None:
+    """Deletes for good the one chat its owner names; it never picks a chat itself."""
+    chat = os.environ.get("MUSECTL_LIVE_DELETE_CHAT")
+    if not chat:
+        pytest.skip("MUSECTL_LIVE_DELETE_CHAT names no chat to delete")
+    code, done = invoke(["chat", "delete", chat, "--yes"], capsys)
+    deleted = (code, done.get("deleted")) == (0, True)
+    assert deleted
+
+
+@pytest.mark.e2e
+@pytest.mark.e2e_free
+@covers("connectors list", "connectors show")
+@pytest.mark.usefixtures("signed_in")
+def test_connectors_live(capsys: pytest.CaptureFixture[str]) -> None:
+    every = _live_items(
+        ["connectors", "list"], "connectors", _CONNECTOR, _CONNECTOR_STATED, capsys
+    )
+    argv = ["connectors", "list", "--connected"]
+    connected = _live_items(argv, "connectors", _CONNECTOR, _CONNECTOR_STATED, capsys)
+    fewer = len(connected) <= len(every)
+    assert fewer
+    if not every:
+        pytest.skip("Muse lists no connector")
+    several = [c for c in every if c["supports_multiple_accounts"]]
+    for entry in [every[0], *several[:1]]:
+        code, shown = invoke(["connectors", "show", entry["id"]], capsys)
+        assert code == 0
+        assert set(shown) == _CONNECTOR | {"accounts", "accounts_unreadable"}
+        readable = not shown["accounts_unreadable"]
+        assert readable
+        same = shown["id"] == entry["id"]
+        assert same
 
 
 @pytest.mark.e2e

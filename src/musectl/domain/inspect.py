@@ -16,12 +16,14 @@ class Info:
     duration_seconds: float | None
 
 
-def inspect(kind: MediaKind, data: bytes) -> Info | None:
+def inspect(
+    kind: MediaKind, data: bytes, *, require_video_data: bool = False
+) -> Info | None:
     """What ``data`` holds, or None if it is not complete readable media of ``kind``."""
     if kind is MediaKind.IMAGE:
         return _png(data) or _jpeg(data) or _webp(data)
     if kind is MediaKind.VIDEO:
-        return _mp4(data)
+        return _mp4(data, require_video_data)
     return None
 
 
@@ -287,9 +289,10 @@ def _is_mpeg_sync(data: bytes, offset: int) -> bool:
 
 def _xing_offset(version: int, h1: int, h3: int) -> int:
     mono = ((h3 >> 6) & 0x03) == 3
-    side_info = (17 if mono else 32) if version == 3 else (9 if mono else 17)
     crc = 2 if (h1 & 0x01) == 0 else 0
-    return 4 + crc + side_info
+    if version == 3:
+        return 4 + crc + (17 if mono else 32)
+    return 4 + crc + (9 if mono else 17)
 
 
 def _mp3_frame(data: bytes, offset: int) -> tuple[int, int] | None:
@@ -325,46 +328,63 @@ def _xing_frames(
     return int.from_bytes(data[pos + 8 : pos + 12], "big")
 
 
-def _boxes(data: bytes) -> Iterator[tuple[bytes, bytes]]:
-    """(type, body) of each MP4 box; ValueError on a size that does not fit."""
+def _box_bounds(data: bytes, offset: int) -> tuple[int, int]:
+    size, header = int.from_bytes(data[offset : offset + 4], "big"), 8
+    if size == 1:
+        size, header = int.from_bytes(data[offset + 8 : offset + 16], "big"), 16
+    elif size == 0:
+        size = len(data) - offset
+    if size < header or offset + size > len(data):
+        raise ValueError
+    return offset + header, offset + size
+
+
+def _boxes(
+    data: bytes, *, strict: bool, require_media: bool = False
+) -> Iterator[tuple[bytes, bytes]]:
+    """Yield metadata boxes without copying the media payload."""
     offset = 0
+    has_media = False
     while offset + 8 <= len(data):
-        size, header = int.from_bytes(data[offset : offset + 4], "big"), 8
-        if size == 1:
-            size, header = int.from_bytes(data[offset + 8 : offset + 16], "big"), 16
-        elif size == 0:
-            size = len(data) - offset
-        if size < header or offset + size > len(data):
-            raise ValueError
-        yield data[offset + 4 : offset + 8], data[offset + header : offset + size]
-        offset += size
+        kind = data[offset + 4 : offset + 8]
+        start, offset = _box_bounds(data, offset)
+        if kind == b"mdat":
+            has_media |= start < offset
+        else:
+            yield kind, data[start:offset]
+    if strict and offset != len(data):
+        raise ValueError
+    if require_media and not has_media:
+        raise ValueError
 
 
-def _mp4(data: bytes) -> Info | None:
+def _mp4(data: bytes, require_media: bool) -> Info | None:
     if data[4:8] != b"ftyp":
         return None
     width = height = 0
     duration: float | None = None
     try:
-        for name, body in _moov_boxes(data):
+        for name, body in _moov_boxes(data, require_media):
             if name == b"mvhd":
                 duration = _duration(body)
-            elif name == b"trak" and not width:
-                width, height = _trak_size(body)
+            elif name == b"trak" and (not width or require_media):
+                size = _trak_size(body, strict=require_media)
+                if not width:
+                    width, height = size
     except ValueError:
         return None
     return _sized("mp4", width, height, duration)
 
 
-def _moov_boxes(data: bytes) -> Iterator[tuple[bytes, bytes]]:
-    for kind, body in _boxes(data):
+def _moov_boxes(data: bytes, require_media: bool) -> Iterator[tuple[bytes, bytes]]:
+    for kind, body in _boxes(data, strict=require_media, require_media=require_media):
         if kind == b"moov":
-            yield from _boxes(body)
+            yield from _boxes(body, strict=require_media)
 
 
-def _trak_size(trak: bytes) -> tuple[int, int]:
+def _trak_size(trak: bytes, *, strict: bool) -> tuple[int, int]:
     size = 0, 0
-    for part, header in _boxes(trak):
+    for part, header in _boxes(trak, strict=strict):
         if part == b"tkhd":
             size = _track_size(header)
     return size

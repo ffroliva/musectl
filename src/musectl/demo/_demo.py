@@ -58,11 +58,11 @@ class Demo:
 def demo(sample: Sample, output: Output) -> Demo:
     output.check()
     data = read_sample(sample.file)
-    format = sample.suffix.lstrip(".")
+    extension = sample.suffix.lstrip(".")
     try:
-        path = output.write(data, format)
+        path = output.write(data, extension)
     except MuseProblem:
         # Its advice is for a generation: the result is still in the chat.
         raise invalid_input("could not write the sample") from None
     info = None if sample.kind is MediaKind.AUDIO else inspect(sample.kind, data)
-    return Demo(path, len(data), format, info)
+    return Demo(path, len(data), extension, info)

@@ -11,6 +11,8 @@ from musectl.domain.custom_voice import NAME_MAX, CustomVoice, add, remove
 from musectl.domain.problem import invalid_input
 from musectl.domain.speech import DEFAULT_SPEED, SPEED_MAX, STYLE_MAX
 
+_JSON_HELP = "print JSON"
+
 
 def add_custom(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     """Add ``custom`` to the ``voice`` group; none of its commands contacts Muse."""
@@ -43,16 +45,16 @@ def add_custom(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         action="store_true",
         help="overwrite the custom voice with this name",
     )
-    create.add_argument("--json", action="store_true", help="print JSON")
+    create.add_argument("--json", action="store_true", help=_JSON_HELP)
     create.set_defaults(offline=_create)
     listing = commands.add_parser("list", help="list the custom voices")
-    listing.add_argument("--json", action="store_true", help="print JSON")
+    listing.add_argument("--json", action="store_true", help=_JSON_HELP)
     listing.set_defaults(offline=_list)
     delete = commands.add_parser("delete", help="delete a custom voice")
     delete.add_argument(
         "name", metavar="NAME", help="a name from `musectl voice custom list`"
     )
-    delete.add_argument("--json", action="store_true", help="print JSON")
+    delete.add_argument("--json", action="store_true", help=_JSON_HELP)
     delete.set_defaults(offline=_delete)
 
 

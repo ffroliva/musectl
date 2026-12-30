@@ -86,6 +86,9 @@ musectl home folder cannot be created or made private to the current user, for e
 it belongs to another user; set `MUSECTL_HOME` to a folder that user owns. `mcp setup` reports
 it for a client configuration that cannot be read, parsed or written; that file is left
 unchanged. A generation whose run cannot be recorded in the history is refused with it as well.
+[Generation over Noise](USAGE.md#generating-without-a-browser) is also refused with it when
+`MUSECTL_HISTORY` is `off`, when the history cannot be read, and with `--cost`, `--chat new` or
+attached pictures. The detail of a history that cannot be read names no path.
 
 ## not-logged-in
 **Exit:** 3. There is no saved session, it cannot be read, the chat box did not appear, or
@@ -101,7 +104,8 @@ the muse.ai page.
 
 ## busy
 **Exit:** 11. Another `musectl` generation holds the lock, or the muse.ai chat is still
-working on an earlier request. Nothing was sent. `auth logout` also reports it when the session or
+working on an earlier request. Nothing was sent. `chat delete` also reports it when Muse answers that a reply
+in the chat is still running; the chat was not deleted. `auth logout` also reports it when the session or
 login profile cannot be removed, for example while its browser is still open. `telemetry on`
 reports it when another `musectl` process holds `telemetry.db`; it then changes nothing.
 
@@ -113,7 +117,13 @@ closed first. A visible chat alone does not confirm sign-in.
 **Exit:** 42. muse.ai could not be opened, it answered the page load of a generation command, of
 `credits`, of `settings` or of `auth status` over the browser with an HTTP 5xx status, or the upload of the
 attached files did not finish (too slow, or the browser failed while it ran); nothing was sent. Over the Noise transport, a read
-that Muse still answered with HTTP status 503 after the retries also ends with this problem.
+that Muse still answered with HTTP status 503 after the retries also ends with this problem. So does a
+read whose answer is not complete within 60 seconds, plus one second for each 32 KiB received; it is not
+repeated. So does a connection that Muse refuses with HTTP status 502, 503 or 504: before each new
+attempt `musectl` repeats the four HTTPS requests that prepare a connection, among them the one that
+wakes the Muse computer. There are at most three attempts in all, none of which starts later than 20
+seconds after the first. The detail then names the HTTP status and says that the Muse computer may still be
+waking; run the command again.
 
 ## rate-limited
 **Exit:** 42. muse.ai answered with HTTP status 429 the page load of a generation command, of
@@ -165,8 +175,9 @@ reply, with links replaced by `[link]`. The prompt was sent, and musectl does no
 After such a reply the generation command reads the usage once, in the page already open, and
 appends the quota status to `detail`; `--cost` then reads the usage again, as it does after any run. A used-up quota is
 [`quota-exhausted`](#quota-exhausted) instead. A usage read that fails leaves `no-media` with no
-status. With `--transport noise` the usage is not read: `detail` carries no status, and a used-up quota
-stays `no-media`.
+status. With `--transport noise`, speech and image generation skip the usage read after a
+text reply. In that case a used-up quota can appear as `no-media`. Video generation over
+Noise waits for the clip and can end as [`generation-timeout`](#generation-timeout).
 
 Muse may have refused the prompt, or the quota may be used up. A refusal has no type of its own,
 because Muse words each one itself, with no marker in the page
@@ -192,7 +203,14 @@ top-up balance keeps generation going with the status `SUFFICIENT`
 out has not been observed: this second handling is tested only on a local page with invented replies and an
 invented status.
 
-With the same proof a run is refused before anything is sent; `detail` then says so. Usage is read
+With the same proof a run is refused before anything is sent. For
+[generation over Noise](USAGE.md#generating-without-a-browser), a recorded quota refusal
+of any media kind blocks speech, images and video, each until the same profile records a later
+success of that kind. After the limit resets, that success needs `--transport browser`, and so
+Chromium. The check reads local history, does not open the browser and does not know the
+current quota or its reset time.
+
+With the browser transport, usage is read
 first with `--cost`, and when the last run in the history ended with `quota-exhausted`. Any other
 run is sent without a reading, which would add about 8 s to it. A reading
 that does not prove the quota used up never holds a run back, nor does one that fails, except with
@@ -202,13 +220,29 @@ so the next run is sent.
 ## capture-failed
 **Exit:** 43. Muse produced the result, but it could not be read from the page, written to disk
 (a partial file may remain), or verified on read-back because the saved file differs from the
-downloaded bytes (the saved file is kept). Check the muse.ai chat before running again; save it with `musectl chat media --since 2026-01-01T00:00:00+00:00`.
+downloaded bytes (the saved file is kept). For `video t2v` over Noise, a failed MP4 structure
+check also produces this error before any file is written. Check the muse.ai chat before running again.
+The command `musectl chat media --since 2026-01-01T00:00:00+00:00` retrieves available
+media without sending another prompt.
+
+For a browser generation without `--json`, an interactive terminal also shows a manual
+Noise command on standard error. When the request and run record agree on the main chat,
+`musectl --transport noise chat media --list --type video` lists matching clips from the
+latest 500 messages at most. Speech and image hints use `audio` and `image` respectively.
+For other or uncertain targets, `musectl --transport noise chat list` lists 20 conversations
+by default (maximum 200). Neither command downloads media or identifies a unique result.
+
+The user repeats any `--env-file` and `--profile` options supplied for generation.
+The hint omits their values. The manual read may require consent and can update the local
+transcript cache under the selected history policy. The hint runs no command and adds
+nothing to JSON, redirected errors, MCP or Noise failures. Live recovery is unverified.
 
 ## output-mismatch
 **Exit:** 43. The result was saved, but it is not what was asked for: another file type, an
 incomplete file, or another aspect ratio. A file with a different requested suffix is saved under
 the suffix of its detected format, and an incomplete file keeps its detected format and suffix.
-`detail` names the saved file.
+`detail` names the saved file. For `video t2v` over Noise, a failed MP4 structure check instead
+produces [`capture-failed`](#capture-failed) with no saved file.
 
 ## browser-unavailable
 **Exit:** 24. Chromium could not be started or did not give a usable page. Install it with
@@ -217,7 +251,8 @@ If Chromium is installed, close other browser windows opened by musectl: a profi
 also ends here.
 
 ## interrupted
-**Exit:** 130. The command was interrupted (`Ctrl+C`) before it finished. If the command was a
+**Exit:** 130. The command was interrupted (`Ctrl+C`) before it finished. If the command changes
+something in Muse, the change may have been applied; check it before running again, a task with `musectl tasks list` or a chat with `musectl chat list`. If the command was a
 generation, the prompt may have been sent; check the muse.ai chat, or list the result with `musectl chat media --list --since 2026-01-01T00:00:00+00:00`, before running again.
 
 ## unexpected
@@ -248,11 +283,15 @@ changes it; an agent reports the refusal and stops. The limit is one of these:
 **Exit:** 43. Muse's service replied in an unexpected form. No prompt was sent: after a prompt is sent, such a reply ends the run under another type. Report this with the detail; `auth status` still runs with `--transport browser`, while the reads that only the Noise transport offers exit 2 under it.
 
 ## not-found
-**Exit:** 2. The conversation, file or item does not exist. If the command named a conversation, or a generation named one with `--chat`, check its id with `musectl chat list`; otherwise Muse may have moved a route, so report this with the detail.
+**Exit:** 2. The conversation, file or item does not exist. If the command named an id, check it with the matching `list` command: `musectl chat list` for a conversation, also one named with `--chat`, `musectl goals list`, `musectl tasks list` or `musectl connectors list`; if the detail names HTTP status 501, the account may not have this feature; otherwise Muse may have moved a route, so report this with the detail.
 
 ## write-unconfirmed
-**Exit:** 44. Muse did not confirm the change. The change may have been applied. Check the muse.ai Library, or `musectl settings show` for an account setting, before running again.
+**Exit:** 44. Muse did not confirm the change. The change may have been applied. Check it before running again: `musectl settings show` for an account setting, `musectl tasks list` for a task, `musectl chat list` for a chat, or the muse.ai Library for a file.
 `settings set` reports it when a new browser does not show the new value; it never clicks again.
+`tasks pause` and `tasks resume` report it when the task list read after the change does not show the wanted
+state, or cannot be read; they never send the change again.
+`chat delete` reports it when the chat list read afterwards does not prove the deletion; it keeps the local
+copy and never sends the deletion again.
 
 ## timings-unmatched
 **Exit:** 43. The audio was saved, but fewer than half of the script's words matched the

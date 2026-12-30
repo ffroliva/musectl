@@ -25,5 +25,7 @@ def fake_hatch():
 
 @pytest.fixture(autouse=True)
 def reset_fake(request):
-    if request.node.module.__name__.endswith(("test_connection", "test_rpc")):
+    if request.node.module.__name__.endswith(
+        ("test_connection", "test_gateway", "test_rpc")
+    ):
         request.getfixturevalue("fake_hatch").reset()

@@ -23,6 +23,7 @@ EXAMPLES = {
     "chat media": "musectl chat media --list --type image --json",
     "chat show": "musectl chat show --limit 10",
     "chat sync": "musectl chat sync --from-beginning",
+    "chat delete": "musectl chat delete CHAT_ID",
     "chat send": 'musectl chat send "What does Auto voice mean?"',
     "search": 'musectl search "red fox" --chat main --limit 5',
     "credits": "musectl credits --json",
@@ -50,6 +51,15 @@ EXAMPLES = {
     "library get": "musectl library get workspace/imagine_media/image.webp --view images --json",
     "files ls": "musectl files ls workspace --json",
     "files get": "musectl files get workspace/note.txt --json",
+    "approvals list": "musectl approvals list --json",
+    "goals list": "musectl goals list --json",
+    "goals show": "musectl goals show GOAL_ID",
+    "tasks list": "musectl tasks list --json",
+    "tasks runs": "musectl tasks runs --task TASK_ID --limit 5",
+    "tasks pause": "musectl tasks pause TASK_ID",
+    "tasks resume": "musectl tasks resume TASK_ID --yes --json",
+    "connectors list": "musectl connectors list --connected",
+    "connectors show": "musectl connectors show CONNECTOR_ID --json",
     "mcp run": "musectl mcp run --no-spend",
     "mcp setup": "musectl mcp setup --target claude-desktop",
     "update": "musectl update",
@@ -308,7 +318,7 @@ def _repair_out(
     name, equals, value = token.partition("=")
     suffix = PurePath(target).suffix.lower()
     if suffix in _FILE_SUFFIXES:
-        if suffix != _WRITES.get(path.split()[0]):
+        if suffix != _WRITES.get(path.partition(" ")[0]):
             return [token] if equals or not rest else [token, rest.pop(0)]
         return [f"--out-file={value}"] if equals else ["--out-file", rest.pop(0)]
     if name != "--out":
@@ -378,9 +388,10 @@ def _stand_in(
         ]
     )
     suffix = PurePath(target).suffix.lower()
-    writes = _WRITES.get(path.split()[0])
-    if known and known[0] in ("--out", "--out-dir") and suffix in _FILE_SUFFIXES:
+    writes = _WRITES.get(path.partition(" ")[0])
+    meant = known[0] if known else None
+    if meant in ("--out", "--out-dir") and suffix in _FILE_SUFFIXES:
         return ["--out-file"] if suffix == writes else []
-    if known[:1] == ["--out-file"] and suffix not in ("", writes):
+    if meant == "--out-file" and suffix not in ("", writes):
         return []
     return known

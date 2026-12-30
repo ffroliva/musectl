@@ -15,15 +15,23 @@ Success is a read-back, not a click. The result row is unambiguously this run's 
 downloaded media is checked. Anything less is a typed problem, never exit 0.
 
 **Mechanism:** in the browser the whole prompt must match one new row of the chat; over Noise the
-result must follow the prompt whose id Muse returned, with no other prompt still owed a file. The downloaded bytes are
-checked for format and completeness (PNG chunks through `IEND`, WebP `RIFF` length and padded odd
+result must follow the prompt whose id Muse returned, with no other prompt still owed a file.
+For direct video, the same check applies to all replies to each recent prompt. Only one
+unambiguous generated clip, or a finished image without conflicting video evidence, clears
+`busy` for that prompt.
+The downloaded bytes are checked for format and completeness (PNG chunks through `IEND`, WebP `RIFF` length and padded odd
 chunks, JPEG segments and scans through `EOI`, MP4 boxes, and MP3 whole MPEG 1, 2 and 2.5 frames
 with any `Xing` or `Info` frame count and only ID3v1 or APE trailing tags), and each saved file is
-hashed in pieces on read-back to compare it with the downloaded bytes. A cut file keeps its
-detected format and extension and ends as `output-mismatch`; a read-back mismatch keeps the file
+hashed in pieces on read-back to compare it with the downloaded bytes. For `video t2v` over Noise,
+the MP4 checks require valid box boundaries at the top level and inside `moov` and `trak` boxes,
+dimensions and a nonempty `mdat` box.
+They do not establish whether the video plays. A failed check ends as `capture-failed`
+before any file is written. Other cut
+files keep their detected format and extension and end as `output-mismatch`. A read-back mismatch keeps the file
 and ends as `capture-failed`, and a file that cannot be read back is kept with a warning on
 standard error.
 
+- `tests/cli/test_transport_refusal.py::test_direct_video_failure_never_writes_invalid_bytes`
 - `tests/adapters/test_muse_web.py::test_shortened_foreign_prefix_is_not_taken_for_a_prompt_of_766`
 - `tests/adapters/test_muse_web.py::test_a_lone_row_with_our_start_but_other_words_is_not_ours`
 - `tests/adapters/test_muse_web.py::test_ambiguous_prompt_is_not_taken`
@@ -91,6 +99,9 @@ and the opt-in to spend.
 after an opt-in, and `--no-spend` or `MUSECTL_NO_SPEND` removes them. `MUSECTL_NO_SPEND` (`true`,
 `1` or `yes`) refuses every generation and `chat send` before a browser starts, and a quota
 proven used up (read with `--cost` or after a `quota-exhausted` run) is refused before sending.
+Over Noise, `--cost`, `--chat new` and attached pictures are refused before the lock and before any
+picture is read, and a recorded `quota-exhausted` run of any media kind blocks each kind until a later success of
+that kind in the same profile.
 
 - `tests/adapters/test_muse_web.py::test_no_session_file_is_not_logged_in_without_a_browser`
 - `tests/integration/test_commands.py::test_blocked_page_load_sends_nothing`
@@ -107,10 +118,15 @@ proven used up (read with `--cost` or after a `quota-exhausted` run) is refused 
 - `tests/mcp/test_spend_tools.py::test_no_spend_hides_spend_tools`
 - `tests/application/test_generate.py::test_a_used_up_quota_refuses_the_run_before_it_is_sent`
 - `tests/application/test_generate_guards.py::test_no_spend_refuses_before_output_lock_usage_and_gateway`
+- `tests/application/test_generate.py::test_direct_run_waits_for_a_success_of_its_kind_after_a_limit`
+- `tests/adapters/test_history_sqlite.py::test_a_limit_of_any_kind_blocks_every_kind_again`
+- `tests/adapters/test_direct_transport.py::test_noise_never_starts_the_real_browser`
+- `tests/cli/test_transport_refusal.py::test_noise_refuses_unsupported_options_before_io`
 - `tests/cli/test_spend_guards.py::test_no_spend_refuses_generation_before_gateway_and_allows_reads`
 
 **Not enforced:** a used-up quota is refused before sending only with `--cost` or after a run that
-ended with `quota-exhausted`; the first run that meets the limit is sent. On the command line,
+ended with `quota-exhausted`; over Noise the record alone decides, so a limit that has reset can still
+block, and a cleared history blocks nothing. The first run that meets the limit is sent. On the command line,
 running a generation command is the only acknowledgement of the spend when `MUSECTL_NO_SPEND` is
 unset ([#45](https://github.com/ffroliva/musectl/issues/45)).
 
@@ -165,7 +181,10 @@ unobserved: without the notice of a media limit, `quota-exhausted` rests on the 
 text reply and is tested only on the local page. What muse.ai shows for a locked or limited
 account is unobserved too ([Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md)). A status 429 is read
 on the page load, on Settings, at sign-in and over Noise. In the browser, one that
-arrives after a prompt is sent is not detected, and the run fails later for another reason, such as a timeout. Over Noise the usage is not read after a text reply, so a used-up quota ends as `no-media`. No check tells whether a page labels a
+arrives after a prompt is sent is not detected, and the run fails later for another reason, such as a timeout.
+Over Noise, a text-only reply does not trigger a usage check. Speech and image generation
+can end as `no-media`. Direct video waits for the clip until the deadline and then reports
+`generation-timeout`, even if the text mentions a quota limit. No check tells whether a page labels a
 claim as measured, tested on the local page only, or unmeasured
 ([#45](https://github.com/ffroliva/musectl/issues/45)).
 

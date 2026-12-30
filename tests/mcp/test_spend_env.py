@@ -216,8 +216,12 @@ def test_both_setup_messages_say_generation_is_off(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+
+    def unexpected_deps() -> Deps:
+        pytest.fail("mcp setup should not invoke deps factory")
+
     for outcome in ("Added the musectl server", "left unchanged"):
-        assert run(["mcp", "setup", "--target", "codex"], lambda: pytest.fail()) == 0
+        assert run(["mcp", "setup", "--target", "codex"], unexpected_deps) == 0
         message = " ".join(capsys.readouterr().out.split())
         assert outcome in message
         assert "Generation tools are off unless" in message

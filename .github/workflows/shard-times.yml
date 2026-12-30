@@ -30,7 +30,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          expected=$(grep -c -- '- shard: ' .github/workflows/ci.yml)
+          # Only the shards after this line report their times.
+          expected=$(sed -n '/^  tests-os:/,$p' .github/workflows/ci.yml | grep -c -- '- shard: ')
           runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch develop --event push --status success --limit 20 --json databaseId --jq '.[].databaseId')
           selected=
           failed=0

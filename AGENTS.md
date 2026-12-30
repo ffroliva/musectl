@@ -57,6 +57,7 @@ the pointer.
 |---|---|
 | `src/musectl/domain/` | Requests, script checks, problem types, file inspection. No I/O |
 | `src/musectl/application/` | The `generate` use case and the ports it needs |
+| `src/musectl/account/` | Self-contained reads of goals, scheduled tasks and connectors; `_` files are private |
 | `src/musectl/adapters/` | muse.ai page driver, session store, lock, file output |
 | `src/musectl/configurator.py` | `Deps` and the adapter factories; the only importer of `adapters` outside it |
 | `src/musectl/cli/` | One module per command group |

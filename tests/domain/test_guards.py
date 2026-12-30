@@ -210,14 +210,16 @@ def test_check_spend_cap_counts_only_may_have_been_sent() -> None:
 
 
 def test_check_pre_lock_refuses_no_spend_and_cap_without_history() -> None:
+    no_spend = SpendGuard(no_spend=True)
     with pytest.raises(NotSent) as exc:
-        check_pre_lock(SpendGuard(no_spend=True), history_off=False)
+        check_pre_lock(no_spend, history_off=False)
     assert exc.value.problem.type.endswith("#spend-limit")
     assert exc.value.problem.title == "Generation limit reached"
     assert "MUSECTL_NO_SPEND" in exc.value.problem.remediation
     assert exc.value.problem.exit_code == 2
 
+    capped = SpendGuard(max_generations=5)
     with pytest.raises(MuseProblem, match="MUSECTL_HISTORY") as exc2:
-        check_pre_lock(SpendGuard(max_generations=5), history_off=True)
+        check_pre_lock(capped, history_off=True)
     assert exc2.value.problem.type.endswith("#invalid-input")
     assert exc2.value.problem.exit_code == 2

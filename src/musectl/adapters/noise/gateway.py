@@ -1,17 +1,31 @@
-"""Application ports backed by the read-only Hatch WebSocket service."""
+"""Application ports backed by the Hatch WebSocket service."""
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
+import asyncio
+from collections.abc import (
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from contextlib import AsyncExitStack, asynccontextmanager, contextmanager
 from contextvars import ContextVar
 from dataclasses import replace
 from typing import cast
 
 from musectl.adapters.noise.bootstrap import HatchBootstrap, UrllibBootstrap, bootstrap
-from musectl.adapters.noise.connection import Endpoint, HatchConnection
+from musectl.adapters.noise.connection import (
+    Endpoint,
+    HatchConnection,
+    UpgradeRefused,
+)
 from musectl.adapters.noise.conversation_json import (
+    SessionRow,
     history_query,
+    parse_delete_reply,
     parse_history,
     parse_search,
     parse_sessions,
@@ -27,14 +41,14 @@ from musectl.adapters.noise.library_json import (
 )
 from musectl.adapters.noise.mapping import Effect, Flow
 from musectl.adapters.noise.pacer import Pacer
-from musectl.adapters.noise.rpc import REPLY_MAX, ROUTES, RpcResult, call
+from musectl.adapters.noise.rpc import REPLY_MAX, ROUTES, Route, RpcResult, call
 from musectl.adapters.noise.voice_json import parse_voices
 from musectl.adapters.noise.wire import Header
 from musectl.domain.conversation import (
     ConversationId,
     ConversationRow,
     ConversationSummary,
-    Message,
+    DeleteReply,
     Transcript,
 )
 from musectl.domain.library import (
@@ -54,6 +68,7 @@ from musectl.domain.problem import (
     RequestFailed,
     capture_failed,
     invalid_input,
+    network,
     protocol_changed,
     rate_limited,
     unexpected,
@@ -66,6 +81,10 @@ _HATCH = Endpoint()
 _SPACES_QUERY = "?include_constructing=true"
 _TOO_MANY = 429
 _UNAVAILABLE = 503
+# 502 was observed twice, on the first connection after a pause (KNOWN_ISSUES.md).
+_MAYBE_ASLEEP = (502, 503, 504)
+_UPGRADE_DELAYS_S = (2.0, 3.0)  # one more attempt after each
+_UPGRADE_LIMIT_S = 20.0  # no attempt starts later than this after the first
 BootstrapFactory = Callable[[str], Awaitable[HatchBootstrap]]
 ConnectionFactory = Callable[..., Awaitable[HatchConnection]]
 
@@ -105,11 +124,11 @@ def _one_request(connection: HatchConnection) -> Iterator[None]:
     except MuseProblem as error:
         if connection.broken or isinstance(error, RequestFailed):
             raise
-        raise RequestFailed(error.problem) from error
+        raise RequestFailed(error.problem, error.http_status) from error
 
 
 class NoiseGateway:
-    """One bootstrap and WebSocket connection per read, or one for a whole ``session()``.
+    """One bootstrap and WebSocket connection per request, or one for a whole ``session()``.
 
     Every request waits its turn on the ``pacer``.
     """
@@ -137,18 +156,62 @@ class NoiseGateway:
         cookies = self._cookies() if callable(self._cookies) else self._cookies
         return await self._bootstrap_factory(cookies)
 
+    async def _dial(self, boot: HatchBootstrap) -> HatchConnection:
+        # The page's gatewayUrl names a per-VM host that public DNS does not resolve;
+        # the browser connects to the fixed Hatch endpoint and names the VM in vm_id.
+        return await self._open_connection(
+            boot.socket_params(),
+            flow=Flow(),
+            locale=boot.locale,
+            endpoint=self._endpoint,
+        )
+
+    async def _upgrade(self, boot: HatchBootstrap) -> HatchConnection:
+        """Connect; if the VM may be asleep, wake it again before each further attempt.
+
+        Nothing is dispatched before the upgrade succeeds. The caller holds the pacer's
+        turn, so the waits happen inside it.
+        """
+        deadline = asyncio.get_running_loop().time() + _UPGRADE_LIMIT_S
+        try:
+            return await self._dial(boot)
+        except UpgradeRefused as error:
+            if error.status not in _MAYBE_ASLEEP:
+                raise
+            refused = error
+        attempts = 1
+        try:
+            for delay in _UPGRADE_DELAYS_S:
+                async with asyncio.timeout_at(deadline):
+                    boot = await self._bootstrap()  # wakes the VM, renews the admission
+                    self._account_key = boot.account_key
+                    await self._pacer.pause(delay)
+                attempts += 1
+                try:
+                    return await self._dial(boot)
+                except UpgradeRefused as error:
+                    if error.status not in _MAYBE_ASLEEP:
+                        raise
+                    refused = error
+        except TimeoutError:
+            pass  # the limit passed: report the refusal below
+        except MuseProblem as error:
+            detail = (
+                f"{error.problem.detail}; an earlier attempt was refused with "
+                f"HTTP status {refused.status}"
+            )
+            error.problem = replace(error.problem, detail=detail)
+            raise
+        raise network.not_sent(
+            f"{refused.problem.detail} (attempts: {attempts}); the Muse computer may "
+            "still be waking"
+        )
+
     async def _open(self) -> HatchConnection:
         try:
             boot = await self._bootstrap()
             self._account_key = boot.account_key
-            # The page's gatewayUrl names a per-VM host that public DNS does not resolve;
-            # the browser connects to the fixed Hatch endpoint and names the VM in vm_id.
-            return await self._open_connection(
-                boot.socket_params(),
-                flow=Flow(),
-                locale=boot.locale,
-                endpoint=self._endpoint,
-            )
+            return await self._upgrade(boot)
         except MuseProblem as error:
             if error.problem.type == PROBLEM_BASE + rate_limited.slug:
                 self._pacer.back_off(self._pacer.backoff_s[0])
@@ -201,8 +264,22 @@ class NoiseGateway:
                 and slug in FALLBACK_SLUGS
                 and not isinstance(error, NotSent)
             ):
-                raise NotSent(error.problem) from error
+                raise NotSent(error.problem, error.http_status) from error
             raise
+
+    def _retry_read(self, route: Route, status: int, delays: Iterator[float]) -> bool:
+        """Back off after a 429 or 503. Only a read with a 503 can be repeated."""
+        if route.effect == Effect.READ and status == _UNAVAILABLE:
+            delay = next(delays, None)
+            if delay is None:
+                return False
+            self._pacer.back_off(delay)
+            return True
+        if status in (_TOO_MANY, _UNAVAILABLE):
+            self._pacer.back_off(self._pacer.backoff_s[0])
+            if route.effect == Effect.READ:
+                raise rate_limited(f"Muse limited the requests at {route.path}")
+        return False
 
     async def _with_retries(
         self,
@@ -211,16 +288,18 @@ class NoiseGateway:
         max_bytes: int,
         *,
         suffix: str = "",
+        any_status: bool = False,
     ) -> RpcResult:
         """Send, retrying a read answered with 503; every attempt uses one connection.
 
         A failure of the request alone, on a connection that still works, is
-        ``RequestFailed``; a 429, or a 503 that outlasts the retries, is not.
+        ``RequestFailed``; a 429, or a 503 that outlasts the retries, is not. With
+        ``any_status`` the answer to a change is returned whatever its status.
         """
         route = ROUTES[name]
         connection = self._session.get()
         if connection is not None and route.effect != Effect.READ:
-            raise unexpected(f"a read-only session cannot send {route.path}")
+            raise unexpected.not_sent(f"a read-only session cannot send {route.path}")
         retriable = route.effect == Effect.READ
         delays = iter(self._pacer.backoff_s)
         async with AsyncExitStack() as owned:
@@ -235,16 +314,13 @@ class NoiseGateway:
                         )
                 finally:
                     self._pacer.mark_done()
-                if retriable and result.status == _TOO_MANY:
-                    self._pacer.back_off(self._pacer.backoff_s[0])
-                    raise rate_limited(f"Muse limited the requests at {route.path}")
-                delay = next(delays, None)
-                if not retriable or result.status != _UNAVAILABLE or delay is None:
+                if not self._retry_read(route, result.status, delays):
                     break
-                self._pacer.back_off(delay)
         if retriable and result.status == _UNAVAILABLE:
             # An outage outlasted the retries: not one request's failure.
             return result.ok(connection._flow, route)
+        if any_status:
+            return result
         with _one_request(connection):
             return result.ok(connection._flow, route)
 
@@ -286,9 +362,19 @@ class NoiseGateway:
         return self._account_key
 
     async def list_conversations(self, limit: int) -> list[ConversationRow]:
-        payload = await self._request("sessions")
-        sessions = parse_sessions(payload)
-        primary = primary_session(sessions)
+        sessions = parse_sessions(await self._request("sessions"))
+        return self._rows(sessions[:limit], primary_session(sessions))
+
+    async def all_conversations(self) -> list[ConversationRow]:
+        sessions = parse_sessions(await self._request("sessions"))
+        if sum(row.is_primary for row in sessions) != 1:
+            raise protocol_changed("Muse does not list exactly one main chat")
+        return self._rows(sessions, primary_session(sessions))
+
+    @staticmethod
+    def _rows(
+        sessions: Sequence[SessionRow], primary: ConversationId | None
+    ) -> list[ConversationRow]:
         return [
             ConversationRow(
                 ConversationSummary(
@@ -300,7 +386,7 @@ class NoiseGateway:
                 pinned=row.pinned,
                 unread=row.unread_count,
             )
-            for row in sessions[:limit]
+            for row in sessions
         ]
 
     async def transcript(
@@ -315,16 +401,7 @@ class NoiseGateway:
         return Transcript(
             transcript.conversation,
             tuple(
-                Message(
-                    message.id,
-                    message.role,
-                    terminal_safe(message.text, len(message.text)),
-                    message.media,
-                    message.created_at,
-                    message.complete,
-                    message.event_seq,
-                    message.unknown_media,
-                )
+                replace(message, text=terminal_safe(message.text, len(message.text)))
                 for message in transcript.messages
             ),
             page.has_more,
@@ -349,6 +426,35 @@ class NoiseGateway:
 
     async def voices(self):
         return parse_voices(await self._request("voices"))
+
+    async def read_json(
+        self, name: str, params: Mapping[str, object] | None = None, *, suffix: str = ""
+    ) -> object:
+        """The JSON reply of a read route in ``ROUTES``, for a module that parses its own."""
+        if ROUTES[name].effect != Effect.READ:
+            raise unexpected(f"{ROUTES[name].path} is not a read")
+        return await self._request(name, params, suffix=suffix)
+
+    async def write(self, name: str, *, suffix: str = "") -> None:
+        """Send the change ``name`` once, without a body; the reply is not read.
+
+        ``NotSent`` only when no connection could be opened, or inside a ``session()``. The
+        read path is not used: it turns a ``protocol-changed`` reply to a change that was
+        sent into ``NotSent``.
+        """
+        if ROUTES[name].effect != Effect.MUTATE:
+            raise unexpected(f"{ROUTES[name].path} is not a change")
+        await self._with_retries(name, None, REPLY_MAX, suffix=suffix)
+
+    async def delete_conversation(self, conversation: ConversationId) -> DeleteReply:
+        """Send the deletion once. ``NotSent`` as for ``write``; any other failure may have worked."""
+        result = await self._with_retries(
+            "session_delete",
+            {"method": "/api/session/delete", "session_id": conversation.value},
+            REPLY_MAX,
+            any_status=True,
+        )
+        return parse_delete_reply(result)
 
     async def list_library(
         self, view: LibraryView, limit: int, offset: int

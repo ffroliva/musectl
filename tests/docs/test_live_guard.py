@@ -10,6 +10,7 @@ from typing import Any, cast
 import pytest
 
 from musectl import configurator
+from musectl.adapters.profiles import profile_dir
 from tests.conftest import _isolated_home
 from tests.e2e.conftest import require_live_opt_in
 from tests.e2e.live_guard import live_skip_reason
@@ -66,27 +67,66 @@ def test_live_session_home_is_removed_after_fixture_teardown(
     assert not live_home.exists()
 
 
+@pytest.mark.parametrize("profile", [None, "paper-kite"])
 def test_a_reused_session_is_a_copy_and_needs_no_login(
+    tmp_path: Path,
+    tmp_path_factory: pytest.TempPathFactory,
+    monkeypatch: pytest.MonkeyPatch,
+    profile: str | None,
+) -> None:
+    own = tmp_path / "own"
+    monkeypatch.setenv("MUSECTL_HOME", str(own))
+    if profile:
+        monkeypatch.setenv("MUSECTL_PROFILE", profile)
+        profile_dir(own, "other").mkdir(parents=True)
+    session = profile_dir(own, profile or "default") / "session.json"
+    session.parent.mkdir(parents=True)
+    session.write_bytes(b"fixture only")
+    monkeypatch.setenv("MUSECTL_LIVE_REUSE_SESSION", "1")
+    fixture = cast(Any, isolated_session_home).__wrapped__(tmp_path_factory)
+    next(fixture)
+    live_home = Path(os.environ["MUSECTL_HOME"])
+    assert live_home != own
+    assert cast(Any, login_state).__wrapped__(None) == {"logged_in": True}
+    copied = configurator.profile_home() / "session.json"
+    assert copied == live_home / session.relative_to(own)
+    assert copied.read_bytes() == b"fixture only"
+    copied.unlink()
+    with pytest.raises(StopIteration):
+        next(fixture)
+    assert Path(os.environ["MUSECTL_HOME"]) == own
+    assert not live_home.exists()
+    assert session.read_bytes() == b"fixture only"
+    unused = cast(Any, None)
+    with pytest.raises(pytest.skip.Exception, match="reuses a saved session"):
+        login_case(unused, {"logged_in": True})
+
+
+def test_failed_session_copy_restores_home_and_removes_temporary_files(
     tmp_path: Path,
     tmp_path_factory: pytest.TempPathFactory,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     own = tmp_path / "own"
     monkeypatch.setenv("MUSECTL_HOME", str(own))
+    monkeypatch.setenv("MUSECTL_LIVE_REUSE_SESSION", "1")
     session = configurator.profile_home() / "session.json"
     session.parent.mkdir(parents=True)
     session.write_bytes(b"fixture only")
-    monkeypatch.setenv("MUSECTL_LIVE_REUSE_SESSION", "1")
+    live_home = tmp_path / "isolated"
+    live_home.mkdir()
+    monkeypatch.setattr(tmp_path_factory, "mktemp", lambda name: live_home)
+
+    def fail_copy(source, destination):
+        raise OSError("copy failed")
+
+    monkeypatch.setattr("shutil.copy2", fail_copy)
     fixture = cast(Any, isolated_session_home).__wrapped__(tmp_path_factory)
-    next(fixture)
-    assert Path(os.environ["MUSECTL_HOME"]) != own
-    assert cast(Any, login_state).__wrapped__(None) == {"logged_in": True}
-    (configurator.profile_home() / "session.json").unlink()
-    with pytest.raises(StopIteration):
+    with pytest.raises(OSError, match="copy failed"):
         next(fixture)
+    assert Path(os.environ["MUSECTL_HOME"]) == own
+    assert not live_home.exists()
     assert session.read_bytes() == b"fixture only"
-    with pytest.raises(pytest.skip.Exception, match="reuses a saved session"):
-        login_case(cast(Any, None), {"logged_in": True})
 
 
 def test_reusing_a_session_that_does_not_exist_fails(

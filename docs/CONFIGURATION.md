@@ -28,11 +28,13 @@ Only Windows has been run against muse.ai. What has been run on macOS and Linux 
 | `MUSECTL_MAX_GENERATIONS` | unset | Positive integer (at most 9 digits) cap on runs that may have been sent in the last 24 hours in this account, under every profile that holds it or whose account is not known, from the command line and the MCP tools together; unset means no cap. Refused when `MUSECTL_HISTORY=off`; any invalid value exits 2 |
 | `MUSECTL_NO_SPEND` | unset | Set to `true`, `1` or `yes` (in any case) to refuse every generation, from the command line or an MCP tool, and `chat send` before anything is sent or a browser starts; `mcp run` then offers no generation tool; `false`, `0` or `no` disables it; any other value exits 2 |
 | `MUSECTL_ENV_FILE` | `./.env` | `.env` file that takes the place of `./.env`; the `--env-file` flag wins. The file must exist |
-| `MUSECTL_HISTORY` | `store` | Prompt retention: `store`, `redacted` (hash only) or `off`; an empty value counts as unset. Any other value makes generation commands refuse before anything is sent |
+| `MUSECTL_HISTORY` | `store` | Prompt retention: `store`, `redacted` (hash only) or `off`; an empty value counts as unset. Any other value makes generation commands refuse before anything is sent. [Generation over Noise](USAGE.md#generating-without-a-browser) refuses `off` |
 | `MUSECTL_TRANSPORT` | `auto` | How Muse is reached: `auto`, `noise` or `browser`; the `--transport` flag wins. Any other value exits 2 |
 | `MUSECTL_MCP_SPEND` | unset | Read by `mcp run`: only `true`, `1` or `yes` offers the [MCP](MCP.md#start) generation tools |
 | `MUSECTL_TELEMETRY` | unset | Set to `0`, `false`, `off` or `no` to disable local usage counters in `telemetry.db` and the weekly upload |
 | `DO_NOT_TRACK` | unset | Any non-empty value other than `0` disables local usage counters in `telemetry.db` and the weekly upload |
+| `PYTHONIOENCODING` | unset | Python's own variable, `encoding:errors`. On Windows, an encoding named here replaces the UTF-8 of [output to a file or a pipe](USAGE.md#common-behaviour) |
+| `PYTHONUTF8` | unset | Python's own variable. On Windows, any non-empty value leaves the encoding of output to a file or a pipe to Python |
 
 ## `.env` files
 
@@ -55,7 +57,9 @@ command.
 | `MUSECTL_TELEMETRY` | `on`, `off` | `on` | no: use `musectl telemetry on` or `off` |
 | `MUSECTL_MCP_SPEND` | environment only | unset | no |
 
-With `MUSECTL_TRANSPORT` at `auto`, `voice tts` and `image t2i` use the browser. `auth status` tries the
+With `MUSECTL_TRANSPORT` at `auto`, `voice tts`, `image t2i` and `video t2v` use the browser. `noise` in this
+variable has the effect of `--transport noise`: they open no browser, refuse `--cost` and need a readable history
+(`store` or `redacted`). `auth status` tries the
 Noise transport first and uses the browser only when the Noise transport fails before anything is sent (`network` or `protocol-changed`).
 
 The home is resolved from the environment variable, else from `MUSECTL_HOME` in `./.env`, else from

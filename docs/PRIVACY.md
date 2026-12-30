@@ -17,17 +17,17 @@ chosen for each command.
 | `profile_<name>/` | home folder | One folder per profile; two profiles may hold one Muse account. It holds that profile's `session.json`, sign-in profile, `history.db`, `cache.db`, `account`, `generate.lock` and `login.lock`; the rows below marked "profile folder" are in it | `musectl auth login`, and any command on a home made before profiles |
 | `session.json` | profile folder | Playwright browser storage state limited to `muse.ai` (cookies whose domain is `muse.ai` or a subdomain of it, and the origin storage of origins on those hosts); protected with the Windows Data Protection API for the current user on Windows (other programs running as that user can still read it) and stored as plain text on macOS and Linux | `musectl auth login` |
 | `account` | profile folder | 16 hexadecimal characters: a truncated SHA-256 of the id of the account's main chat, used to tell profiles of one account apart; no chat id, name or address | `musectl auth login` |
-| `locks/<account>.lock` | home folder | OS handle lock that allows one generation at a time per Muse account, named after `account` | Generation commands, `musectl chat send`, `musectl auth logout` |
+| `locks/<account>.lock` | home folder | OS handle lock that allows one generation at a time per Muse account, named after `account` | Generation commands, `musectl chat send`, `musectl chat delete`, `musectl auth logout` |
 | `musectl-profile-*/` | profile folder | Temporary Chromium browser profile used for interactive sign-in; deleted when the sign-in browser closes | `musectl auth login` |
 | `.env` | home folder; also the working directory with `--local` | Settings written by the user (`MUSECTL_TRANSPORT`, `MUSECTL_HISTORY`, `MUSECTL_HOME`, `MUSECTL_PROFILE`); no credentials | `musectl config set`, `musectl config unset` |
 | `history.db` | profile folder | SQLite database of generation runs, including prompt text by default | Generation commands, `musectl history list` (when not `off`), `musectl history clear --yes` |
-| `cache.db` | profile folder | SQLite database of conversations, messages and Feed items read with `musectl`; message text is kept when `MUSECTL_HISTORY` is `store` and dropped when it is `redacted`; Feed titles, text and media names are kept when `MUSECTL_HISTORY` is `store` and omitted when it is `redacted`; nothing is written when it is `off`. It also holds a word index of the cached message text for `musectl search`, which a purge, `musectl auth logout` and a `redacted` rewrite clear with the text. While another `musectl` process reads the cache, cleared text can remain in the cache log (`cache.db-wal`) until that process ends. | `musectl chat list`, `show`, `sync`, `media` and `musectl feed`; deleted by `musectl auth logout` |
+| `cache.db` | profile folder | SQLite database of conversations, messages and Feed items read with `musectl`; message text is kept when `MUSECTL_HISTORY` is `store` and dropped when it is `redacted`; Feed titles, text and media names are kept when `MUSECTL_HISTORY` is `store` and omitted when it is `redacted`; nothing is written when it is `off`, except the id of the main chat by `musectl chat delete`. It also holds a word index of the cached message text for `musectl search`, which a purge, `musectl auth logout` and a `redacted` rewrite clear with the text. While another `musectl` process reads the cache, cleared text can remain in the cache log (`cache.db-wal`) until that process ends. | `musectl chat list`, `show`, `sync`, `media` and `musectl feed`; deleted by `musectl auth logout` |
 | `telemetry.db` | home folder | SQLite database of weekly local usage and failure counters, and the state of the weekly upload (notice shown, reports sent, last attempt) | CLI commands (except `--help`, `--version`, `musectl docs` and `musectl telemetry`) and MCP tool calls when enabled; `musectl telemetry on` |
 | `telemetry.consent` | home folder | Time and notice version of the consent to the weekly upload | `musectl telemetry on`; deleted by `musectl telemetry off` |
 | `telemetry.off` | home folder | Empty opt-out sentinel file that keeps local telemetry disabled even if `telemetry.db` is deleted | `musectl telemetry off` |
 | `voices.json` | home folder | Muse's voice catalog (ids, names, genders, accents, tones, descriptions) and the time it was read; no account data | `musectl voice list` |
 | `custom-voices.json` | home folder | The voices the user named: name, Muse voice, speed and style text; no account data | `musectl voice custom create`, `musectl voice custom delete` |
-| `generate.lock` | profile folder | OS handle lock that allows one generation at a time per profile | Generation commands, `musectl chat send`, `musectl auth logout` |
+| `generate.lock` | profile folder | OS handle lock that allows one generation at a time per profile | Generation commands, `musectl chat send`, `musectl chat delete`, `musectl auth logout` |
 | `login.lock` | profile folder | OS handle lock that allows one sign-in at a time; holds no account data | `musectl auth login`, `musectl auth logout` |
 | `muse-<subcommand>-<8 hex>.<ext>` or a safe title-based name | current directory or chosen output path | Generated media or downloaded library/workspace files | Generation, `musectl library get` and `musectl files get` |
 
@@ -169,8 +169,9 @@ It saves the browser state only after Muse accepts the cookies.
 
 `musectl auth status`, `musectl search` with `--live` and the `musectl chat` read and sync commands
 (`list`, `show`, `sync`, `media`) use the Noise transport, as does `musectl auth login` after sign-in, to read the
-session list and identify the account (not with `--transport browser`). `musectl voice tts` and
-`musectl image t2i` use it with `--transport noise`; otherwise generation commands use the browser, as
+session list and identify the account (not with `--transport browser`). With `--transport noise`,
+`musectl voice tts`, `musectl image t2i` and `musectl video t2v` submit prompts and download
+results over Noise. Generation uses the browser by default, as
 `musectl chat send` and `musectl credits` always do. The Noise transport sends, in order:
 
 1. Over HTTPS to `https://muse.ai`, with the cookie header built from `session.json`: `GET /`
@@ -183,14 +184,16 @@ session list and identify the account (not with `--transport browser`). `musectl
    are not sent to this host.
 3. Inside that channel, requests to the routes `POST /api/ping`, `GET /api/session/list`,
    `GET /chat/history`, `GET /chat/search`, `GET /api/feed`, `POST /fs/library`, `POST /fs/list`,
-   `POST /fs/stat`, `GET /fs/raw/<path>` and `GET /spaces/v2`. The first two read account metadata;
+   `POST /fs/stat`, `GET /fs/raw/<path>`, `GET /spaces/v2`, `GET /approvals`, `GET /goals`, `GET /goals/<id>`,
+   `GET /tasks`, `GET /tasks/runs`, `GET /connectors`, `GET /connectors/<id>` and
+   `GET /connectors/<id>/accounts`. The first two read account metadata;
    `/chat/history` reads conversations, `/chat/search` carries the words given to `musectl search` with
    `--live`, and `/api/feed` reads Feed items. The Feed request sends
    `UTC` as the `timezone` parameter unless `--timezone` is given.
    Library and workspace commands send the selected view, page limit and offset, or the supplied
    workspace path. `library get` and `files get` also read file bytes into the chosen local output
    folder. No prompt or generated content is sent by these commands.
-4. With `--transport noise`, `voice tts` and `image t2i` also send `POST /chat/stream` inside that
+4. With `--transport noise`, `voice tts`, `image t2i` and `video t2v` send `POST /chat/stream` inside that
    channel. It carries the prompt text, a fixed id made from the account key (`node_id`) and, with
    `--chat`, the id of the side chat. The result is then read through the history and file routes above.
 
@@ -199,6 +202,30 @@ session list and identify the account (not with `--transport browser`). `musectl
 
 `musectl voice list` uses the Noise transport on its first run and with `--refresh`, and sends
 `GET /api/voice/available-voices` with no parameters. Other runs send nothing.
+
+`musectl approvals list` uses the Noise transport to read the requests that wait for the user's approval, and
+sends nothing else. It prints the title, question and explanation that Muse shows for a request, which can hold
+private text. Muse's reply also holds the full content of what it wants to send or do, and requests answered
+before; musectl prints neither and stores nothing of the reply. `--debug-wire` shows only the size of this reply, without key
+names.
+
+`musectl goals`, `musectl tasks` and `musectl connectors` use the Noise transport to read the
+account's goals, scheduled tasks, task runs, connectors and a connector's linked accounts. They send
+the id given on the command line, if any, and for `tasks runs` the limit. They print selected fields
+of the reply and store none of it on disk. `musectl tasks pause` and `musectl tasks resume` also send
+the id in one `POST` request without a body, and read the task list before and after it. The question
+that they ask at a terminal shows the title of the task.
+
+`musectl chat delete` uses the Noise transport to read the whole chat list before and after one
+`POST /session/delete` request, which carries the id of the chat. At a terminal it shows the title and
+the last update of the chat. It then deletes the chat's messages, title, position and search words from
+this profile's `cache.db`, whatever `MUSECTL_HISTORY` is set to. It does not delete the generation history
+(`history.db`), which holds the prompts and file paths of generations, the files already downloaded, or the
+copy in another profile. A `chat sync` or `chat show` that runs at the same time can write the copy back;
+running the command again removes it. When the deleted chat was the main chat before, messages of the present
+main chat that were cached under it are deleted with it; `musectl chat sync` reads the latest ones again. Any program that can run commands, an AI agent included, can
+delete a chat with `--yes`. In one live test, an image made in the chat was still in the Muse Library
+about 10 minutes after the deletion.
 
 `musectl library list`, `musectl library get`, `musectl files ls`, and `musectl files get` use the
 Noise transport. Listing sends a library preset and paging values, a workspace path, or the Spaces
@@ -257,8 +284,8 @@ history, among them `history list`, `history clear` and `auth logout`, run as us
 
 `MUSECTL_HISTORY` controls only `history.db`. A prompt passed on the command line still stays
 in the shell's command history and is visible in operating system process lists while the
-command runs, whatever `MUSECTL_HISTORY` is set to. For `musectl voice tts`, `--text-file`
-avoids placing spoken text on the command line; the image and video commands accept prompts
+command runs, whatever `MUSECTL_HISTORY` is set to. For `musectl voice tts` and `musectl chat send`,
+`--text-file` avoids placing the text on the command line; the image and video commands accept prompts
 only as command-line arguments.
 
 ### Switch history off

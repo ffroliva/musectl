@@ -2,15 +2,22 @@ import os
 import sqlite3
 import subprocess
 import sys
+from contextlib import closing, nullcontext
 from dataclasses import replace
 from pathlib import Path
-from typing import Literal
 
 import pytest
 
 from musectl.adapters import history_sqlite
-from musectl.adapters.history_sqlite import SqliteHistory, history_policy
+from musectl.adapters.history_sqlite import (
+    AccountHistory,
+    SqliteHistory,
+    history_policy,
+)
+from musectl.application.ports import History
 from musectl.domain.history import (
+    OutcomeStatus,
+    PromptPolicy,
     Reference,
     RunOutcome,
     RunStart,
@@ -18,7 +25,7 @@ from musectl.domain.history import (
     prompt_hash,
 )
 from musectl.domain.media import MediaKind
-from musectl.domain.problem import MuseProblem
+from musectl.domain.problem import LimitRefused, MuseProblem, quota_exhausted
 from tests.memory_history import MemoryHistory
 
 
@@ -27,7 +34,7 @@ def _run(prompt="a prompt"):
 
 
 def _outcome(
-    status: Literal["ok", "fail"] = "ok",
+    status: OutcomeStatus = "ok",
     problem_type: str | None = None,
     detail: str | None = "done",
 ):
@@ -160,6 +167,10 @@ def test_storage_errors_reach_the_caller_so_it_can_warn(tmp_path, monkeypatch):
     assert "private filesystem detail" not in exc.value.problem.detail
 
 
+@pytest.mark.skipif(
+    "config.getoption('--sharpit', False)",
+    reason="sharpit replaces sqlite3.connect as well",
+)
 def test_setup_failure_closes_connection(tmp_path, monkeypatch):
     store = SqliteHistory(tmp_path / "history.db", "store")
     connections = []
@@ -371,3 +382,161 @@ def test_migration_refuses_a_version_that_became_newer(tmp_path):
             history_sqlite._migrate(connection)
     finally:
         connection.close()
+
+
+_IMAGE = RunStart("image t2i", MediaKind.IMAGE, "a fox", "cli")
+_VIDEO = RunStart("video t2v", MediaKind.VIDEO, "a fox", "cli")
+_VOICE = RunStart("voice tts", MediaKind.AUDIO, "hello", "cli")
+
+
+_RUNS = {run.kind: run for run in (_VOICE, _IMAGE, _VIDEO)}
+_LIMIT_DETAILS = ["weekly video limit reached", "a limit is reached; scope unknown"]
+
+
+def _store(backend: str, path: Path, policy: PromptPolicy = "store") -> History:
+    if backend == "memory":
+        return MemoryHistory(policy)
+    return SqliteHistory(path, policy)
+
+
+def _limit(store: History, kind: MediaKind, detail: str = _LIMIT_DETAILS[0]) -> int:
+    run_id = store.start(_RUNS[kind])
+    assert run_id is not None
+    store.finish(run_id, _outcome("fail", quota_exhausted.slug, detail))
+    return run_id
+
+
+def _blocked(store: History) -> set[MediaKind]:
+    return {kind for kind in MediaKind if store.quota_blocked(kind)}
+
+
+@pytest.mark.parametrize("backend", ["sqlite", "memory"])
+@pytest.mark.parametrize("policy", ["store", "redacted"])
+@pytest.mark.parametrize(
+    ("kind", "command"),
+    [
+        (MediaKind.AUDIO, "voice tts"),
+        (MediaKind.IMAGE, "image t2i"),
+        (MediaKind.IMAGE, "image i2i"),
+        (MediaKind.VIDEO, "video t2v"),
+        (MediaKind.VIDEO, "video i2v"),
+        (MediaKind.VIDEO, "video r2v"),
+    ],
+)
+def test_only_a_success_of_the_same_kind_clears_a_recorded_limit(
+    tmp_path: Path, backend: str, policy: PromptPolicy, kind: MediaKind, command: str
+) -> None:
+    store = _store(backend, tmp_path / "history.db", policy)
+    assert _blocked(store) == set()
+    others = [_RUNS[other] for other in MediaKind if other is not kind]
+
+    row = store.get(_limit(store, others[0].kind))
+    assert row is not None
+    assert (row.prompt is None) == (row.detail is None) == (policy == "redacted")
+    assert store.quota_blocked(kind)
+
+    own = _RUNS[kind]
+    store.finish(store.start(own), _outcome("fail", "generation-timeout"))
+    store.finish(store.start(own), _outcome("interrupted", "interrupted"))
+    assert store.start(own) is not None  # a run that never ended
+    for other in others:
+        store.finish(store.start(other), _outcome())
+    assert _blocked(store) == {kind}
+
+    store.finish(store.start(replace(own, command=command)), _outcome())
+    assert _blocked(store) == set()
+
+
+@pytest.mark.parametrize("backend", ["sqlite", "memory"])
+@pytest.mark.parametrize("detail", _LIMIT_DETAILS)
+@pytest.mark.parametrize("first", MediaKind)
+@pytest.mark.parametrize("cleared", MediaKind)
+def test_a_limit_of_any_kind_blocks_every_kind_again(
+    tmp_path: Path, backend: str, detail: str, first: MediaKind, cleared: MediaKind
+) -> None:
+    store = _store(backend, tmp_path / "history.db")
+    _limit(store, first, detail)
+    assert _blocked(store) == set(MediaKind)
+    store.finish(store.start(_RUNS[cleared]), _outcome())
+    assert _blocked(store) == set(MediaKind) - {cleared}
+    _limit(store, MediaKind.IMAGE, detail)
+    assert _blocked(store) == set(MediaKind)
+
+
+@pytest.mark.parametrize("backend", ["sqlite", "memory"])
+def test_a_limit_is_never_read_from_the_text_of_another_failure(
+    tmp_path: Path, backend: str
+) -> None:
+    store = _store(backend, tmp_path / "history.db")
+    for problem in ("generation-timeout", "no-media"):
+        run_id = store.start(_VIDEO)
+        store.finish(run_id, _outcome("fail", problem, "quota-exhausted: weekly limit"))
+    assert _blocked(store) == set()
+
+
+def test_a_limit_of_another_profile_of_the_account_does_not_block(
+    tmp_path: Path,
+) -> None:
+    other = tmp_path / "other.db"
+    _limit(SqliteHistory(other, "store"), MediaKind.VIDEO)
+    store = AccountHistory(
+        tmp_path / "own.db", "store", nullcontext, lambda: {"work": other}
+    )
+    assert _blocked(store) == set()
+    _limit(store, MediaKind.VIDEO)
+    assert _blocked(store) == set(MediaKind)
+
+
+def test_sqlite_quota_check_leaves_a_running_run_open(tmp_path: Path) -> None:
+    path = tmp_path / "history.db"
+    store = SqliteHistory(path, "store", run_lock=nullcontext)
+    _limit(store, MediaKind.IMAGE)
+    open_id = store.start(_VIDEO)
+    assert open_id is not None
+    assert _blocked(store) == set(MediaKind)
+
+    with closing(sqlite3.connect(path)) as connection:
+        status = connection.execute(
+            "SELECT status FROM runs WHERE id = ?", (open_id,)
+        ).fetchone()[0]
+    assert status == "running"
+
+
+@pytest.mark.parametrize("kind", MediaKind)
+@pytest.mark.parametrize("backend", ["memory", "sqlite", "corrupt"])
+def test_quota_check_rejects_disabled_history_before_reading(
+    tmp_path: Path, backend: str, kind: MediaKind
+) -> None:
+    path = tmp_path / "history.db"
+    if backend == "corrupt":
+        path.write_text("not sqlite")
+    store = _store(backend, path, "off")
+    with pytest.raises(LimitRefused) as exc:
+        store.quota_blocked(kind)
+    assert exc.value.problem.type.endswith("#invalid-input")
+    assert exc.value.problem.exit_code == 2
+    assert "MUSECTL_HISTORY" in exc.value.problem.detail
+    if backend != "corrupt":
+        assert not path.exists()
+
+
+@pytest.mark.parametrize("kind", MediaKind)
+@pytest.mark.parametrize("damage", ["corrupt", "newer"])
+def test_quota_check_propagates_sqlite_read_failure(
+    tmp_path: Path, damage: str, kind: MediaKind
+) -> None:
+    path = tmp_path / "history.db"
+    if damage == "corrupt":
+        path.write_text("not sqlite")
+    else:
+        with closing(sqlite3.connect(path)) as connection:
+            connection.execute("PRAGMA user_version = 3")
+    history = SqliteHistory(path, "store")
+    with pytest.raises(LimitRefused) as exc:
+        history.quota_blocked(kind)
+    assert exc.value.problem.type.endswith("#invalid-input")
+    assert exc.value.problem.exit_code == 2
+    assert str(tmp_path) not in exc.value.problem.detail
+    assert "file is not a database" not in exc.value.problem.detail
+    if damage == "newer":
+        assert "3" in exc.value.problem.detail

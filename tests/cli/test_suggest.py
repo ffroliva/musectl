@@ -1,3 +1,4 @@
+import argparse
 import json
 import shlex
 
@@ -296,3 +297,10 @@ def test_a_file_the_command_cannot_write_gets_no_rewrite(argv: list[str]) -> Non
 @pytest.mark.parametrize("path", ["image t2i", "video t2v", "voice tts"])
 def test_ambiguous_out_always_prefers_directory_option(path: str) -> None:
     assert "--out-dir" in _advice(*path.split(), "x", "--out", "d")
+
+
+@pytest.mark.parametrize("argv", [["--out", "x.mp3"], ["--outdir", "x"]])
+def test_a_parser_without_commands_gets_advice_not_a_crash(argv: list[str]) -> None:
+    parser = argparse.ArgumentParser(exit_on_error=False)
+    parser.add_argument("--out-dir")
+    advice.advise(parser, argv)

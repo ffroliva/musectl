@@ -13,6 +13,11 @@ scheduled. Each item names the issue that tracks it, or says that none does.
   [docs/FIRST_RUN.md](docs/FIRST_RUN.md), while only Windows has been run against muse.ai
   (no issue).
 - Measure plans other than Free (no issue).
+- Save a generated video above 64 MiB from muse.ai; the larger limit is measured only against the local copy
+  of the page (#130).
+- Read a large answer over a slow connection; the time limit of an answer is measured only on a fast one
+  (no issue).
+- Find why the first command after a pause can still fail with `network` (no issue).
 
 ## Failure reporting
 
@@ -23,3 +28,15 @@ scheduled. Each item names the issue that tracks it, or says that none does.
 ## Input checks
 
 - Measure how muse.ai treats markdown beyond emphasis and backticks (no issue).
+
+## Account commands
+
+- Observe a waiting approval request and its answer, as the basis for a command that answers one; `approvals list`
+  only shows them (no issue).
+- Observe an edit of a goal, as the basis for commands that change goals (no issue).
+- Read more than the first page of goals (no issue).
+
+## Prompts
+
+- Take the prompt of `image` and `video` from a file or standard input, as `voice tts` and `chat send` do
+  (no issue).

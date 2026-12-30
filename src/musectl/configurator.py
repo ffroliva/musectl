@@ -14,7 +14,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from musectl.account import AccountPort, AccountReader
 from musectl.application.ports import (
+    ChatDeletePort,
     ConversationPort,
     CustomVoiceStorePort,
     FeedPort,
@@ -49,7 +51,7 @@ class Deps:
     # The Noise-transport ports; ``None`` where that transport is not wired in.
     conversations: ConversationPort | None = None
     session: SessionPort | None = None
-    generator: MediaGeneratorPort | None = None  # speech and images, no browser
+    generator: MediaGeneratorPort | None = None  # text to speech, image or video
     cache: Callable[[], LocalCache] | None = None
     transport: str = "auto"
     transport_flag: str | None = (
@@ -68,6 +70,8 @@ class Deps:
     # The generation lock without the signed-in check, for `auth logout`.
     removal_lock: Callable[[], Lock] | None = None
     word_aligner: WordAligner | None = None
+    account: AccountPort | None = None
+    chat_delete: ChatDeletePort | None = None
 
 
 def default_deps() -> Deps:
@@ -100,6 +104,7 @@ def default_deps() -> Deps:
         lock,
         history(root),
         conversations=noise,
+        chat_delete=noise,
         feed=noise,
         library=noise,
         folder=lambda path, overwrite: FolderOutput(path, overwrite),
@@ -113,6 +118,7 @@ def default_deps() -> Deps:
         profile=name,
         remove_profile=lambda: store.remove_home(removal_lock),
         removal_lock=removal_lock,
+        account=AccountReader(noise),
     )
 
 

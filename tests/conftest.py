@@ -56,7 +56,9 @@ def pytest_terminal_summary(
         terminalreporter.write_line(warning, yellow=True, bold=True)
 
 
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+def pytest_collection_modifyitems(
+    config: pytest.Config, items: list[pytest.Item]
+) -> None:
     """CI runs a slow shard in slices: ``PYTEST_SLICE=1/2`` keeps the first of two.
 
     The slices split the tests by measured time (``scripts/ci/shard_times.py``).
@@ -74,6 +76,13 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
         items[:] = [
             item for item, owner in zip(items, owners, strict=True) if owner == part - 1
         ]
+    if config.getoption("--sharpit", False):
+        # Each command opens the local file and reads its version again, so a test that runs
+        # five commands would count as a repeated query, one accepted finding per test.
+        reason = "the database is a local file that each command opens again"
+        accepted = pytest.mark.sharpit(allow_n_plus_one=True, reason=reason)
+        for item in items:
+            item.add_marker(accepted)
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -179,3 +188,32 @@ def gateway() -> FakeGateway:
 @pytest.fixture
 def deps(gateway: FakeGateway) -> Deps:
     return Deps(gateway, nullcontext, MemoryHistory())
+
+
+class Locks:
+    """The generation lock, counting how often it is taken."""
+
+    def __init__(self) -> None:
+        self.taken = 0
+
+    def __call__(self) -> nullcontext[None]:
+        self.taken += 1
+        return nullcontext()
+
+
+@pytest.fixture
+def locks() -> Locks:
+    return Locks()
+
+
+@pytest.fixture
+def usage_reads(gateway: FakeGateway, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The usage reads the browser was asked for: a failure raised there is swallowed."""
+    reads: list[str] = []
+
+    async def read_usage() -> Usage:
+        reads.append("read")
+        return USAGE
+
+    monkeypatch.setattr(gateway, "read_usage", read_usage)
+    return reads

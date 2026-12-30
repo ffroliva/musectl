@@ -13,6 +13,8 @@ from musectl.domain.history import (
     RunStart,
     completed,
 )
+from musectl.domain.media import MediaKind
+from musectl.domain.problem import invalid_input, quota_exhausted
 
 _OPEN = RunOutcome(
     "ok", None, None, None, None, None, None, None, None, 0.0, None, None
@@ -76,3 +78,19 @@ class MemoryHistory(History):
         count = len(self._records)
         self._records.clear()
         return count
+
+    def quota_blocked(self, kind: MediaKind) -> bool:
+        if self.policy == "off":
+            raise invalid_input.refused(
+                f"direct {kind.value} generation requires run history, but "
+                "MUSECTL_HISTORY is off; nothing was sent",
+                remediation="Set MUSECTL_HISTORY to store or redacted, or use "
+                "`--transport browser`.",
+            )
+        same_kind = {key for key, run in self._started.items() if run.kind is kind}
+        for row in reversed(self._records):
+            if row.problem_type == quota_exhausted.slug:
+                return True
+            if row.status == "ok" and row.id in same_kind:
+                return False
+        return False

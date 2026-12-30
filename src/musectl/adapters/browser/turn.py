@@ -5,7 +5,8 @@ from __future__ import annotations
 import asyncio
 import base64
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -370,15 +371,15 @@ class Turns(Navigation):
             self.capture_timeout_s if kind is MediaKind.AUDIO else self.view_timeout_s
         )
 
-    async def _await_turn[T](
+    @asynccontextmanager
+    async def _await_turn(
         self,
         page: Page,
         args: list[Any],
         watch: _Watch,
-        finish: Callable[[JSHandle], Awaitable[T]],
         extra_s: float = 0.0,
-    ) -> T:
-        """Press Enter, wait until ``watch`` is ready and return what ``finish`` reads."""
+    ) -> AsyncGenerator[JSHandle, None]:
+        """Press Enter once and keep the deadline active while the result is read."""
         try:
             # page.evaluate has no timeout: a hung renderer would block for ever.
             async with asyncio.timeout(watch.deadline_s + extra_s):
@@ -391,7 +392,8 @@ class Turns(Navigation):
                         "t => t.snapshot()", tracker
                     )
                     if watch.ready(snap, clock()):
-                        return await finish(tracker)
+                        yield tracker
+                        return
                     await asyncio.sleep(self.poll_s)
         except TimeoutError as exc:
             raise watch.timeout_problem("the result did not load in time") from exc
@@ -401,13 +403,10 @@ class Turns(Navigation):
         audio = turn.kind is MediaKind.AUDIO
         quiet_s = self.quiet_s if audio else self.media_quiet_s
         watch = _Watch(turn.deadline_s, self.accept_timeout_s, quiet_s)
-        return await self._await_turn(
-            page,
-            args,
-            watch,
-            lambda tracker: self._capture(page, turn.kind, [tracker]),
-            self._capture_s(turn.kind),
-        )
+        async with self._await_turn(
+            page, args, watch, self._capture_s(turn.kind)
+        ) as tracker:
+            return await self._capture(page, turn.kind, [tracker])
 
     async def _await_reply(
         self, page: Page, prompt: ChatPrompt, baseline: list[str]
@@ -419,12 +418,8 @@ class Turns(Navigation):
             text_reply=True,
         )
 
-        async def settled(_: JSHandle) -> tuple[str, bool]:
+        async with self._await_turn(page, [baseline, prompt.text, None, None], watch):
             return watch.quiet_text, watch.quiet_media
-
-        return await self._await_turn(
-            page, [baseline, prompt.text, None, None], watch, settled
-        )
 
     async def _capture(self, page: Page, kind: MediaKind, args: list[Any]) -> bytes:
         tries = max(1, round(self._capture_s(kind) / 0.1))

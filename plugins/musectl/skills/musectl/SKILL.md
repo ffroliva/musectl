@@ -82,7 +82,11 @@ never sent again after a timeout or an unconfirmed submit.
   24 hours and `MUSECTL_NO_SPEND=true` refuses every generation and `musectl chat send` with `spend-limit` before a
   browser starts; both also bind the MCP tools. Never change either setting: ask the person.
 - Reading commands spend no quota: `musectl chat list|show|sync|media`, `musectl search`,
-  `musectl library list|get`, `musectl files ls|get` and `musectl feed sync|show`.
+  `musectl library list|get`, `musectl files ls|get`, `musectl feed sync|show`,
+  `musectl approvals list`, `musectl goals list|show`, `musectl tasks list|runs` and `musectl connectors list|show`.
+  The approvals, goals, tasks and connectors commands show private account data: run them only when the person asks.
+  `musectl chat delete ID` deletes a chat for good: run it, with `--yes`, only when the person names that chat to delete.
+  `musectl tasks pause|resume ID` changes the account: run it, with `--yes`, only when the person asks for that change.
   `musectl config` and `musectl telemetry` manage settings and local usage counters.
 - Add `--json` to print one JSON object. A generation success reports the saved file:
   `{"status": "ok", "path": "...", "bytes": 0, "format": "...", "elapsed_seconds": 0.0}`.

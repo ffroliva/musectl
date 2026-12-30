@@ -13,32 +13,33 @@ import asyncio
 import inspect
 import io
 import json
+import os
 import signal
 import sys
 import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext, suppress
 from dataclasses import dataclass, replace
 from importlib.metadata import version
 from typing import Literal, NoReturn
 
 from musectl import configurator
-from musectl.application.ports import GenerationPort, MediaGeneratorPort, UsagePort
+from musectl.application.ports import MediaGeneratorPort
 from musectl.cli.advice import EXAMPLES, TRANSPORTS, advise
 from musectl.configurator import Deps as Deps  # every command module imports it here
 from musectl.domain.conversation import ChatChoice, ChatTarget, ConversationId
 from musectl.domain.generation_record import failure_body
-from musectl.domain.media import Generated, Turn
 from musectl.domain.problem import (
+    PROBLEM_BASE,
     MuseProblem,
     ProblemDetails,
+    capture_failed,
     interrupted,
     invalid_input,
     unexpected,
 )
 from musectl.domain.transport import Capability, Engine, Transport, engines_for
-from musectl.domain.usage import Usage
 
 
 def require_transport(deps: Deps, capability: Capability) -> None:
@@ -46,29 +47,41 @@ def require_transport(deps: Deps, capability: Capability) -> None:
     engines_for(capability, Transport(deps.transport), source=transport_source(deps))
 
 
-@dataclass(frozen=True)
-class _Direct:
-    """``GenerationPort`` without a browser; the usage still comes from Settings."""
+def confirm(
+    args: argparse.Namespace, question: str, *, unasked: str, declined: str
+) -> None:
+    """Refuse unless ``--yes`` was given or a person at a terminal agrees."""
+    if args.yes:
+        return
+    if args.json or not sys.stdin.isatty():
+        raise invalid_input.not_sent(unasked)
+    print(f"{question} [y/N] ", end="", file=sys.stderr, flush=True)
+    if sys.stdin.readline().strip().lower() not in {"y", "yes"}:
+        raise invalid_input.not_sent(declined)
 
-    generator: MediaGeneratorPort
-    usage: UsagePort
 
-    async def generate(self, turn: Turn) -> Generated:
-        return await self.generator.generate(turn)
-
-    async def read_usage(self) -> Usage:
-        return await self.usage.read_usage()
-
-
-def generation_port(deps: Deps, capability: Capability) -> GenerationPort:
+def generation_port(deps: Deps, capability: Capability) -> MediaGeneratorPort:
     """What generates ``capability`` with the chosen transport, checked before a send."""
     source = transport_source(deps)
     engine = engines_for(capability, Transport(deps.transport), source=source)[0]
     if engine is Engine.BROWSER:
         return deps.gateway
     if deps.generator is None:
-        raise invalid_input(f"this command does not support {source}")
-    return _Direct(deps.generator, deps.gateway)
+        raise invalid_input.not_sent(f"this command does not support {source}")
+    return deps.generator
+
+
+def check_direct(
+    deps: Deps, capability: Capability, *, attachments: bool, cost: bool, chat: str
+) -> None:
+    """Refuse what generation over Noise cannot do, before any input file is read."""
+    if generation_port(deps, capability) is deps.gateway:
+        return
+    if attachments or cost or chat == ChatChoice.NEW.value:
+        raise invalid_input.not_sent(
+            "generation over Noise takes a text prompt in an existing chat; attached "
+            "pictures, --chat new and --cost need --transport browser"
+        )
 
 
 def transport_source(deps: Deps) -> str:
@@ -88,6 +101,14 @@ class Result:
 
 
 _NO_TELEMETRY_COMMANDS: frozenset[str] = frozenset({"docs", "telemetry"})
+_GENERATION_MEDIA: dict[str, tuple[Capability, str]] = {
+    "voice tts": (Capability.GENERATE_AUDIO, "audio"),
+    "image t2i": (Capability.GENERATE_IMAGE, "image"),
+    "image i2i": (Capability.GENERATE_IMAGE, "image"),
+    "video t2v": (Capability.GENERATE_VIDEO, "video"),
+    "video i2v": (Capability.GENERATE_VIDEO, "video"),
+    "video r2v": (Capability.GENERATE_VIDEO, "video"),
+}
 
 
 def add_chat_option(parser: argparse.ArgumentParser) -> None:
@@ -143,20 +164,24 @@ class _Parser(argparse.ArgumentParser):
 def build_parser() -> argparse.ArgumentParser:
     """The whole command tree; imports no adapter."""
     from musectl.cli import (
+        approvals,
         auth,
         config,
+        connectors,
         conversations,
         credits,
         demo,
         docs,
         feed,
         files,
+        goals,
         history,
         image,
         library,
         mcp,
         search,
         settings,
+        tasks,
         telemetry,
         update,
         video,
@@ -189,6 +214,10 @@ def build_parser() -> argparse.ArgumentParser:
         feed,
         files,
         library,
+        approvals,
+        goals,
+        tasks,
+        connectors,
         history,
         mcp,
         telemetry,
@@ -346,13 +375,21 @@ def _chosen_transport(args: argparse.Namespace) -> str | None:
     )
 
 
-def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
-    """Run one command; ``deps`` may be a factory, called only if it is needed."""
-    # A saved path the console cannot encode must not fail a run already paid for.
+def _set_up_output() -> None:
+    """Make every text printable; on Windows, write UTF-8 to a file or a pipe."""
+    # PYTHONIOENCODING is encoding:errors, and the encoding may be missing.
+    chosen = os.environ.get("PYTHONIOENCODING", "").partition(":")[0]
+    chosen = chosen or os.environ.get("PYTHONUTF8")
     for stream in (sys.stdout, sys.stderr):
         if isinstance(stream, io.TextIOWrapper):
-            stream.reconfigure(errors="replace")
+            legacy = sys.platform == "win32" and not chosen and not stream.isatty()
+            # "replace": a saved path that cannot be encoded must not fail a paid run.
+            stream.reconfigure(encoding="utf-8" if legacy else None, errors="replace")
 
+
+def run(argv: Sequence[str], deps: Deps | Callable[[], Deps]) -> int:
+    """Run one command; ``deps`` may be a factory, called only if it is needed."""
+    _set_up_output()
     if argv[:1] == ["documentation"]:
         argv = ["docs", *argv[1:]]
     parser = build_parser()
@@ -413,6 +450,7 @@ def _execute(args: argparse.Namespace, deps: Deps | Callable[[], Deps]) -> Resul
         deps = replace(
             deps, transport=chosen, transport_flag=getattr(args, "transport", None)
         )
+    args._resolved_transport = deps.transport
     if getattr(args, "debug_wire", False):
         configurator.trace_wire(lambda line: print(line, file=sys.stderr))
     # The MCP server keeps the default: its thread that reads stdin would outlive the stop.
@@ -452,6 +490,37 @@ def _stop_like_ctrl_c() -> Iterator[None]:
             signal.signal(stop, handler)
 
 
+def _is_confirmed_main(args: argparse.Namespace, ended: MuseProblem | None) -> bool:
+    return (
+        getattr(args, "chat", None) == ChatChoice.MAIN.value
+        and ended is not None
+        and ended.run is not None
+        and ended.chat is None
+        and ended.run.conversation is None
+    )
+
+
+def _print_recovery_hint(args: argparse.Namespace, ended: MuseProblem | None) -> None:
+    entry = _GENERATION_MEDIA.get(getattr(args, "_command_path", ""))
+    transport = getattr(args, "_resolved_transport", None)
+    if entry is None or transport not in Transport:
+        return
+    capability, kind = entry
+    if engines_for(capability, Transport(transport))[0] is not Engine.BROWSER:
+        return
+    command = (
+        f"chat media --list --type {kind}"
+        if _is_confirmed_main(args, ended)
+        else "chat list"
+    )
+    print(
+        f"Manual recovery (not run automatically): `musectl --transport noise {command}`. "
+        "Repeat `--env-file` and `--profile` if supplied. This Noise read may require consent and "
+        "may cache transcript text locally.",
+        file=sys.stderr,
+    )
+
+
 def _fail_run(
     args: argparse.Namespace,
     argv: Sequence[str],
@@ -462,6 +531,11 @@ def _fail_run(
     ended: MuseProblem | None = None,
 ) -> int:
     code = _fail(problem, as_json, ended)
+    if not as_json and problem.type == PROBLEM_BASE + capture_failed.slug:
+        # A broken terminal must not hide the original capture failure.
+        with suppress(Exception):
+            if sys.stderr is not None and sys.stderr.isatty():
+                _print_recovery_hint(args, ended)
     _record_cli_telemetry(
         args,
         argv,

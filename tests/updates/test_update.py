@@ -83,8 +83,9 @@ def test_an_interrupted_upgrade_says_how_to_repair_the_copy() -> None:
         def upgrade(self) -> int:
             raise KeyboardInterrupt
 
+    installation = Interrupted()
     with pytest.raises(MuseProblem) as caught:
-        update(Interrupted())
+        update(installation)
 
     assert caught.value.problem.type.endswith("update-failed")
     assert "--reinstall" in caught.value.problem.remediation
