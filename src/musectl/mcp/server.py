@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any
 
 from mcp.server import MCPServer
-from pydantic import BeforeValidator
+from pydantic import AfterValidator
 
 from musectl.cli import Deps
 
@@ -23,8 +23,9 @@ if TYPE_CHECKING:
 
 # An optional text argument of a tool. Agents write "null" to leave one out, and the SDK
 # passes that on as a word, which would reach Muse as a voice or name a file.
+# Not a BeforeValidator: with one, the SDK decodes text such as "[]" and then refuses it.
 OptionalText = Annotated[
-    str | None, BeforeValidator(lambda value: None if value == "null" else value)
+    str | None, AfterValidator(lambda value: None if value == "null" else value)
 ]
 
 # On the instructions and on the description of every tool that returns content.
