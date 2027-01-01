@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import sys
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager, suppress
 from typing import Any, cast
@@ -38,6 +39,9 @@ MUSE_URL = "https://muse.ai"
 _HUNG = "the page stopped responding; nothing was sent"
 _SIGN_IN_REFUSED = (401, 403)
 _TOO_MANY = 429
+# Playwright leaves the sandbox off unless it is asked for. On Linux it needs user namespaces,
+# which a container and some distributions refuse, and then the browser does not start.
+SANDBOX = sys.platform != "linux"
 
 
 async def _first_page(ctx: BrowserContext) -> Page:
@@ -126,7 +130,7 @@ class Navigation:
             async with async_playwright() as pw:
                 try:
                     ctx = await pw.chromium.launch_persistent_context(
-                        str(profile), headless=self.headless
+                        str(profile), headless=self.headless, chromium_sandbox=SANDBOX
                     )
                 except PlaywrightError as exc:
                     raise browser_unavailable("the browser did not start") from exc
@@ -183,7 +187,9 @@ class Navigation:
         state = cast(Any, self.store.read())
         async with async_playwright() as pw:
             try:
-                browser = await pw.chromium.launch(headless=True)
+                browser = await pw.chromium.launch(
+                    headless=True, chromium_sandbox=SANDBOX
+                )
             except PlaywrightError as exc:
                 raise browser_unavailable("the browser did not start") from exc
             try:

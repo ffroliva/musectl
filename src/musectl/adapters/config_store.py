@@ -1,6 +1,8 @@
 """Read, validate and change musectl's settings in the environment and the `.env` files.
 
-Precedence: environment, then ``./.env``, then ``<home>/.env``, then the default. It reads
+Precedence: environment, then ``./.env``, then ``<home>/.env``, then the default. The working
+folder may be someone else's, so ``./.env`` never sets the home and never loosens a limit that
+``<home>/.env`` sets; a file the person names has no such restriction. It reads
 every source itself, so an invalid stored value never stops the repair of that value.
 """
 
@@ -28,6 +30,7 @@ from musectl.domain.settings import (
     check_settable,
     check_value,
     invalid_reason,
+    loosens,
     suggest,
 )
 
@@ -35,6 +38,11 @@ _LOCAL = "./.env"
 _HOME = "<home>/.env"
 _FILE_ONLY_NOTE = "no effect from a file: environment-only"
 _HOME_NOTE = "no effect from <home>/.env: the home is resolved before that file is read"
+_FOLDER_NOTE = "no effect from ./.env: the working folder does not choose the home"
+_OVERRULED_NOTE = (
+    "the value in ./.env is ignored: that file cannot loosen a limit "
+    "or change the profile that <home>/.env sets"
+)
 _PREFIX = "MUSECTL_"
 
 
@@ -66,11 +74,31 @@ def _sources() -> list[_Source]:
 
 def _hit(setting: Setting, sources: list[_Source]) -> tuple[_Source, str] | None:
     """The source that sets ``setting`` and its value; an empty value counts as unset."""
-    # <home>/.env cannot locate itself, so it never sets the home.
-    for source in sources[:2] if setting.kind == "home" else sources:
+    if setting.kind == "home":
+        # <home>/.env cannot locate itself, so it never sets the home.
+        sources = [s for s in sources if s.origin in ("env", "env-file")]
+    for source in sources:
         if value := source.data.get(setting.key):
+            if source.origin == _LOCAL and _folder_is_overruled(setting, sources):
+                continue
             return source, value
     return None
+
+
+def _folder_is_overruled(setting: Setting, sources: list[_Source]) -> bool:
+    """Whether ``<home>/.env`` holds a limit or a profile that ``./.env`` may not replace."""
+    _, local, home = sources
+    mine, theirs = home.data.get(setting.key), local.data.get(setting.key)
+    return (
+        local.origin == _LOCAL
+        and bool(mine and theirs)
+        and loosens(setting, mine or "", theirs or "")
+    )
+
+
+def _home_line_in_the_folder(sources: list[_Source]) -> bool:
+    """Whether ``./.env`` tries to set the home."""
+    return sources[1].origin == _LOCAL and bool(sources[1].data.get("MUSECTL_HOME"))
 
 
 def _in_a_file(setting: Setting, sources: list[_Source]) -> bool:
@@ -98,6 +126,10 @@ def _entry(setting: Setting, sources: list[_Source]) -> Entry:
         note = _FILE_ONLY_NOTE
     if setting.kind == "home" and sources[2].data.get(setting.key):
         note = _HOME_NOTE
+    if _folder_is_overruled(setting, sources):
+        note = _OVERRULED_NOTE
+    if setting.kind == "home" and _home_line_in_the_folder(sources):
+        note = _FOLDER_NOTE
     hit = _hit(setting, sources)
     if setting.kind == "env-only":
         hit = (
@@ -146,7 +178,10 @@ def resolve(name: str) -> str | None:
 
 
 def _shadows(setting: Setting, target: Path, *, removed: bool) -> list[str]:
-    hit = _hit(setting, _sources())
+    sources = _sources()
+    if target == sources[1].path and _folder_is_overruled(setting, sources):
+        return [f"{setting.key}: {_OVERRULED_NOTE}"]
+    hit = _hit(setting, sources)
     if hit is None:
         return []
     source, _ = hit
@@ -165,9 +200,14 @@ def _target(local: bool) -> Path:
     return local_file if local else home_path
 
 
+def check_target(name: str, *, local: bool) -> Setting:
+    """The setting ``config set`` may write to the chosen file, or a refusal."""
+    return check_settable(name, local=local and is_explicit())
+
+
 def set_value(name: str, raw: str, *, local: bool) -> list[str]:
     """Write ``raw`` for ``name`` to ``./.env`` or ``<home>/.env``; return warnings."""
-    setting = check_settable(name, local=local)
+    setting = check_target(name, local=local)
     check_value(setting, raw)
     try:
         write(_target(local), setting.key, raw)
@@ -216,6 +256,14 @@ def home_value(name: str) -> str | None:
 def check_stored() -> None:
     """Refuse to start when the value that applies to a setting is invalid."""
     sources = _sources()
+    if _home_line_in_the_folder(sources) and not sources[0].data.get("MUSECTL_HOME"):
+        # Going on with the usual home could use another account than the person expects.
+        problem = invalid_input(f"MUSECTL_HOME in {sources[1].path}: {_FOLDER_NOTE}")
+        fix = (
+            "run musectl config unset MUSECTL_HOME --local; "
+            "if you wrote that line yourself, set MUSECTL_HOME in the environment instead"
+        )
+        raise MuseProblem(replace(problem.problem, remediation=fix))
     for setting in SETTINGS.values():
         hit = _hit(setting, sources)
         if hit is None or setting.kind in ("env-only", "telemetry"):
