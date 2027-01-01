@@ -115,7 +115,7 @@ is responsible for.
 
 ## Dependencies
 
-The four runtime dependencies are `cryptography` (`>=51,<52`), `mcp` (`>=2.3,<2.4`), Playwright
+The four runtime dependencies are `cryptography` (`>=51,<52`), `mcp` (`>=2.4,<2.5`), Playwright
 (pinned to `1.65.3`) and `websockets` (`>=17,<18`). The documentation
 build pins its packages by hash in `website/requirements.txt`.
 
