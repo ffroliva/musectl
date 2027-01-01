@@ -27,9 +27,9 @@ license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]  # ours; MIT notice of ada
 requires-python = ">=3.12"
 dependencies = [
     "cryptography>=51,<52",
-    "mcp>=2.3,<2.4",
+    "mcp>=2.3,<2.5",
     # Pinned: the browser install command in the errors and pages names this version.
-    "playwright==1.65.3",
+    "playwright==1.66.1",
     "websockets>=17,<18",
 ]
 
