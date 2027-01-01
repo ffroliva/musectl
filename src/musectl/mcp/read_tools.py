@@ -24,7 +24,7 @@ from musectl.cli import (
 )
 from musectl.domain.problem import invalid_input, no_media
 from musectl.mcp.result import answer
-from musectl.mcp.server import CONTENT_WARNING
+from musectl.mcp.server import CONTENT_WARNING, OptionalText
 
 
 def _history(
@@ -90,10 +90,10 @@ def register(server: MCPServer, deps: Deps, *, withhold_replies: bool = False) -
         ),
     )
     async def musectl_list_voices(
-        gender: str | None = None,
-        accent: str | None = None,
-        tone: str | None = None,
-        search: str | None = None,
+        gender: OptionalText = None,
+        accent: OptionalText = None,
+        tone: OptionalText = None,
+        search: OptionalText = None,
         limit: int = 50,
         refresh: bool = False,
     ) -> CallToolResult:
@@ -118,7 +118,7 @@ def register(server: MCPServer, deps: Deps, *, withhold_replies: bool = False) -
         ),
     )
     async def musectl_docs(
-        topic: str | None = None, search: str | None = None
+        topic: OptionalText = None, search: OptionalText = None
     ) -> CallToolResult:
         def work() -> Result:
             if topic is not None and search is not None:
@@ -172,7 +172,7 @@ def register(server: MCPServer, deps: Deps, *, withhold_replies: bool = False) -
         ),
     )
     async def musectl_show_transcript(
-        conversation: str | None = None, limit: int = 20, cached: bool = False
+        conversation: OptionalText = None, limit: int = 20, cached: bool = False
     ) -> CallToolResult:
         return await answer(
             lambda: conversations._show(
@@ -196,8 +196,8 @@ def _register_chat_media_tool(server: MCPServer, deps: Deps) -> None:
         ),
     )
     async def musectl_list_chat_media(
-        chat: str | None = None,
-        since: str | None = None,
+        chat: OptionalText = None,
+        since: OptionalText = None,
         type: list[str] | None = None,
         ext: list[str] | None = None,
     ) -> CallToolResult:
@@ -263,7 +263,7 @@ def _register_search(server: MCPServer, deps: Deps) -> None:
         ),
     )
     async def musectl_search(
-        text: str, chat: str | None = None, limit: int = 20
+        text: str, chat: OptionalText = None, limit: int = 20
     ) -> CallToolResult:
         return await answer(
             lambda: search._search(
@@ -282,7 +282,7 @@ def _register_feed_tool(server: MCPServer) -> None:
         ),
     )
     async def musectl_show_feed(
-        since: str | None = None, limit: int = 20
+        since: OptionalText = None, limit: int = 20
     ) -> CallToolResult:
         return await answer(
             lambda: feed._show(

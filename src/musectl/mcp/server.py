@@ -11,14 +11,22 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 from mcp.server import MCPServer
+from pydantic import AfterValidator
 
 from musectl.cli import Deps
 
 if TYPE_CHECKING:
     from musectl.configurator import Pacer
+
+# An optional text argument of a tool. Agents write "null" to leave one out, and the SDK
+# passes that on as a word, which would reach Muse as a voice or name a file.
+# Not a BeforeValidator: with one, the SDK decodes text such as "[]" and then refuses it.
+OptionalText = Annotated[
+    str | None, AfterValidator(lambda value: None if value == "null" else value)
+]
 
 # On the instructions and on the description of every tool that returns content.
 CONTENT_WARNING = (
