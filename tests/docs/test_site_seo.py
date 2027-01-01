@@ -480,7 +480,7 @@ def test_llms_txt_served_at_site_root_with_key_facts(built_site: Path) -> None:
     lower = text.lower()
     assert "not affiliated with meta" in lower
     assert "https://pypi.org/project/musectl/" in text
-    assert "playwright==1.65.3" in text
+    assert "playwright==1.66.1" in text
     assert f"{SITE_URL}llms.txt" in text
     assert "`musectl mcp run`" in text
     assert f"{SITE_URL}mcp/" in text

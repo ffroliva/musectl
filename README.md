@@ -141,7 +141,7 @@ sign-in, reads and generation against muse.ai remain unverified on macOS and Lin
 ```bash
 # 1 · Install by hand (skip this after the one-line installer)
 uv tool install musectl
-uvx --from playwright==1.65.3 playwright install chromium
+uvx --from playwright==1.66.1 playwright install chromium
 
 # 2 · Sign in (opens a browser window)
 musectl auth login

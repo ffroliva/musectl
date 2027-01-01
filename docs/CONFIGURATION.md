@@ -10,7 +10,7 @@ It needs Python 3.12 or later, [uv](https://docs.astral.sh/uv/) and a Muse accou
 
 ```sh
 uv tool install musectl
-uvx --from playwright==1.65.3 playwright install chromium
+uvx --from playwright==1.66.1 playwright install chromium
 ```
 
 From a checkout, use `uv tool install .` instead of the first line. Both `musectl` and
@@ -122,7 +122,7 @@ The folder flag and `--out-file` cannot be combined.
 
 | Aspect | Value |
 |---|---|
-| Engine | Playwright's Chromium (`playwright==1.65.3`) |
+| Engine | Playwright's Chromium (`playwright==1.66.1`) |
 | Generation, `credits`, `settings show`, `settings set`, `auth status` | headless |
 | `auth login` | visible window |
 

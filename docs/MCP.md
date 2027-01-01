@@ -195,7 +195,7 @@ Installing either plugin has no live record yet: this path is not verified.
 No tool signs in or installs the browser. Before the first call, run in a terminal:
 
 ```sh
-uvx --from playwright==1.65.3 playwright install chromium
+uvx --from playwright==1.66.1 playwright install chromium
 uvx musectl auth login
 ```
 

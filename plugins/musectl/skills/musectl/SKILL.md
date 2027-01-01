@@ -18,7 +18,7 @@ documentation that `musectl_docs` returns always belongs to it.
    `uvx musectl auth login` in a terminal and finish signing in in the browser window it
    opens. No tool signs in.
 2. If a tool fails with `browser-unavailable`, ask the person to run
-   `uvx --from playwright==1.65.3 playwright install chromium` in a terminal.
+   `uvx --from playwright==1.66.1 playwright install chromium` in a terminal.
 3. Call `musectl_get_credits` when the person asks what is left.
 
 ## Generating
@@ -69,7 +69,7 @@ never sent again after a timeout or an unconfirmed submit.
 
 - Install with `uv tool install musectl` or `pip install musectl`, or run without installing
   with `uvx musectl`. Then download the browser once:
-  `uvx --from playwright==1.65.3 playwright install chromium`.
+  `uvx --from playwright==1.66.1 playwright install chromium`.
 - `musectl auth status` checks the sign-in; `musectl auth login` signs in through a browser
   window and needs the person.
 - `musectl voice custom create NAME --voice BASE --speed N --style TEXT` names a voice for `voice tts`;

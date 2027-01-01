@@ -231,7 +231,7 @@ def test_problem_kinds_contract_and_frozen_objects():
             24,
             False,
             (
-                "Run `uvx --from playwright==1.65.3 playwright install chromium`, then try again. "
+                "Run `uvx --from playwright==1.66.1 playwright install chromium`, then try again. "
                 "If Chromium is installed, close other browser windows opened by musectl: "
                 "a profile in use also ends here."
             ),

@@ -17,7 +17,7 @@ ran on Python 3.12.10 on macOS and 3.14.4 on Linux. No step contacts muse.ai.
 | Step | macOS (`macos-26-arm64`, image 20261215.0569.1) | Linux (`ubuntu-26.04`, image 20261214.36.1) |
 |---|---|---|
 | Build the wheel from the commit | Passed | Passed |
-| Download Chromium (`playwright==1.65.3`) | Passed | Passed |
+| Download Chromium (Playwright 1.65.3) | Passed | Passed |
 | Launch headless Chromium from the installed wheel and close it | Passed | Passed |
 | `uv tool install` of the wheel, then `musectl --version`, `mctl --version` and `musectl docs` | Passed | Passed |
 | Tests that do not contact muse.ai | Passed | Passed |

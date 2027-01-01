@@ -208,7 +208,7 @@ def test_every_browser_install_command_names_the_pinned_playwright() -> None:
     named = re.compile(r"playwright==(\d+\.\d+\.\d+)")
     found = {v for file in files for v in named.findall(_read(file))}
     assert found == {pinned[1]}
-    ranged = [f.name for f in DOCS.glob("*.md") if ">=1.65" in _read(f)]
+    ranged = [f.name for f in DOCS.glob("*.md") if ">=1.66" in _read(f)]
     assert not ranged, ranged
 
 
