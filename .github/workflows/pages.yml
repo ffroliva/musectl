@@ -50,7 +50,7 @@ jobs:
           python -m http.server 8000 --bind 127.0.0.1 --directory "$RUNNER_TEMP/www" >/dev/null 2>&1 &
           sleep 2
           uv run --locked python scripts/site/audit_site.py http://127.0.0.1:8000/musectl/ --axe axe.min.js
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: github.event_name != 'pull_request'
         with:
           path: website/site

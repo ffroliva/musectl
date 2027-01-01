@@ -12,6 +12,10 @@ updates:
       python:
         patterns: ["*"]
         update-types: [minor, patch]
+    # faster-whisper 1.2.1 fails on av 19 (see pyproject.toml); remove with the av<18 cap.
+    ignore:
+      - dependency-name: av
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
