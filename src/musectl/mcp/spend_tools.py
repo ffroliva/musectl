@@ -39,7 +39,7 @@ from musectl.domain.speech import parse_speaker
 from musectl.domain.transport import Capability
 from musectl.mcp.paths import confine
 from musectl.mcp.result import answer
-from musectl.mcp.server import CONTENT_WARNING, McpSettings
+from musectl.mcp.server import CONTENT_WARNING, McpSettings, OptionalText
 
 
 @dataclass(eq=False)
@@ -82,10 +82,10 @@ def register(server: MCPServer, deps: Deps, settings: McpSettings) -> None:
     async def musectl_voice_tts(
         ctx: Context,
         text: str,
-        voice: str | None = None,
+        voice: OptionalText = None,
         speakers: list[str] | None = None,
-        out_file: str | None = None,
-        out_dir: str | None = None,
+        out_file: OptionalText = None,
+        out_dir: OptionalText = None,
         cost: bool = False,
         repeat: bool = False,
         chat: str = "main",
@@ -123,9 +123,9 @@ def register(server: MCPServer, deps: Deps, settings: McpSettings) -> None:
         ctx: Context,
         prompt: str,
         refs: list[str] | None = None,
-        aspect: str | None = None,
-        out_file: str | None = None,
-        out_dir: str | None = None,
+        aspect: OptionalText = None,
+        out_file: OptionalText = None,
+        out_dir: OptionalText = None,
         cost: bool = False,
         repeat: bool = False,
         chat: str = "main",
@@ -172,9 +172,9 @@ def register(server: MCPServer, deps: Deps, settings: McpSettings) -> None:
         prompt: str,
         mode: str = "t2v",
         refs: list[str] | None = None,
-        aspect: str | None = None,
-        out_file: str | None = None,
-        out_dir: str | None = None,
+        aspect: OptionalText = None,
+        out_file: OptionalText = None,
+        out_dir: OptionalText = None,
         cost: bool = False,
         repeat: bool = False,
         chat: str = "main",
