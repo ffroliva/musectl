@@ -6,7 +6,7 @@
 git clone git@github.com:ffroliva/musectl.git
 cd musectl
 uv sync
-uvx --from playwright==1.65.3 playwright install chromium
+uvx --from playwright==1.66.1 playwright install chromium
 ```
 
 ## Checks

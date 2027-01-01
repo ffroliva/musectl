@@ -246,7 +246,7 @@ produces [`capture-failed`](#capture-failed) with no saved file.
 
 ## browser-unavailable
 **Exit:** 24. Chromium could not be started or did not give a usable page. Install it with
-`uvx --from playwright==1.65.3 playwright install chromium`. `auth login` also needs a display.
+`uvx --from playwright==1.66.1 playwright install chromium`. `auth login` also needs a display.
 If Chromium is installed, close other browser windows opened by musectl: a profile in use
 also ends here.
 

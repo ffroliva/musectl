@@ -1,6 +1,6 @@
 # musectl
 
-> musectl is a Python command-line tool that drives the muse.ai chat (Meta Muse) in a headless Chromium: it produces speech (MP3), images (WebP) and video (MP4) with the user's own account. It also has an MCP server for assistants. Install with `uv tool install musectl`, then download the browser with `uvx --from playwright==1.65.3 playwright install chromium`, and sign in once with `musectl auth login`. Independent project, not affiliated with Meta.
+> musectl is a Python command-line tool that drives the muse.ai chat (Meta Muse) in a headless Chromium: it produces speech (MP3), images (WebP) and video (MP4) with the user's own account. It also has an MCP server for assistants. Install with `uv tool install musectl`, then download the browser with `uvx --from playwright==1.66.1 playwright install chromium`, and sign in once with `musectl auth login`. Independent project, not affiliated with Meta.
 
 ## Key facts
 

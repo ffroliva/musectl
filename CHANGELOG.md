@@ -42,6 +42,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   succeeded since.
 - The advice of `interrupted` and `write-unconfirmed` also covers a change to a scheduled task.
 - The MCP server uses `mcp` 2.4 (`mcp>=2.4,<2.5`).
+- `musectl` uses Playwright 1.66.1 (Chromium 161). `musectl update` and the install scripts
+  download the new Chromium; after any other upgrade, run
+  `uvx --from playwright==1.66.1 playwright install chromium` once.
 - The README, its translations, `llms.txt`, the Recipes page and the home page describe how a script or a
   coding agent asks Muse a question with `chat send`. The README names every command group and marks those
   that are not in 0.5.0.
