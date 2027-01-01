@@ -8,7 +8,7 @@ import sys
 from musectl import configurator
 from musectl.cli import Result
 from musectl.domain.problem import invalid_input
-from musectl.domain.settings import SETTINGS, Entry, check_settable, lookup
+from musectl.domain.settings import SETTINGS, Entry, lookup
 
 
 def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -158,9 +158,7 @@ def _warn(warnings: list[str]) -> None:
 def _set(args: argparse.Namespace) -> Result:
     store = configurator.config_store()
 
-    setting = check_settable(
-        args.key, local=args.local
-    )  # refused before a value is asked
+    setting = store.check_target(args.key, local=args.local)  # before a value is asked
     raw = _read_value(args, setting.key)
     _warn(store.set_value(setting.key, raw, local=args.local))
     return Result({"key": setting.key, "value": raw}, "")

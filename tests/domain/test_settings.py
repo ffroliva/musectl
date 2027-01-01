@@ -77,7 +77,7 @@ def test_check_value_lists_the_allowed_values() -> None:
         ("transport", False, "did you mean MUSECTL_TRANSPORT"),
         ("MUSECTL_TELEMETRY", False, "musectl telemetry on|off"),
         ("MUSECTL_MCP_SPEND", False, "environment"),
-        ("MUSECTL_HOME", False, "--local"),
+        ("MUSECTL_HOME", False, "--env-file"),
     ],
 )
 def test_check_settable_refuses(name: str, local: bool, message: str) -> None:

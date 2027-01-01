@@ -24,14 +24,14 @@ PAGE_METADATA: dict[str, tuple[str, str]] = {
         "Muse commands: speech, image and video reference - musectl",
         (
             "Full musectl and mctl command reference for Muse text to speech (voice tts), "
-            "image t2i/i2i, video t2v/i2v/r2v, credits, --json output and exit codes."
+            "image t2i/i2i, video t2v/i2v/r2v, chat send, --json output and exit codes."
         ),
     ),
     "RECIPES.md": (
         "Recipes: Muse speech, image and video workflows - musectl",
         (
             "Step-by-step Meta Muse command line recipes: narrate scripts, two-speaker "
-            "dialogue, animate stills, keep a subject across clips, and run from an AI agent."
+            "dialogue, animate stills, keep a subject across clips, and ask Muse from an agent."
         ),
     ),
     "VOICES.md": (
@@ -131,6 +131,13 @@ PAGE_METADATA: dict[str, tuple[str, str]] = {
         (
             "What was run against muse.ai for musectl 0.3.0 on Windows 11, what was "
             "measured, and which items stay unverified."
+        ),
+    ),
+    "LIVE_VERIFICATION_v0.5.1.md": (
+        "Live verification v0.5.1: results and limits - musectl",
+        (
+            "Which musectl 0.5.1 commands ran against muse.ai on Windows 11, "
+            "what was measured, and what stays unverified."
         ),
     ),
     "LIVE_VERIFICATION_v0.5.0.md": (
