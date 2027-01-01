@@ -308,7 +308,10 @@ def test_history_never_complete_is_page_changed(muse, store):
 
 def test_browser_that_cannot_start_is_browser_unavailable(muse, store, monkeypatch):
     # Starts the Playwright driver twice (unpooled generate + login); ~1.7 s on Windows.
+    sandboxed = []
+
     async def fail(*args: Any, **kwargs: Any) -> None:
+        sandboxed.append(kwargs["chromium_sandbox"])
         raise PlaywrightError("Executable doesn't exist at C:/secret/chrome.exe")
 
     monkeypatch.setattr(BrowserType, "launch", fail)
@@ -320,6 +323,8 @@ def test_browser_that_cannot_start_is_browser_unavailable(muse, store, monkeypat
         assert "secret" not in problem.detail
         assert "chrome" not in problem.detail
     assert muse.submissions == 0
+    # Both browsers show web pages next to the session, so both ask for the sandbox.
+    assert sandboxed == [sys.platform != "linux"] * 2
 
 
 @pytest.mark.parametrize("content", ["not json", '{"cookies": 5}'])

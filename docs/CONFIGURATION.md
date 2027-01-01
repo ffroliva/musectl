@@ -2,7 +2,7 @@
 
 musectl reads settings from the environment and from `.env` files. A command-line flag wins over
 an environment variable, an environment variable over `./.env` in the working directory,
-`./.env` over `<home>/.env`, and `<home>/.env` over the built-in default.
+`./.env` over `<home>/.env` ([with limits](#env-files)), and `<home>/.env` over the built-in default.
 
 ## Install
 
@@ -50,7 +50,7 @@ command.
 |---|---|---|---|
 | `MUSECTL_TRANSPORT` | `auto`, `noise`, `browser` | `auto` | yes (flag `--transport` wins) |
 | `MUSECTL_HISTORY` | `store`, `redacted`, `off` | `store` | yes |
-| `MUSECTL_HOME` | a folder | `~/.musectl` | only with `--local` |
+| `MUSECTL_HOME` | a folder | `~/.musectl` | only with `--local` and a named env file |
 | `MUSECTL_PROFILE` | a profile name | unset | yes (flag `--profile` wins; `musectl auth use` sets it) |
 | `MUSECTL_MAX_GENERATIONS` | positive integer (at most 9 digits) | unset | yes |
 | `MUSECTL_NO_SPEND` | `true`, `false`, `1`, `0`, `yes`, `no` (any case) | unset | yes |
@@ -62,7 +62,20 @@ variable has the effect of `--transport noise`: they open no browser, refuse `--
 (`store` or `redacted`). `auth status` tries the
 Noise transport first and uses the browser only when the Noise transport fails before anything is sent (`network` or `protocol-changed`).
 
-The home is resolved from the environment variable, else from `MUSECTL_HOME` in `./.env`, else from
+The working folder can belong to someone else, such as a repository just cloned, so `./.env` has three limits. A
+file named with `--env-file` or `MUSECTL_ENV_FILE` has none of them.
+
+- It cannot set `MUSECTL_HOME`. While it holds that line and the environment does not set the variable, every
+  command except `config` and `docs` exits 2 and says how to go on.
+- For `MUSECTL_NO_SPEND`, `MUSECTL_MAX_GENERATIONS` and `MUSECTL_HISTORY` it can only tighten what `<home>/.env`
+  sets: the stricter value applies. `off` is stricter than `redacted`, and `redacted` than `store`.
+- It cannot replace a `MUSECTL_PROFILE` that `<home>/.env` sets, for example with `musectl auth use`. While
+  `<home>/.env` names no profile, `./.env` can choose one.
+
+`config list` says when it ignores a value in `./.env`. A relative `MUSECTL_ENV_FILE` such as `.env` makes the file of
+every folder a named one, so use an absolute path.
+
+The home is resolved from the environment variable, else from `MUSECTL_HOME` in a named env file, else from
 the default; a `MUSECTL_HOME` line in `<home>/.env` has no effect, and `config list` says so. A line
 in a file reads `KEY=value`; `#` starts a comment, single or double quotes keep spaces, and no
 `${NAME}` expansion happens. `config set` keeps every other line and comment, replaces the file

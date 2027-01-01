@@ -128,9 +128,10 @@ def test_list_notes_an_ineffective_home_line_on_stderr(
         (["set", "MUSECTL_TELEMETRY", "off"], "musectl telemetry on|off"),
         (["unset", "MUSECTL_TELEMETRY"], "musectl telemetry on|off"),
         (["set", "MUSECTL_MCP_SPEND", "yes"], "environment"),
-        (["set", "MUSECTL_HOME", "/x"], "--local"),
-        (["set", "MUSECTL_HOME", "a\nb", "--local"], "LF"),
-        (["set", "MUSECTL_HOME", "${X}", "--local"], "NAME"),
+        (["set", "MUSECTL_HOME", "/x"], "--env-file"),
+        (["set", "MUSECTL_HOME", "/x", "--local"], "--env-file"),
+        (["set", "MUSECTL_PROFILE", "a\nb", "--local"], "LF"),
+        (["set", "MUSECTL_PROFILE", "${X}", "--local"], "NAME"),
         (["set", "MUSECTL_HISTORY"], "no value"),
         (["set", "MUSECTL_HISTORY", "off", "--stdin"], "not both"),
         (["get", "colour"], "unknown key"),
@@ -151,12 +152,13 @@ def test_a_value_starting_with_a_dash_needs_the_double_dash(
     where: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     with pytest.raises(SystemExit) as refused:
-        call(["config", "set", "MUSECTL_HOME", "-x", "--local"], capsys)
+        call(["config", "set", "MUSECTL_PROFILE", "-x", "--local"], capsys)
     assert refused.value.code == 2
     assert (
-        call(["config", "set", "MUSECTL_HOME", "--local", "--", "-x"], capsys)[0] == 0
+        call(["config", "set", "MUSECTL_PROFILE", "--local", "--", "-x"], capsys)[0]
+        == 0
     )
-    assert read(where / "work" / ".env") == {"MUSECTL_HOME": "-x"}
+    assert read(where / "work" / ".env") == {"MUSECTL_PROFILE": "-x"}
 
 
 def test_stdin_supplies_the_value(
@@ -314,3 +316,27 @@ def test_unset_reports_whether_anything_was_removed(
     call(["config", "set", "MUSECTL_HISTORY", "off", "--local"], capsys)
     assert json.loads(call(argv, capsys)[1])["removed"] is True
     assert json.loads(call(argv, capsys)[1])["removed"] is False
+
+
+def test_a_folder_that_sets_the_home_stops_commands_until_the_line_is_removed(
+    where: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("MUSECTL_HOME")
+    monkeypatch.setattr(Path, "home", lambda: where / "me")
+    write(where / "work" / ".env", "MUSECTL_HOME", str(where / "theirs"))
+    for argv in (["history", "list"], ["mcp", "run"]):
+        code, _, err = call(argv, capsys)
+        assert code == 2
+        assert "config unset MUSECTL_HOME --local" in err
+    assert call(["config", "list"], capsys)[0] == 0
+    assert call(["config", "unset", "MUSECTL_HOME", "--local"], capsys)[0] == 0
+    assert call(["history", "list"], capsys)[0] == 0
+    assert not (where / "theirs").exists()
+
+
+def test_a_home_for_the_folder_is_refused_before_a_value_is_asked(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, _, err = call(["config", "set", "MUSECTL_HOME", "--local"], capsys)
+    assert code == 2
+    assert "--local --env-file" in err

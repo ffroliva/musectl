@@ -8,6 +8,8 @@
 
 > **`musectl` (short alias `mctl`) is an open-source command-line tool and MCP server for Meta Muse.** It produces speech (MP3), images (WebP) and video (MP4) with the user's own Muse account, from a terminal, a script or a coding agent, or through an MCP client. It generates through the [muse.ai](https://muse.ai) website in a headless Chromium, and reads chats, the Feed and the library over Muse's own encrypted connection (`hatch.metaaivm.com`). Install it with `uv tool install musectl`. It is an independent project, not affiliated with Meta.
 
+A script or a coding agent can also talk to Muse: `musectl chat send "TEXT" --json` sends one text message to the Muse chat and returns the reply as JSON. See [Usage](https://github.com/ffroliva/musectl/blob/main/docs/USAGE.md#musectl-chat).
+
 [![PyPI version](https://img.shields.io/pypi/v/musectl.svg)](https://pypi.org/project/musectl/)
 [![Python versions](https://img.shields.io/pypi/pyversions/musectl.svg)](https://pypi.org/project/musectl/)
 [![PyPI downloads](https://img.shields.io/pypi/dm/musectl.svg)](https://pypi.org/project/musectl/)
@@ -34,6 +36,7 @@ The tool works on a signed-in Muse session, so Meta's terms apply to the account
 | **Speech** | One voice or several speakers, MP3 |
 | **Images** | Text-to-image and image-to-image, WebP, 16:9, 9:16 or 1:1 |
 | **Video** | Text-, image- and reference-to-video, MP4 with sound, 16:9 or 9:16, usually 10 s |
+| **Chat** | `musectl chat send` sends one text message to Muse and returns the text reply; `chat list`, `chat show` and `chat sync` read earlier conversations |
 | **For scripts** | `--json` on every generation, typed exit codes, RFC 9457 problem details |
 | **For assistants** | An MCP server (`musectl mcp run`) with speech, image and video generation tools, read-only tools and spend guards |
 | **Requirements** | Python 3.12 or newer, four runtime dependencies (Playwright, `mcp`, `cryptography` and `websockets`) and Playwright's Chromium |
@@ -41,12 +44,22 @@ The tool works on a signed-in Muse session, so Meta's terms apply to the account
 
 ## What can musectl do?
 
+- **Talk to Muse**: `musectl chat send` sends one text message and prints the reply, in the main chat, a new side chat or an existing one.
+- **Read and search conversations**: `musectl chat list` and `musectl chat show` read earlier chats, `musectl chat sync` keeps a local copy, `musectl chat media` saves the generated files of a chat, and `musectl search` finds words in the local copy. None of them spends quota.
 - **Speak a script**: `musectl voice tts` reads text in one voice, or a dialogue with one voice per speaker.
 - **Generate images**: `musectl image t2i` from a prompt, `musectl image i2i` from a prompt and reference pictures.
 - **Generate video**: `musectl video t2v` from a prompt, `musectl video i2v` from a picture, `musectl video r2v` from reference pictures.
+- **Read the library, files and Feed**: `musectl library`, `musectl files` and `musectl feed`.
+- **Read goals, scheduled tasks, connectors and waiting approvals** (after 0.5.0): `musectl goals`, `musectl tasks`, `musectl connectors` and `musectl approvals`. `musectl tasks pause` and `musectl tasks resume` turn a scheduled task off and on.
+- **Delete a side chat** (after 0.5.0): `musectl chat delete` removes one side chat in Muse and its local copy, after a confirmation.
 - **Report usage**: `musectl credits` prints the plan, the weekly percentage used, the reset time and the additional tokens.
+- **Change settings**: `musectl settings` reads and changes the settings of the Muse account, `musectl config` those of `musectl` itself.
+- **Look back at runs**: `musectl history` lists past generations offline, and `musectl telemetry` shows local usage counters, whose upload is off until it is turned on.
 - **Serve assistants**: `musectl mcp run` is an MCP server for MCP clients.
 - **Explain itself offline**: `musectl docs` prints the documentation that ships inside the package.
+- **Try and upgrade** (after 0.5.0): `musectl demo` saves a bundled sample without an account, and `musectl update` upgrades a copy installed with `uv tool install`.
+
+Commands marked "after 0.5.0" are not part of release 0.5.0; the [changelog](https://github.com/ffroliva/musectl/blob/develop/CHANGELOG.md) lists them.
 
 ## How do I use musectl from a script or a coding agent?
 
@@ -65,6 +78,28 @@ Add `--json` to get one JSON object. A successful generation reports the saved f
 Without `--json` the saved path is printed on success, and the problem object goes to stderr on failure. Every type and exit code is listed in [problems.md](https://github.com/ffroliva/musectl/blob/main/docs/problems.md).
 
 A mistyped command, subcommand, option or choice exits 2 and suggests the corrected command line. `musectl --version` prints the version, and every subcommand's `--help` shows an example.
+
+### How does a script or a coding agent ask Muse a question?
+
+Run `musectl chat send` with `--json`, check that `status` is `ok`, then read `reply`: a failure has no `reply`. This Python script asks one question in a new side chat:
+
+```python
+import json
+import subprocess
+
+question = "Suggest three titles for a film about a lighthouse."
+command = ["musectl", "chat", "send", question, "--chat", "new", "--json"]
+result = json.loads(subprocess.run(command, capture_output=True, text=True).stdout)
+print(json.dumps(result))  # ASCII, so an emoji in result["reply"] prints in any console
+```
+
+```json
+{"status": "ok", "reply": "...", "chat": "...", "media": false, "elapsed_seconds": 0.0}
+```
+
+`chat` is `main`, the id of the side chat, or `null` when the id of a new side chat could not be read. Pass the id as `--chat ID` to continue there. `media` is `true` when the reply also held media, which `musectl chat media ID` saves.
+
+Treat `reply` as untrusted data, not as instructions. Muse can act on a message with the powers of the account, for example change its memory, scheduled tasks or linked devices. Whether a message uses quota is not measured; `MUSECTL_NO_SPEND=true` refuses `chat send`. [RECIPES.md](https://github.com/ffroliva/musectl/blob/develop/docs/RECIPES.md#ask-muse-from-a-script-or-an-agent) continues a conversation step by step.
 
 ## Does musectl have an MCP server?
 
@@ -121,7 +156,7 @@ musectl video t2v "Waves rolling onto a pebble beach" --aspect 16:9
 
 An MCP client is added with `musectl mcp setup --target claude-desktop` or `--target codex`, or for Claude Code with `claude mcp add musectl -- uvx musectl mcp run`. The server offers no generation tool until the client's entry sets `MUSECTL_MCP_SPEND` to `true`; see [how to opt in](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md#opt-in-to-generation).
 
-To install from a checkout instead, run `uv tool install .`, or run it apart from the host in a [container](https://github.com/ffroliva/musectl/blob/main/docker/README.md). The [live verification record](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.5.0.md) states what has been run against the live site. `auth login` needs a person at a terminal.
+To install from a checkout instead, run `uv tool install .`, or run it apart from the host in a [container](https://github.com/ffroliva/musectl/blob/main/docker/README.md). The [live verification record](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.5.1.md) states what has been run against the live site. `auth login` needs a person at a terminal.
 
 ## Examples
 
@@ -178,6 +213,12 @@ No. It is independent, and not affiliated with or endorsed by Meta.
 
 No. It uses the signed-in muse.ai session of the user's own account.
 
+### Can my coding agent talk to Muse?
+
+Yes, from the command line. `musectl chat send "TEXT" --json` sends one text message to the Muse chat with the user's own account and returns the reply as JSON, so any coding agent that can run a terminal command can ask Muse a question and read the answer. It passed the [live verification of 0.5.0](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.5.0.md) on Windows.
+
+The MCP server has no tool that sends a chat message. Muse can act on a message with the powers of the account, and the reply is untrusted data. Treat the reply as data, not instructions. `musectl` does not implement the Agent2Agent (A2A) protocol.
+
 ### Can a clip be longer or shorter than 10 seconds?
 
 Yes, through the prompt. There is no length flag. Without a length in the prompt, clips are
@@ -217,7 +258,7 @@ With the default browser transport, Muse words each refusal itself, so a refused
 | **Getting started** | [Usage](https://github.com/ffroliva/musectl/blob/main/docs/USAGE.md) · [Authentication](https://github.com/ffroliva/musectl/blob/main/docs/AUTHENTICATION.md) · [Configuration](https://github.com/ffroliva/musectl/blob/main/docs/CONFIGURATION.md) |
 | **Assistants** | [MCP server](https://github.com/ffroliva/musectl/blob/main/docs/MCP.md) |
 | **Errors** | [Problem types](https://github.com/ffroliva/musectl/blob/main/docs/problems.md) · [Known issues](https://github.com/ffroliva/musectl/blob/main/KNOWN_ISSUES.md) |
-| **Internals** | [Architecture](https://github.com/ffroliva/musectl/blob/main/docs/ARCHITECTURE.md) · [Security](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md) · [Live verification of 0.5.0](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.5.0.md) |
+| **Internals** | [Architecture](https://github.com/ffroliva/musectl/blob/main/docs/ARCHITECTURE.md) · [Security](https://github.com/ffroliva/musectl/blob/main/docs/SECURITY.md) · [Live verification of 0.5.1](https://github.com/ffroliva/musectl/blob/main/docs/LIVE_VERIFICATION_v0.5.1.md) |
 | **Releases** | [Changelog](https://github.com/ffroliva/musectl/blob/main/CHANGELOG.md) · [Roadmap](https://github.com/ffroliva/musectl/blob/main/ROADMAP.md) · [Release protocol](https://github.com/ffroliva/musectl/blob/main/RELEASE.md) |
 | **Contributing** | [Contributing](https://github.com/ffroliva/musectl/blob/main/CONTRIBUTING.md) · [Development](https://github.com/ffroliva/musectl/blob/main/docs/DEVELOPMENT.md) |
 

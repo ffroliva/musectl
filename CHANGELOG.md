@@ -41,6 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   browser in the same profile. A limit recorded before the upgrade counts, even if another kind has
   succeeded since.
 - The advice of `interrupted` and `write-unconfirmed` also covers a change to a scheduled task.
+- The README, its translations, `llms.txt`, the Recipes page and the home page describe how a script or a
+  coding agent asks Muse a question with `chat send`. The README names every command group and marks those
+  that are not in 0.5.0.
 - `voice tts` refuses a `TEXT` that is only `-`, and a text with a NUL character, with `invalid-input`.
 - The spaces and blank lines around the text of a `voice tts --text-file` file are no longer part of it,
   so a run that an earlier version recorded with that file is not recognised as a repeat.
@@ -70,6 +73,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `musectl demo voice|image|video` saves a bundled sample without an account, a browser or quota. The JSON
   marks it with `"sample": true` and names the command that generated it. The image and the video are
   smaller copies of what Muse returned.
+
+## [0.5.1] - 2026-12-30
+
+### Security
+
+- `./.env` in the working folder no longer sets `MUSECTL_HOME`; a command that finds that line there exits 2,
+  unless the environment sets the variable. The file also no longer loosens `MUSECTL_NO_SPEND`,
+  `MUSECTL_MAX_GENERATIONS` or `MUSECTL_HISTORY`, or replaces `MUSECTL_PROFILE`, when `<home>/.env` sets them.
+  A file named with `--env-file` or `MUSECTL_ENV_FILE` works as before.
+- The browser asks for the Chromium sandbox on Windows and macOS.
 
 ## [0.5.0] - 2026-12-28
 
