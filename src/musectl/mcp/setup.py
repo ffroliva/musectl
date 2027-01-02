@@ -48,6 +48,13 @@ def config_path(target: str) -> Path:
             Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "config.toml"
         )
     if sys.platform == "win32":
+        # The newer Microsoft Store builds read a folder of their own, which can outlive
+        # them. Windows keeps the package folder only while the build is installed.
+        if local := os.environ.get("LOCALAPPDATA"):
+            store = Path(local) / "Claude-Data" / "claude_pzs8sxrjxfjjc"
+            package = Path(local) / "Packages" / "Claude_pzs8sxrjxfjjc"
+            if store.is_dir() and package.is_dir():
+                return store / "claude_desktop_config.json"
         appdata = os.environ.get("APPDATA")
         if not appdata:
             raise invalid_input("APPDATA is not set, so the Claude folder is unknown.")

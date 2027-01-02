@@ -20,7 +20,14 @@ ROOT = Path(__file__).resolve().parents[2]
 @pytest.fixture(autouse=True)
 def _config_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Every client configuration resolves under ``tmp_path``, never the real one."""
-    for name in ("APPDATA", "USERPROFILE", "HOME", "XDG_CONFIG_HOME", "CODEX_HOME"):
+    for name in (
+        "APPDATA",
+        "LOCALAPPDATA",
+        "USERPROFILE",
+        "HOME",
+        "XDG_CONFIG_HOME",
+        "CODEX_HOME",
+    ):
         monkeypatch.setenv(name, str(tmp_path / name.lower()))
     return tmp_path
 
@@ -59,6 +66,31 @@ def test_claude_desktop_config_per_platform(
     monkeypatch.setattr(sys, "platform", platform)
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
     assert setup.config_path("claude-desktop") == tmp_path / expected
+
+
+@pytest.mark.parametrize(
+    ("folders", "expected"),
+    [
+        (("Claude-Data/claude_pzs8sxrjxfjjc", "Packages/Claude_pzs8sxrjxfjjc"), True),
+        (("Claude-Data", "Packages/Claude_pzs8sxrjxfjjc"), False),
+        (("Claude-Data/claude_pzs8sxrjxfjjc", "Packages"), False),
+    ],
+    ids=["newer-store-build", "older-store-build", "removed-store-build"],
+)
+def test_a_newer_store_build_of_claude_desktop_has_its_own_folder(
+    folders: tuple[str, ...],
+    expected: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys, "platform", "win32")
+    for folder in folders:
+        (tmp_path / "localappdata" / folder).mkdir(parents=True)
+    store = tmp_path / "localappdata" / "Claude-Data" / "claude_pzs8sxrjxfjjc"
+    classic = tmp_path / "appdata" / "Claude"
+
+    folder = setup.config_path("claude-desktop").parent
+    assert folder == (store if expected else classic)
 
 
 def test_missing_appdata_on_windows_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
