@@ -48,8 +48,8 @@ def config_path(target: str) -> Path:
             Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "config.toml"
         )
     if sys.platform == "win32":
-        # The newer Microsoft Store builds read a folder of their own, which can outlive
-        # them. Windows keeps the package folder only while the build is installed.
+        # The newer Microsoft Store builds read a folder of their own. It can outlive them,
+        # so the package folder has to be there too.
         if local := os.environ.get("LOCALAPPDATA"):
             store = Path(local) / "Claude-Data" / "claude_pzs8sxrjxfjjc"
             package = Path(local) / "Packages" / "Claude_pzs8sxrjxfjjc"

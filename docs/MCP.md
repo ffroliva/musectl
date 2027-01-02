@@ -150,7 +150,9 @@ args = ["musectl", "mcp", "run"]
 | `claude-desktop` | `claude_desktop_config.json` in `%LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc` on Windows when a Microsoft Store build that has this folder is installed, otherwise in `%APPDATA%\Claude`; `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS, `$XDG_CONFIG_HOME/Claude/claude_desktop_config.json` (default `~/.config`) elsewhere |
 | `codex` | `config.toml` in `$CODEX_HOME`, default `~/.codex` |
 
-The command prints the file that it used and changes the file only by merging:
+The command prints the file that it used. With both a newer Microsoft Store build and another Claude
+Desktop on one PC, only the Store build gets the entry; add it to the other file by hand. The command
+changes the file only by merging:
 
 - The other settings keep their values, and non-ASCII text stays text. A JSON file
   is written back with two-space indentation, so its layout, line endings and byte order mark
