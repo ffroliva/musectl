@@ -64,6 +64,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   end: it must be complete within 60 seconds, plus one second for each 32 KiB received. File downloads keep the limit for each part.
 - On Windows, output that goes to a file or a pipe is UTF-8 instead of the legacy code page, which
   turned emoji into `?`. `PYTHONIOENCODING` and `PYTHONUTF8` still decide when they are set.
+- `musectl mcp run` serves a client that opens with `initialize` and then names its protocol version on
+  each request, as Claude Desktop does. Every tool call of such a client was refused with "this connection
+  serves the handshake protocol era".
 
 ## [0.6.0rc1] - 2026-12-28
 
