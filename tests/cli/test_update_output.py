@@ -24,7 +24,7 @@ FREE = 'uv tool install "musectl@latest"'
             updates.Updated("0.5.0", "0.5.0", FREE),
             (
                 "musectl 0.5.0 is the newest version that this copy allows: it was "
-                f"installed with a version limit. For the newest release run `{FREE}`, "
+                f"installed with a version limit. For the newest stable release run `{FREE}`, "
                 "then `musectl update`"
             ),
         ),
