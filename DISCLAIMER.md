@@ -81,4 +81,4 @@ Parts are adapted from another project; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY
 
 ---
 
-_Last updated: version 0.5.1._
+_Last updated: version 0.5.2._

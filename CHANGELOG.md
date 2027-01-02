@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.2] - 2027-01-02
+
 ### Fixed
 
 - `musectl mcp run` serves a client that opens with `initialize` and then names its protocol version on

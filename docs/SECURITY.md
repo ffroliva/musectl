@@ -145,10 +145,10 @@ To verify that a published wheel was built and published from `ffroliva/musectl`
 `pypi-attestations` with `uvx`:
 
 ```sh
-uvx pypi-attestations verify pypi --repository https://github.com/ffroliva/musectl pypi:musectl-0.5.1-py3-none-any.whl
+uvx pypi-attestations verify pypi --repository https://github.com/ffroliva/musectl pypi:musectl-0.5.2-py3-none-any.whl
 ```
 
-A matching attestation exits 0 and prints `OK: musectl-0.5.1-py3-none-any.whl`. Replace `0.5.1`
+A matching attestation exits 0 and prints `OK: musectl-0.5.2-py3-none-any.whl`. Replace `0.5.2`
 with the published version being checked.
 
 ## Reporting
