@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `musectl mcp run` serves a client that opens with `initialize` and then names its protocol version on
+  each request, as Claude Desktop does. Every tool call of such a client was refused with "this connection
+  serves the handshake protocol era".
+
 ## [0.5.1] - 2026-12-30
 
 ### Security
