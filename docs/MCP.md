@@ -61,7 +61,7 @@ opt in.
 The box is the `acknowledgeSpending` setting, which the plugin and the bundle pass to the server
 as `MUSECTL_MCP_SPEND` (see [Start](#start)). Neither client documents how it writes a boolean,
 and the tick-box has not been verified end to end. The Microsoft Store build of Claude Desktop
-is not verified.
+is not verified with musectl; the folder that `mcp setup` uses for it comes from a user's report.
 
 ### Opt in to generation
 
@@ -147,10 +147,10 @@ args = ["musectl", "mcp", "run"]
 
 | Target | File |
 |---|---|
-| `claude-desktop` | `%APPDATA%\Claude\claude_desktop_config.json` on Windows, `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS, `$XDG_CONFIG_HOME/Claude/claude_desktop_config.json` (default `~/.config`) elsewhere |
+| `claude-desktop` | `claude_desktop_config.json` in `%LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc` on Windows when a Microsoft Store build that has this folder is installed, otherwise in `%APPDATA%\Claude`; `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS, `$XDG_CONFIG_HOME/Claude/claude_desktop_config.json` (default `~/.config`) elsewhere |
 | `codex` | `config.toml` in `$CODEX_HOME`, default `~/.codex` |
 
-The command changes the file only by merging:
+The command prints the file that it used and changes the file only by merging:
 
 - The other settings keep their values, and non-ASCII text stays text. A JSON file
   is written back with two-space indentation, so its layout, line endings and byte order mark

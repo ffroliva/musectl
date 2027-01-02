@@ -243,7 +243,8 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
         "MUSECTL_TRANSPORT",
         "DO_NOT_TRACK",
         "CI",  # stops the weekly upload and its notice
-        "APPDATA",  # these three locate the client configuration of ``mcp setup``
+        "APPDATA",  # these four locate the client configuration of ``mcp setup``
+        "LOCALAPPDATA",
         "XDG_CONFIG_HOME",
         "CODEX_HOME",
     }
@@ -251,7 +252,8 @@ def test_privacy_page_only_names_real_settings_env_vars_and_commands() -> None:
         "MUSECTL_MCP_SPEND",
         "MUSECTL_TELEMETRY",
         "DO_NOT_TRACK",
-        "APPDATA",
+        "`APPDATA`",
+        "`LOCALAPPDATA`",
         "XDG_CONFIG_HOME",
         "CODEX_HOME",
     ):

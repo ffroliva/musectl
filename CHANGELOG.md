@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `musectl mcp run` serves a client that opens with `initialize` and then names its protocol version on
   each request, as Claude Desktop does. Every tool call of such a client was refused with "this connection
   serves the handshake protocol era".
+- On Windows, `mcp setup --target claude-desktop` writes to the settings folder of the newer Microsoft Store
+  builds of Claude Desktop when one is installed. Those builds do not read `%APPDATA%\Claude`.
 
 ## [0.5.1] - 2026-12-30
 
