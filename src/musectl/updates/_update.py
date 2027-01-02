@@ -22,7 +22,7 @@ class Updated:
 class Installation(Protocol):
     @property
     def unpin(self) -> str | None:
-        """The command that installs the newest release over a copy held to a version."""
+        """The command that installs the newest stable release over a copy held to a version."""
         ...
 
     def working_version(self) -> str | None:

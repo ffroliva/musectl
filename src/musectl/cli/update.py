@@ -24,7 +24,7 @@ def _update(_args: argparse.Namespace) -> Result:
     elif done.unpin:
         text = (
             f"musectl {done.after} is the newest version that this copy allows: it was "
-            "installed with a version limit. For the newest release run "
+            "installed with a version limit. For the newest stable release run "
             f"`{done.unpin}`, then `musectl update`"
         )
     else:

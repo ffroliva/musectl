@@ -70,7 +70,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On Windows, `mcp setup --target claude-desktop` writes to the settings folder of the newer Microsoft Store
   builds of Claude Desktop when one is installed. Those builds do not read `%APPDATA%\Claude`.
 - `musectl update` no longer calls a pinned copy, such as `musectl==0.5.0`, the newest version. It names the
-  command that installs the newest release, also as `unpin` in the JSON.
+  command that installs the newest stable release, also as `unpin` in the JSON.
 
 ## [0.6.0rc1] - 2026-12-28
 
