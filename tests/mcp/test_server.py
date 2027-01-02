@@ -136,6 +136,27 @@ def test_mcp_run_serves_stdio_and_exits_cleanly(tmp_path: Path) -> None:
     assert not (tmp_path / "musectl-output").exists()
 
 
+def test_a_client_that_names_the_protocol_version_after_the_handshake_is_served(
+    tmp_path: Path,
+) -> None:
+    """Claude Desktop does; ``test_handshake.py`` holds the other ways to open."""
+    call = {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+            "name": "musectl_docs",
+            "arguments": {},
+            "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28"},
+        },
+    }
+    replies, _, _ = _converse(
+        ["-c", _CLI, "mcp", "run", "--no-spend"], [*_INITIALIZE, call], tmp_path
+    )
+    assert "result" in replies[2], replies[2]
+    assert not replies[2]["result"].get("isError")
+
+
 def _serve_recorder(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
     from musectl.mcp import server
 

@@ -130,10 +130,14 @@ async def serve_stdio(server: MCPServer) -> None:
     """Serve ``server`` on stdin and stdout until the client closes stdin."""
     from mcp.server.stdio import stdio_server
 
+    from musectl.mcp.handshake import HandshakeReader
+
     async with stdio_server() as (read, write):
         # Only now: the transport takes stdout only while it is still the real one.
         # Never restored, so even the closing message of ``mcp run`` stays off stdout.
         sys.stdout = sys.stderr
         # run_stdio_async offers no hook between the claim and the run.
         lowlevel = server._lowlevel_server
-        await lowlevel.run(read, write, lowlevel.create_initialization_options())
+        await lowlevel.run(
+            HandshakeReader(read), write, lowlevel.create_initialization_options()
+        )

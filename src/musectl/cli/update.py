@@ -19,15 +19,21 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
 
 def _update(_args: argparse.Namespace) -> Result:
     done = updates.update()
-    text = (
-        f"Updated musectl {done.before} to {done.after}"
-        if done.changed
-        else f"musectl {done.after} is the newest version that uv installs here"
-    )
+    if done.changed:
+        text = f"Updated musectl {done.before} to {done.after}"
+    elif done.unpin:
+        text = (
+            f"musectl {done.after} is the newest version that this copy allows: it was "
+            "installed with a version limit. For the newest release run "
+            f"`{done.unpin}`, then `musectl update`"
+        )
+    else:
+        text = f"musectl {done.after} is the newest version that uv installs here"
     data: dict[str, object] = {
         "status": "ok",
         "from": done.before,
         "to": done.after,
         "updated": done.changed,
+        "unpin": done.unpin,
     }
     return Result(data, text)

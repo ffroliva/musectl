@@ -35,7 +35,7 @@ chosen for each command.
 the chosen MCP client and, when that file already existed, first keeps a copy of it beside it,
 named `<file>.musectl-backup`. The copy holds everything the file held, including any secrets in
 other entries, and stays until it is deleted by hand. A run killed mid-write can leave a
-`*.musectl-tmp` file in the same folder. The file is located through `APPDATA` on Windows,
+`*.musectl-tmp` file in the same folder. The file is located through `LOCALAPPDATA` or `APPDATA` on Windows,
 `XDG_CONFIG_HOME` on Linux and `CODEX_HOME` for Codex. `musectl mcp run` reads
 `MUSECTL_MCP_SPEND`, which only decides whether the generation tools are offered.
 

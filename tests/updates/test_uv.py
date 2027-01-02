@@ -22,6 +22,7 @@ def _installed(
     prefix: Path,
     *,
     receipt: bool = True,
+    requirement: str = '{ name = "musectl" }',
     direct_url: str | None = None,
     uv: str | None = "/bin/uv",
 ) -> None:
@@ -33,7 +34,7 @@ def _installed(
             for name in LAUNCHERS:
                 (folder / name).write_text(f"{folder.name} {name}", encoding="utf-8")
         (prefix / "uv-receipt.toml").write_text(
-            "[tool]\nentrypoints = ["
+            f"[tool]\nrequirements = [{requirement}]\nentrypoints = ["
             + ", ".join(
                 f"{{ name = '{Path(name).stem}', "
                 f"install-path = '{(prefix / 'on-path' / name).as_posix()}' }}"
@@ -93,6 +94,49 @@ def test_the_commands_and_their_outcome(
     ]
     # The running copy is upgraded, whatever folders the shell names now.
     assert set(folders) == {(str(tmp_path.parent), str(tmp_path / "on-path"))}
+
+
+_PYTHON = f"{sys.version_info.major}.{sys.version_info.minor}"
+
+
+@pytest.mark.parametrize(
+    ("requirement", "command"),
+    [
+        ('{ name = "musectl" }', None),
+        ('{ name = "musectl", specifier = ">=0.5.0,!=0.5.1" }', None),
+        (
+            '{ name = "musectl", specifier = "==0.5.0" }',
+            f'uv tool install --python {_PYTHON} "musectl@latest"',
+        ),
+        (
+            (
+                '{ name = "musectl", extras = ["timings"], specifier = ">=0.5,<0.6" }, '
+                '{ name = "six", specifier = ">=1" }, { name = "rich" }'
+            ),
+            (
+                f'uv tool install --python {_PYTHON} --with "six>=1" --with "rich" '
+                '"musectl[timings]@latest"'
+            ),
+        ),
+        (
+            (
+                '{ name = "musectl", specifier = "~=0.5.0" }, '
+                '{ name = "own", git = "https://example.com/own" }'
+            ),
+            None,  # the name alone would install another package
+        ),
+        ('"musectl==0.5.0"', None),  # written by uv before 0.3
+    ],
+)
+def test_a_copy_held_to_a_version_names_the_command_that_frees_it(
+    requirement: str,
+    command: str | None,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _installed(monkeypatch, tmp_path, requirement=requirement)
+
+    assert _uv.uv_installation().unpin == command
 
 
 def test_a_launcher_that_the_upgrade_removed_is_put_back(

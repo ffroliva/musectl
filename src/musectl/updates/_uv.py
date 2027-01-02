@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -10,6 +11,7 @@ import tomllib
 from dataclasses import dataclass
 from importlib.metadata import distribution
 from pathlib import Path
+from typing import Any
 
 from musectl.domain.problem import invalid_input, update_failed
 
@@ -54,10 +56,40 @@ def _refuse_a_copy_in_use() -> None:
             ) from None
 
 
+def _package(requirement: dict[str, Any]) -> str:
+    extras = ",".join(requirement.get("extras", ()))
+    return requirement["name"] + (f"[{extras}]" if extras else "")
+
+
+def _unpin(requirements: list[Any]) -> str | None:
+    """``uv tool upgrade`` keeps the version limit of the install, so only this frees a copy."""
+    for entry in requirements:
+        # uv before 0.3 wrote text. A Git or folder source cannot be repeated by name.
+        if not isinstance(entry, dict) or entry.keys() - {
+            "name",
+            "extras",
+            "specifier",
+        }:
+            return None
+    own = next(r for r in requirements if r["name"] == "musectl")
+    if not re.search("==|~=|<", own.get("specifier", "")):
+        return None
+    # Without --with uv removes the packages that were added to the copy, and without
+    # --python it can choose one that a dependency has no wheel for.
+    added = "".join(
+        f'--with "{_package(r)}{r.get("specifier", "")}" '
+        for r in requirements
+        if r is not own
+    )
+    python = f"{sys.version_info.major}.{sys.version_info.minor}"
+    return f'uv tool install --python {python} {added}"{_package(own)}@latest"'
+
+
 @dataclass(frozen=True)
 class UvInstallation:
     uv: str
     launchers: tuple[Path, ...]
+    unpin: str | None = None
 
     def working_version(self) -> str | None:
         probe = subprocess.run(  # noqa: S603 - fixed arguments
@@ -135,5 +167,9 @@ def uv_installation() -> UvInstallation:
     uv = shutil.which("uv")
     if uv is None:
         raise invalid_input("`uv` installed this copy of musectl but is not on PATH.")
-    commands = tomllib.loads(receipt.read_text(encoding="utf-8"))["tool"]["entrypoints"]
-    return UvInstallation(uv, tuple(Path(c["install-path"]) for c in commands))
+    tool = tomllib.loads(receipt.read_text(encoding="utf-8"))["tool"]
+    return UvInstallation(
+        uv,
+        tuple(Path(c["install-path"]) for c in tool["entrypoints"]),
+        _unpin(tool["requirements"]),
+    )

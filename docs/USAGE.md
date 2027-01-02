@@ -1272,9 +1272,9 @@ the Chromium build that the new version needs. It contacts PyPI, or the index `u
 Playwright's download server, sends nothing to muse.ai and needs no sign-in. `musectl` never looks for a new version by itself.
 
 Any other copy (pip, a checkout, a wheel file) is refused with exit 2 and is updated the way it was
-installed. A version pinned at install time, such as `musectl==0.5.0`, stays pinned. Close other
-running `musectl` processes first, MCP servers included. On Windows a copy in use is refused with
-exit 2 before anything is changed, `uvx musectl update` included; macOS and Linux do not check.
+installed. A version pinned at install time, such as `musectl==0.5.0`, stays pinned; the output then names
+the `uv tool install` command that installs the newest release. Close other running `musectl` processes
+first, MCP servers included. On Windows a copy in use is refused with exit 2 before anything is changed, `uvx musectl update` included; macOS and Linux do not check.
 
 ```sh
 musectl update
@@ -1283,7 +1283,10 @@ musectl update --json
 
 **Output:** the versions before and after; the progress of both tools goes to stderr. On Windows that
 progress can hold `uv`'s error about the running `musectl.exe` although the update succeeds; the exit
-code decides. With `--json`: `status`, `from`, `to` and `updated`.
+code decides. With `--json`: `status`, `from`, `to`, `updated` and `unpin`, the command that installs the
+newest release over a copy that is pinned or limited to a version, otherwise `null`. The command repeats the
+packages added with `--with` and no other choice of the install, such as an index, a constraint or a
+`UV_TOOL_DIR`. It is also `null` for a copy with a package added from Git or a folder.
 
 **Exit codes:** 0, also when nothing newer was installed; 1 (`update-failed`); 2 for a copy that `uv`
 does not manage or, on Windows, that is in use; 24 when Chromium could not be downloaded.
