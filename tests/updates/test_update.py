@@ -16,6 +16,7 @@ class FakeInstallation:
     newest: str | None = "0.6.0"
     exit_code: int = 0
     browser_downloads: bool = True
+    unpin: str | None = None
     browser_for: list[str | None] = field(default_factory=list)
 
     def working_version(self) -> str | None:
@@ -45,6 +46,12 @@ def test_an_installation_without_a_newer_release_is_repaired() -> None:
 
     assert not update(installation).changed
     assert installation.browser_for == ["0.5.0"]
+
+
+def test_a_pinned_copy_reports_the_command_that_frees_it() -> None:
+    installation = FakeInstallation(newest="0.5.0", unpin="uv tool install it")
+
+    assert update(installation) == Updated("0.5.0", "0.5.0", "uv tool install it")
 
 
 def test_an_upgrade_counts_when_the_running_launcher_could_not_be_replaced() -> None:

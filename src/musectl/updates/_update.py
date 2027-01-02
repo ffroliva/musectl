@@ -12,6 +12,7 @@ from musectl.domain.problem import browser_unavailable, update_failed
 class Updated:
     before: str
     after: str
+    unpin: str | None = None  # see Installation
 
     @property
     def changed(self) -> bool:
@@ -19,6 +20,11 @@ class Updated:
 
 
 class Installation(Protocol):
+    @property
+    def unpin(self) -> str | None:
+        """The command that installs the newest release over a copy held to a version."""
+        ...
+
     def working_version(self) -> str | None:
         """The version a new process starts, or ``None`` when it does not start."""
         ...
@@ -61,4 +67,4 @@ def update(installation: Installation) -> Updated:
             failure.problem, remediation="Run `musectl update` again."
         )
         raise failure
-    return Updated(before, after)
+    return Updated(before, after, installation.unpin)
